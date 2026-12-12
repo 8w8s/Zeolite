@@ -198,7 +198,16 @@ self.addEventListener("fetch", (e) => {
           return;
         }
         const routeUrl = new URL(currentPrefix() + encodeDest(ts), tu.origin);
-        const navReq = new Request(routeUrl.href, e.request as unknown as RequestInit);
+        // navigate-mode requests cannot be cloned via ctor
+        const navReq = new Request(routeUrl.href, {
+          method: e.request.method,
+          headers: e.request.headers,
+          credentials: e.request.credentials,
+          redirect: e.request.redirect,
+          referrer: e.request.referrer,
+          integrity: e.request.integrity,
+          keepalive: e.request.keepalive,
+        } as RequestInit);
         routeFetch(new Proxy(e, {
           get(t, p) {
             if (p === "request") return navReq;
