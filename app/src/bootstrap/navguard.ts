@@ -366,6 +366,30 @@ export function applyNavGuard(
   safe(() => sriGuard(w.HTMLLinkElement as AnyRecord | undefined));
 
   const OW = w.open;
+  /* A framed page never opens a real browser window: a popup request
+     goes to the embedder as a new in-app tab. Only a top-level
+     document, which has no embedder to ask, keeps the platform open. */
+  const framed = ((): boolean => {
+    try {
+      const par = w.parent as AnyRecord | undefined;
+      return !!par && par !== w && typeof (par as AnyRecord).postMessage === "function";
+    } catch {
+      return false;
+    }
+  })();
+  const hostOpen = (v: string): null => {
+    const d = destAbs(v);
+    const href = d ?? (/^https?:\/\//i.test(String(v)) ? String(v) : "");
+    try {
+      if (framed) {
+        if (href) (w.parent as AnyRecord).postMessage({ lb: "navigate", data: { href, newTab: true } }, "*");
+      } else if (typeof OW === "function") {
+        (OW as AnyRecord).call(w, rewire(v), "_blank", "noopener");
+      }
+    } catch {
+    }
+    return null;
+  };
   if (typeof OW === "function") {
     safe(() => {
       w.open = function (this: AnyRecord, u?: string | URL, t?: string, f?: string) {
@@ -373,20 +397,19 @@ export function applyNavGuard(
 
         if (s != null && /^_(top|parent)$/i.test(t ?? "")) {
           const d = destAbs(s);
-          if (d !== null && embedPopup(w, d, () => {
-            try { (OW as AnyRecord).call(this, navEncode(d), t, f); } catch {  }
-          }, true)) {
+          if (d !== null && embedPopup(w, d, () => hostOpen(d), true)) {
             return ((/^_top$/i.test(t ?? "") ? w.top : w.parent) as unknown) ?? null;
           }
         }
         if (!/^_(self|top|parent)$/i.test(t ?? "") &&
-            embedPopup(w, s ?? "", () => (OW as AnyRecord).call(this, s == null ? u : rewire(s), t, f), false,
+            embedPopup(w, s ?? "", () => hostOpen(s ?? ""), false,
               t == null || t[0] === "_" ? "" : t))
             return popupFacade(w);
-        if (s == null) return (OW as AnyRecord).call(this, u, t, f);
+        if (s == null) return framed ? null : (OW as AnyRecord).call(this, u, t, f);
         const d = destAbs(s);
-        if (!d) return (OW as AnyRecord).call(this, rewire(s), t, f);
+        if (!d) return framed ? hostOpen(s) : (OW as AnyRecord).call(this, rewire(s), t, f);
 
+        if (framed) return hostOpen(d);
         try {
           return (OW as AnyRecord).call(this, navEncode(d), t, f);
         } catch {
@@ -418,9 +441,7 @@ export function applyNavGuard(
         tgt === "_blank" || btn === 1 || e.ctrlKey || e.metaKey || e.shiftKey;
       if (!popup && tgt !== "_top" && tgt !== "_parent") return;
       if (driven.has(n)) { ev.preventDefault(); return; }
-      if (popup && embedPopup(w, href, () => {
-        if (typeof OW === "function") (OW as AnyRecord).call(w, rewire(href), "_blank", "noopener");
-      }, false, tgt[0] === "_" ? "" : tgt)) {
+      if (popup && embedPopup(w, href, () => hostOpen(href), false, tgt[0] === "_" ? "" : tgt)) {
         ev.preventDefault();
         driven.add(n);
         setTimeout(() => driven.delete(n));
@@ -434,11 +455,13 @@ export function applyNavGuard(
       driven.add(n);
       if (popup) {
 
-        const rel = String(n.rel ?? "");
-        const keepOpener = /(^|\s)opener(\s|$)/i.test(rel);
-        const feats = keepOpener ? "" : /no(open|referr)er/i.test(rel) || tgt === "_blank" ? "noopener" : "";
-        const name = tgt === "_blank" ? "_blank" : "";
-        if (typeof OW === "function") {
+        if (framed) {
+          hostOpen(d);
+        } else if (typeof OW === "function") {
+          const rel = String(n.rel ?? "");
+          const keepOpener = /(^|\s)opener(\s|$)/i.test(rel);
+          const feats = keepOpener ? "" : /no(open|referr)er/i.test(rel) || tgt === "_blank" ? "noopener" : "";
+          const name = tgt === "_blank" ? "_blank" : "";
           try {
             (OW as AnyRecord).call(w, navEncode(d), name, feats);
           } catch {
