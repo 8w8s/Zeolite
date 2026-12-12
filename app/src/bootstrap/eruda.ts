@@ -1,6 +1,8 @@
-/* Eruda bridge: the controlling worker relays zl:erudaCtl from the
-   shell; this shim loads eruda into the page realm and inits it. Only
-   messages from the controller are believed, same as findload. */
+/* Eruda bridge: the controlling worker relays zl:erudaCtl carrying the
+   eruda source (the worker fetches /eruda.js same-origin, because the
+   page shim rewrites URL assignments in proxied documents). This shim
+   runs the code in the page realm and inits eruda. Only messages from
+   the controller are believed, same as findload. */
 export function applyEruda(w: Record<string, unknown>): void {
   const nav = w.navigator as
     | {
@@ -15,7 +17,7 @@ export function applyEruda(w: Record<string, unknown>): void {
   if (!sw || !ctl) return;
   sw.addEventListener("message", (ev: MessageEvent) => {
     if (ev.source !== ctl) return;
-    const m = ev.data as { type?: string; src?: string } | null;
+    const m = ev.data as { type?: string; code?: string } | null;
     if (!m || m.type !== "zl:erudaCtl") return;
     const reply = (r: Record<string, unknown>): void => {
       try {
@@ -35,6 +37,29 @@ export function applyEruda(w: Record<string, unknown>): void {
       reply({ ok: true, state: "toggled" });
       return;
     }
+    const code = typeof m.code === "string" && m.code.length > 0 && m.code.length <= 4194304 ? m.code : "";
+    if (!code) {
+      reply({ ok: false, error: "no eruda code in zl:erudaCtl" });
+      return;
+    }
+    if (typeof w.eval === "function") {
+      try {
+        (w.eval as (s: string) => unknown)(code);
+        if (wE.eruda && typeof wE.eruda.init === "function") {
+          try {
+            wE.eruda.init();
+          } catch {
+            /* init threw */
+          }
+          reply({ ok: true, state: "loaded" });
+        } else {
+          reply({ ok: false, error: "eruda eval ran but did not register" });
+        }
+        return;
+      } catch {
+        /* page CSP may block eval; fall through to an inline script */
+      }
+    }
     const doc = w.document as
       | {
           head?: { appendChild(c: unknown): unknown } | null;
@@ -50,60 +75,43 @@ export function applyEruda(w: Record<string, unknown>): void {
       reply({ ok: true, state: "loading" });
       return;
     }
-    let src = "/eruda.js";
-    if (typeof m.src === "string" && m.src.length > 0 && m.src.length < 2048) {
-      try {
-        const u = new URL(m.src, (w.location as Location).href);
-        if (u.origin === (w.location as Location).origin) src = u.pathname + u.search;
-      } catch {
-        /* keep default */
-      }
-    }
     const s = doc.createElement("script") as {
       setAttribute(n: string, v: string): void;
-      src: string;
+      textContent: string;
       onload: (() => void) | null;
       onerror: (() => void) | null;
     };
     s.setAttribute("data-zl-eruda", "1");
-    s.src = src;
+    s.textContent = code;
     const setTimeoutFn = w.setTimeout as (f: () => void, ms: number) => unknown;
     const clearTimeoutFn = w.clearTimeout as (t: unknown) => void;
     let settled = false;
-    const timer = setTimeoutFn(() => {
-      if (settled) return;
-      settled = true;
-      reply({ ok: false, error: "eruda.js load timed out (CSP?)" });
-    }, 10000);
-    s.onload = () => {
+    const finish = (r: Record<string, unknown>): void => {
       if (settled) return;
       settled = true;
       clearTimeoutFn(timer);
+      reply(r);
+    };
+    const timer = setTimeoutFn(() => finish({ ok: false, error: "eruda script timed out (CSP?)" }), 10000);
+    s.onload = () => {
       if (wE.eruda && typeof wE.eruda.init === "function") {
         try {
           wE.eruda.init();
         } catch {
           /* init threw */
         }
-        reply({ ok: true, state: "loaded" });
+        finish({ ok: true, state: "loaded" });
       } else {
-        reply({ ok: false, error: "eruda script ran but did not register" });
+        finish({ ok: false, error: "eruda script ran but did not register" });
       }
     };
-    s.onerror = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeoutFn(timer);
-      reply({ ok: false, error: "eruda.js failed to load (CSP?)" });
-    };
+    s.onerror = () => finish({ ok: false, error: "eruda script blocked (CSP?)" });
     try {
       doc.head.appendChild(s);
+      /* inline scripts run synchronously on append */
+      if (wE.eruda && typeof wE.eruda.init === "function") s.onload();
     } catch {
-      if (!settled) {
-        settled = true;
-        clearTimeoutFn(timer);
-        reply({ ok: false, error: "could not append eruda script" });
-      }
+      finish({ ok: false, error: "could not append eruda script" });
     }
   });
 }
