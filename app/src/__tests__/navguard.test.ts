@@ -1186,3 +1186,77 @@ describe("makeRel never re-emits the #726 renamer assets (pin-230 conviction)", 
     );
   });
 });
+
+describe("framed popups never open a real window (#323)", () => {
+  function makeFrameEnv() {
+    const posted: unknown[] = [];
+    const opened: unknown[][] = [];
+    const w: Record<string, any> = {
+      parent: {
+        postMessage(m: unknown) {
+          posted.push(m);
+        },
+      },
+      open(...args: unknown[]) {
+        opened.push(args);
+        return { location: {} };
+      },
+    };
+    applyNavGuard(w, LOC, ENGINE);
+    return { w, posted, opened };
+  }
+
+  it("asks the embedder for an in-app tab instead of calling window.open", () => {
+    const e = makeFrameEnv();
+    expect(e.w.open(REAL, "_blank")).toBeNull();
+    expect(e.opened).toEqual([]);
+    expect(e.posted).toEqual([{ lb: "navigate", data: { href: REAL, newTab: true } }]);
+  });
+
+  it("drops a popup it cannot express instead of leaking the raw call", () => {
+    const e = makeFrameEnv();
+    expect(e.w.open("/site/page", "_blank")).toBeNull();
+    expect(e.w.open(undefined, "_blank")).toBeNull();
+    expect(e.opened).toEqual([]);
+    expect(e.posted).toEqual([]);
+  });
+
+  it("a target=_blank click posts the destination and opens nothing", () => {
+    const posted: unknown[] = [];
+    const opened: unknown[][] = [];
+    const listeners: Record<string, Array<(e: any) => void>> = {};
+    const anchor = makeClass("href");
+    const w: Record<string, any> = {
+      HTMLAnchorElement: { prototype: anchor.proto },
+      parent: {
+        postMessage(m: unknown) {
+          posted.push(m);
+        },
+      },
+      addEventListener(t: string, fn: (e: any) => void) {
+        (listeners[t] ?? (listeners[t] = [])).push(fn);
+      },
+      open(...args: unknown[]) {
+        opened.push(args);
+        return { location: {} };
+      },
+    };
+    applyNavGuard(w, LOC, ENGINE);
+    const a = anchor.make();
+    anchor.set(a, REAL);
+    a.tagName = "A";
+    a.target = "_blank";
+    const ev: any = {
+      button: 0,
+      target: a,
+      defaultPrevented: false,
+      preventDefault() {
+        this.defaultPrevented = true;
+      },
+    };
+    (listeners["click"] ?? []).forEach((fn) => fn(ev));
+    expect(ev.defaultPrevented).toBe(true);
+    expect(opened).toEqual([]);
+    expect(posted).toEqual([{ lb: "navigate", data: { href: REAL, newTab: true } }]);
+  });
+});
