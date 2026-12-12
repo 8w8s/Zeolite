@@ -275,3 +275,29 @@ describe("browser.webRequest (buildApi)", () => {
     WEBREQ.resetForTests();
   });
 });
+
+describe("webRequest On*Options enums (VM EXTRA_HEADERS)", () => {
+  it("exposes chrome-style option enums and accepts extraHeaders spec", async () => {
+    WEBREQ.resetForTests();
+    const p = await apiFor("WrOpts", ["webRequest", "webRequestBlocking"], ["<all_urls>"]);
+    const wr = p.api.browser.webRequest as Record<string, any>;
+    expect(wr.OnBeforeSendHeadersOptions.EXTRA_HEADERS).toBe("extraHeaders");
+    expect(wr.OnHeadersReceivedOptions.EXTRA_HEADERS).toBe("extraHeaders");
+    expect(wr.OnBeforeRequestOptions.REQUEST_BODY).toBe("requestBody");
+    expect(wr.OnBeforeRequestOptions.EXTRA_HEADERS).toBe("extraHeaders");
+    expect(wr.OnSendHeadersOptions.REQUEST_HEADERS).toBe("requestHeaders");
+    expect(wr.OnAuthRequiredOptions.ASYNC_BLOCKING).toBe("asyncBlocking");
+    expect(wr.OnResponseStartedOptions.RESPONSE_HEADERS).toBe("responseHeaders");
+    expect(wr.OnBeforeRedirectOptions.RESPONSE_HEADERS).toBe("responseHeaders");
+    expect(wr.OnCompletedOptions.RESPONSE_HEADERS).toBe("responseHeaders");
+    expect(wr.OnErrorOccurredOptions.EXTRA_HEADERS).toBe("extraHeaders");
+    expect((p.api.chrome.webRequest as any).OnBeforeSendHeadersOptions.EXTRA_HEADERS).toBe("extraHeaders");
+    const evt = wr.onBeforeSendHeaders as any;
+    const l = () => undefined;
+    evt.addListener(l, { urls: ["<all_urls>"] }, [wr.OnBeforeSendHeadersOptions.EXTRA_HEADERS, wr.OnBeforeSendHeadersOptions.REQUEST_HEADERS]);
+    expect(evt.hasListener(l)).toBe(true);
+    evt.removeListener(l);
+    expect(evt.hasListener(l)).toBe(false);
+    WEBREQ.resetForTests();
+  });
+});
