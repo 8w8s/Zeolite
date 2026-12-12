@@ -118,6 +118,7 @@ export interface ControlMessage {
     | "zl:extPage"
     | "zl:openExtPage"
     | "zl:listExt"
+    | "zl:extIcon"
     | "zl:getDiag"
     | "zl:exportDiagnostics"
     | "zl:captchaTrace"

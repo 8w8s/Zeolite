@@ -12,7 +12,7 @@ import { extensions } from "./manager";
 import { NOTIFY } from "./notifications";
 import { normalizeExtensionPath } from "./origin";
 import { handleExtPageCall } from "./pageapi";
-import { csAuthOk, EXT_ROUTE, extPageOpenUrl, mintPageToken, pageClientOf } from "./serve";
+import { csAuthOk, EXT_ROUTE, extPageOpenUrl, mimeForPath, mintPageToken, pageClientOf } from "./serve";
 import type { ExtensionRecord } from "./types";
 import type { ExtensionStorageArea } from "./storage";
 import { contentScriptMayUseSession } from "./storage";
@@ -24,13 +24,17 @@ export interface ExtCtx {
   reply: (data: any) => void;
 }
 
-function iconUrlFor(rec: ExtensionRecord): string | null {
+function bestIconPath(rec: ExtensionRecord): string | null {
   const sizes = Object.keys(rec.icons);
   if (sizes.length === 0) return null;
   let best = sizes[0];
   for (const s of sizes) if (Number(s) > Number(best)) best = s;
   const iconPath = rec.icons[best];
-  const norm = normalizeExtensionPath(iconPath.startsWith("/") ? iconPath : "/" + iconPath);
+  return normalizeExtensionPath(iconPath.startsWith("/") ? iconPath : "/" + iconPath);
+}
+
+function iconUrlFor(rec: ExtensionRecord): string | null {
+  const norm = bestIconPath(rec);
   if (!norm) return null;
   return EXT_ROUTE + rec.id + norm + "?zlPageTok=" + mintPageToken(rec.id, norm);
 }
@@ -207,6 +211,36 @@ export async function dispatchExtControl(msg: ControlMessage, ctx: ExtCtx): Prom
           iconPath: iconUrlFor(rec),
         },
       });
+      break;
+    }
+    case "zl:extIcon": {
+      const em = msg as { extId?: unknown };
+      const rec = typeof em.extId === "string" ? extensions.get(em.extId) : null;
+      if (!rec || !rec.enabled) {
+        reply({ ok: false, error: "no such extension" });
+        break;
+      }
+      const norm = bestIconPath(rec);
+      if (!norm) {
+        reply({ ok: false, error: "no icon" });
+        break;
+      }
+      e.waitUntil(
+        extensions.getResource(rec.id, norm, { fromWeb: false }).then(
+          (bytes) => {
+            if (!bytes) {
+              reply({ ok: false, error: "icon missing" });
+              return;
+            }
+            let bin = "";
+            for (let i = 0; i < bytes.length; i += 0x8000) {
+              bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+            }
+            reply({ ok: true, b64: btoa(bin), mime: mimeForPath(norm) });
+          },
+          (err) => reply({ ok: false, error: String(err) }),
+        ),
+      );
       break;
     }
     case "zl:menuClick": {
@@ -504,5 +538,5 @@ async function handleExtMessage(
 }
 
 export const EXT_CONTROL_TYPES: ReadonlySet<string> = new Set([
-  "zl:ext", "zl:tabs", "zl:listExt", "zl:installExt", "zl:installExtFiles", "zl:extEnable", "zl:extInfo", "zl:extUninstall", "zl:menuClick", "zl:listMenus", "zl:notifyEvent", "zl:actionEvent", "zl:extPage", "zl:openExtPage", "zl:downloadState",
+  "zl:ext", "zl:tabs", "zl:listExt", "zl:extIcon", "zl:installExt", "zl:installExtFiles", "zl:extEnable", "zl:extInfo", "zl:extUninstall", "zl:menuClick", "zl:listMenus", "zl:notifyEvent", "zl:actionEvent", "zl:extPage", "zl:openExtPage", "zl:downloadState",
 ]);

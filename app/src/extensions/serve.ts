@@ -73,9 +73,13 @@ async function cssAssetResponse(rec: ExtensionRecord, bytes: Uint8Array, path: s
   return assetResponse(new TextEncoder().encode(substituteCss(new TextDecoder().decode(bytes), res)), path);
 }
 
-function assetResponse(bytes: Uint8Array, path: string): Response {
+export function mimeForPath(path: string): string {
   const ext = (path.split(".").pop() ?? "").toLowerCase();
-  const ct = MIME[ext] ?? "application/octet-stream";
+  return MIME[ext] ?? "application/octet-stream";
+}
+
+function assetResponse(bytes: Uint8Array, path: string): Response {
+  const ct = mimeForPath(path);
   const copy = bytes.slice();
   return new Response(copy.buffer as ArrayBuffer, {
     headers: { "content-type": ct, "cache-control": "no-store" },
