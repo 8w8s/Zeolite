@@ -258,7 +258,7 @@ export function rewriteStream(
     const url = getTopSite();
     const js = url !== null && !frame ? getTopChrome() : null;
     const origin = typeof self !== "undefined" && self.location ? self.location.origin : "";
-    return js && origin ? { js, url, origin } : null;
+    return js !== null && url !== null && origin ? { js, url, origin } : null;
   };
 
   let upstream: ReadableStreamDefaultReader<Uint8Array> | null = null;
