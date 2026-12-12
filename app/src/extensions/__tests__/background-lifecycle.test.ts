@@ -172,3 +172,15 @@ describe("runtime.onSuspend", () => {
     expect(extensions.get(id)?.state).toBe("running");
   });
 });
+
+describe("MV3 SW top-level this", () => {
+  it("binds this to the sandbox global like a classic worker", async () => {
+    const pkg = swPkg("SwThis");
+    pkg.set("sw.js", enc.encode("var global = this; var window = global.window; if (!window) throw new Error(0); browser.runtime.onMessage.addListener(function (m, s, send) { send({ pong: m }); });"));
+    const { id } = await extensions.installFiles(pkg);
+    await bootExtension(extensions.get(id)!);
+    expect(extensions.get(id)?.lastError).toBeNull();
+    expect(extensions.get(id)?.state).toBe("running");
+    await expect(MESSENGER.sendMessage(id, bgSender(id), "ping")).resolves.toEqual({ pong: "ping" });
+  });
+});
