@@ -54,7 +54,7 @@ export function bscframeDoc(dest: string): boolean {
   }
 }
 
-export function initScript(dest: string, fpScript: string | null, locationOrigin: "native" | "virtual" = "native", evalShim: "on" | "off" = "off", evalProxy: "on" | "off" = "off", queryRoutesOn = false, evalShimRenamer: "on" | "off" = "off", evalRewrite: "on" | "off" = "off", evalSentinel: "on" | "off" = "off", perfStack: "on" | "off" = "off", ancPath = "", rawFrame: "on" | "off" = "off"): string {
+export function initScript(dest: string, fpScript: string | null, locationOrigin: "native" | "virtual" = "native", evalShim: "on" | "off" = "off", evalProxy: "on" | "off" = "off", queryRoutesOn = false, evalShimRenamer: "on" | "off" = "off", evalRewrite: "on" | "off" = "off", evalSentinel: "on" | "off" = "off", perfStack: "on" | "off" = "off", ancPath = "", rawFrame: "on" | "off" = "off", top: { js: string; url: string; origin: string } | null = null): string {
   const virtualPath = vPath(dest);
   let hash = "";
   try {
@@ -96,7 +96,16 @@ export function initScript(dest: string, fpScript: string | null, locationOrigin
 
     }
   }
+  const topScript = top
+    ? `<script>(function(){var o=${JSON.stringify(top.origin)},u=${JSON.stringify(top.url)};` +
+      `try{var d=Object.getOwnPropertyDescriptor(Location.prototype,"href"),s=d&&d.set;` +
+      `window.__zlTopExit=function(){try{if(s){s.call(location,o+"/?zlTopClear=1")}else{location.replace(o+"/?zlTopClear=1")}}catch(e){}};` +
+      `window.__zlTopUrl=u}catch(e){}` +
+      `try{${top.js}}catch(e){}` +
+      `})();</script>`
+    : "";
   return (
+    topScript +
     `<script>window.__ZL=${JSON.stringify(init)};</script>` +
     fragmentFix +
     `<script>${SPA404_WATCHER}</script>` +

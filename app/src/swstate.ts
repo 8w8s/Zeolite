@@ -540,3 +540,11 @@ export function getTopSite(): string | null {
 export function setTopSite(url: string | null): void {
   topSiteUrl = url !== null && /^https?:\/\//i.test(url) ? url : null;
 }
+
+let topChromeCode: string | null = null;
+export function getTopChrome(): string | null {
+  return topChromeCode;
+}
+export function setTopChrome(code: string | null): void {
+  topChromeCode = typeof code === "string" && code.length > 0 ? code.slice(0, 16384) : null;
+}

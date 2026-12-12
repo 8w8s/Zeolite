@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 
 import { siteRules, ruleFor, type SiteRule, type LocationPolicy } from "./siteconfig";
-import { getFpProfile, queryRoutesEnabled, siteProfileFor } from "./swstate";
+import { getFpProfile, getTopChrome, getTopSite, queryRoutesEnabled, siteProfileFor } from "./swstate";
 import { recordDocumentLocationReads, resolveLocationPolicy } from "./location-targeting";
 import { DIAG } from "./diag";
 import { streamAlive, streamDone } from "./streams-alive";
@@ -253,6 +253,14 @@ export function rewriteStream(
   const encoder = new TextEncoder();
   const modP = rewriter();
 
+  /* Top-level chrome rides only the top-site document (never frames). */
+  const topArg = () => {
+    const url = getTopSite();
+    const js = url !== null && !frame ? getTopChrome() : null;
+    const origin = typeof self !== "undefined" && self.location ? self.location.origin : "";
+    return js && origin ? { js, url, origin } : null;
+  };
+
   let upstream: ReadableStreamDefaultReader<Uint8Array> | null = null;
   let cancelled = false;
   return new ReadableStream<Uint8Array>({
@@ -262,7 +270,7 @@ export function rewriteStream(
 
         await deps!.routeReady();
 
-        const init = injectInit ? initScript(base, deps!.fpScript() ?? (await deps!.siteScript(base)), rule.locationOrigin, rule.evalShim, (rule.evalShim === "on" || rule.evalShimProxy === "on") && bscframeDoc(base) ? "on" : "off", queryRoutesEnabled(), rule.evalShimRenamer, rule.evalRewrite, rule.evalRewrite === "on" && bscframeDoc(base) ? "on" : "off", rule.perfStack ?? "off", ancPath, rule.rawFrame) + cosmeticStyle : "";
+        const init = injectInit ? initScript(base, deps!.fpScript() ?? (await deps!.siteScript(base)), rule.locationOrigin, rule.evalShim, (rule.evalShim === "on" || rule.evalShimProxy === "on") && bscframeDoc(base) ? "on" : "off", queryRoutesEnabled(), rule.evalShimRenamer, rule.evalRewrite, rule.evalRewrite === "on" && bscframeDoc(base) ? "on" : "off", rule.perfStack ?? "off", ancPath, rule.rawFrame, topArg()) + cosmeticStyle : "";
 
         if (injectInit && traceId) {
           const globalFp = getFpProfile();
