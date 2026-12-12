@@ -289,7 +289,7 @@ export async function bootExtension(
               '"use strict";\n' +
                 new TextDecoder().decode(bytes),
             );
-            evalFn(
+            evalFn.call(sandboxSelf, 
               ctx.api.browser,
               ctx.api.chrome,
               sandboxSelf,
@@ -318,7 +318,8 @@ export async function bootExtension(
     g.browser = ctx.api.browser;
     g.chrome = ctx.api.chrome;
     try {
-      fn(ctx.api.browser, ctx.api.chrome, sandboxSelf, docStub, sandboxSelf);
+      // top-level this must be the worker global
+      fn.call(sandboxSelf, ctx.api.browser, ctx.api.chrome, sandboxSelf, docStub, sandboxSelf);
     } finally {
       if (prevBrowser === undefined) delete g.browser;
       else g.browser = prevBrowser;
