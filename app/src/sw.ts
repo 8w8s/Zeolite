@@ -197,7 +197,8 @@ self.addEventListener("fetch", (e) => {
           e.respondWith(Response.redirect(new URL(scopePath, tu.origin).href, 302));
           return;
         }
-        const routeUrl = new URL(currentPrefix() + encodeDest(ts), tu.origin);
+        // encodeDest already carries the prefix
+        const routeUrl = new URL(encodeDest(ts), tu.origin);
         // navigate-mode requests cannot be cloned via ctor
         const navReq = new Request(routeUrl.href, {
           method: e.request.method,
