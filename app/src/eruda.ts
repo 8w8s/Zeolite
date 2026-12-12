@@ -8,6 +8,21 @@ export interface ErudaResult {
   error?: string;
 }
 
+const ERUDA_CODE_CAP = 4 * 1024 * 1024;
+
+let erudaSource: Promise<string | null> | null = null;
+function loadErudaSource(): Promise<string | null> {
+  erudaSource ??= fetch(new URL("/eruda.js", self.location.href))
+    .then((r) => (r.ok ? r.text() : null))
+    .then((t) => (t && t.length <= ERUDA_CODE_CAP ? t : null))
+    .catch(() => null);
+  return erudaSource;
+}
+
+export function erudaResetForTests(): void {
+  erudaSource = null;
+}
+
 function proxiedClientOk(url: string): boolean {
   try {
     const u = new URL(url);
@@ -51,9 +66,12 @@ async function resolveErudaClient(clientId: string, url: string): Promise<Client
   return live.length === 1 ? live[0] : null;
 }
 
-/* zl:eruda: relay an eruda load/toggle into one proxied page. The page
-   bridge (bootstrap/eruda.ts) is the only handler that believes
-   zl:erudaCtl, and only from the controlling worker. */
+/* zl:eruda: ship the eruda bundle to one proxied page. The page shim
+   rewrites URL assignments in proxied documents, so a <script src>
+   would resolve against the virtual site; instead the worker fetches
+   /eruda.js itself (same origin, no shims in the worker realm) and
+   sends the code, exactly like the domInspect bridge does. The page
+   bridge (bootstrap/eruda.ts) evals it or inlines it, then inits. */
 export async function erudaToggle(
   clientId: string,
   url: string,
@@ -61,7 +79,8 @@ export async function erudaToggle(
 ): Promise<ErudaResult> {
   const client = await resolveErudaClient(clientId, url);
   if (!client) return { ok: false, error: "no live proxied client for the target" };
-  const src = new URL("/eruda.js", self.location.origin).href;
+  const code = await loadErudaSource();
+  if (code === null) return { ok: false, error: "eruda.js unavailable on the engine origin" };
   return new Promise<ErudaResult>((resolve) => {
     const mc = new MessageChannel();
     let done = false;
@@ -78,7 +97,7 @@ export async function erudaToggle(
       finish(d && typeof d === "object" ? d : { ok: false, error: "bad page reply" });
     };
     try {
-      client.postMessage({ type: "zl:erudaCtl", src }, [mc.port2]);
+      client.postMessage({ type: "zl:erudaCtl", code }, [mc.port2]);
     } catch {
       finish({ ok: false, error: "postMessage failed" });
     }

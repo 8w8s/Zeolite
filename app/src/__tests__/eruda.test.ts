@@ -69,11 +69,12 @@ vi.mock("../transform", () => ({
 
 
 import { applyEruda } from "../bootstrap/eruda";
-import { erudaToggle } from "../eruda";
+import { erudaResetForTests, erudaToggle } from "../eruda";
 import { CORE_CONTROL_TYPES } from "../control";
 
 const ORIGIN = "https://w.example.org";
 const PANE_URL = ORIGIN + "/j/someRoute";
+const ERUDA_SRC = "/*! eruda v3.4.1 */ window.eruda={init(){},toggle(){}};";
 
 interface FakeClient {
   id: string;
@@ -104,9 +105,12 @@ function setSelf(clients: { get?: unknown; matchAll?: unknown }): void {
 
 describe("engine half: zl:eruda relay", () => {
   beforeEach(() => {
+    erudaResetForTests();
     setSelf({ get: vi.fn(async () => null), matchAll: vi.fn(async () => []) });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(ERUDA_SRC, { status: 200 })));
   });
   afterEach(() => {
+    erudaResetForTests();
     vi.unstubAllGlobals();
   });
 
@@ -114,10 +118,10 @@ describe("engine half: zl:eruda relay", () => {
     expect(CORE_CONTROL_TYPES.has("zl:eruda")).toBe(true);
   });
 
-  it("relays zl:erudaCtl to the client resolved by url and returns its reply", async () => {
-    const pane = fakePane((m, port) => {
+  it("ships the eruda code to the client resolved by url and returns its reply", async () => {
+    const pane = fakePane((m) => {
       if (m.type === "zl:erudaCtl") {
-        expect(m.src).toBe(ORIGIN + "/eruda.js");
+        expect(m.code).toBe(ERUDA_SRC);
         return { ok: true, state: "loaded" };
       }
       return null;
@@ -137,7 +141,7 @@ describe("engine half: zl:eruda relay", () => {
     expect(await erudaToggle("client-a", "", 500)).toEqual({ ok: true, state: "toggled" });
   });
 
-  it("refuses a cross-origin url and answers timeout when the page stays silent", async () => {
+  it("refuses a cross-origin url, answers timeout when the page stays silent, and fails when eruda.js is missing", async () => {
     setSelf({ matchAll: vi.fn(async () => [] as unknown as Client[]) });
     expect(await erudaToggle("", "https://evil.example/j/x", 200)).toEqual({ ok: false, error: "no live proxied client for the target" });
     const silent = fakePane(() => null);
@@ -145,6 +149,9 @@ describe("engine half: zl:eruda relay", () => {
     const r = await erudaToggle("", "", 120);
     expect(r.ok).toBe(false);
     expect(r.error).toContain("did not answer");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 404 })));
+    erudaResetForTests();
+    expect(await erudaToggle("", "", 200)).toEqual({ ok: false, error: "eruda.js unavailable on the engine origin" });
   });
 
   it("falls back to the single live proxied page when no target is given", async () => {
@@ -166,7 +173,7 @@ describe("page half: bootstrap eruda shim", () => {
     scripts: Array<Record<string, unknown>>;
     controller: unknown;
   }
-  function makeRealm(): Realm {
+  function makeRealm(opts?: { evalThrows?: boolean }): Realm {
     const controller = { id: "ctl" };
     const listeners: Array<(ev: MessageEvent) => void> = [];
     const scripts: Array<Record<string, unknown>> = [];
@@ -199,6 +206,8 @@ describe("page half: bootstrap eruda shim", () => {
       setTimeout: (f: () => void, _ms: number) => setTimeout(f, 0),
       clearTimeout: (t: unknown) => clearTimeout(t as Parameters<typeof clearTimeout>[0]),
     };
+    if (opts?.evalThrows) w.eval = () => { throw new Error("CSP"); };
+    else w.eval = (code: string) => { (w as { evaled?: string }).evaled = code; w.eruda = { init: () => { (w as { inited?: boolean }).inited = true; }, toggle: () => {} }; };
     applyEruda(w);
     return { w, listener: listeners[0], scripts, controller };
   }
@@ -213,10 +222,10 @@ describe("page half: bootstrap eruda shim", () => {
   it("ignores messages that are not from the controller or not erudaCtl", () => {
     const r = makeRealm();
     const port = makePort();
-    fire(r, { type: "zl:erudaCtl", src: ORIGIN + "/eruda.js" }, { id: "not-ctl" }, port);
+    fire(r, { type: "zl:erudaCtl", code: ERUDA_SRC }, { id: "not-ctl" }, port);
     fire(r, { type: "zl:other" }, r.controller, port);
     expect(port.posted).toEqual([]);
-    expect(r.scripts).toEqual([]);
+    expect((r.w as { evaled?: string }).evaled).toBeUndefined();
   });
 
   it("toggles when eruda is already present", () => {
@@ -224,41 +233,50 @@ describe("page half: bootstrap eruda shim", () => {
     let toggled = 0;
     r.w.eruda = { toggle: () => { toggled += 1; }, init: () => {} };
     const port = makePort();
-    fire(r, { type: "zl:erudaCtl", src: ORIGIN + "/eruda.js" }, r.controller, port);
+    fire(r, { type: "zl:erudaCtl", code: ERUDA_SRC }, r.controller, port);
     expect(toggled).toBe(1);
     expect(port.posted).toEqual([{ ok: true, state: "toggled" }]);
+    expect((r.w as { evaled?: string }).evaled).toBeUndefined();
+  });
+
+  it("evals the shipped code, inits on register and reports loaded", () => {
+    const r = makeRealm();
+    const port = makePort();
+    fire(r, { type: "zl:erudaCtl", code: ERUDA_SRC }, r.controller, port);
+    expect((r.w as { evaled?: string }).evaled).toBe(ERUDA_SRC);
+    expect((r.w as { inited?: boolean }).inited).toBe(true);
+    expect(port.posted).toEqual([{ ok: true, state: "loaded" }]);
     expect(r.scripts).toEqual([]);
   });
 
-  it("injects the script, inits on load and reports loaded", () => {
-    const r = makeRealm();
+  it("falls back to an inline script when eval is blocked, and reports loaded", () => {
+    const r = makeRealm({ evalThrows: true });
     const port = makePort();
-    fire(r, { type: "zl:erudaCtl", src: ORIGIN + "/eruda.js" }, r.controller, port);
+    fire(r, { type: "zl:erudaCtl", code: ERUDA_SRC }, r.controller, port);
     expect(r.scripts.length).toBe(1);
-    const s = r.scripts[0] as { attrs: Record<string, string>; src: string; onload: (() => void) | null };
+    const s = r.scripts[0] as { attrs: Record<string, string>; textContent: string; onload: (() => void) | null };
     expect(s.attrs["data-zl-eruda"]).toBe("1");
-    expect(s.src).toBe("/eruda.js");
+    expect(s.textContent).toBe(ERUDA_SRC);
     r.w.eruda = { init: () => { (r.w as { inited?: boolean }).inited = true; } };
     s.onload!();
     expect((r.w as { inited?: boolean }).inited).toBe(true);
     expect(port.posted).toEqual([{ ok: true, state: "loaded" }]);
   });
 
-  it("rejects a cross-origin src and keeps the default", () => {
-    const r = makeRealm();
+  it("reports failure when the inline script is blocked (CSP)", () => {
+    const r = makeRealm({ evalThrows: true });
     const port = makePort();
-    fire(r, { type: "zl:erudaCtl", src: "https://evil.example/eruda.js" }, r.controller, port);
-    const s = r.scripts[0] as { src: string };
-    expect(s.src).toBe("/eruda.js");
-  });
-
-  it("reports failure when the script errors (CSP)", () => {
-    const r = makeRealm();
-    const port = makePort();
-    fire(r, { type: "zl:erudaCtl", src: ORIGIN + "/eruda.js" }, r.controller, port);
+    fire(r, { type: "zl:erudaCtl", code: ERUDA_SRC }, r.controller, port);
     const s = r.scripts[0] as { onerror: (() => void) | null };
     s.onerror!();
     expect(port.posted.length).toBe(1);
     expect((port.posted[0] as { ok: boolean }).ok).toBe(false);
+  });
+
+  it("errors when the message carries no code", () => {
+    const r = makeRealm();
+    const port = makePort();
+    fire(r, { type: "zl:erudaCtl" }, r.controller, port);
+    expect(port.posted).toEqual([{ ok: false, error: "no eruda code in zl:erudaCtl" }]);
   });
 });
