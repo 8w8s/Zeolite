@@ -211,8 +211,10 @@ describe("embedder popup routing (#416)", () => {
       { lb: "navigate", data: expect.objectContaining({ href: "https://accounts.example/login", newTab: true, clientId: "client-one", name: "" }) }, "https://app.example");
     expect(e.nativeOpen).not.toHaveBeenCalled();
   });
-  it("preserves standalone fallback after an explicit no-embedder reply", async () => {
+  it("keeps a framed popup in the app when the worker reports no embedder (#323)", async () => {
     const e = setup(); e.open("https://site.example/next"); await e.register(null);
-    expect(e.nativeOpen).toHaveBeenCalledTimes(1); expect(e.parent.postMessage).not.toHaveBeenCalled();
+    expect(e.nativeOpen).not.toHaveBeenCalled();
+    expect(e.parent.postMessage).toHaveBeenCalledWith(
+      { lb: "navigate", data: { href: "https://site.example/next", newTab: true } }, "*");
   });
 });
