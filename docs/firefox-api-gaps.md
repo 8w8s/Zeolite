@@ -12,10 +12,10 @@ ZL_UPDATE_GAPS_DOC=1 npx vitest run src/extensions/__tests__/gaps-doc.test.ts   
 
 ## Summary
 
-- Mounted namespaces: **26** (232 members), the union of the action-family fixtures
+- Mounted namespaces: **26** (241 members), the union of the action-family fixtures
 - Firefox namespaces not mounted: **37**, each with its honest reason
 - Mounted namespaces with member-level gaps: **18**
-- Engine extras (mounted members Firefox does not have): **4**, each justified in COMPAT
+- Engine extras (mounted members Firefox does not have): **13**, each justified in COMPAT
 
 The wave issues #517-#524 diff against this baseline; a namespace that gains an implementation removes its reason from `FIREFOX_UNMOUNTED_REASONS` and this document regenerates with it gone.
 
@@ -174,6 +174,15 @@ The wave issues #517-#524 diff against this baseline; a namespace that gains an 
 | `declarativeNetRequest.getMatchedRules` | Chrome's DNR feedback surface, mounted only with the declarativeNetRequestFeedback permission; Firefox has no DNR debug surface |
 | `declarativeNetRequest.onRuleMatchedDebug` | Chrome's DNR feedback event, gated and bounded exactly like getMatchedRules; Firefox has no DNR debug surface |
 | `management.uninstall` | Chrome parity: Firefox never implemented management.uninstall (MDN marks it unsupported there); the engine uninstalls behind the 'management' permission |
+| `webRequest.OnAuthRequiredOptions` | Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings |
+| `webRequest.OnBeforeRedirectOptions` | Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings |
+| `webRequest.OnBeforeRequestOptions` | Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings |
+| `webRequest.OnBeforeSendHeadersOptions` | Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings |
+| `webRequest.OnCompletedOptions` | Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings |
+| `webRequest.OnErrorOccurredOptions` | Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings |
+| `webRequest.OnHeadersReceivedOptions` | Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings |
+| `webRequest.OnResponseStartedOptions` | Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings |
+| `webRequest.OnSendHeadersOptions` | Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings |
 
 ## Mounted surface
 
@@ -203,5 +212,5 @@ The wave issues #517-#524 diff against this baseline; a namespace that gains an 
 | `tabs` | `TAB_ID_NONE` (constant), `create` (method), `duplicate` (method), `executeScript` (method), `get` (method), `getCurrent` (method), `highlight` (method), `insertCSS` (method), `onActivated` (event), `onCreated` (event), `onRemoved` (event), `onUpdated` (event), `query` (method), `remove` (method), `removeCSS` (method), `sendMessage` (method), `update` (method) |
 | `topSites` | `get` (method) |
 | `webNavigation` | `onBeforeNavigate` (event), `onCommitted` (event), `onCompleted` (event), `onDOMContentLoaded` (event) |
-| `webRequest` | `MAX_HANDLER_BEHAVIOR_CHANGED_CALLS_PER_10_MINUTES` (constant), `handlerBehaviorChanged` (method), `onBeforeRedirect` (event), `onBeforeRequest` (event), `onBeforeSendHeaders` (event), `onCompleted` (event), `onErrorOccurred` (event), `onHeadersReceived` (event), `onResponseStarted` (event), `onSendHeaders` (event) |
+| `webRequest` | `MAX_HANDLER_BEHAVIOR_CHANGED_CALLS_PER_10_MINUTES` (constant), `OnAuthRequiredOptions` (constant), `OnBeforeRedirectOptions` (constant), `OnBeforeRequestOptions` (constant), `OnBeforeSendHeadersOptions` (constant), `OnCompletedOptions` (constant), `OnErrorOccurredOptions` (constant), `OnHeadersReceivedOptions` (constant), `OnResponseStartedOptions` (constant), `OnSendHeadersOptions` (constant), `handlerBehaviorChanged` (method), `onBeforeRedirect` (event), `onBeforeRequest` (event), `onBeforeSendHeaders` (event), `onCompleted` (event), `onErrorOccurred` (event), `onHeadersReceived` (event), `onResponseStarted` (event), `onSendHeaders` (event) |
 | `windows` | `WINDOW_ID_CURRENT` (constant), `WINDOW_ID_NONE` (constant), `get` (method), `getAll` (method), `getCurrent` (method), `getLastFocused` (method), `onFocusChanged` (event) |

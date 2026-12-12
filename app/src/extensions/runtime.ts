@@ -873,6 +873,7 @@ export function buildApi(
           "responseHeaders",
           "requestBody",
           "asyncBlocking",
+          "extraHeaders",
         ]);
         const reg = (kind: WrKind) => {
           const offs = new Map<unknown, () => void>();
@@ -932,6 +933,16 @@ export function buildApi(
           onResponseStarted: reg("responseStarted"),
           onCompleted: reg("completed"),
           onErrorOccurred: reg("errorOccurred"),
+          // On*Options enums; VM reads EXTRA_HEADERS top-level
+          OnBeforeRequestOptions: { BLOCKING: "blocking", REQUEST_BODY: "requestBody", EXTRA_HEADERS: "extraHeaders" },
+          OnBeforeSendHeadersOptions: { REQUEST_HEADERS: "requestHeaders", BLOCKING: "blocking", EXTRA_HEADERS: "extraHeaders" },
+          OnSendHeadersOptions: { REQUEST_HEADERS: "requestHeaders", EXTRA_HEADERS: "extraHeaders" },
+          OnHeadersReceivedOptions: { BLOCKING: "blocking", RESPONSE_HEADERS: "responseHeaders", EXTRA_HEADERS: "extraHeaders" },
+          OnAuthRequiredOptions: { RESPONSE_HEADERS: "responseHeaders", BLOCKING: "blocking", ASYNC_BLOCKING: "asyncBlocking", EXTRA_HEADERS: "extraHeaders" },
+          OnResponseStartedOptions: { RESPONSE_HEADERS: "responseHeaders", EXTRA_HEADERS: "extraHeaders" },
+          OnBeforeRedirectOptions: { RESPONSE_HEADERS: "responseHeaders", EXTRA_HEADERS: "extraHeaders" },
+          OnCompletedOptions: { RESPONSE_HEADERS: "responseHeaders", EXTRA_HEADERS: "extraHeaders" },
+          OnErrorOccurredOptions: { EXTRA_HEADERS: "extraHeaders" },
           MAX_HANDLER_BEHAVIOR_CHANGED_CALLS_PER_10_MINUTES: 20,
           handlerBehaviorChanged: (): Promise<void> => {
             const now = Date.now();

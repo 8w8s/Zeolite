@@ -131,6 +131,17 @@ export const ENGINE_EXTRA_MEMBERS: Record<string, Record<string, { reason: strin
       compatKey: "management.*",
     },
   },
+  webRequest: {
+    OnAuthRequiredOptions: { reason: "Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings", compatKey: "webRequest.*" },
+    OnBeforeRedirectOptions: { reason: "Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings", compatKey: "webRequest.*" },
+    OnBeforeRequestOptions: { reason: "Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings", compatKey: "webRequest.*" },
+    OnBeforeSendHeadersOptions: { reason: "Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings", compatKey: "webRequest.*" },
+    OnCompletedOptions: { reason: "Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings", compatKey: "webRequest.*" },
+    OnErrorOccurredOptions: { reason: "Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings", compatKey: "webRequest.*" },
+    OnHeadersReceivedOptions: { reason: "Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings", compatKey: "webRequest.*" },
+    OnResponseStartedOptions: { reason: "Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings", compatKey: "webRequest.*" },
+    OnSendHeadersOptions: { reason: "Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings", compatKey: "webRequest.*" },
+  },
 };
 
 export const FIREFOX_MEMBER_GAP_REASONS: Record<string, string> = {

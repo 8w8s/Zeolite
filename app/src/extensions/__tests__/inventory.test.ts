@@ -191,6 +191,15 @@ describe("Firefox API inventory conformance (#516 slice 2)", () => {
       "declarativeNetRequest.getMatchedRules",
       "declarativeNetRequest.onRuleMatchedDebug",
       "management.uninstall",
+      "webRequest.OnAuthRequiredOptions",
+      "webRequest.OnBeforeRedirectOptions",
+      "webRequest.OnBeforeRequestOptions",
+      "webRequest.OnBeforeSendHeadersOptions",
+      "webRequest.OnCompletedOptions",
+      "webRequest.OnErrorOccurredOptions",
+      "webRequest.OnHeadersReceivedOptions",
+      "webRequest.OnResponseStartedOptions",
+      "webRequest.OnSendHeadersOptions",
     ]);
   });
 
@@ -232,6 +241,15 @@ describe("Firefox API inventory conformance (#516 slice 2)", () => {
       "declarativeNetRequest.getMatchedRules",
       "declarativeNetRequest.onRuleMatchedDebug",
       "management.uninstall",
+      "webRequest.OnAuthRequiredOptions",
+      "webRequest.OnBeforeRedirectOptions",
+      "webRequest.OnBeforeRequestOptions",
+      "webRequest.OnBeforeSendHeadersOptions",
+      "webRequest.OnCompletedOptions",
+      "webRequest.OnErrorOccurredOptions",
+      "webRequest.OnHeadersReceivedOptions",
+      "webRequest.OnResponseStartedOptions",
+      "webRequest.OnSendHeadersOptions",
     ]);
   });
 });
