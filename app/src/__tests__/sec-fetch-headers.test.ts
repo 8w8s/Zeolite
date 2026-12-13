@@ -48,7 +48,7 @@ describe("secFetchHeaders", () => {
       "iframe",
       true,
     );
-    expect(sf.site).toBe("cross-site");
+    expect(sf.site).toBe("same-site");
     expect(sf.mode).toBe("navigate");
     expect(sf.dest).toBe("document");
     expect(sf.user).toBeUndefined();

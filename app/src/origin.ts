@@ -7,12 +7,39 @@ export interface VirtualOriginHeaders {
   secFetchSite?: "same-origin" | "same-site" | "cross-site";
 }
 
-function sameSite(a: string, b: string): boolean {
+// #790: "same-site" is a registrable-domain (eTLD+1) comparison, not a label
+// suffix match. accounts.google.com and play.google.com share google.com, so
+// Chrome reports same-site for that pair; the suffix test reported cross-site
+// for every pair of sibling subdomains, which no browser emits.
+const MULTI_LABEL_SUFFIXES = new Set([
+  "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk", "net.uk", "sch.uk",
+  "com.au", "net.au", "org.au", "edu.au", "gov.au", "id.au",
+  "co.jp", "ne.jp", "or.jp", "ac.jp", "go.jp",
+  "co.nz", "net.nz", "org.nz", "govt.nz",
+  "co.za", "org.za", "net.za",
+  "co.in", "net.in", "org.in",
+  "co.kr", "or.kr",
+  "com.br", "net.br", "org.br",
+  "com.cn", "net.cn", "org.cn",
+  "com.mx", "com.ar", "com.tr", "com.tw", "com.hk", "com.sg", "com.my",
+  "github.io", "gitlab.io", "pages.dev", "workers.dev", "vercel.app",
+  "netlify.app", "onrender.com", "herokuapp.com", "appspot.com", "web.app",
+  "firebaseapp.com", "blogspot.com", "cloudfront.net", "s3.amazonaws.com",
+]);
 
-  a = a.endsWith(".") ? a.slice(0, -1) : a;
-  b = b.endsWith(".") ? b.slice(0, -1) : b;
-  if (a === b) return true;
-  return a.endsWith("." + b) || b.endsWith("." + a);
+function registrableDomain(host: string): string {
+  const h = host.toLowerCase().replace(/\.$/, "");
+  if (h === "" || /^[0-9.]+$/.test(h) || h.includes(":")) return h;
+  const labels = h.split(".");
+  if (labels.length <= 2) return h;
+  const last2 = labels.slice(-2).join(".");
+  if (MULTI_LABEL_SUFFIXES.has(last2)) return labels.slice(-3).join(".");
+  return last2;
+}
+
+function sameSite(a: string, b: string): boolean {
+  const ra = registrableDomain(a);
+  return ra !== "" && ra === registrableDomain(b);
 }
 
 function engineOriginOf(): string {
