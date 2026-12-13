@@ -35,6 +35,7 @@ vi.mock("../transport", () => ({
 import { classifyRtype, forwardedHeaders, handleFetch, mergeRouteSearch, pageCacheMatch, pageCacheStore, reqDest, scheduleJarClientPrune, stripCrossOriginHopHeaders, withDeadline } from "../request";
 import { setFingerprint, setSiteEnabled } from "../swstate";
 import { establishContext, resolveRelative } from "../vctx";
+import { DIAG } from "../diag";
 import { VCTX } from "../swstate";
 import { b64uDecodeText, b64uEncode, decodeClientUrl, decodeNavHandle, encodeDestLegacy, setScheme } from "../codec";
 
@@ -1130,9 +1131,9 @@ describe("forwardedHeaders wave-4 wire parity", () => {
     expect(forwardedHeaders(req("cors"), "https://a.example/x", "https://a.example/").get("priority")).toBe("u=1, i");
   });
 
-  it("does not invent accept-language when the physical request has none", () => {
+  it("invents the default accept-language because no real browser omits it (#843)", () => {
     const out = forwardedHeaders(req("navigate"), "https://accounts.google.com/", undefined);
-    expect(out.get("accept-language")).toBe(null);
+    expect(out.get("accept-language")).toBe("en-US,en;q=0.9");
   });
 
   it("still forwards a physical accept-language and a profile's languages", () => {
@@ -1260,5 +1261,152 @@ describe("#843: accept-encoding is the full Chrome set on rewrite-required desti
     expect(forwardedHeaders(mk("document", hDoc), "https://site.example/", "https://site.example/").get("accept-encoding")).toBe(acceptEncodingValue());
     const hImg = new Headers({ "accept-encoding": "gzip" });
     expect(forwardedHeaders(mk("image", hImg), "https://site.example/x.png", "https://site.example/").get("accept-encoding")).toBe("gzip");
+  });
+});
+
+describe("outgoing Accept-Language (#843)", () => {
+  const ORIGIN = "https://w.example.org";
+  const mkEvent = (routeUrl: string, clientId: string, mode: string, destination: string) => {
+    const armed: Promise<Response>[] = [];
+    const ev = {
+      request: {
+        url: routeUrl,
+        method: "GET",
+        mode,
+        destination,
+        credentials: "same-origin",
+        referrer: "",
+        body: null,
+        headers: new Headers(),
+      },
+      clientId,
+      resultingClientId: clientId + "-new",
+      respondWith: (p: Promise<Response>) => void armed.push(p),
+      waitUntil: () => {},
+    } as unknown as FetchEvent;
+    return { ev, armed };
+  };
+
+  beforeEach(() => {
+    transportMock.calls = 0;
+    transportMock.urls = [];
+    transportMock.queue = [];
+    transportMock.inits = [];
+    vi.stubGlobal("self", {
+      location: { origin: ORIGIN },
+      registration: { scope: ORIGIN + "/" },
+      clients: { get: async () => null },
+    });
+    vi.stubGlobal("caches", {
+      open: async () => {
+        throw new Error("no cache storage");
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("sends Accept-Language even with no fingerprint profile installed", async () => {
+    setFingerprint(null);
+    transportMock.queue = [new Response("ok", { headers: { "content-type": "text/plain" } })];
+    const { ev, armed } = mkEvent(ORIGIN + encodeDestLegacy("https://site.example/app.js"), "al-843", "cors", "script");
+    handleFetch(ev);
+    const served = await armed[0]!;
+    expect(served.status).toBe(200);
+    const h = transportMock.inits[0]!.headers!;
+    expect(h.get("accept-language")).toBe("en-US,en;q=0.9");
+  });
+
+  it("keeps a page-set Accept-Language on the wire", async () => {
+    setFingerprint(null);
+    transportMock.queue = [new Response("ok", { headers: { "content-type": "text/plain" } })];
+    const { ev, armed } = mkEvent(ORIGIN + encodeDestLegacy("https://site.example/app.js"), "al-843b", "cors", "script");
+    (ev.request as unknown as { headers: Headers }).headers = new Headers({ "accept-language": "nb-NO,nb;q=0.9" });
+    handleFetch(ev);
+    await armed[0]!;
+    const h = transportMock.inits[0]!.headers!;
+    expect(h.get("accept-language")).toBe("nb-NO,nb;q=0.9");
+  });
+});
+
+describe("challenge signal logging (#843)", () => {
+  const ORIGIN = "https://w.example.org";
+  const mkFetch = (target: string, clientId: string) => {
+    const armed: Promise<Response>[] = [];
+    const ev = {
+      request: {
+        url: ORIGIN + encodeDestLegacy(target),
+        method: "POST",
+        mode: "navigate",
+        destination: "document",
+        credentials: "include",
+        referrer: "",
+        body: "f.req=1",
+        headers: new Headers({ "content-type": "application/x-www-form-urlencoded;charset=utf-8" }),
+      },
+      clientId,
+      resultingClientId: clientId + "-new",
+      respondWith: (p: Promise<Response>) => void armed.push(p),
+      waitUntil: () => {},
+    } as unknown as FetchEvent;
+    return { ev, armed };
+  };
+
+  beforeEach(() => {
+    transportMock.calls = 0;
+    transportMock.urls = [];
+    transportMock.queue = [];
+    transportMock.inits = [];
+    vi.stubGlobal("self", {
+      location: { origin: ORIGIN },
+      registration: { scope: ORIGIN + "/" },
+      clients: { get: async () => null },
+    });
+    vi.stubGlobal("caches", {
+      open: async () => {
+        throw new Error("no cache storage");
+      },
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("flags a batchexecute response that carries an error tag, body intact", async () => {
+    const spy = vi.spyOn(DIAG, "emit");
+    transportMock.queue = [
+      new Response(')]}\'\n[["er",null,null,"denied"]]', {
+        headers: { "content-type": "application/json; charset=utf-8" },
+      }),
+    ];
+    const { ev, armed } = mkFetch(
+      "https://accounts.google.com/v3/signin/_/AccountsSignInUi/data/batchexecute?rpcids=MI613e",
+      "sig-843",
+    );
+    handleFetch(ev);
+    const served = await armed[0]!;
+    expect(served.status).toBe(200);
+    expect(await served.text()).toContain("denied");
+    await vi.waitFor(() => {
+      const rows = spy.mock.calls.map((c) => c[0]).filter((e) => e.category === "CHALLENGE" && /batchexecute/.test(String(e.message)));
+      expect(rows.some((r) => r.severity === "warning" && /flags/.test(String(r.message)))).toBe(true);
+    });
+    spy.mockRestore();
+  });
+
+  it("names a BotGuard collector load so its absence is visible", async () => {
+    const spy = vi.spyOn(DIAG, "emit");
+    transportMock.queue = [new Response("js", { headers: { "content-type": "text/javascript" } })];
+    const { ev, armed } = mkFetch("https://www.gstatic.com/identity/boq/scui/mp-fm/2026/fmmp_assets.js", "sig-843b");
+    handleFetch(ev);
+    await armed[0]!;
+    await vi.waitFor(() => {
+      const rows = spy.mock.calls.map((c) => c[0]).filter((e) => e.category === "CHALLENGE" && /scui/.test(String(e.message)));
+      expect(rows.length).toBeGreaterThan(0);
+    });
+    spy.mockRestore();
   });
 });
