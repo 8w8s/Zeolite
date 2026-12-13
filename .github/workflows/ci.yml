@@ -201,11 +201,11 @@ jobs:
           test -f app/dist/adblock_wasm_bg.wasm
           test -f app/dist/cookies_wasm_bg.wasm
           test -f app/dist/cosmetics-runtime.js
-      - name: Bootstrap size budget (must stay under 28 KiB minified)
+      - name: Bootstrap size budget (83 KiB, raised for native-surface masking)
         run: |
           SIZE=$(wc -c < app/dist/bootstrap.js)
           echo "bootstrap.js: $SIZE bytes"
-          if [ "$SIZE" -ge 81920 ]; then echo "::error::BOOTSTRAP $SIZE bytes (budget 81920)"; exit 1; fi
+          if [ "$SIZE" -ge 84992 ]; then echo "::error::BOOTSTRAP $SIZE bytes (budget 84992)"; exit 1; fi
       - name: Finder size budget (must stay under 4 KiB minified)
         run: |
           SIZE=$(wc -c < app/dist/finder.js)

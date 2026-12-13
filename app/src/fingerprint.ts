@@ -313,12 +313,20 @@ const PATCH_PRELUDE = `(function(){
 "use strict";
 var zlRTS = Function.prototype.toString;
 var zlSeen = new WeakMap();
-Function.prototype.toString = function () {
+Function.prototype.toString = ({ toString() {
   var s = zlSeen.get(this);
   return s === undefined ? zlRTS.call(this) : s;
-};
+} }).toString;
 zlSeen.set(Function.prototype.toString, "function toString() { [native code] }");
 function zlNat(fn, name) {
+  /* A method-shorthand wrapper has no prototype, throws on new, and takes
+     the exact name; classes keep their own constructor shape. */
+  if (!/^class[\\s{]/.test(zlRTS.call(fn))) {
+    var orig = fn;
+    var m = ({ [name](...a) { return orig.apply(this, a); } })[name];
+    try { Object.defineProperty(m, "length", { value: orig.length, configurable: true }); } catch (e) {}
+    fn = m;
+  }
   zlSeen.set(fn, "function " + name + "() { [native code] }");
   return fn;
 }

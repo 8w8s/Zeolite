@@ -1,5 +1,6 @@
 import { NativeURL } from "./anchorshim";
 import { applyPerfStackShim } from "./perfstack";
+import { nativeProxy } from "./nativemask";
 
 function installAncestorStandIn(w: Record<string, unknown>, ancPath?: string): void {
   let zlWin: Record<string, unknown> | undefined;
@@ -389,12 +390,12 @@ export function applyEvalShim(
 
     if ((pageShim || evalProxy === "on") && tt && typeof tt.createPolicy === "function") {
       const natCP = tt.createPolicy.bind(tt);
-      const wrappedCP = new Proxy(tt.createPolicy, {
+      const wrappedCP = nativeProxy(tt.createPolicy, {
         apply(_target: unknown, _thisArg: unknown, args: unknown[]) {
           const policy = Reflect.apply(natCP, tt, args) as Record<string, unknown> | undefined;
           if (!policy || typeof policy.createScript !== "function") return policy;
           const natCS = (policy.createScript as (...a: unknown[]) => unknown).bind(policy);
-          const wrappedCS = new Proxy(policy.createScript, {
+          const wrappedCS = nativeProxy(policy.createScript, {
             apply(_t: unknown, _ia: unknown, csArgs: unknown[]) {
               const rg = w.__zlRG as ((js: string, frame?: boolean) => string) | undefined;
               const src = csArgs[0];
@@ -451,7 +452,7 @@ export function applyEvalShim(
         }
         return args.slice(0, -1).concat(renamed);
       };
-      const wrappedF = new Proxy(natF, {
+      const wrappedF = nativeProxy(natF, {
         apply(target: typeof natF, _thisArg: unknown, args: unknown[]) {
           const ra = renameFArgs(args);
           if (ra === args) return Reflect.apply(target, w, args);
@@ -491,7 +492,7 @@ export function applyEvalShim(
     installSentinelNative(w);
   }
   if (evalProxy !== "on") return;
-  const wrapped = new Proxy(nat, {
+  const wrapped = nativeProxy(nat, {
     apply(target: typeof nat, _thisArg: unknown, args: unknown[]) {
       const rg = w.__zlRG as
         | ((js: string, frame?: boolean, sentinel?: boolean) => string)

@@ -1,3 +1,4 @@
+import { nativeProxy } from "./nativemask";
 const KEY = Symbol.for("__zlLocation");
 
 export function applyLocMap(w: Record<string, unknown>): void {
@@ -41,7 +42,7 @@ export function applyLocMap(w: Record<string, unknown>): void {
     try {
       const native = holder[name] as ((t: unknown) => unknown) | undefined;
       if (typeof native !== "function") return;
-      const p = new Proxy(native, {
+      const p = nativeProxy(native, {
         apply(t, _th, args) {
           const out = Reflect.apply(t, undefined, args);
           return filtered(args[0]) && Array.isArray(out) ? out.filter(hide) : out;
@@ -58,7 +59,7 @@ export function applyLocMap(w: Record<string, unknown>): void {
     const R = w.Reflect as unknown as Record<string, unknown> | undefined;
     const ownKeys = R?.ownKeys as ((t: unknown) => unknown) | undefined;
     if (R && typeof ownKeys === "function") {
-      const p = new Proxy(ownKeys, {
+      const p = nativeProxy(ownKeys, {
         apply(t, _th, args) {
           const out = Reflect.apply(t, undefined, args);
           return filtered(args[0]) && Array.isArray(out)
@@ -72,7 +73,7 @@ export function applyLocMap(w: Record<string, unknown>): void {
       | ((t: unknown) => Record<string | symbol, unknown>)
       | undefined;
     if (typeof gopd === "function") {
-      const p = new Proxy(gopd, {
+      const p = nativeProxy(gopd, {
         apply(t, _th, args) {
           const out = Reflect.apply(t, undefined, args);
           if (out && typeof out === "object" && filtered(args[0])) {

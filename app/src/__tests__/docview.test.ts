@@ -95,4 +95,22 @@ describe("docview", () => {
     expect(r.read("URL")).toBe(first);
     expect(first).toBe(SITE.href);
   });
+
+  it("an element in the document reports the virtual baseURI too", () => {
+    const r = realm("virtual", SITE);
+    const el = Object.create(Object.getPrototypeOf(Object.getPrototypeOf(r.doc)));
+    el.ownerDocument = r.doc;
+    const proto = Object.getPrototypeOf(Object.getPrototypeOf(r.doc));
+    applyDocView(r.w);
+    const g = Object.getOwnPropertyDescriptor(proto, "baseURI")!.get!;
+    expect(g.call(el)).toBe("https://site.example/dir/page");
+    expect(g.call(Object.create(proto))).toBe(ENGINE + "/dir/page");
+  });
+
+  it("hides the embedding iframe like a foreign-origin embed", () => {
+    const r = realm("virtual", SITE);
+    Object.defineProperty(r.w, "frameElement", { configurable: true, enumerable: true, get: () => ({ tagName: "IFRAME" }) });
+    applyDocView(r.w);
+    expect(r.w.frameElement).toBeNull();
+  });
 });

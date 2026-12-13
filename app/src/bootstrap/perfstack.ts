@@ -1,3 +1,4 @@
+import { nativeProxy } from "./nativemask";
 import { decodePath, engineOwnedPath } from "../codec";
 
 type Relabel = (u: string) => string | null;
@@ -123,7 +124,7 @@ export function applyPerfStackShim(w: Record<string, unknown>): void {
         return (cb as (...a: unknown[]) => unknown).call(this, relabelList(list, relabel), obs);
       };
     };
-    const wrapped = new Proxy(PO as (...a: unknown[]) => unknown, {
+    const wrapped = nativeProxy(PO as (...a: unknown[]) => unknown, {
       construct(t, args) {
         args[0] = wrapCb(args[0]);
         return Reflect.construct(t, args);

@@ -1,3 +1,4 @@
+import { lookLike } from "./nativemask";
 type Facade = { href: string; origin: string; hostname: string };
 type Hit = { proto: object; d: PropertyDescriptor; get: (this: object) => unknown };
 
@@ -39,12 +40,12 @@ export function applyDocView(w: Record<string, unknown>): void {
   const strip = (u: string): string =>
     u.indexOf(natOrigin) === 0 ? u.slice(natOrigin.length) : "";
 
-  const patch = (key: string, value: (native: string) => string): void => {
+  const patch = (key: string, value: (native: string) => string, nodes = false): void => {
     const hit = find(Object.getPrototypeOf(doc) as object | null, key);
     if (!hit || hit.d.configurable !== true) return;
     const natGet = hit.get;
     try {
-      Object.defineProperty(hit.proto, key, {
+      const nd: PropertyDescriptor = {
         configurable: true,
         enumerable: hit.d.enumerable,
         get(this: object): string {
@@ -54,16 +55,19 @@ export function applyDocView(w: Record<string, unknown>): void {
           } catch {
             return zl.href;
           }
-          return this === doc ? value(nv) : nv;
+          const own = this === doc || (nodes && (this as Node).ownerDocument === doc);
+          return own ? value(nv) : nv;
         },
-      });
+      };
+      lookLike(nd.get as () => string, natGet);
+      Object.defineProperty(hit.proto, key, nd);
     } catch {
     }
   };
 
   patch("URL", () => zl.href);
   patch("documentURI", () => zl.href);
-  patch("baseURI", (nv) => zl.origin + (strip(nv) || "/"));
+  patch("baseURI", (nv) => zl.origin + (strip(nv) || "/"), true);
   patch("referrer", () => zl.origin + "/");
 
   const hit = find(Object.getPrototypeOf(doc) as object | null, "domain");
@@ -71,7 +75,7 @@ export function applyDocView(w: Record<string, unknown>): void {
     const natGet = hit.get;
     const natSet = hit.d.set as ((this: object, v: string) => void) | undefined;
     try {
-      Object.defineProperty(hit.proto, "domain", {
+      const dd: PropertyDescriptor = {
         configurable: true,
         enumerable: hit.d.enumerable,
         get(this: object): string {
@@ -90,8 +94,30 @@ export function applyDocView(w: Record<string, unknown>): void {
           } catch {
           }
         },
-      });
+      };
+      lookLike(dd.get as () => string, natGet);
+      if (natSet) lookLike(dd.set as (v: string) => void, natSet);
+      Object.defineProperty(hit.proto, "domain", dd);
     } catch {
     }
+  }
+
+  /* The shell frames the page from the same origin, so frameElement hands
+     back its iframe. A foreign-origin embed reads null; match that. isolation
+     reads the real one earlier in boot. */
+  try {
+    const fd = Object.getOwnPropertyDescriptor(w, "frameElement");
+    if (fd && fd.configurable && typeof fd.get === "function") {
+      const fe: PropertyDescriptor = {
+        configurable: true,
+        enumerable: fd.enumerable,
+        get(): null {
+          return null;
+        },
+      };
+      lookLike(fe.get as () => null, fd.get);
+      Object.defineProperty(w, "frameElement", fe);
+    }
+  } catch {
   }
 }

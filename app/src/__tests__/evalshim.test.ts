@@ -116,7 +116,8 @@ describe("applyEvalShim (#726)", () => {
     applyEvalShim(w, "virtual", "on", "on", vi.fn(() => Promise.resolve()));
     expect((w.eval as { name?: string }).name).toBe(native.name);
 
-    expect(String(w.eval)).toBe("function () { [native code] }");
+    // The wrapper prints exactly what the callee prints, not the bare Proxy form.
+    expect(String(w.eval)).toBe(String(native));
   });
 
   it("propagates a runtime throw from the renamed program without re-running the original (#726 run 16)", () => {

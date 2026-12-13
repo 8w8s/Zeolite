@@ -1,3 +1,4 @@
+import { lookLike } from "./nativemask";
 import { NAVP } from "./navguard";
 import { NativeURL } from "./anchorshim";
 import { swc } from "./siteid";
@@ -550,14 +551,16 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
         const d = Object.getOwnPropertyDescriptor(proto, key);
         if (!d || typeof d.get !== "function") return;
         const orig = d.get;
-        Object.defineProperty(proto, key, {
+        const nd: PropertyDescriptor = {
           configurable: true,
           enumerable: d.enumerable,
           get(this: unknown): string {
             const nat = String(orig.call(this));
             return nat.indexOf(origin) === 0 ? get() : nat;
           },
-        });
+        };
+        lookLike(nd.get as () => string, orig);
+        Object.defineProperty(proto, key, nd);
       } catch {
       }
     };
