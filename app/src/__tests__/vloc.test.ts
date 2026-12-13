@@ -871,6 +871,20 @@ describe("applyVloc virtual document surface (#843)", () => {
     expect(String(win.origin)).toBe("https://accounts.google.com");
   });
 
+  it("spoofs window.origin when it is an own accessor on the global (Chromium shape)", () => {
+    const { win } = makeDocWin("https://engine.host/j/abc123");
+    // Chromium defines origin on the window itself, not on Window.prototype.
+    Object.defineProperty(win, "origin", {
+      configurable: true,
+      enumerable: true,
+      get(): string {
+        return "https://engine.host";
+      },
+    });
+    applyVloc(win, "/v3/signin/identifier", "virtual");
+    expect(String(win.origin)).toBe("https://accounts.google.com");
+  });
+
   it("leaves the native document surface alone outside virtual-origin realms", () => {
     const { win, doc } = makeDocWin("https://engine.host/j/abc123");
     applyVloc(win, "/v3/signin/identifier");

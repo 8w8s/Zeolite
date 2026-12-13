@@ -566,6 +566,9 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
     over(dproto, "baseURI", () => vbaseOf());
     over(dproto, "referrer", () => vOrigin() + "/");
     over(wproto, "origin", () => vOrigin());
+    /* In Chromium window.origin is an own accessor on the global, which
+       shadows Window.prototype, so the prototype patch above never fires. */
+    over(w, "origin", () => vOrigin());
   }
 }
 export function applyAncLoc(w: Record<string, unknown>): void {
