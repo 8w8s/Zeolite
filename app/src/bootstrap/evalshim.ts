@@ -419,10 +419,21 @@ export function applyEvalShim(
               }
             },
           });
+          // Trusted Types methods are native brand-checked: calling an unbound
+          // `createScriptURL`/`createHTML` with the proxy as receiver throws
+          // "Illegal invocation" (gstatic AccountsSignInUi does exactly that),
+          // so bind every function value to the real policy and keep identity stable.
+          const boundByProp = new Map<string | symbol, unknown>();
           return new Proxy(policy, {
             get(pt: Record<string, unknown>, prop: string | symbol) {
               if (prop === "createScript") return wrappedCS;
-              return Reflect.get(pt, prop);
+              const cached = boundByProp.get(prop);
+              if (cached !== undefined) return cached;
+              const v = Reflect.get(pt, prop, pt);
+              if (typeof v !== "function") return v;
+              const bound = (v as (...a: unknown[]) => unknown).bind(pt);
+              boundByProp.set(prop, bound);
+              return bound;
             },
           });
         },
