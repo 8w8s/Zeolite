@@ -1629,8 +1629,14 @@ var o = window.location.origin;",
     #[test]
     fn function_bodies_with_top_level_return_rename() {
         assert_eq!(rws("return location.hostname;"), "return __zl.hostname;");
-        assert_eq!(rewrite_globals_frame("return location.hostname;"), "return __zl.hostname;");
-        assert_eq!(rws("return top.location.hostname;"), "return __zlAnc.location.hostname;");
+        assert_eq!(
+            rewrite_globals_frame("return location.hostname;"),
+            "return __zl.hostname;"
+        );
+        assert_eq!(
+            rws("return top.location.hostname;"),
+            "return __zlAnc.location.hostname;"
+        );
         assert_eq!(rw("return top.location.hostname;"), "return __zl.hostname;");
         assert_eq!(
             rw("return location.ancestorOrigins.length;"),
