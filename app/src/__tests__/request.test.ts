@@ -338,7 +338,8 @@ describe("redirect finalization updates the client virtual context (#110)", () =
     const { ev, armed } = mkEvent(ORIGIN + encodeDestLegacy("https://site.example/MotionMark1.3.2"), "nav-787a", "navigate", "document");
     handleFetch(ev);
     const served = await armed[0]!;
-    expect(transportMock.urls).toEqual(["https://site.example/MotionMark1.3.2", "https://site.example/MotionMark1.3.2/"]);
+    expect(transportMock.calls).toBe(1);
+    expect(transportMock.urls).toEqual(["https://site.example/MotionMark1.3.2"]);
     expect(served.status).toBe(302);
     const loc = served.headers.get("location")!;
     expect(loc).toBeTruthy();
@@ -359,7 +360,8 @@ describe("redirect finalization updates the client virtual context (#110)", () =
     const { ev, armed } = mkEvent(ORIGIN + encodeDestLegacy("https://site.example/MotionMark1.3.2"), "nav-787a-iframe", "navigate", "iframe");
     handleFetch(ev);
     const served = await armed[0]!;
-    expect(transportMock.urls).toEqual(["https://site.example/MotionMark1.3.2", "https://site.example/MotionMark1.3.2/"]);
+    expect(transportMock.calls).toBe(1);
+    expect(transportMock.urls).toEqual(["https://site.example/MotionMark1.3.2"]);
     expect(served.status).toBe(302);
     const loc = served.headers.get("location")!;
     expect(loc).toBeTruthy();
@@ -674,8 +676,9 @@ describe("redirect hop gates and cross-origin header scoping (#186, #194)", () =
     const { ev, armed } = mkEvent(ORIGIN + encodeDestLegacy("https://site.example/"), "hop-186b", "");
     handleFetch(ev);
     const served = await armed[0]!;
-    expect(served.status).toBe(200);
-    expect(transportMock.calls).toBe(2);
+    expect(served.status).toBe(302);
+    expect(transportMock.calls).toBe(1);
+    expect(served.headers.get("location")).toBeTruthy();
   });
 
   it("drops the Referer on a cross-origin hop, keeps it same-origin (#194)", async () => {
@@ -691,7 +694,7 @@ describe("redirect hop gates and cross-origin header scoping (#186, #194)", () =
     expect(transportMock.inits[1]?.headers?.get("referer")).toBe(null);
 
     transportMock.queue = [
-      new Response(null, { status: 302, headers: { location: "https://site.example/next" } }),
+      new Response(null, { status: 302, headers: { location: "https://site.example/?x=1" } }),
       new Response("ok", { headers: { "content-type": "text/plain" } }),
     ];
     transportMock.inits = [];

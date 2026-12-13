@@ -385,3 +385,43 @@ export function planJsServeOutcome(
     provenUnchanged: !specifierChanged && !literalChanged && !literalSkipped,
   };
 }
+
+/**
+ * #790: decide whether a redirect on a document navigation is handed back to
+ * the browser instead of being followed inside the engine.
+ *
+ * Following it here costs a full document GET whose bytes the same-origin
+ * re-anchor path then throws away, so a redirected navigation reaches the
+ * origin twice with the same one-time handle (measured on accounts.google.com:
+ * the sign-in document at seq 80 and again at seq 81, and _/bscframe twice per
+ * load). Handing the hop to the browser keeps the request count at one GET per
+ * hop, which is what a real browser does.
+ *
+ * Only the shape the re-anchor block already serves qualifies; every other
+ * redirect keeps the in-engine hop loop untouched.
+ */
+export function deferredDocumentHop(
+  mode: string,
+  method: string,
+  destination: string,
+  status: number,
+  from: string,
+  to: string,
+): boolean {
+  if (mode !== "navigate") return false;
+  if (method !== "GET" && method !== "HEAD") return false;
+  if (!DOC_DESTS.has(destination)) return false;
+  if (status !== 301 && status !== 302 && status !== 303 && status !== 307 && status !== 308) return false;
+  let f: URL;
+  let t: URL;
+  try {
+    f = new URL(from);
+    t = new URL(to);
+  } catch {
+    return false;
+  }
+  const web = (u: URL): boolean => u.protocol === "http:" || u.protocol === "https:";
+  if (!web(f) || !web(t)) return false;
+  if (f.origin !== t.origin) return false;
+  return f.pathname !== t.pathname;
+}
