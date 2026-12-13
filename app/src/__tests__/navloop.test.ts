@@ -196,6 +196,18 @@ describe("navLoopBlockedAt cross-generation reload loop (x.com handle-form shape
     }
     expect(navLoopBlockedAt("https://x.com/", 4000)).toBe(false);
   });
+  it("names how each loop hit arrived so the next export convicts the initiator", () => {
+    navLoopResetForTests();
+    recordNavigationAt("https://x.com/", "a1b2", 1000, "iframe", undefined, false, true, "https://x.com/");
+    recordNavigationAt("https://x.com/", "c3d4", 2500, "iframe", undefined, false, false, "https://x.com/home");
+    recordNavigationAt("https://x.com/", "e5f6", 4100, "iframe", undefined, false, false, "https://t.co/abc");
+    const rows = DIAG.eventsSince(0).filter((e) => e.category === "NAVIGATION");
+    const msg = rows[rows.length - 1].message;
+    expect(msg).toContain("hits ");
+    expect(msg).toContain("0s reload @same #a1b2");
+    expect(msg).toContain("@same #c3d4");
+    expect(msg).toContain("@t.co #e5f6");
+  });
   it("never blocks when the latest hit is user-initiated", () => {
     navLoopResetForTests();
     for (let i = 0; i < 8; i++) {
