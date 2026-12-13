@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { acceptEncodingValue, decodeTransportResponse, stripDecodedFraming } from "../transport-body";
 import { forwardedHeaders } from "../request";
+import { libcurlResponse } from "../libcurl-transport-vendored";
 
 const ENGINE = "https://engine.example";
 
@@ -99,6 +100,41 @@ describe("stripDecodedFraming (epoxy seam: the client already decoded)", () => {
   it("the seam decoder double-decodes an epoxy body (why the epoxy site must strip)", async () => {
     const r = new Response("<html>decoded wire</html>", { headers: { "content-encoding": "gzip" } });
     await expect(decodeTransportResponse(r).text()).rejects.toThrow();
+  });
+});
+
+describe("libcurl seam framing (wisp route: the client already decoded)", () => {
+  const call = (body: unknown, headers: Array<[string, string]>, status = 200) =>
+    libcurlResponse({
+      body,
+      headers,
+      status,
+      statusText: "OK",
+    } as unknown as Parameters<typeof libcurlResponse>[0]) as RawResp;
+
+  it("returns a decoded gzip body as plain text with the framing headers stripped", async () => {
+    const out = call(new TextEncoder().encode("export const x = 1;").buffer, [
+      ["content-encoding", "gzip"],
+      ["content-length", "19"],
+      ["content-type", "text/javascript"],
+    ]);
+    expect(out.headers.get("content-encoding")).toBeNull();
+    expect(out.headers.get("content-length")).toBeNull();
+    expect(out.rawHeaders).toEqual([["content-type", "text/javascript"]]);
+    expect(await out.text()).toBe("export const x = 1;");
+  });
+
+  it("never decodes a gzip-labelled body that is already plain (the HclGiUj8.js failure)", async () => {
+    for (const enc of ["gzip", "deflate", "br"]) {
+      const out = call(new TextEncoder().encode("plain wire").buffer, [["content-encoding", enc]]);
+      await expect(out.text()).resolves.toBe("plain wire");
+    }
+  });
+
+  it("keeps a bodyless 204 bodyless", () => {
+    const out = call(null, [], 204);
+    expect(out.status).toBe(204);
+    expect(out.body).toBeNull();
   });
 });
 
