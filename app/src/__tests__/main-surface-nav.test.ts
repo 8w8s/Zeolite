@@ -25,7 +25,7 @@ vi.mock("../transport", () => ({
 }));
 
 import { handleFetch, routeReady } from "../request";
-import { b64uEncode, buildNavHandleUrl, buildQueryHandleUrl, setRouteKey, setScheme } from "../codec";
+import { b64uEncode, buildNavHandleUrl, buildQueryHandleUrl, encodeDestLegacy, setRouteKey, setScheme } from "../codec";
 import { establishContext } from "../vctx";
 import { setQueryRoutes, VCTX } from "../swstate";
 
@@ -42,6 +42,7 @@ const mkEvent = (
   method = "GET",
   clientId = "c-1",
   resultingClientId = "c-1-new",
+  referrer = "",
 ) => {
   const armed: Promise<Response>[] = [];
   const ev = {
@@ -51,7 +52,7 @@ const mkEvent = (
       mode,
       destination,
       credentials: "same-origin",
-      referrer: "",
+      referrer,
       body: null,
       headers: new Headers(),
     },
@@ -182,6 +183,20 @@ describe("main-surface tab navigation stamps sec-fetch-dest document (#611)", ()
     const served = await armed[0]!;
     expect(served.status).toBe(200);
     expect(destOf(0)).toBe("iframe");
+  });
+
+  it("a nested frame navigation takes its parent from the referrer and keeps iframe semantics", async () => {
+    const parent = ORIGIN + buildQueryHandleUrl(SERVICELOGIN)!;
+    const child = ORIGIN + encodeDestLegacy("https://www.gstatic.com/_/bscframe");
+    transportMock.queue = [textBody()];
+    const { ev, armed } = mkEvent(child, "navigate", "iframe", "GET", "c-nested", "c-nested-2", parent);
+    handleFetch(ev);
+    const served = await armed[0]!;
+    expect(served.status).toBe(200);
+    expect(destOf(0)).toBe("iframe");
+    expect(transportMock.inits[0]?.headers?.get("sec-fetch-site")).toBe("cross-site");
+    expect(transportMock.inits[0]?.headers?.get("sec-fetch-user")).toBeNull();
+    expect(transportMock.inits[0]?.headers?.get("referer")?.startsWith("https://accounts.google.com/")).toBe(true);
   });
 });
 
