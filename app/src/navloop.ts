@@ -6,6 +6,9 @@ const NAVLOOP_CAP = 128;
 const UNANSWERED_WINDOW_MS = 60_000;
 const UNANSWERED_SAMPLES = 4;
 const UNANSWERED_SAMPLE_URL_MAX = 120;
+const CROSS_GEN_THRESHOLD = 8;
+const CROSS_GEN_MIN_CLIENTS = 4;
+const CROSS_GEN_MIN_GAP_MS = 800;
 
 export interface NavLoopHit {
   url: string;
@@ -114,6 +117,19 @@ export function armNavLoopBypass(dest: string): void {
   }
 }
 
+function crossGenerationReloadLoop(same: NavLoopHit[]): boolean {
+  if (same.length < CROSS_GEN_THRESHOLD) return false;
+  const clients = new Set<string>();
+  for (const h of same) if (h.clientId) clients.add(h.clientId);
+  if (clients.size < CROSS_GEN_MIN_CLIENTS) return false;
+  const ts = same.map((h) => h.ts).sort((a, b) => a - b);
+  const gaps: number[] = [];
+  for (let i = 1; i < ts.length; i++) gaps.push(ts[i] - ts[i - 1]);
+  gaps.sort((a, b) => a - b);
+  // sequential reload loop, not a parallel iframe fan-out burst
+  return gaps[Math.floor(gaps.length / 2)] >= CROSS_GEN_MIN_GAP_MS;
+}
+
 export function navLoopBlockedAt(dest: string, now: number): boolean {
   if (bypasses.has(dest)) {
     bypasses.delete(dest);
@@ -122,22 +138,18 @@ export function navLoopBlockedAt(dest: string, now: number): boolean {
   const same = hits.filter((h) => h.url === dest && now - h.ts <= NAVLOOP_WINDOW_MS);
   if (same.length < NAVLOOP_THRESHOLD) return false;
 
+  const last = same[same.length - 1];
+  if (last.user) return false;
   const perClient = new Map<string, number>();
   for (const h of same) {
     if (h.clientId === "") continue;
     perClient.set(h.clientId, (perClient.get(h.clientId) ?? 0) + 1);
   }
-  let repeated = false;
   for (const n of perClient.values()) {
-    if (n >= 2) {
-      repeated = true;
-      break;
-    }
+    if (n >= 2) return true;
   }
-  if (!repeated) return false;
-  const last = same[same.length - 1];
-  if (last.user) return false;
-  return true;
+  // x.com #745 shape: every reload mints a fresh client
+  return crossGenerationReloadLoop(same);
 }
 
 export function navLoopBlocked(dest: string): boolean {
