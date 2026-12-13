@@ -13,7 +13,7 @@ import { GUEST_SCRIPT_MAX, guestRegisterHost, guestSpawn, guestTerminate, guestT
 import { canonicalGuestRegistration } from "./kernel/guests/registration";
 import { buildDoctor, doctorKdl, observeDoctorBoot, probeDoctorAssets } from "./doctor";
 import { experimentalSnapshot, selectExperimental } from "./experimental-flags";
-import { primaryWispUrl } from "./config";
+import { primaryWispUrl, transportProfile } from "./config";
 import { clearWispAuth, configureWispAuth, wispAuthStatus } from "./wisp-auth";
 import { transportState } from "./transport-lifecycle";
 import { policyDoctorState } from "./policy";
@@ -74,7 +74,7 @@ import { locationTargetSnapshot, recordSpa404Report } from "./location-targeting
 import { setTracing, tracingSnapshot } from "./tracing";
 import { transitStats } from "./transit";
 import { relayAvailable, relayRegister } from "./relayfetch";
-import { altConfigured, altRegister, currentEngine, engineReady, setPrimaryWisp, setEpoxyUserAgent, setEpoxyIdentityVoice, epoxyIdentityVoiceOf, wispTransport } from "./transport";
+import { altConfigured, altRegister, currentEngine, engineReady, setPrimaryWisp, setTransport, setEpoxyUserAgent, setEpoxyIdentityVoice, epoxyIdentityVoiceOf, wispTransport } from "./transport";
 import { loadInflight } from "./loadstate";
 import { activeStreams } from "./streams-alive";
 import { contextOf } from "./vctx";
@@ -242,6 +242,7 @@ export interface ControlMessage {
   traceId?: string;
 
   wispAuth?: { op: "set" | "clear"; endpoint?: string; username?: string; password?: string };
+  transport?: "wisp" | "menura";
   url?: string;
   protocols?: string[];
 
@@ -602,9 +603,22 @@ export async function dispatchCore(msg: ControlMessage, ctx: CoreCtx): Promise<v
 
     case "zl:wispPrimary": {
 
-      if (typeof msg.url === "string" && setPrimaryWisp(msg.url)) {
+      const transportWanted = (msg as { transport?: unknown }).transport;
+      if (
+        transportWanted !== undefined &&
+        transportWanted !== "wisp" &&
+        transportWanted !== "menura"
+      ) {
+        reply({ ok: false, error: "wisp transport needs wisp or menura" });
+        break;
+      }
+      const transportNext =
+        transportWanted === "menura" || transportWanted === "wisp"
+          ? transportWanted
+          : transportProfile();
+      if (typeof msg.url === "string" && setTransport(transportNext, msg.url)) {
         void persistRoute(currentPrefix());
-        reply({ ok: true });
+        reply({ ok: true, profile: transportNext, wisp: primaryWispUrl() });
       } else {
         reply({ ok: false, error: "primary wisp needs a ws(s):// url or an empty string" });
       }
