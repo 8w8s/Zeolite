@@ -346,6 +346,8 @@ export function navigationAccept(userAgent: string): string | null {
     : CHROME_NAV_ACCEPT;
 }
 
+export const DEFAULT_LANGUAGES = ["en-US", "en"];
+
 export function acceptLanguageValue(languages: string[]): string {
   return languages
     .map((l, i) => (i === 0 ? l : l + ";q=" + Math.max(0.1, 1 - 0.1 * i).toFixed(1)))
