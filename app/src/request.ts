@@ -3336,6 +3336,24 @@ export function handleFetch(e: FetchEvent): void {
             const ctxLoc = queryRoutesEnabled() ? navCommitLocation(ctxDest) : null;
             if (ctxLoc) {
               const traceId = DIAG.trace(e.resultingClientId || e.clientId);
+              const reloadNav = (e.request as Request & { isReloadNavigation?: boolean })
+                .isReloadNavigation === true;
+              // name the pane's own reload on the context route
+              if (reloadNav) {
+                DIAG.emit({
+                  traceId,
+                  requestId: traceId,
+                  category: "NAVIGATION",
+                  severity: "warning",
+                  stage: "REQUEST_INTERCEPTED",
+                  message: "context route reloaded: minted a fresh handle",
+                  technicalReason:
+                    "reload navigation on an unminted context route; referrer=" +
+                    (e.request.referrer || "-"),
+                  url: ctxDest,
+                });
+              }
+
               netLogPush({
                 method: e.request.method,
                 traceId,
