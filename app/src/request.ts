@@ -16,7 +16,7 @@ import { planRange, ZL_RANGE_MAX } from "./range";
 import { applyEngineCors } from "./cors";
 import { classifyFailure, errorPage, type ErrorCategory } from "./errorpage";
 import { rewriteModuleWorkerImports } from "./worker-imports";
-import { decideTransport, isCdnCgiUrl, planJsServeOutcome, planResponseTransit, reasonOf, sniffsAsHtml, transitRecord, relayRecord, wispRecord, DOC_DESTS, JS_TRANSFORM_DESTS, rewriteRequiredDest, isChallengeMitigated, originOf, relabelChallengeZone, spliceChallengeFirewall, CHALLENGE_ZONE_PATCH_CAP, type TransitDecision } from "./transit";
+import { deferredDocumentHop, decideTransport, isCdnCgiUrl, planJsServeOutcome, planResponseTransit, reasonOf, sniffsAsHtml, transitRecord, relayRecord, wispRecord, DOC_DESTS, JS_TRANSFORM_DESTS, rewriteRequiredDest, isChallengeMitigated, originOf, relabelChallengeZone, spliceChallengeFirewall, CHALLENGE_ZONE_PATCH_CAP, type TransitDecision } from "./transit";
 import { loadPolicy, behaviorMatch, transportMatch, type CompiledPolicy } from "./policy";
 import { relayAvailable, relayFetch, requestRelayReRegister } from "./relayfetch";
 import { boundedBody, cssRewriteStream, isCss, isHtml, isJs, originPinningRelaxed, passthroughStream, rawFrom, recaptchaReleaseScript, rewriteJsBody, rewriteStream, scriptPinsOrigins, workerPrelude, type BoundedBody } from "./transform";
@@ -4913,6 +4913,19 @@ export function handleFetch(e: FetchEvent): void {
             if (hopCookie) sendHeaders.set("cookie", hopCookie);
             else sendHeaders.delete("cookie");
             DIAG.stage(traceId, "REDIRECT_HOP", { url: hopUrl, message: "hop -> " + next });
+            if (deferredDocumentHop(e.request.mode, hopMethod, e.request.destination, resp.status, hopUrl, next)) {
+              const deferredLoc =
+                (queryRoutesEnabled() ? navCommitLocation(next) : null) ?? buildNavHandleUrl(next, NAVH_TTL_MS);
+              if (deferredLoc) {
+                DIAG.stage(traceId, "REDIRECT_REANCHOR", {
+                  url: hopUrl,
+                  message: "[#790] same-origin path hop handed to the browser instead of a second fetch: " + next,
+                });
+                if (resp.body) void Promise.resolve(resp.body.cancel()).catch(() => {});
+                releaseHopSpool();
+                return new Response(null, { status: 302, headers: { location: deferredLoc } });
+              }
+            }
             const redirectFrom = hopUrl;
             hopUrl = next;
             lastHopUrl = next;
