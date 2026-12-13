@@ -14,6 +14,7 @@ vi.mock("../transport", () => ({
   altEndpoint: () => null,
   initTransport: () => undefined,
   setPrimaryWisp: () => true,
+  setTransport: () => true,
   engineReady: async () => undefined,
   parseTtfbDeadline: () => undefined,
   transportResetForTests: () => undefined,

@@ -1,4 +1,4 @@
-import { normalizeWispUrl } from "./config";
+import { normalizeWispUrl, primaryWispUrl } from "./config";
 import { DIAG } from "./diag";
 
 export type WispAuthOutcome = "auth-required" | "invalid-credential" | "auth-unsupported";
@@ -23,12 +23,17 @@ const CLOSE_AUTH_BAD_SIGNATURE = 0xc1;
 const CLOSE_AUTH_REQUIRED = 0xc2;
 const HANDSHAKE_TIMEOUT_MS = 10000;
 
+const EXT_NATIVE = 0x48;
+export const MENURA_SUBPROTOCOL = "wisp+menura";
+
 export const WISP_GRANT_PACKETS = 0x10000;
 
 const enc = new TextEncoder();
 
 let cred: { endpoint: string; user: string; password: string; secure: boolean } | null = null;
 let lastOutcome: WispAuthOutcome | null = null;
+let menuraProfile = false;
+let lastRelayExts: number[] = [];
 
 function outcome(o: WispAuthOutcome): void {
   if (lastOutcome === o) return;
@@ -86,6 +91,15 @@ export function clearWispAuth(): void {
   cred = null;
 }
 
+export function configureTransportNegotiation(profile: "wisp" | "menura"): void {
+  menuraProfile = profile === "menura";
+  lastRelayExts = [];
+}
+
+export function transportNegotiation(): { profile: "wisp" | "menura"; extensions: number[] } {
+  return { profile: menuraProfile ? "menura" : "wisp", extensions: [...lastRelayExts] };
+}
+
 export function wispAuthStatus(): WispAuthStatus {
   return {
     mode: cred ? "password" : "none",
@@ -127,11 +141,7 @@ function u32le(b: Uint8Array, p: number): number {
   return b[p] | (b[p + 1] << 8) | (b[p + 2] << 16) | (b[p + 3] << 24);
 }
 
-export function appendPasswordAuth(
-  frame: Uint8Array,
-  user: string,
-  password: string,
-): Uint8Array<ArrayBuffer> | null {
+export function infoExtensions(frame: Uint8Array): Array<[number, Uint8Array]> | null {
   if (frame.length < 7 || frame[0] !== PKT_INFO) return null;
   if (u32le(frame, 1) !== 0) return null;
   const exts: Array<[number, Uint8Array]> = [];
@@ -144,6 +154,47 @@ export function appendPasswordAuth(
     exts.push([id, frame.slice(pos + 5, pos + 5 + len)]);
     pos += 5 + len;
   }
+  return exts;
+}
+
+export function appendExtension(
+  frame: Uint8Array,
+  id: number,
+): Uint8Array<ArrayBuffer> | null {
+  const exts = infoExtensions(frame);
+  if (!exts) return null;
+  if (exts.some(([have]) => have === id)) {
+    const same = new Uint8Array(frame.length);
+    same.set(frame);
+    return same;
+  }
+  const total = 7 + exts.reduce((n, [, m]) => n + 5 + m.length, 0) + 5;
+  const out = new Uint8Array(total);
+  out.set(frame.slice(0, 7), 0);
+  const dv = new DataView(out.buffer);
+  let w = 7;
+  for (const [have, meta] of exts) {
+    out[w] = have;
+    dv.setUint32(w + 1, meta.length, true);
+    out.set(meta, w + 5);
+    w += 5 + meta.length;
+  }
+  out[w] = id;
+  dv.setUint32(w + 1, 0, true);
+  return out;
+}
+
+export function appendNativeExtension(frame: Uint8Array): Uint8Array<ArrayBuffer> | null {
+  return appendExtension(frame, EXT_NATIVE);
+}
+
+export function appendPasswordAuth(
+  frame: Uint8Array,
+  user: string,
+  password: string,
+): Uint8Array<ArrayBuffer> | null {
+  const exts = infoExtensions(frame);
+  if (!exts) return null;
   const auth = passwordAuthPayload(user, password);
   if (!auth) return null;
   const total = 7 + exts.reduce((n, [, m]) => n + 5 + m.length, 0) + 5 + auth.length;
@@ -219,6 +270,8 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
     private hs: HsState = "wait-info";
     private rewrote = false;
     private held: Uint8Array<ArrayBuffer>[] = [];
+    private menura = false;
+    private menuraSeen = false;
 
     private credits = new Map<number, number>();
     private timer: ReturnType<typeof setTimeout> | null = null;
@@ -226,23 +279,32 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
       const c = cred;
       const key = endpointKey(String(url));
       const matched = c !== null && key === c.endpoint;
+      const menuraKey = endpointKey(primaryWispUrl());
+      const menura = menuraProfile && key !== null && key === menuraKey;
+      const list: string[] =
+        protocols === undefined ? [] : Array.isArray(protocols) ? [...protocols] : [protocols];
+      const native = list.some((p) => p.toLowerCase() === "wisp");
       let protos: string | string[] | undefined = protocols;
-      let native = false;
-      if (matched) {
-        const list: string[] =
-          protocols === undefined ? [] : Array.isArray(protocols) ? [...protocols] : [protocols];
-        native = list.some((p) => p.toLowerCase() === "wisp");
-        if (!native) protos = [...list, "wisp"];
+      if (matched || menura) {
+        const next = [...list];
+        if (matched && !native) next.push("wisp");
+        if (menura && !next.includes(MENURA_SUBPROTOCOL)) next.push(MENURA_SUBPROTOCOL);
+        protos = next;
       }
       super(url, protos);
+      this.menura = menura;
       this.armed = matched;
-      if (!matched) return;
+      if (!matched) {
+        if (menura) this.addEventListener("message", (ev: MessageEvent) => this.onMenuraMessage(ev));
+        return;
+      }
       this.nativeV2 = native;
       this.timer = setTimeout(() => {
         if (this.hs !== "done") this.failClosed("auth-unsupported");
       }, HANDSHAKE_TIMEOUT_MS);
 
       this.addEventListener("message", (ev: MessageEvent) => this.onAuthMessage(ev));
+      if (menura) this.addEventListener("message", (ev: MessageEvent) => this.onMenuraMessage(ev));
     }
     private onAuthMessage(ev: MessageEvent): void {
       const bytes = toBytes(ev.data);
@@ -268,7 +330,7 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
           this.failClosed();
           return;
         }
-        super.send(info);
+        super.send(this.withMenura(info));
         return;
       }
 
@@ -295,6 +357,13 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
     }
     send(data: string | ArrayBufferLike | Blob | ArrayBufferView): void {
       if (!this.armed) {
+        if (this.menura && !this.menuraSeen) {
+          const menuraBytes = toBytes(data);
+          if (menuraBytes && menuraBytes[0] === PKT_INFO) {
+            super.send(this.withMenura(menuraBytes));
+            return;
+          }
+        }
         super.send(data as string | Blob | BufferSource);
         return;
       }
@@ -312,7 +381,7 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
           this.failClosed("auth-unsupported");
           return;
         }
-        super.send(rewritten);
+        super.send(this.withMenura(rewritten));
         return;
       }
 
@@ -335,6 +404,31 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
         return;
       }
       super.send(data as string | Blob | BufferSource);
+    }
+
+    private withMenura(frame: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+      if (!this.menura || this.menuraSeen) return frame;
+      const out = appendNativeExtension(frame);
+      if (out) this.menuraSeen = true;
+      return out ?? frame;
+    }
+
+    private onMenuraMessage(ev: MessageEvent): void {
+      if (!this.menura || lastRelayExts.length > 0) return;
+      const bytes = toBytes(ev.data);
+      if (!bytes) return;
+      const exts = infoExtensions(bytes);
+      if (!exts) return;
+      lastRelayExts = exts.map(([id]) => id);
+      DIAG.emit({
+        category: "TRANSPORT",
+        severity: "info",
+        message:
+          "menura relay extensions: " +
+          (lastRelayExts.length === 0
+            ? "none"
+            : lastRelayExts.map((id) => "0x" + id.toString(16)).join(",")),
+      });
     }
 
     private maybeGrant(bytes: Uint8Array): void {

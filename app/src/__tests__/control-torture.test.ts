@@ -8,6 +8,9 @@ vi.mock("../transport", () => ({
 
   setPrimaryWisp: (u: unknown) =>
     u === "" || (typeof u === "string" && (u.startsWith("ws://") || u.startsWith("wss://"))),
+  setTransport: (profile: unknown, u: unknown) =>
+    (profile === "wisp" || profile === "menura") &&
+    (u === "" || (typeof u === "string" && (u.startsWith("ws://") || u.startsWith("wss://")))),
   altRegister: () => {},
   altConfigured: () => false,
 
@@ -723,8 +726,17 @@ describe("D8. wisp endpoints and auth (#168/#496)", () => {
     const ok = hostEvent({ type: "zl:wispPrimary", url: "wss://wisp.example/ep" });
     const deps = mkDeps();
     await handleControlEvent(ok.ev, deps);
-    expect(ok.posted).toEqual([{ ok: true }]);
+    expect(ok.posted).toEqual([{ ok: true, profile: "wisp", wisp: expect.any(String) }]);
     expect(deps.persistRoute).toHaveBeenCalledTimes(1);
+
+    /* The Menura profile rides the same push: the reply echoes the
+       requested profile, and an unknown profile refuses. */
+    const menura = hostEvent({ type: "zl:wispPrimary", url: "wss://menura.example/", transport: "menura" });
+    await handleControlEvent(menura.ev, mkDeps());
+    expect(menura.posted).toEqual([{ ok: true, profile: "menura", wisp: expect.any(String) }]);
+    const bogus = hostEvent({ type: "zl:wispPrimary", url: "wss://x.example/", transport: "nope" });
+    await handleControlEvent(bogus.ev, mkDeps());
+    expect(bogus.posted).toEqual([{ ok: false, error: "wisp transport needs wisp or menura" }]);
 
     const bad = hostEvent({ type: "zl:wispPrimary", url: "http://wisp.example" });
     await handleControlEvent(bad.ev, mkDeps());

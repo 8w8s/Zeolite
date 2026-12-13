@@ -43,7 +43,8 @@ import { bscframeDoc, siteToken, vPath as hostlessPath } from "./pageload";
 import { GUEST_FETCH_BODY_MAX, guestDispatchFetchForUrl, guestWireClients, guestWireFetch } from "./kernel/guests/executor";
 
 import { altConfigured, altEndpoint, altRegister, altWispFetch, canReplayAfterFailure, wispTransport } from "./transport";
-import { normalizeWispUrl, primaryWispOverrideValue, setPrimaryWispOverride } from "./config";
+import { normalizeWispUrl, primaryWispOverrideValue, setPrimaryWispOverride, setTransportProfile, transportProfile } from "./config";
+import { configureTransportNegotiation } from "./wisp-auth";
 import { raceBoot } from "./lifecycle";
 
 import {DEFAULT_LANGUAGES, PROXY_INJECTED_HEADERS, acceptLanguageValue, applyAcceptedChUa, applyChUa, applyGlifFlowHeader, navigationAccept, noteUpstreamAcceptCh, secFetchHeaders, virtualOriginHeaders, virtualRefererFallback} from "./origin";
@@ -1666,6 +1667,12 @@ const routeRestore: Promise<void> = (async () => {
           const p = normalizeWispUrl(node.props["wisp-primary"]);
           if (p) setPrimaryWispOverride(p);
         }
+
+        const wt = node.props["wisp-transport"];
+        if (wt === "wisp" || wt === "menura") {
+          setTransportProfile(wt);
+          configureTransportNegotiation(wt);
+        }
       }
     } else {
       const legacy = await cache.match(routeKeyUrlLegacy());
@@ -1725,7 +1732,8 @@ export async function persistRoute(prefix: string): Promise<void> {
           " coi " +
           (coiEnabled() ? "#true" : "#false") +
           (altEndpoint() ? " wisp-endpoint " + JSON.stringify(altEndpoint()) : "") +
-          (primaryWispOverrideValue() ? " wisp-primary " + JSON.stringify(primaryWispOverrideValue()) : ""),
+          (primaryWispOverrideValue() ? " wisp-primary " + JSON.stringify(primaryWispOverrideValue()) : "") +
+          (transportProfile() === "menura" ? " wisp-transport " + JSON.stringify("menura") : ""),
       ),
     );
   } catch {

@@ -26,6 +26,7 @@ Gated by the repo's own tests. Run them yourself, commands below.
 - Delivery certainty: every transport failure is `definitely-not-delivered`, `delivered-response`, or `delivery-unknown`; POST/PATCH with unknown delivery is never auto-retried ([policy](docs/transport-lifecycle.md)).
 - Site isolation: virtual origins, per-site cookie jars, separated storage, guest-realm service workers (#538).
 - Transport engines: libcurl (WASM) and epoxy (rustls + hyper), different TLS fingerprints. SSRF and auth enforced server-side: loopback CONNECT refused, keyless clients rejected.
+- Relay profiles: stock Wisp v2.1 is the default primary relay. A menura profile (`zl:wispPrimary` carrying `transport: menura`, persisted as the `wisp-transport` route-config prop) offers the `wisp+menura` subprotocol and announces extension `0x48 NATIVE` in the client INFO. It changes negotiation, never the wire: a relay that ignores the extension simply gets plain Wisp behaviour.
 - WebExtension APIs, tracked member-by-member against Firefox, every gap with a written reason ([gaps](docs/firefox-api-gaps.md)). Downloads, WebSockets, session import/export.
 - Diagnostics: scoped logs with secret redaction, debugger, record/replay, two scoreboards.
 

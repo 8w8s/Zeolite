@@ -9,7 +9,11 @@ import {
   primaryWispOverrideValue,
   primaryWispUrl,
   setPrimaryWispOverride,
+  setTransportProfile,
+  transportProfile,
+  type TransportProfile,
 } from "./config";
+import { configureTransportNegotiation } from "./wisp-auth";
 import {
   fetch as zlCurlFetch,
   init as zlCurlInit,
@@ -58,6 +62,23 @@ export function setPrimaryWisp(url: string): boolean {
   zlCurlReset();
   
   void ensureCurl().catch(() => {});
+  return true;
+}
+
+export function setTransport(profile: TransportProfile, url: string): boolean {
+  const before = transportProfile();
+  setTransportProfile(profile);
+  configureTransportNegotiation(transportProfile());
+  if (!setPrimaryWisp(url)) {
+    setTransportProfile(before);
+    configureTransportNegotiation(before);
+    return false;
+  }
+  if (before !== transportProfile()) {
+    curlReady = null;
+    zlCurlReset();
+    void ensureCurl().catch(() => {});
+  }
   return true;
 }
 
