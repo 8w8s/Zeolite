@@ -3,18 +3,17 @@
 ```text
  _____              ___ __
 /__  /  ___  ____  / (_) /____
-  / /  / _ \/ __ \/ / / __/ _ \
- / /__/  __/ /_/ / / / /_/  __/
+  / /  / _ \/ __ \/ / / __/ _ \ / /__/  __/ /_/ / / / /_/  __/
 /____/\___/\____/_/_/\__/\___/
 ```
 
-**A standalone web interception and proxy engine for browser-based hosts.**
+**A standalone interception and proxy engine for browser-based hosts.**
 
 > Experimental software. Not production-ready. APIs can change.
 
 ## What is Zeolite?
 
-A reusable engine for browser-based hosts (web apps, proxy frontends, kiosk shells). It routes traffic through a Wisp relay, isolates site state, and rewrites content where native browser behavior is not enough.
+A reusable engine for web apps, proxy frontends, and kiosk shells. It routes traffic through a Wisp relay, isolates site state, and rewrites content where native browser behavior is not enough.
 
 One rule drives the design: preserve the site's native behavior wherever possible, rewrite only when necessary.
 
@@ -45,7 +44,7 @@ Feature-by-feature: [support matrix](docs/matrix.md), [limitations](docs/limitat
 
 ## Quick start
 
-Needs Rust with the `wasm32-unknown-unknown` target, Node.js/npm, and a Chromium browser for e2e.
+You need Rust with the `wasm32-unknown-unknown` target, Node.js/npm, and a Chromium browser for the e2e suite.
 
 ```bash
 cargo check -p zeolite-rewriter -p zeolite-wisp --target wasm32-unknown-unknown
@@ -53,7 +52,7 @@ cd app && npm install && npm run check && npm test && npm run build
 cd .. && cargo run -p zeolite-server -- --port 6002 --static app/dist
 ```
 
-Loopback by default; parses `--port`, `--static`, `--bind`, `--config`. **Do not expose it to a network without auth and allowed origins configured** ([security review](docs/security.md)).
+It binds to loopback by default and parses `--port`, `--static`, `--bind`, `--config`. **Do not expose it to a network without auth and allowed origins configured** ([security review](docs/security.md)).
 
 ```bash
 node suite/capabilities.mjs --base http://localhost:6002  # deterministic gate
@@ -66,7 +65,7 @@ More in `docs/`: engine adapter and integration guide, plugin API, policy, cooki
 
 ## Contributing
 
-Issues and PRs welcome. Include the site or feature, browser and runtime, repro steps, diagnostics. Strip cookies, tokens, and secrets from logs.
+Issues and PRs are welcome. Include the site or feature, your browser and runtime, repro steps, and diagnostics. Never paste cookies, tokens, or other secrets into logs.
 
 ## License
 
