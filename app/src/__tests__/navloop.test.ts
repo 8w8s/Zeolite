@@ -159,3 +159,44 @@ describe("NAVIGATION row carries request.destination (#745 pin 285)", () => {
     expect(rows[0].message).toContain("destination=iframe");
   });
 });
+
+describe("navLoopBlockedAt cross-generation reload loop (x.com handle-form shape)", () => {
+  it("blocks a sequential reload loop that mints a fresh client per navigation", () => {
+    navLoopResetForTests();
+    for (let i = 0; i < 8; i++) {
+      recordNavigationAt("https://x.com/", "gen-" + i, 1000 + i * 1300, "iframe");
+    }
+    expect(navLoopBlockedAt("https://x.com/", 10500)).toBe(true);
+  });
+  it("does not block a same-dest iframe burst (benchmark fan-out)", () => {
+    navLoopResetForTests();
+    for (let i = 0; i < 10; i++) {
+      recordNavigationAt("https://x.com/", "frame-" + i, 1000 + i * 400, "iframe");
+    }
+    expect(navLoopBlockedAt("https://x.com/", 6000)).toBe(false);
+  });
+  it("stays quiet below the cross-generation threshold", () => {
+    navLoopResetForTests();
+    for (let i = 0; i < 7; i++) {
+      recordNavigationAt("https://x.com/", "gen-" + i, 1000 + i * 1300, "iframe");
+    }
+    expect(navLoopBlockedAt("https://x.com/", 10000)).toBe(false);
+  });
+  it("never blocks when the latest hit is user-initiated", () => {
+    navLoopResetForTests();
+    for (let i = 0; i < 8; i++) {
+      recordNavigationAt("https://x.com/", "gen-" + i, 1000 + i * 1300, "iframe", undefined, i === 7);
+    }
+    expect(navLoopBlockedAt("https://x.com/", 11000)).toBe(false);
+  });
+  it("the one-shot bypass releases the cross-generation block once", () => {
+    navLoopResetForTests();
+    for (let i = 0; i < 8; i++) {
+      recordNavigationAt("https://x.com/", "gen-" + i, 1000 + i * 1300, "iframe");
+    }
+    expect(navLoopBlockedAt("https://x.com/", 10500)).toBe(true);
+    armNavLoopBypass("https://x.com/");
+    expect(navLoopBlockedAt("https://x.com/", 10600)).toBe(false);
+    expect(navLoopBlockedAt("https://x.com/", 10700)).toBe(true);
+  });
+});
