@@ -18,6 +18,10 @@ export interface NavLoopHit {
   traceId?: string;
 
   user?: boolean;
+
+  reload?: boolean;
+
+  referrer?: string;
 }
 
 let hits: NavLoopHit[] = [];
@@ -60,6 +64,30 @@ export function unansweredUpstreams(now: number): { total: number; samples: stri
   return { total, samples };
 }
 
+function hitTrail(dest: string, now: number): string {
+  const same = hits.filter((h) => h.url === dest && now - h.ts <= NAVLOOP_WINDOW_MS);
+  if (same.length === 0) return "-";
+  const base = same[0].ts;
+  return same
+    .slice(-6)
+    .map((h) => {
+      const at = Math.round((h.ts - base) / 100) / 10;
+      let ref = " no-ref";
+      if (h.referrer) {
+        try {
+          const r = new URL(h.referrer);
+          const d = new URL(dest);
+          ref = r.origin === d.origin ? " @same" : " @" + r.host;
+        } catch {
+          ref = " @?";
+        }
+      }
+      const who = h.clientId ? " #" + h.clientId.slice(0, 4) : "";
+      return at + "s " + (h.reload ? "reload" : "nav") + ref + who;
+    })
+    .join(" | ");
+}
+
 export function recordNavigationAt(
   dest: string,
   clientId: string | undefined,
@@ -67,8 +95,10 @@ export function recordNavigationAt(
   destination = "",
   traceId?: string,
   user = false,
+  reload = false,
+  referrer = "",
 ): void {
-  hits.push({ url: dest, ts: now, clientId: clientId ?? "", destination, traceId, user });
+  hits.push({ url: dest, ts: now, clientId: clientId ?? "", destination, traceId, user, reload, referrer });
   while (hits.length > 0 && now - hits[0].ts > NAVLOOP_WINDOW_MS) hits.shift();
   if (hits.length > NAVLOOP_CAP) hits = hits.slice(-NAVLOOP_CAP);
   const verdict = navLoopVerdict(hits, dest, now);
@@ -88,7 +118,7 @@ export function recordNavigationAt(
     stage: "REQUEST_INTERCEPTED",
     message:
       "navigation loop: " + verdict.count + " navigate-mode requests to " + dest +
-      " within " + (Math.round(verdict.spanMs / 100) / 10) + "s across client generations (#745, destination=" + (destination || "?") + ")" + unPart,
+      " within " + (Math.round(verdict.spanMs / 100) / 10) + "s across client generations (#745, destination=" + (destination || "?") + "); hits " + hitTrail(dest, now) + unPart,
     technicalReason:
       "repeated same-destination navigations; each reload mints a new client id, so earlier rows sit outside the live document's scoped export - this row is scoped to the current client on purpose",
     url: dest,
@@ -101,8 +131,10 @@ export function recordNavigation(
   traceId?: string,
   destination?: string,
   user = false,
+  reload = false,
+  referrer = "",
 ): void {
-  recordNavigationAt(dest, clientId, Date.now(), destination ?? "", traceId, user);
+  recordNavigationAt(dest, clientId, Date.now(), destination ?? "", traceId, user, reload, referrer);
 }
 
 const NAVLOOP_BYPASS_CAP = 64;
