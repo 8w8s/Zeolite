@@ -1,1 +1,1204 @@
-[{"type":"resource","resource":{"uri":"sprite://copernicium-ops-1/file?path=%2Fhome%2Fsprite%2Fzlmain%2Fapp%2Fsrc%2F__tests__%2Fevalshim.test.ts&workingDir=%2Fhome%2Fsprite%2Fzlmain","mimeType":"text/plain","text":"import { afterEach, beforeEach, describe, expect, it, vi } from \"vitest\";\nimport { applyEvalShim } from \"../bootstrap/evalshim\";\n\nfunction makeWin(src?: string) {\n  const calls: unknown[][] = [];\n  const native = vi.fn((...a: unknown[]) => {\n    calls.push(a);\n    return \"native-result\";\n  });\n  const w: Record<string, unknown> = {\n    eval: native,\n    document: src === undefined ? {} : { currentScript: { src } },\n  };\n  return { w, calls, native };\n}\n\ndescribe(\"applyEvalShim (#726)\", () => {\n  it(\"installs nothing when the site gate is off\", () => {\n    const { w, native } = makeWin(\"https://engine.host/zlsw/bootstrap.js\");\n    applyEvalShim(w, \"native\", \"on\", \"off\", vi.fn());\n    expect(w.eval).toBe(native);\n    expect(w.__zlEvalShim).toBeUndefined();\n  });\n\n  it(\"installs nothing when eval-shim is off (the run-18 default disarm)\", () => {\n    const { w, native } = makeWin(\"https://engine.host/zlsw/bootstrap.js\");\n    const load = vi.fn(() => Promise.resolve());\n    applyEvalShim(w, \"virtual\", undefined, \"off\", load);\n    applyEvalShim(w, \"virtual\", \"off\", \"off\", load);\n    expect(w.eval).toBe(native);\n    expect(load).not.toHaveBeenCalled();\n    expect(w.__zlEvalShim).toBeUndefined();\n  });\n\n  it(\"installs nothing without a currentScript src\", () => {\n    const { w, native } = makeWin();\n    const load = vi.fn();\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", load);\n    expect(w.eval).toBe(native);\n    expect(load).not.toHaveBeenCalled();\n  });\n\n  it(\"wraps eval and loads the sibling module once, derived from the bootstrap src\", () => {\n    const { w, native } = makeWin(\"https://engine.host/zlsw/bootstrap.js\");\n    const load = vi.fn(() => Promise.resolve());\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", load);\n    expect(w.eval).not.toBe(native);\n    expect(load).toHaveBeenCalledTimes(1);\n    expect(load).toHaveBeenCalledWith(\"https://engine.host/zlsw/evalrw.js\");\n  });\n\n  it(\"is once-per-realm\", () => {\n    const { w } = makeWin(\"https://engine.host/zlsw/bootstrap.js\");\n    const load = vi.fn(() => Promise.resolve());\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", load);\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", load);\n    expect(load).toHaveBeenCalledTimes(1);\n  });\n\n  it(\"passes strings through unchanged before the renamer lands (fail-closed)\", () => {\n    const { w, native } = makeWin(\"https://engine.host/zlsw/bootstrap.js\");\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", vi.fn(() => Promise.resolve()));\n    const out = (w.eval as (s: string) => unknown)(\"location.origin\");\n    expect(out).toBe(\"native-result\");\n    expect(native).toHaveBeenCalledWith(\"location.origin\");\n  });\n\n  it(\"renames string sources through __zlRG and passes the rest of the args\", () => {\n    const { w, native } = makeWin(\"https://engine.host/zlsw/bootstrap.js\");\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", vi.fn(() => Promise.resolve()));\n    w.__zlRG = (js: string) => js.replace(\"location\", \"__zl\");\n    const out = (w.eval as (...a: unknown[]) => unknown)(\"location.origin\", \"extra\");\n    expect(out).toBe(\"native-result\");\n    expect(native).toHaveBeenCalledWith(\"__zl.origin\", \"extra\");\n  });\n\n  it(\"fails closed when the renamer throws\", () => {\n    const { w, native } = makeWin(\"https://engine.host/zlsw/bootstrap.js\");\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", vi.fn(() => Promise.resolve()));\n    w.__zlRG = () => {\n      throw new Error(\"boom\");\n    };\n    (w.eval as (s: string) => unknown)(\"location.origin\");\n    expect(native).toHaveBeenCalledWith(\"location.origin\");\n  });\n\n  it(\"returns non-string arguments unchanged\", () => {\n    const { w, native } = makeWin(\"https://engine.host/zlsw/bootstrap.js\");\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", vi.fn(() => Promise.resolve()));\n    w.__zlRG = vi.fn();\n    const obj = { code: 1 };\n    const out = (w.eval as (...a: unknown[]) => unknown)(obj);\n    expect(out).toBe(\"native-result\");\n    expect(w.__zlRG).not.toHaveBeenCalled();\n    expect(native).toHaveBeenCalledWith(obj);\n  });\n\n  it(\"passes TrustedScript-wrapped programs through native, unrenamed (#726 live-source survey)\", () => {\n\n    const w: Record<string, unknown> = {\n      eval: (s: unknown) => (0, eval)(s as string),\n      document: { currentScript: { src: \"https://engine.host/zlsw/bootstrap.js\" } },\n    };\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", () => Promise.resolve());\n    const rg = vi.fn((js: string) => js);\n    w.__zlRG = rg;\n    const ts = { toString: () => \"6*7\" };\n    Object.defineProperty(ts, Symbol.toStringTag, { value: \"TrustedScript\" });\n    const out = (w.eval as (a: unknown) => unknown)(ts);\n    expect(out).toBe(ts);\n    expect(rg).not.toHaveBeenCalled();\n  });\n\n  it(\"forwards property reads to the native callee (name, toString stay native-shaped)\", () => {\n    const { w, native } = makeWin(\"https://engine.host/zlsw/bootstrap.js\");\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", vi.fn(() => Promise.resolve()));\n    expect((w.eval as { name?: string }).name).toBe(native.name);\n\n    expect(String(w.eval)).toBe(\"function () { [native code] }\");\n  });\n\n  it(\"propagates a runtime throw from the renamed program without re-running the original (#726 run 16)\", () => {\n\n    const w: Record<string, unknown> = {\n      eval: (s: unknown) => (0, eval)(s as string),\n      document: { currentScript: { src: \"https://engine.host/zlsw/bootstrap.js\" } },\n    };\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", () => Promise.resolve());\n    w.__zlRG = (js: string) => js + \";throw new Error('vm-broke')\";\n    const g = globalThis as Record<string, unknown>;\n    g.__zlRun17 = 0;\n    expect(() =>\n      (w.eval as (s: string) => unknown)(\"globalThis.__zlRun17++;\"),\n    ).toThrow(\"vm-broke\");\n    expect(g.__zlRun17).toBe(1);\n    delete g.__zlRun17;\n  });\n\n  it(\"falls back to the native bytes only when the renamed source does not parse\", () => {\n    const w: Record<string, unknown> = {\n      eval: (s: unknown) => (0, eval)(s as string),\n      document: { currentScript: { src: \"https://engine.host/zlsw/bootstrap.js\" } },\n    };\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", () => Promise.resolve());\n    w.__zlRG = () => \"{ this does not parse\";\n    const g = globalThis as Record<string, unknown>;\n    const out = (w.eval as (s: string) => unknown)(\"globalThis.__zlRun17b = 41;\");\n    expect(g.__zlRun17b).toBe(41);\n    expect(out).toBe(41);\n    delete g.__zlRun17b;\n  });\n\n  it(\"passes the realm's frame flag to the renamer (#726 run 17)\", () => {\n    const probe = (topOf: (w: Record<string, unknown>) => unknown) => {\n      const native = vi.fn();\n      const w: Record<string, unknown> = {\n        eval: native,\n        document: { currentScript: { src: \"https://engine.host/zlsw/bootstrap.js\" } },\n      };\n      w.top = topOf(w);\n      applyEvalShim(w, \"virtual\", \"on\", \"on\", () => Promise.resolve());\n      const rg = vi.fn((js: string) => js);\n      w.__zlRG = rg;\n      (w.eval as (s: string) => unknown)(\"top.location\");\n      return rg.mock.calls[0];\n    };\n\n    expect(probe((w) => w)).toEqual([\"top.location\", false, false]);\n\n    expect(probe(() => ({}))).toEqual([\"top.location\", true, false]);\n\n    expect(probe(() => undefined)).toEqual([\"top.location\", false, false]);\n  });\n\n  it(\"installs the shim mark non-enumerable (#726 run 17)\", () => {\n    const { w } = makeWin(\"https://engine.host/zlsw/bootstrap.js\");\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", () => Promise.resolve());\n    expect(w.__zlEvalShim).toBe(true);\n    expect(Object.keys(w)).not.toContain(\"__zlEvalShim\");\n    expect(Object.getOwnPropertyDescriptor(w, \"__zlEvalShim\")?.enumerable).toBe(false);\n  });\n});\n\ndescribe(\"applyEvalShim TrustedScript seam (#726 run 19)\", () => {\n\n  function makeTTWin() {\n    const minted: unknown[][] = [];\n    const policy = {\n      getName: () => \"test-policy\",\n      createScript: (...a: unknown[]) => {\n        minted.push(a);\n        return { __trusted: a[0] };\n      },\n    };\n\n    const htmlPolicy = { createHTML: (s: unknown) => ({ __html: s }) };\n    const w: Record<string, unknown> = {\n      eval: vi.fn((...a: unknown[]) => a[0]),\n      document: { currentScript: { src: \"https://engine.host/zlsw/bootstrap.js\" } },\n      trustedTypes: Object.create({\n        createPolicy: vi.fn((name: string) => (name === \"html\" ? htmlPolicy : policy)),\n      }),\n    };\n    return { w, minted, policy, htmlPolicy };\n  }\n\n  it(\"renames string sources at createScript time, before the native mint\", () => {\n    const { w, minted } = makeTTWin();\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", () => Promise.resolve());\n    w.__zlRG = (js: string) => js.replace(\"location\", \"__zl\");\n    const p = (w.trustedTypes as { createPolicy: (n: string, o: unknown) => { createScript: (s: string) => unknown } }).createPolicy(\"test\", {});\n    const out = p.createScript(\"location.origin\");\n    expect(out).toEqual({ __trusted: \"__zl.origin\" });\n    expect(minted[0][0]).toBe(\"__zl.origin\");\n  });\n\n  it(\"rides the realm's frame flag to the renamer\", () => {\n    const { w } = makeTTWin();\n    w.top = {};\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", () => Promise.resolve());\n    const rg = vi.fn((js: string) => js);\n    w.__zlRG = rg;\n    const p = (w.trustedTypes as { createPolicy: (n: string, o: unknown) => { createScript: (s: string) => unknown } }).createPolicy(\"test\", {});\n    p.createScript(\"top.location\");\n    expect(rg.mock.calls[0]).toEqual([\"top.location\", true]);\n  });\n\n  it(\"fails closed before the renamer lands (original bytes minted)\", () => {\n    const { w, minted } = makeTTWin();\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", () => Promise.resolve());\n    const p = (w.trustedTypes as { createPolicy: (n: string, o: unknown) => { createScript: (s: string) => unknown } }).createPolicy(\"test\", {});\n    p.createScript(\"location.origin\");\n    expect(minted[0][0]).toBe(\"location.origin\");\n  });\n\n  it(\"fails closed when the renamer throws\", () => {\n    const { w, minted } = makeTTWin();\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", () => Promise.resolve());\n    w.__zlRG = () => {\n      throw new Error(\"boom\");\n    };\n    const p = (w.trustedTypes as { createPolicy: (n: string, o: unknown) => { createScript: (s: string) => unknown } }).createPolicy(\"test\", {});\n    p.createScript(\"location.origin\");\n    expect(minted[0][0]).toBe(\"location.origin\");\n  });\n\n  it(\"keeps non-string createScript inputs unchanged\", () => {\n    const { w, minted } = makeTTWin();\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", () => Promise.resolve());\n    w.__zlRG = vi.fn((js: string) => js);\n    const p = (w.trustedTypes as { createPolicy: (n: string, o: unknown) => { createScript: (s: unknown) => unknown } }).createPolicy(\"test\", {});\n    const obj = { code: 1 };\n    p.createScript(obj);\n    expect(minted[0][0]).toBe(obj);\n    expect(w.__zlRG).not.toHaveBeenCalled();\n  });\n\n  it(\"forwards policy members other than createScript untouched\", () => {\n    const { w } = makeTTWin();\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", () => Promise.resolve());\n    w.__zlRG = (js: string) => js;\n    const p = (w.trustedTypes as { createPolicy: (n: string, o: unknown) => { getName: () => string } }).createPolicy(\"test\", {});\n    expect(p.getName()).toBe(\"test-policy\");\n  });\n\n  it(\"leaves policies without createScript alone (no invented members)\", () => {\n    const { w } = makeTTWin();\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", () => Promise.resolve());\n    w.__zlRG = (js: string) => js;\n    const p = (w.trustedTypes as { createPolicy: (n: string, o: unknown) => { createScript?: unknown } }).createPolicy(\"html\", { createHTML: null });\n    expect(p.createScript).toBeUndefined();\n  });\n\n  it(\"keeps trustedTypes visible and the factory non-enumerably wrapped\", () => {\n    const { w, policy } = makeTTWin();\n    const natCP = (w.trustedTypes as { createPolicy: unknown }).createPolicy;\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", () => Promise.resolve());\n    const tt = w.trustedTypes as Record<string, unknown>;\n    expect(tt.createPolicy).not.toBe(natCP);\n    expect(Object.keys(tt)).not.toContain(\"createPolicy\");\n    expect(Object.getOwnPropertyDescriptor(tt, \"createPolicy\")?.enumerable).toBe(false);\n  });\n\n  it(\"installs nothing on the TT lane when the site gate is off\", () => {\n    const { w } = makeTTWin();\n    const natCP = (w.trustedTypes as { createPolicy: unknown }).createPolicy;\n    applyEvalShim(w, \"virtual\", \"off\", \"off\", () => Promise.resolve());\n    expect((w.trustedTypes as { createPolicy: unknown }).createPolicy).toBe(natCP);\n  });\n});\n\ndescribe(\"applyEvalShim Function seam and renamer preload (#726 run 20)\", () => {\n\n  function makeFunWin() {\n    const built: unknown[][] = [];\n    const nativeFun = vi.fn(function zlNat(...a: unknown[]) {\n      built.push(a);\n      return function zlBody(..._r: unknown[]) {\n        return \"fn\";\n      };\n    });\n    const links: Record<string, unknown>[] = [];\n    const w: Record<string, unknown> = {\n      eval: vi.fn((...a: unknown[]) => a[0]),\n      Function: nativeFun,\n      document: {\n        currentScript: { src: \"https://engine.host/zlsw/bootstrap.js\" },\n        head: {\n          appendChild: (n: Record<string, string>) => {\n            links.push(n);\n          },\n        },\n        createElement: (_t: string) => {\n          const link: Record<string, unknown> = {\n            setAttribute: function setAttr(\n              this: Record<string, unknown>,\n              k: string,\n              v: string,\n            ) {\n              this[k] = v;\n            },\n          };\n          return link;\n        },\n      },\n    };\n    return { w, built, nativeFun, links };\n  }\n\n  it(\"wraps window.Function when armed and never when the gate is off\", () => {\n    const a = makeFunWin();\n    applyEvalShim(a.w, \"virtual\", \"on\", \"on\", () => Promise.resolve());\n    expect(a.w.Function).not.toBe(a.nativeFun);\n    const b = makeFunWin();\n    applyEvalShim(b.w, \"virtual\", \"off\", \"off\", () => Promise.resolve());\n    expect(b.w.Function).toBe(b.nativeFun);\n  });\n\n  it(\"renames the single-program body through __zlRG on both the call and construct forms\", () => {\n    const { w, built } = makeFunWin();\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", () => Promise.resolve());\n    w.__zlRG = (js: string) => js.replace(\"location\", \"__zl\");\n    const F = w.Function as (...a: unknown[]) => unknown;\n    F(\"location.origin\");\n    new (F as unknown as new (...a: unknown[]) => unknown)(\"location.origin\");\n    expect(built[0][0]).toBe(\"__zl.origin\");\n    expect(built[1][0]).toBe(\"__zl.origin\");\n  });\n\n  it(\"rides the realm's frame flag to the renamer\", () => {\n    const { w } = makeFunWin();\n    w.top = {};\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", () => Promise.resolve());\n    const rg = vi.fn((js: string) => js);\n    w.__zlRG = rg;\n    const F = w.Function as (...a: unknown[]) => unknown;\n    F(\"location.origin\");\n    expect(rg.mock.calls[0]).toEqual([\"location.origin\", true]);\n  });\n\n  it(\"fails closed before the renamer lands and when the renamer throws\", () => {\n    const a = makeFunWin();\n    applyEvalShim(a.w, \"virtual\", \"on\", \"on\", () => Promise.resolve());\n    (a.w.Function as (...a: unknown[]) => unknown)(\"location.origin\");\n    expect(a.built[0][0]).toBe(\"location.origin\");\n    const b = makeFunWin();\n    applyEvalShim(b.w, \"virtual\", \"on\", \"off\", () => Promise.resolve());\n    b.w.__zlRG = () => {\n      throw new Error(\"boom\");\n    };\n    (b.w.Function as (...a: unknown[]) => unknown)(\"location.origin\");\n    expect(b.built[0][0]).toBe(\"location.origin\");\n  });\n\n  it(\"keeps non-string and parameter-shadowed calls native (conservative skip)\", () => {\n    const { w, built } = makeFunWin();\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", () => Promise.resolve());\n    w.__zlRG = vi.fn((js: string) => js.replace(\"location\", \"__zl\"));\n    const F = w.Function as (...a: unknown[]) => unknown;\n    const obj = { code: 1 };\n    F(obj);\n    F(\"location\", \"return 1\");\n    expect(built[0][0]).toBe(obj);\n    expect(built[1]).toEqual([\"location\", \"return 1\"]);\n    expect(w.__zlRG).not.toHaveBeenCalled();\n  });\n\n  it(\"renames the body argument when the parameter arguments are clean\", () => {\n    const { w, built } = makeFunWin();\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", () => Promise.resolve());\n    w.__zlRG = (js: string) => js.replace(\"location\", \"__zl\");\n    const F = w.Function as (...a: unknown[]) => unknown;\n    F(\"a\", \"b\", \"return location.href\");\n    expect(built[0]).toEqual([\"a\", \"b\", \"return __zl.href\"]);\n  });\n\n  it(\"preserves the realm's own descriptor shape on the Function shadow\", () => {\n    const { w } = makeFunWin();\n    Object.defineProperty(w, \"Function\", {\n      value: w.Function,\n      writable: true,\n      enumerable: true,\n      configurable: true,\n    });\n    const nat = w.Function;\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", () => Promise.resolve());\n    expect(w.Function).not.toBe(nat);\n    const d = Object.getOwnPropertyDescriptor(w, \"Function\");\n    expect(d?.writable).toBe(true);\n    expect(d?.enumerable).toBe(true);\n    expect(d?.configurable).toBe(true);\n  });\n\n  it(\"preloads the sibling wasm in parallel with the module chain\", () => {\n    const { w, links } = makeFunWin();\n    const load = vi.fn(() => Promise.resolve());\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", load);\n    expect(links.length).toBe(1);\n    expect(links[0].rel).toBe(\"preload\");\n    expect(links[0].as).toBe(\"fetch\");\n    expect(links[0].crossorigin).toBe(\"anonymous\");\n    expect(links[0].href).toBe(\"https://engine.host/zlsw/rewriter_wasm_bg.wasm\");\n    expect(load).toHaveBeenCalledWith(\"https://engine.host/zlsw/evalrw.js\");\n  });\n\n  it(\"injects no preload without a DOM head but still loads the module (fail-closed)\", () => {\n    const { w } = makeFunWin();\n    (w.document as { head?: unknown }).head = undefined;\n    const load = vi.fn(() => Promise.resolve());\n    applyEvalShim(w, \"virtual\", \"on\", \"on\", load);\n    expect(load).toHaveBeenCalledTimes(1);\n  });\n});\n\ndescribe(\"applyEvalShim scoped arming (#708 run 23)\", () => {\n  it(\"keeps native eval in the page realm while the renamer warms\", () => {\n    const { w, native } = makeWin(\"https://engine.host/zlsw/bootstrap.js\");\n    const load = vi.fn(() => Promise.resolve());\n    applyEvalShim(w, \"virtual\", \"on\", \"off\", load);\n    expect(w.eval).toBe(native);\n    expect(w.__zlEvalShim).toBeUndefined();\n    expect(load).toHaveBeenCalledWith(\"https://engine.host/zlsw/evalrw.js\");\n  });\n\n  it(\"shadows Function in the page realm without wrapping eval\", () => {\n    const { w, native } = makeWin(\"https://engine.host/zlsw/bootstrap.js\");\n    const natF = function nop() {};\n    w.Function = natF;\n    applyEvalShim(w, \"virtual\", \"on\", \"off\", vi.fn(() => Promise.resolve()));\n    expect(w.eval).toBe(native);\n    expect(w.Function).not.toBe(natF);\n  });\n\n  it(\"installs nothing when the doc scope is on but the site key is off\", () => {\n    const { w, native } = makeWin(\"https://engine.host/zlsw/bootstrap.js\");\n    const load = vi.fn(() => Promise.resolve());\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", load);\n    expect(w.eval).toBe(native);\n    expect(load).not.toHaveBeenCalled();\n  });\n});\n\ndescribe(\"applyEvalShim per-seam split (#708 run 28)\", () => {\n  it(\"renamer key alone arms the warmup but keeps eval, Function and TrustedScript native\", () => {\n    const { w, native } = makeWin(\"https://engine.host/zlsw/bootstrap.js\");\n    const natF = function nop() {};\n    w.Function = natF;\n    const load = vi.fn(() => Promise.resolve());\n    applyEvalShim(w, \"virtual\", \"off\", \"off\", load, \"on\");\n    expect(load).toHaveBeenCalledTimes(1);\n    expect(load).toHaveBeenCalledWith(\"https://engine.host/zlsw/evalrw.js\");\n    expect(w.eval).toBe(native);\n    expect(w.Function).toBe(natF);\n    expect(w.__zlEvalShim).toBeUndefined();\n  });\n\n  it(\"sentinel mark + renamer key (site key off) wraps eval - the bscframe-only arm\", () => {\n    const { w, native } = makeWin(\"https://engine.host/zlsw/bootstrap.js\");\n    const load = vi.fn(() => Promise.resolve());\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", load, \"on\");\n    expect(w.eval).not.toBe(native);\n    expect(w.__zlEvalShim).toBe(true);\n    expect(load).toHaveBeenCalledTimes(1);\n  });\n\n  it(\"sentinel mark without the renamer key and site key off installs nothing\", () => {\n    const { w, native } = makeWin(\"https://engine.host/zlsw/bootstrap.js\");\n    const load = vi.fn(() => Promise.resolve());\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", load, \"off\");\n    expect(w.eval).toBe(native);\n    expect(load).not.toHaveBeenCalled();\n    expect(w.__zlEvalShim).toBeUndefined();\n  });\n\n  it(\"legacy site key still arms every seam (back-compat)\", () => {\n    const { w, native } = makeWin(\"https://engine.host/zlsw/bootstrap.js\");\n    const natF = function nop() {};\n    w.Function = natF;\n    applyEvalShim(w, \"virtual\", \"on\", \"off\", vi.fn(() => Promise.resolve()));\n    expect(w.Function).not.toBe(natF);\n    expect(w.eval).toBe(native);\n  });\n});\n\nfunction makeBscWin() {\n  const calls: unknown[][] = [];\n  const native = vi.fn((...a: unknown[]) => {\n    calls.push(a);\n    return \"native-result\";\n  });\n  const parentLoc = {\n    href: \"https://engine.host/\",\n    origin: \"https://engine.host\",\n    protocol: \"https:\",\n    host: \"engine.host\",\n    hostname: \"engine.host\",\n    port: \"\",\n    pathname: \"/\",\n    search: \"\",\n    hash: \"\",\n    assign: vi.fn(),\n    replace: vi.fn(),\n    reload: vi.fn(),\n  };\n  const natParent: Record<string, unknown> = {\n    location: parentLoc,\n    postMessage: vi.fn(),\n  };\n  const w: Record<string, unknown> = {\n    eval: native,\n    document: { currentScript: { src: \"https://engine.host/zlsw/bootstrap.js\" } },\n    location: { href: \"https://engine.host/_/bscframe\" },\n    parent: natParent,\n  };\n  return { w, natParent, parentLoc, native, calls };\n}\n\ndescribe(\"applyEvalShim ancestor stand-in (#714, sentinel mode)\", () => {\n  it(\"defines __zlAnc only in the marked sentinel realm\", () => {\n    const { w } = makeBscWin();\n    const load = vi.fn(() => Promise.resolve());\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", load, \"on\");\n    const anc = w.__zlAnc as Record<string, unknown> | undefined;\n    expect(anc).toBeDefined();\n    expect(anc).not.toBe(w);\n    expect(anc?.top).toBe(anc);\n    expect(anc?.parent).toBe(anc);\n  });\n\n  it(\"keeps the frame-detection identity a real browser answers\", () => {\n    const { w } = makeBscWin();\n    const load = vi.fn(() => Promise.resolve());\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", load, \"on\");\n    const anc = w.__zlAnc as Record<string, unknown>;\n\n    expect(anc.location).not.toBe(w.location);\n    expect(anc.location).not.toBe(w.__zl);\n    expect(anc).not.toBe(w);\n\n    expect(anc.top).toBe(anc.parent);\n  });\n\n  it(\"answers the stand-in location with the virtual origin once __zlVO lands\", () => {\n    const { w, parentLoc } = makeBscWin();\n    const load = vi.fn(() => Promise.resolve());\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", load, \"on\");\n    w.__zlVO = \"https://accounts.google.com\";\n    parentLoc.pathname = \"/v3/signin/identifier\";\n    parentLoc.search = \"?continue=x\";\n    const loc = (w.__zlAnc as Record<string, unknown>).location as Record<string, unknown>;\n    expect(loc.href).toBe(\"https://accounts.google.com/v3/signin/identifier?continue=x\");\n    expect(loc.origin).toBe(\"https://accounts.google.com\");\n    expect(loc.protocol).toBe(\"https:\");\n    expect(loc.host).toBe(\"accounts.google.com\");\n    expect(loc.hostname).toBe(\"accounts.google.com\");\n    expect(loc.port).toBe(\"\");\n    expect(loc.pathname).toBe(\"/v3/signin/identifier\");\n    expect(loc.search).toBe(\"?continue=x\");\n  });\n\n  it(\"answers the native parent values before __zlVO lands (never a fabricated origin)\", () => {\n    const { w, parentLoc } = makeBscWin();\n    const load = vi.fn(() => Promise.resolve());\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", load, \"on\");\n    const loc = (w.__zlAnc as Record<string, unknown>).location as Record<string, unknown>;\n    expect(loc.href).toBe(parentLoc.href);\n    expect(loc.origin).toBe(\"https://engine.host\");\n  });\n\n  it(\"never defines top/parent (the [LegacyUnforgeable] surface stays untouched)\", () => {\n    const { w } = makeBscWin();\n    const load = vi.fn(() => Promise.resolve());\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", load, \"on\");\n    expect(Object.getOwnPropertyDescriptor(w, \"__zlAnc\")?.configurable).toBe(true);\n    expect(Object.getOwnPropertyDescriptor(w, \"__zlAnc\")?.enumerable).toBe(false);\n  });\n\n  it(\"installs nothing outside the sentinel mark (page realm has no __zlAnc)\", () => {\n    const { w } = makeBscWin();\n    const load = vi.fn(() => Promise.resolve());\n    applyEvalShim(w, \"virtual\", \"on\", \"off\", load, \"on\");\n    w.__zlVO = \"https://accounts.google.com\";\n    expect(w.__zlAnc).toBeUndefined();\n  });\n\n  it(\"installs nothing when the origin gate is off\", () => {\n    const { w } = makeBscWin();\n    applyEvalShim(w, \"native\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\");\n    expect(w.__zlAnc).toBeUndefined();\n  });\n\n  it(\"installs nothing when the parent location is unreadable (fail-closed)\", () => {\n    const { w } = makeBscWin();\n    (w.parent as Record<string, unknown>).location = undefined;\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\");\n    expect(w.__zlAnc).toBeUndefined();\n  });\n\n  it(\"forwards navigation and postMessage to the native parent\", () => {\n    const { w, natParent, parentLoc } = makeBscWin();\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\");\n    const anc = w.__zlAnc as Record<string, unknown>;\n    (anc.location as { assign(u: string): void }).assign(\"/next\");\n    expect(parentLoc.assign).toHaveBeenCalledWith(\"/next\");\n    (anc as { postMessage(...a: unknown[]): void }).postMessage(\"m\", \"https://accounts.google.com\");\n    expect(natParent.postMessage).toHaveBeenCalledWith(\"m\", \"https://accounts.google.com\");\n  });\n\n  it(\"passes the sentinel flag to the renamer only when the stand-in exists\", () => {\n    const { w, native, calls } = makeBscWin();\n    const seen: Array<boolean | undefined> = [];\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\");\n    w.__zlRG = (js: string, frame?: boolean, sentinel?: boolean) => {\n      seen.push(sentinel);\n      return sentinel ? js.replace(/\\btop\\b/g, \"__zlAnc\") : js;\n    };\n    (w.eval as (s: string) => unknown)(\"top.location.hostname\");\n    expect(seen).toEqual([true]);\n    expect(native).toHaveBeenCalledWith(\"__zlAnc.location.hostname\");\n    delete w.__zlAnc;\n    (w.eval as (s: string) => unknown)(\"top.location.hostname\");\n    expect(native).toHaveBeenLastCalledWith(\"top.location.hostname\");\n    expect(calls.length).toBe(2);\n  });\n\n  it(\"is idempotent across repeated applies (the once-gate covers the stand-in)\", () => {\n    const { w } = makeBscWin();\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\");\n    const first = w.__zlAnc;\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\");\n    expect(w.__zlAnc).toBe(first);\n  });\n\n  it(\"reports the parent virtual view path when __zl is present (no /j/ route leak)\", () => {\n    const { w, natParent, parentLoc } = makeBscWin();\n    parentLoc.pathname = \"/j/AbCdEf_route_token\";\n    parentLoc.search = \"\";\n    natParent.__zl = {\n      href: \"https://accounts.google.com/v3/signin/identifier?continue=x\",\n      pathname: \"/v3/signin/identifier\",\n      search: \"?continue=x\",\n      hash: \"\",\n    };\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\");\n    w.__zlVO = \"https://accounts.google.com\";\n    const loc = (w.__zlAnc as Record<string, unknown>).location as Record<string, unknown>;\n    expect(loc.pathname).toBe(\"/v3/signin/identifier\");\n    expect(loc.search).toBe(\"?continue=x\");\n    expect(loc.href).toBe(\"https://accounts.google.com/v3/signin/identifier?continue=x\");\n    expect(loc.origin).toBe(\"https://accounts.google.com\");\n  });\n\n  it(\"reads the parent __zl lazily at get-time (late parent view install still wins)\", () => {\n    const { w, natParent, parentLoc } = makeBscWin();\n    parentLoc.pathname = \"/j/route_token\";\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\");\n    w.__zlVO = \"https://accounts.google.com\";\n    const loc = (w.__zlAnc as Record<string, unknown>).location as Record<string, unknown>;\n    expect(loc.pathname).toBe(\"/j/route_token\");\n\n    natParent.__zl = { href: \"https://accounts.google.com/v3/signin/identifier\", pathname: \"/v3/signin/identifier\", search: \"\", hash: \"\" };\n    expect(loc.pathname).toBe(\"/v3/signin/identifier\");\n    expect(loc.href).toBe(\"https://accounts.google.com/v3/signin/identifier\");\n  });\n\n  it(\"falls back to native parent members when __zl is unreadable or shapeless\", () => {\n    const { w, natParent, parentLoc } = makeBscWin();\n    parentLoc.pathname = \"/j/route_token\";\n    parentLoc.search = \"?native=1\";\n    natParent.__zl = { pathname: 42 };\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\");\n    w.__zlVO = \"https://accounts.google.com\";\n    const loc = (w.__zlAnc as Record<string, unknown>).location as Record<string, unknown>;\n    expect(loc.pathname).toBe(\"/j/route_token\");\n    expect(loc.search).toBe(\"?native=1\");\n    expect(loc.href).toBe(\"https://accounts.google.com/j/route_token?native=1\");\n  });\n\n  it(\"reports the SW-delivered parent virtual path (ancPath) over the native /j/ route (#714 b8)\", () => {\n    const { w, parentLoc } = makeBscWin();\n    parentLoc.pathname = \"/j/AbCdEf_route_token\";\n    parentLoc.search = \"\";\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\", undefined, undefined, \"/v3/signin/identifier?continue=x&hl=en\");\n    w.__zlVO = \"https://accounts.google.com\";\n    const loc = (w.__zlAnc as Record<string, unknown>).location as Record<string, unknown>;\n    expect(loc.pathname).toBe(\"/v3/signin/identifier\");\n    expect(loc.search).toBe(\"?continue=x&hl=en\");\n    expect(loc.hash).toBe(\"\");\n    expect(loc.href).toBe(\"https://accounts.google.com/v3/signin/identifier?continue=x&hl=en\");\n    expect(loc.origin).toBe(\"https://accounts.google.com\");\n    expect(loc.host).toBe(\"accounts.google.com\");\n  });\n\n  it(\"prefers the SW-delivered ancPath over a readable parent __zl (#714 b8)\", () => {\n    const { w, natParent, parentLoc } = makeBscWin();\n    parentLoc.pathname = \"/j/route_token\";\n    natParent.__zl = { href: \"https://accounts.google.com/stale\", pathname: \"/stale\", search: \"\", hash: \"\" };\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\", undefined, undefined, \"/v3/signin/challenge/pwd\");\n    w.__zlVO = \"https://accounts.google.com\";\n    const loc = (w.__zlAnc as Record<string, unknown>).location as Record<string, unknown>;\n    expect(loc.pathname).toBe(\"/v3/signin/challenge/pwd\");\n    expect(loc.href).toBe(\"https://accounts.google.com/v3/signin/challenge/pwd\");\n  });\n\n  it(\"fails closed to the native parent path when ancPath is absent or invalid (#714 b8)\", () => {\n    const { w, parentLoc } = makeBscWin();\n    parentLoc.pathname = \"/j/route_token\";\n    parentLoc.search = \"?t=1\";\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\");\n    w.__zlVO = \"https://accounts.google.com\";\n    let loc = (w.__zlAnc as Record<string, unknown>).location as Record<string, unknown>;\n    expect(loc.pathname).toBe(\"/j/route_token\");\n    expect(loc.href).toBe(\"https://accounts.google.com/j/route_token?t=1\");\n\n    const { w: w3, parentLoc: pl3 } = makeBscWin();\n    pl3.pathname = \"/j/tok2\";\n    applyEvalShim(w3, \"virtual\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\", undefined, undefined, \"https://evil.example/x\");\n    w3.__zlVO = \"https://accounts.google.com\";\n    loc = (w3.__zlAnc as Record<string, unknown>).location as Record<string, unknown>;\n    expect(loc.pathname).toBe(\"/j/tok2\");\n  });\n\n  it(\"ignores ancPath outside the sentinel mark (page realm gets no __zlAnc) (#714 b8)\", () => {\n    const { w } = makeBscWin();\n    applyEvalShim(w, \"virtual\", \"on\", \"off\", vi.fn(() => Promise.resolve()), \"on\", undefined, undefined, \"/v3/signin/identifier\");\n    expect(w.__zlAnc).toBeUndefined();\n  });\n});\n\ndescribe(\"applyEvalShim bluetooth lane (#714)\", () => {\n  function makeNavRealm() {\n    const realm = makeWin(\"https://engine.host/zlsw/bootstrap.js\");\n    const w = realm.w;\n    class FakeNavigator {\n      get bluetooth() {\n        return { getAvailability: () => Promise.resolve(true) };\n      }\n    }\n    w.Navigator = FakeNavigator;\n    w.navigator = Object.create(FakeNavigator.prototype);\n    return {\n      w,\n      Navigator: FakeNavigator as unknown as {\n        prototype: { bluetooth?: { getAvailability: () => Promise<boolean> } };\n      },\n      navigator: w.navigator as Record<string, unknown>,\n    };\n  }\n\n  it(\"deletes navigator.bluetooth in the armed gated realm (reference del parity: meta[7]=0 shape)\", () => {\n    const { w, navigator } = makeNavRealm();\n    const load = vi.fn(() => Promise.resolve());\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", load, \"on\");\n    expect(Object.getOwnPropertyDescriptor((w.Navigator as { prototype: object }).prototype, \"bluetooth\")).toBeUndefined();\n    expect(\"bluetooth\" in navigator).toBe(false);\n    expect(navigator.bluetooth).toBeUndefined();\n    expect(typeof navigator.bluetooth).toBe(\"undefined\");\n  });\n\n  it(\"keeps the API in a realm that never armed (ungated sites byte-identical)\", () => {\n    const { w, Navigator } = makeNavRealm();\n    applyEvalShim(w, \"virtual\", \"off\", \"off\", vi.fn(() => Promise.resolve()), \"off\");\n    expect(\"bluetooth\" in (w.navigator as object)).toBe(true);\n    expect(typeof Navigator.prototype.bluetooth?.getAvailability).toBe(\"function\");\n  });\n\n  it(\"does not stub getAvailability - no invented fingerprint signal\", () => {\n    const { w, Navigator } = makeNavRealm();\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\");\n    expect(Navigator.prototype.bluetooth).toBeUndefined();\n  });\n});\n\ndescribe(\"applyEvalShim eval-rewrite lane (#726/#708)\", () => {\n  it(\"publishes the fail-closed __zlRG stub synchronously when armed\", () => {\n    const { w, native } = makeWin(\"https://engine.host/zlsw/bootstrap.js\");\n    const load = vi.fn(() => Promise.resolve());\n    applyEvalShim(w, \"virtual\", \"off\", \"off\", load, \"off\", \"on\");\n\n    const rg = w.__zlRG as (a: unknown) => unknown;\n    expect(typeof rg).toBe(\"function\");\n    const obj = { program: \"location.origin\" };\n    expect(rg(obj)).toBe(obj);\n    expect(rg(\"location.origin\")).toBe(\"location.origin\");\n\n    expect(w.eval).toBe(native);\n    expect(load).toHaveBeenCalledWith(\"https://engine.host/zlsw/evalrw.js\");\n  });\n\n  it(\"publishes the stub non-enumerably\", () => {\n    const { w } = makeWin(\"https://engine.host/zlsw/bootstrap.js\");\n    applyEvalShim(w, \"virtual\", \"off\", \"off\", vi.fn(() => Promise.resolve()), \"off\", \"on\");\n    expect(Object.keys(w)).not.toContain(\"__zlRG\");\n  });\n\n  it(\"publishes nothing when the key is off\", () => {\n    const { w } = makeWin(\"https://engine.host/zlsw/bootstrap.js\");\n    applyEvalShim(w, \"virtual\", \"off\", \"off\", vi.fn(() => Promise.resolve()), \"on\");\n    expect(w.__zlRG).toBeUndefined();\n  });\n\n  it(\"installs the __zlAnc stand-in on the sentinel mark without the Proxy\", () => {\n\n    const { w, native } = makeBscWin();\n    applyEvalShim(w, \"virtual\", \"off\", \"off\", vi.fn(() => Promise.resolve()), \"off\", \"on\", \"on\");\n    expect(w.__zlAnc).toBeDefined();\n    expect(w.eval).toBe(native);\n  });\n});\n\ndescribe(\"sentinel-realm runtime eval virtualization (#726 armed Proxy)\", () => {\n\n  const indirect = globalThis.eval as (s: string) => unknown;\n  let savedZl: unknown;\n  beforeEach(() => {\n    savedZl = (globalThis as Record<string, unknown>).__zl;\n    (globalThis as Record<string, unknown>).__zl = {\n      href: \"https://accounts.google.com/\",\n      origin: \"https://accounts.google.com\",\n    };\n    vi.stubGlobal(\"location\", { origin: \"https://engine.example\" });\n  });\n  afterEach(() => {\n    if (savedZl === undefined) delete (globalThis as Record<string, unknown>).__zl;\n    else (globalThis as Record<string, unknown>).__zl = savedZl;\n    vi.unstubAllGlobals();\n  });\n\n  function makeRealWin() {\n    const seen: string[] = [];\n    const rec = (s: string) => {\n      seen.push(s);\n      return indirect(s);\n    };\n    const w: Record<string, unknown> = {\n      eval: rec,\n      document: { currentScript: { src: \"https://engine.host/zlsw/bootstrap.js\" } },\n    };\n    return { w, seen, rec };\n  }\n  const renamer = (js: string): string => js.replace(/\\blocation\\b/g, \"__zl\");\n\n  it(\"eval of a bare-location string in the gated sentinel realm reports accounts.google.com\", () => {\n    const { w, seen, rec } = makeRealWin();\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\");\n    expect(w.eval).not.toBe(rec);\n    w.__zlRG = renamer;\n    const out = (w.eval as (s: string) => unknown)(\"location.origin\");\n    expect(seen).toEqual([\"__zl.origin\"]);\n    expect(out).toBe(\"https://accounts.google.com\");\n  });\n\n  it(\"proxy key off keeps native behavior in the same realm shape\", () => {\n    const { w, seen, rec } = makeRealWin();\n    applyEvalShim(w, \"virtual\", \"off\", \"off\", vi.fn(() => Promise.resolve()), \"on\");\n    expect(w.eval).toBe(rec);\n    w.__zlRG = renamer;\n    const out = (w.eval as (s: string) => unknown)(\"location.origin\");\n    expect(seen).toEqual([\"location.origin\"]);\n    expect(out).toBe(\"https://engine.example\");\n  });\n\n  it(\"a non-gated realm (location-origin native) is unaffected even with the key on\", () => {\n    const { w, seen, rec } = makeRealWin();\n    applyEvalShim(w, \"native\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\");\n    expect(w.eval).toBe(rec);\n    w.__zlRG = renamer;\n    const out = (w.eval as (s: string) => unknown)(\"location.origin\");\n    expect(seen).toEqual([\"location.origin\"]);\n    expect(out).toBe(\"https://engine.example\");\n  });\n});\n\nfunction setRG(w: Record<string, unknown>, rg: (js: string) => string): void {\n  Object.defineProperty(w, \"__zlRG\", { value: rg, configurable: true });\n}\n\ndescribe(\"#714 gsign-b6: sentinel-realm TrustedScript lanes\", () => {\n\n  function makeTTWin() {\n    const minted: unknown[][] = [];\n    const policy = {\n      getName: () => \"test-policy\",\n      createScript: (...a: unknown[]) => {\n        minted.push(a);\n        return { __trusted: a[0] };\n      },\n    };\n    const htmlPolicy = { createHTML: (s: unknown) => ({ __html: s }) };\n    const w: Record<string, unknown> = {\n      eval: vi.fn((...a: unknown[]) => a[0]),\n      document: { currentScript: { src: \"https://engine.host/zlsw/bootstrap.js\" } },\n      trustedTypes: Object.create({\n        createPolicy: vi.fn((name: string) => (name === \"html\" ? htmlPolicy : policy)),\n      }),\n    };\n    return { w, minted, policy, htmlPolicy };\n  }\n\n  const sentinel = (w: Record<string, unknown>) =>\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", () => Promise.resolve(), \"on\", \"on\", \"on\");\n\n  it(\"arms the mint-time rename in the bscframe sentinel realm (evalProxy on, page shim off)\", () => {\n    const { w, minted } = makeTTWin();\n    sentinel(w);\n    setRG(w, (js: string) => js.replace(\"location\", \"__zl\"));\n    const p = (w.trustedTypes as { createPolicy: (n: string, o: unknown) => { createScript: (s: string) => unknown } }).createPolicy(\"test\", {});\n    const out = p.createScript(\"location.origin\");\n    expect(out).toEqual({ __trusted: \"__zl.origin\" });\n    expect(minted[0][0]).toBe(\"__zl.origin\");\n  });\n\n  it(\"sentinel-realm TT lane fails closed before the renamer lands\", () => {\n    const { w, minted } = makeTTWin();\n    sentinel(w);\n    const p = (w.trustedTypes as { createPolicy: (n: string, o: unknown) => { createScript: (s: string) => unknown } }).createPolicy(\"test\", {});\n    p.createScript(\"location.origin\");\n    expect(minted[0][0]).toBe(\"location.origin\");\n  });\n\n  it(\"sentinel-realm TT lane stays off when the eval Proxy is off\", () => {\n    const { w } = makeTTWin();\n    const natCP = (w.trustedTypes as { createPolicy: unknown }).createPolicy;\n    applyEvalShim(w, \"virtual\", \"off\", \"off\", () => Promise.resolve(), \"on\", \"on\", \"on\");\n    expect((w.trustedTypes as { createPolicy: unknown }).createPolicy).toBe(natCP);\n  });\n\n  function makeTSWin(opts?: { rejectPolicy?: boolean }) {\n    const calls: unknown[][] = [];\n    const native = vi.fn((...a: unknown[]) => {\n      calls.push(a);\n      return \"native-result\";\n    });\n    const policies: string[] = [];\n    const trustedTypes = {\n      isScript: (v: unknown) =>\n        typeof v === \"object\" && v !== null && (v as { __ts?: boolean }).__ts === true,\n      createPolicy: (name: string, _rules: unknown) => {\n        if (opts?.rejectPolicy) throw new TypeError(\"policy name rejected by CSP\");\n        policies.push(name);\n        return { createScript: (s: unknown) => ({ __ts: true, src: s }) };\n      },\n    };\n    const w: Record<string, unknown> = {\n      eval: native,\n      document: { currentScript: { src: \"https://engine.host/zlsw/bootstrap.js\" } },\n      trustedTypes,\n    };\n    return { w, calls, native, policies };\n  }\n  const ts = (src: string) => ({ __ts: true, src, toString() { return this.src; } });\n\n  it(\"eval of a TrustedScript in the sentinel realm re-mints the renamed source\", () => {\n    const { w, calls, policies } = makeTSWin();\n    sentinel(w);\n    setRG(w, (js: string) => js.replace(/\\blocation\\b/g, \"__zl\"));\n    const out = (w.eval as (...a: unknown[]) => unknown)(ts(\"location.origin\"));\n    expect(out).toBe(\"native-result\");\n    expect(policies.length).toBe(1);\n    const got = calls[0][0] as { __ts?: boolean; src?: string };\n    expect(got.__ts).toBe(true);\n    expect(got.src).toBe(\"__zl.origin\");\n  });\n\n  it(\"reuses the cached identity policy across evals\", () => {\n    const { w, calls, policies } = makeTSWin();\n    sentinel(w);\n    setRG(w, (js: string) => js.replace(/\\blocation\\b/g, \"__zl\"));\n    (w.eval as (...a: unknown[]) => unknown)(ts(\"location.origin\"));\n    (w.eval as (...a: unknown[]) => unknown)(ts(\"location.href\"));\n    expect(policies.length).toBe(1);\n    expect((calls[1][0] as { src?: string }).src).toBe(\"__zl.href\");\n  });\n\n  it(\"passes content through unchanged before the wasm renamer lands (identity stub)\", () => {\n    const { w, calls } = makeTSWin();\n    sentinel(w);\n    (w.eval as (...a: unknown[]) => unknown)(ts(\"location.origin\"));\n    const got = calls[0][0] as { __ts?: boolean; src?: string };\n    expect(got.__ts).toBe(true);\n    expect(got.src).toBe(\"location.origin\");\n  });\n\n  it(\"fails closed when the CSP rejects the re-mint policy name\", () => {\n    const { w, calls } = makeTSWin({ rejectPolicy: true });\n    sentinel(w);\n    setRG(w, (js: string) => js.replace(/\\blocation\\b/g, \"__zl\"));\n    const arg = ts(\"location.origin\");\n    (w.eval as (...a: unknown[]) => unknown)(arg);\n    expect(calls[0][0]).toBe(arg);\n  });\n\n  it(\"passes non-TrustedScript non-string args through untouched\", () => {\n    const { w, calls } = makeTSWin();\n    sentinel(w);\n    setRG(w, (js: string) => js);\n    const arg = { plain: 1 };\n    (w.eval as (...a: unknown[]) => unknown)(arg);\n    expect(calls[0][0]).toBe(arg);\n  });\n\n  it(\"keeps the parse-only fallback for a renamed mint that fails to parse\", () => {\n    const { w, calls, native } = makeTSWin();\n    sentinel(w);\n    setRG(w, () => \"(((\");\n    native.mockImplementation((...a: unknown[]) => {\n      if (a[0] && typeof a[0] === \"object\" && (a[0] as { src?: string }).src === \"(((\") {\n        throw new SyntaxError(\"bad parse\");\n      }\n      calls.push(a);\n      return \"native-result\";\n    });\n    const arg = ts(\"location.origin\");\n    (w.eval as (...a: unknown[]) => unknown)(arg);\n\n    expect(calls.length).toBe(1);\n    expect(calls[0][0]).toBe(arg);\n  });\n});\n\ndescribe(\"sentinel native Location virtualization\", () => {\n  function makeLocWin() {\n    const proto: Record<string, unknown> = {};\n    Object.defineProperty(proto, \"href\", {\n      configurable: true,\n      get: () => \"https://engine.test/zl/x\",\n    });\n    Object.defineProperty(proto, \"origin\", {\n      configurable: true,\n      get: () => \"https://engine.test\",\n    });\n    const w: Record<string, unknown> = {\n      eval: (s: unknown) => s,\n      document: { currentScript: { src: \"https://engine.test/zlsw/bootstrap.js\" } },\n      Location: { prototype: proto },\n      __zl: {\n        href: \"https://accounts.google.com/_/bscframe\",\n        origin: \"https://accounts.google.com\",\n        ancestorOrigins: { length: 0 },\n      },\n    };\n    return { w, proto };\n  }\n\n  it(\"sentinel on redefines Location.prototype reads to the virtual view\", () => {\n    const { w, proto } = makeLocWin();\n    applyEvalShim(w, \"virtual\", \"off\", \"off\", vi.fn(() => Promise.resolve()), \"on\", \"on\", \"on\");\n    const loc = Object.create(proto) as { href: string; origin: string };\n    expect(loc.href).toBe(\"https://accounts.google.com/_/bscframe\");\n    expect(loc.origin).toBe(\"https://accounts.google.com\");\n  });\n\n  it(\"sentinel ancestorOrigins lists the parent virtual origin\", () => {\n    const { w, proto } = makeLocWin();\n    applyEvalShim(w, \"virtual\", \"off\", \"off\", vi.fn(() => Promise.resolve()), \"on\", \"on\", \"on\");\n    const loc = Object.create(proto) as {\n      ancestorOrigins: {\n        length: number;\n        0: string;\n        item(i: number): string | null;\n        contains(s: string): boolean;\n      };\n    };\n    expect(loc.ancestorOrigins.length).toBe(1);\n    expect(loc.ancestorOrigins[0]).toBe(\"https://accounts.google.com\");\n    expect(loc.ancestorOrigins.item(0)).toBe(\"https://accounts.google.com\");\n    expect(loc.ancestorOrigins.item(1)).toBe(null);\n    expect(loc.ancestorOrigins.contains(\"https://accounts.google.com\")).toBe(true);\n  });\n\n  it(\"sentinel off leaves Location.prototype native\", () => {\n    const { w, proto } = makeLocWin();\n    applyEvalShim(w, \"virtual\", \"off\", \"off\", vi.fn(() => Promise.resolve()), \"on\", \"on\", \"off\");\n    const loc = Object.create(proto) as { href: string; origin: string };\n    expect(loc.href).toBe(\"https://engine.test/zl/x\");\n    expect(loc.origin).toBe(\"https://engine.test\");\n  });\n});\n\ndescribe(\"applyEvalShim cross-origin pane realm (#843)\", () => {\n  function makePaneWin() {\n    const calls: unknown[][] = [];\n    const native = vi.fn((...a: unknown[]) => {\n      calls.push(a);\n      return \"native-result\";\n    });\n    const nativeFun = vi.fn(function zlNat(..._a: unknown[]) {\n      return function zlBody(..._r: unknown[]) {\n        return \"fn\";\n      };\n    });\n    const natParent: Record<string, unknown> = { postMessage: vi.fn() };\n    Object.defineProperty(natParent, \"location\", {\n      get() {\n        throw new Error(\"cross-origin\");\n      },\n    });\n    const w: Record<string, unknown> = {\n      eval: native,\n      Function: nativeFun,\n      document: {\n        currentScript: { src: \"https://engine.host/zlsw/bootstrap.js\" },\n      },\n      location: {\n        href: \"https://engine.host/zl/accounts.google.com/v3/signin/identifier\",\n      },\n      parent: natParent,\n      top: natParent,\n      __zlVO: \"https://accounts.google.com\",\n    };\n    return { w, natParent, native, nativeFun, calls };\n  }\n\n  it(\"arms the eval Proxy in the page realm when eval-shim-proxy is on\", () => {\n    const { w, native } = makePaneWin();\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\", \"on\");\n    expect(w.eval).not.toBe(native);\n    expect(w.__zlEvalShim).toBe(true);\n  });\n\n  it(\"wraps Function in the page realm when eval-shim-proxy is on\", () => {\n    const { w, nativeFun } = makePaneWin();\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\", \"on\");\n    expect(w.Function).not.toBe(nativeFun);\n  });\n\n  it(\"installs the ancestor stand-in for a cross-origin parent with a virtual origin\", () => {\n    const { w } = makePaneWin();\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\", \"on\");\n    const anc = w.__zlAnc as Record<string, unknown> | undefined;\n    expect(anc).toBeDefined();\n    expect(anc?.top).toBe(anc);\n    expect(anc?.parent).toBe(anc);\n    const loc = anc?.location as Record<string, unknown>;\n    expect(loc.href).toBe(\"https://accounts.google.com/\");\n    expect(loc.origin).toBe(\"https://accounts.google.com\");\n    expect(loc.host).toBe(\"accounts.google.com\");\n    expect(loc.hostname).toBe(\"accounts.google.com\");\n    expect(loc.pathname).toBe(\"/\");\n  });\n\n  it(\"stays fail-closed for a cross-origin parent without a virtual origin\", () => {\n    const { w } = makePaneWin();\n    delete w.__zlVO;\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\", \"on\");\n    expect(w.__zlAnc).toBeUndefined();\n  });\n\n  it(\"materializes the stand-in once the async virtual origin lands\", () => {\n    const { w } = makePaneWin();\n    delete w.__zlVO;\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\", \"on\");\n    expect(w.__zlAnc).toBeUndefined();\n    w.__zlVO = \"https://accounts.google.com\";\n    const anc = w.__zlAnc as Record<string, unknown> | undefined;\n    expect(anc).toBeDefined();\n    const loc = anc?.location as Record<string, unknown>;\n    expect(loc.href).toBe(\"https://accounts.google.com/\");\n    expect(loc.hostname).toBe(\"accounts.google.com\");\n  });\n\n  it(\"routes pane eval strings through the sentinel renamer once the stand-in exists\", () => {\n    const { w, native } = makePaneWin();\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\", \"on\");\n    const seen: Array<boolean | undefined> = [];\n    Object.defineProperty(w, \"__zlRG\", { configurable: true, value: (js: string, _frame?: boolean, sentinel?: boolean) => {\n      seen.push(sentinel);\n      return sentinel ? js.replace(/\\blocation\\b/g, \"__zl\") : js;\n    } });\n    (w.eval as (s: string) => unknown)(\"location.hostname\");\n    expect(seen).toEqual([true]);\n    expect(native).toHaveBeenCalledWith(\"__zl.hostname\");\n  });\n\n  it(\"renames new Function bodies through the renamer in the pane realm\", () => {\n    const { w, nativeFun } = makePaneWin();\n    applyEvalShim(w, \"virtual\", \"off\", \"on\", vi.fn(() => Promise.resolve()), \"on\", \"on\");\n    Object.defineProperty(w, \"__zlRG\", { configurable: true, value: (js: string) => js.replace(/\\blocation\\b/g, \"__zl\") });\n    const F = w.Function as (...a: unknown[]) => unknown;\n    F(\"return location.hostname\");\n    expect(nativeFun).toHaveBeenCalledWith(\"return __zl.hostname\");\n  });\n});\n\n"}}]
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { applyEvalShim } from "../bootstrap/evalshim";
+
+function makeWin(src?: string) {
+  const calls: unknown[][] = [];
+  const native = vi.fn((...a: unknown[]) => {
+    calls.push(a);
+    return "native-result";
+  });
+  const w: Record<string, unknown> = {
+    eval: native,
+    document: src === undefined ? {} : { currentScript: { src } },
+  };
+  return { w, calls, native };
+}
+
+describe("applyEvalShim (#726)", () => {
+  it("installs nothing when the site gate is off", () => {
+    const { w, native } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    applyEvalShim(w, "native", "on", "off", vi.fn());
+    expect(w.eval).toBe(native);
+    expect(w.__zlEvalShim).toBeUndefined();
+  });
+
+  it("installs nothing when eval-shim is off (the run-18 default disarm)", () => {
+    const { w, native } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    const load = vi.fn(() => Promise.resolve());
+    applyEvalShim(w, "virtual", undefined, "off", load);
+    applyEvalShim(w, "virtual", "off", "off", load);
+    expect(w.eval).toBe(native);
+    expect(load).not.toHaveBeenCalled();
+    expect(w.__zlEvalShim).toBeUndefined();
+  });
+
+  it("installs nothing without a currentScript src", () => {
+    const { w, native } = makeWin();
+    const load = vi.fn();
+    applyEvalShim(w, "virtual", "on", "on", load);
+    expect(w.eval).toBe(native);
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("wraps eval and loads the sibling module once, derived from the bootstrap src", () => {
+    const { w, native } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    const load = vi.fn(() => Promise.resolve());
+    applyEvalShim(w, "virtual", "on", "on", load);
+    expect(w.eval).not.toBe(native);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledWith("https://engine.host/zlsw/evalrw.js");
+  });
+
+  it("is once-per-realm", () => {
+    const { w } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    const load = vi.fn(() => Promise.resolve());
+    applyEvalShim(w, "virtual", "on", "on", load);
+    applyEvalShim(w, "virtual", "on", "on", load);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes strings through unchanged before the renamer lands (fail-closed)", () => {
+    const { w, native } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    applyEvalShim(w, "virtual", "on", "on", vi.fn(() => Promise.resolve()));
+    const out = (w.eval as (s: string) => unknown)("location.origin");
+    expect(out).toBe("native-result");
+    expect(native).toHaveBeenCalledWith("location.origin");
+  });
+
+  it("renames string sources through __zlRG and passes the rest of the args", () => {
+    const { w, native } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    applyEvalShim(w, "virtual", "on", "on", vi.fn(() => Promise.resolve()));
+    w.__zlRG = (js: string) => js.replace("location", "__zl");
+    const out = (w.eval as (...a: unknown[]) => unknown)("location.origin", "extra");
+    expect(out).toBe("native-result");
+    expect(native).toHaveBeenCalledWith("__zl.origin", "extra");
+  });
+
+  it("fails closed when the renamer throws", () => {
+    const { w, native } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    applyEvalShim(w, "virtual", "on", "on", vi.fn(() => Promise.resolve()));
+    w.__zlRG = () => {
+      throw new Error("boom");
+    };
+    (w.eval as (s: string) => unknown)("location.origin");
+    expect(native).toHaveBeenCalledWith("location.origin");
+  });
+
+  it("returns non-string arguments unchanged", () => {
+    const { w, native } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    applyEvalShim(w, "virtual", "on", "on", vi.fn(() => Promise.resolve()));
+    w.__zlRG = vi.fn();
+    const obj = { code: 1 };
+    const out = (w.eval as (...a: unknown[]) => unknown)(obj);
+    expect(out).toBe("native-result");
+    expect(w.__zlRG).not.toHaveBeenCalled();
+    expect(native).toHaveBeenCalledWith(obj);
+  });
+
+  it("passes TrustedScript-wrapped programs through native, unrenamed (#726 live-source survey)", () => {
+
+    const w: Record<string, unknown> = {
+      eval: (s: unknown) => (0, eval)(s as string),
+      document: { currentScript: { src: "https://engine.host/zlsw/bootstrap.js" } },
+    };
+    applyEvalShim(w, "virtual", "on", "on", () => Promise.resolve());
+    const rg = vi.fn((js: string) => js);
+    w.__zlRG = rg;
+    const ts = { toString: () => "6*7" };
+    Object.defineProperty(ts, Symbol.toStringTag, { value: "TrustedScript" });
+    const out = (w.eval as (a: unknown) => unknown)(ts);
+    expect(out).toBe(ts);
+    expect(rg).not.toHaveBeenCalled();
+  });
+
+  it("forwards property reads to the native callee (name, toString stay native-shaped)", () => {
+    const { w, native } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    applyEvalShim(w, "virtual", "on", "on", vi.fn(() => Promise.resolve()));
+    expect((w.eval as { name?: string }).name).toBe(native.name);
+
+    expect(String(w.eval)).toBe("function () { [native code] }");
+  });
+
+  it("propagates a runtime throw from the renamed program without re-running the original (#726 run 16)", () => {
+
+    const w: Record<string, unknown> = {
+      eval: (s: unknown) => (0, eval)(s as string),
+      document: { currentScript: { src: "https://engine.host/zlsw/bootstrap.js" } },
+    };
+    applyEvalShim(w, "virtual", "on", "on", () => Promise.resolve());
+    w.__zlRG = (js: string) => js + ";throw new Error('vm-broke')";
+    const g = globalThis as Record<string, unknown>;
+    g.__zlRun17 = 0;
+    expect(() =>
+      (w.eval as (s: string) => unknown)("globalThis.__zlRun17++;"),
+    ).toThrow("vm-broke");
+    expect(g.__zlRun17).toBe(1);
+    delete g.__zlRun17;
+  });
+
+  it("falls back to the native bytes only when the renamed source does not parse", () => {
+    const w: Record<string, unknown> = {
+      eval: (s: unknown) => (0, eval)(s as string),
+      document: { currentScript: { src: "https://engine.host/zlsw/bootstrap.js" } },
+    };
+    applyEvalShim(w, "virtual", "on", "on", () => Promise.resolve());
+    w.__zlRG = () => "{ this does not parse";
+    const g = globalThis as Record<string, unknown>;
+    const out = (w.eval as (s: string) => unknown)("globalThis.__zlRun17b = 41;");
+    expect(g.__zlRun17b).toBe(41);
+    expect(out).toBe(41);
+    delete g.__zlRun17b;
+  });
+
+  it("passes the realm's frame flag to the renamer (#726 run 17)", () => {
+    const probe = (topOf: (w: Record<string, unknown>) => unknown) => {
+      const native = vi.fn();
+      const w: Record<string, unknown> = {
+        eval: native,
+        document: { currentScript: { src: "https://engine.host/zlsw/bootstrap.js" } },
+      };
+      w.top = topOf(w);
+      applyEvalShim(w, "virtual", "on", "on", () => Promise.resolve());
+      const rg = vi.fn((js: string) => js);
+      w.__zlRG = rg;
+      (w.eval as (s: string) => unknown)("top.location");
+      return rg.mock.calls[0];
+    };
+
+    expect(probe((w) => w)).toEqual(["top.location", false, false]);
+
+    expect(probe(() => ({}))).toEqual(["top.location", true, false]);
+
+    expect(probe(() => undefined)).toEqual(["top.location", false, false]);
+  });
+
+  it("installs the shim mark non-enumerable (#726 run 17)", () => {
+    const { w } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    applyEvalShim(w, "virtual", "on", "on", () => Promise.resolve());
+    expect(w.__zlEvalShim).toBe(true);
+    expect(Object.keys(w)).not.toContain("__zlEvalShim");
+    expect(Object.getOwnPropertyDescriptor(w, "__zlEvalShim")?.enumerable).toBe(false);
+  });
+});
+
+describe("applyEvalShim TrustedScript seam (#726 run 19)", () => {
+
+  function makeTTWin() {
+    const minted: unknown[][] = [];
+    const policy = {
+      getName: () => "test-policy",
+      createScript: (...a: unknown[]) => {
+        minted.push(a);
+        return { __trusted: a[0] };
+      },
+    };
+
+    const htmlPolicy = { createHTML: (s: unknown) => ({ __html: s }) };
+    const w: Record<string, unknown> = {
+      eval: vi.fn((...a: unknown[]) => a[0]),
+      document: { currentScript: { src: "https://engine.host/zlsw/bootstrap.js" } },
+      trustedTypes: Object.create({
+        createPolicy: vi.fn((name: string) => (name === "html" ? htmlPolicy : policy)),
+      }),
+    };
+    return { w, minted, policy, htmlPolicy };
+  }
+
+  it("renames string sources at createScript time, before the native mint", () => {
+    const { w, minted } = makeTTWin();
+    applyEvalShim(w, "virtual", "on", "on", () => Promise.resolve());
+    w.__zlRG = (js: string) => js.replace("location", "__zl");
+    const p = (w.trustedTypes as { createPolicy: (n: string, o: unknown) => { createScript: (s: string) => unknown } }).createPolicy("test", {});
+    const out = p.createScript("location.origin");
+    expect(out).toEqual({ __trusted: "__zl.origin" });
+    expect(minted[0][0]).toBe("__zl.origin");
+  });
+
+  it("rides the realm's frame flag to the renamer", () => {
+    const { w } = makeTTWin();
+    w.top = {};
+    applyEvalShim(w, "virtual", "on", "on", () => Promise.resolve());
+    const rg = vi.fn((js: string) => js);
+    w.__zlRG = rg;
+    const p = (w.trustedTypes as { createPolicy: (n: string, o: unknown) => { createScript: (s: string) => unknown } }).createPolicy("test", {});
+    p.createScript("top.location");
+    expect(rg.mock.calls[0]).toEqual(["top.location", true]);
+  });
+
+  it("fails closed before the renamer lands (original bytes minted)", () => {
+    const { w, minted } = makeTTWin();
+    applyEvalShim(w, "virtual", "on", "on", () => Promise.resolve());
+    const p = (w.trustedTypes as { createPolicy: (n: string, o: unknown) => { createScript: (s: string) => unknown } }).createPolicy("test", {});
+    p.createScript("location.origin");
+    expect(minted[0][0]).toBe("location.origin");
+  });
+
+  it("fails closed when the renamer throws", () => {
+    const { w, minted } = makeTTWin();
+    applyEvalShim(w, "virtual", "on", "on", () => Promise.resolve());
+    w.__zlRG = () => {
+      throw new Error("boom");
+    };
+    const p = (w.trustedTypes as { createPolicy: (n: string, o: unknown) => { createScript: (s: string) => unknown } }).createPolicy("test", {});
+    p.createScript("location.origin");
+    expect(minted[0][0]).toBe("location.origin");
+  });
+
+  it("keeps non-string createScript inputs unchanged", () => {
+    const { w, minted } = makeTTWin();
+    applyEvalShim(w, "virtual", "on", "on", () => Promise.resolve());
+    w.__zlRG = vi.fn((js: string) => js);
+    const p = (w.trustedTypes as { createPolicy: (n: string, o: unknown) => { createScript: (s: unknown) => unknown } }).createPolicy("test", {});
+    const obj = { code: 1 };
+    p.createScript(obj);
+    expect(minted[0][0]).toBe(obj);
+    expect(w.__zlRG).not.toHaveBeenCalled();
+  });
+
+  it("forwards policy members other than createScript untouched", () => {
+    const { w } = makeTTWin();
+    applyEvalShim(w, "virtual", "on", "on", () => Promise.resolve());
+    w.__zlRG = (js: string) => js;
+    const p = (w.trustedTypes as { createPolicy: (n: string, o: unknown) => { getName: () => string } }).createPolicy("test", {});
+    expect(p.getName()).toBe("test-policy");
+  });
+
+  it("leaves policies without createScript alone (no invented members)", () => {
+    const { w } = makeTTWin();
+    applyEvalShim(w, "virtual", "on", "on", () => Promise.resolve());
+    w.__zlRG = (js: string) => js;
+    const p = (w.trustedTypes as { createPolicy: (n: string, o: unknown) => { createScript?: unknown } }).createPolicy("html", { createHTML: null });
+    expect(p.createScript).toBeUndefined();
+  });
+
+  it("keeps trustedTypes visible and the factory non-enumerably wrapped", () => {
+    const { w, policy } = makeTTWin();
+    const natCP = (w.trustedTypes as { createPolicy: unknown }).createPolicy;
+    applyEvalShim(w, "virtual", "on", "on", () => Promise.resolve());
+    const tt = w.trustedTypes as Record<string, unknown>;
+    expect(tt.createPolicy).not.toBe(natCP);
+    expect(Object.keys(tt)).not.toContain("createPolicy");
+    expect(Object.getOwnPropertyDescriptor(tt, "createPolicy")?.enumerable).toBe(false);
+  });
+
+  it("installs nothing on the TT lane when the site gate is off", () => {
+    const { w } = makeTTWin();
+    const natCP = (w.trustedTypes as { createPolicy: unknown }).createPolicy;
+    applyEvalShim(w, "virtual", "off", "off", () => Promise.resolve());
+    expect((w.trustedTypes as { createPolicy: unknown }).createPolicy).toBe(natCP);
+  });
+});
+
+describe("applyEvalShim Function seam and renamer preload (#726 run 20)", () => {
+
+  function makeFunWin() {
+    const built: unknown[][] = [];
+    const nativeFun = vi.fn(function zlNat(...a: unknown[]) {
+      built.push(a);
+      return function zlBody(..._r: unknown[]) {
+        return "fn";
+      };
+    });
+    const links: Record<string, unknown>[] = [];
+    const w: Record<string, unknown> = {
+      eval: vi.fn((...a: unknown[]) => a[0]),
+      Function: nativeFun,
+      document: {
+        currentScript: { src: "https://engine.host/zlsw/bootstrap.js" },
+        head: {
+          appendChild: (n: Record<string, string>) => {
+            links.push(n);
+          },
+        },
+        createElement: (_t: string) => {
+          const link: Record<string, unknown> = {
+            setAttribute: function setAttr(
+              this: Record<string, unknown>,
+              k: string,
+              v: string,
+            ) {
+              this[k] = v;
+            },
+          };
+          return link;
+        },
+      },
+    };
+    return { w, built, nativeFun, links };
+  }
+
+  it("wraps window.Function when armed and never when the gate is off", () => {
+    const a = makeFunWin();
+    applyEvalShim(a.w, "virtual", "on", "on", () => Promise.resolve());
+    expect(a.w.Function).not.toBe(a.nativeFun);
+    const b = makeFunWin();
+    applyEvalShim(b.w, "virtual", "off", "off", () => Promise.resolve());
+    expect(b.w.Function).toBe(b.nativeFun);
+  });
+
+  it("renames the single-program body through __zlRG on both the call and construct forms", () => {
+    const { w, built } = makeFunWin();
+    applyEvalShim(w, "virtual", "on", "on", () => Promise.resolve());
+    w.__zlRG = (js: string) => js.replace("location", "__zl");
+    const F = w.Function as (...a: unknown[]) => unknown;
+    F("location.origin");
+    new (F as unknown as new (...a: unknown[]) => unknown)("location.origin");
+    expect(built[0][0]).toBe("__zl.origin");
+    expect(built[1][0]).toBe("__zl.origin");
+  });
+
+  it("rides the realm's frame flag to the renamer", () => {
+    const { w } = makeFunWin();
+    w.top = {};
+    applyEvalShim(w, "virtual", "on", "on", () => Promise.resolve());
+    const rg = vi.fn((js: string) => js);
+    w.__zlRG = rg;
+    const F = w.Function as (...a: unknown[]) => unknown;
+    F("location.origin");
+    expect(rg.mock.calls[0]).toEqual(["location.origin", true]);
+  });
+
+  it("fails closed before the renamer lands and when the renamer throws", () => {
+    const a = makeFunWin();
+    applyEvalShim(a.w, "virtual", "on", "on", () => Promise.resolve());
+    (a.w.Function as (...a: unknown[]) => unknown)("location.origin");
+    expect(a.built[0][0]).toBe("location.origin");
+    const b = makeFunWin();
+    applyEvalShim(b.w, "virtual", "on", "off", () => Promise.resolve());
+    b.w.__zlRG = () => {
+      throw new Error("boom");
+    };
+    (b.w.Function as (...a: unknown[]) => unknown)("location.origin");
+    expect(b.built[0][0]).toBe("location.origin");
+  });
+
+  it("keeps non-string and parameter-shadowed calls native (conservative skip)", () => {
+    const { w, built } = makeFunWin();
+    applyEvalShim(w, "virtual", "on", "on", () => Promise.resolve());
+    w.__zlRG = vi.fn((js: string) => js.replace("location", "__zl"));
+    const F = w.Function as (...a: unknown[]) => unknown;
+    const obj = { code: 1 };
+    F(obj);
+    F("location", "return 1");
+    expect(built[0][0]).toBe(obj);
+    expect(built[1]).toEqual(["location", "return 1"]);
+    expect(w.__zlRG).not.toHaveBeenCalled();
+  });
+
+  it("renames the body argument when the parameter arguments are clean", () => {
+    const { w, built } = makeFunWin();
+    applyEvalShim(w, "virtual", "on", "on", () => Promise.resolve());
+    w.__zlRG = (js: string) => js.replace("location", "__zl");
+    const F = w.Function as (...a: unknown[]) => unknown;
+    F("a", "b", "return location.href");
+    expect(built[0]).toEqual(["a", "b", "return __zl.href"]);
+  });
+
+  it("preserves the realm's own descriptor shape on the Function shadow", () => {
+    const { w } = makeFunWin();
+    Object.defineProperty(w, "Function", {
+      value: w.Function,
+      writable: true,
+      enumerable: true,
+      configurable: true,
+    });
+    const nat = w.Function;
+    applyEvalShim(w, "virtual", "on", "on", () => Promise.resolve());
+    expect(w.Function).not.toBe(nat);
+    const d = Object.getOwnPropertyDescriptor(w, "Function");
+    expect(d?.writable).toBe(true);
+    expect(d?.enumerable).toBe(true);
+    expect(d?.configurable).toBe(true);
+  });
+
+  it("preloads the sibling wasm in parallel with the module chain", () => {
+    const { w, links } = makeFunWin();
+    const load = vi.fn(() => Promise.resolve());
+    applyEvalShim(w, "virtual", "on", "on", load);
+    expect(links.length).toBe(1);
+    expect(links[0].rel).toBe("preload");
+    expect(links[0].as).toBe("fetch");
+    expect(links[0].crossorigin).toBe("anonymous");
+    expect(links[0].href).toBe("https://engine.host/zlsw/rewriter_wasm_bg.wasm");
+    expect(load).toHaveBeenCalledWith("https://engine.host/zlsw/evalrw.js");
+  });
+
+  it("injects no preload without a DOM head but still loads the module (fail-closed)", () => {
+    const { w } = makeFunWin();
+    (w.document as { head?: unknown }).head = undefined;
+    const load = vi.fn(() => Promise.resolve());
+    applyEvalShim(w, "virtual", "on", "on", load);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("applyEvalShim scoped arming (#708 run 23)", () => {
+  it("keeps native eval in the page realm while the renamer warms", () => {
+    const { w, native } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    const load = vi.fn(() => Promise.resolve());
+    applyEvalShim(w, "virtual", "on", "off", load);
+    expect(w.eval).toBe(native);
+    expect(w.__zlEvalShim).toBeUndefined();
+    expect(load).toHaveBeenCalledWith("https://engine.host/zlsw/evalrw.js");
+  });
+
+  it("shadows Function in the page realm without wrapping eval", () => {
+    const { w, native } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    const natF = function nop() {};
+    w.Function = natF;
+    applyEvalShim(w, "virtual", "on", "off", vi.fn(() => Promise.resolve()));
+    expect(w.eval).toBe(native);
+    expect(w.Function).not.toBe(natF);
+  });
+
+  it("installs nothing when the doc scope is on but the site key is off", () => {
+    const { w, native } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    const load = vi.fn(() => Promise.resolve());
+    applyEvalShim(w, "virtual", "off", "on", load);
+    expect(w.eval).toBe(native);
+    expect(load).not.toHaveBeenCalled();
+  });
+});
+
+describe("applyEvalShim per-seam split (#708 run 28)", () => {
+  it("renamer key alone arms the warmup but keeps eval, Function and TrustedScript native", () => {
+    const { w, native } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    const natF = function nop() {};
+    w.Function = natF;
+    const load = vi.fn(() => Promise.resolve());
+    applyEvalShim(w, "virtual", "off", "off", load, "on");
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledWith("https://engine.host/zlsw/evalrw.js");
+    expect(w.eval).toBe(native);
+    expect(w.Function).toBe(natF);
+    expect(w.__zlEvalShim).toBeUndefined();
+  });
+
+  it("sentinel mark + renamer key (site key off) wraps eval - the bscframe-only arm", () => {
+    const { w, native } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    const load = vi.fn(() => Promise.resolve());
+    applyEvalShim(w, "virtual", "off", "on", load, "on");
+    expect(w.eval).not.toBe(native);
+    expect(w.__zlEvalShim).toBe(true);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("sentinel mark without the renamer key and site key off installs nothing", () => {
+    const { w, native } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    const load = vi.fn(() => Promise.resolve());
+    applyEvalShim(w, "virtual", "off", "on", load, "off");
+    expect(w.eval).toBe(native);
+    expect(load).not.toHaveBeenCalled();
+    expect(w.__zlEvalShim).toBeUndefined();
+  });
+
+  it("legacy site key still arms every seam (back-compat)", () => {
+    const { w, native } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    const natF = function nop() {};
+    w.Function = natF;
+    applyEvalShim(w, "virtual", "on", "off", vi.fn(() => Promise.resolve()));
+    expect(w.Function).not.toBe(natF);
+    expect(w.eval).toBe(native);
+  });
+});
+
+function makeBscWin() {
+  const calls: unknown[][] = [];
+  const native = vi.fn((...a: unknown[]) => {
+    calls.push(a);
+    return "native-result";
+  });
+  const parentLoc = {
+    href: "https://engine.host/",
+    origin: "https://engine.host",
+    protocol: "https:",
+    host: "engine.host",
+    hostname: "engine.host",
+    port: "",
+    pathname: "/",
+    search: "",
+    hash: "",
+    assign: vi.fn(),
+    replace: vi.fn(),
+    reload: vi.fn(),
+  };
+  const natParent: Record<string, unknown> = {
+    location: parentLoc,
+    postMessage: vi.fn(),
+  };
+  const w: Record<string, unknown> = {
+    eval: native,
+    document: { currentScript: { src: "https://engine.host/zlsw/bootstrap.js" } },
+    location: { href: "https://engine.host/_/bscframe" },
+    parent: natParent,
+  };
+  return { w, natParent, parentLoc, native, calls };
+}
+
+describe("applyEvalShim ancestor stand-in (#714, sentinel mode)", () => {
+  it("defines __zlAnc only in the marked sentinel realm", () => {
+    const { w } = makeBscWin();
+    const load = vi.fn(() => Promise.resolve());
+    applyEvalShim(w, "virtual", "off", "on", load, "on");
+    const anc = w.__zlAnc as Record<string, unknown> | undefined;
+    expect(anc).toBeDefined();
+    expect(anc).not.toBe(w);
+    expect(anc?.top).toBe(anc);
+    expect(anc?.parent).toBe(anc);
+  });
+
+  it("keeps the frame-detection identity a real browser answers", () => {
+    const { w } = makeBscWin();
+    const load = vi.fn(() => Promise.resolve());
+    applyEvalShim(w, "virtual", "off", "on", load, "on");
+    const anc = w.__zlAnc as Record<string, unknown>;
+
+    expect(anc.location).not.toBe(w.location);
+    expect(anc.location).not.toBe(w.__zl);
+    expect(anc).not.toBe(w);
+
+    expect(anc.top).toBe(anc.parent);
+  });
+
+  it("answers the stand-in location with the virtual origin once __zlVO lands", () => {
+    const { w, parentLoc } = makeBscWin();
+    const load = vi.fn(() => Promise.resolve());
+    applyEvalShim(w, "virtual", "off", "on", load, "on");
+    w.__zlVO = "https://accounts.google.com";
+    parentLoc.pathname = "/v3/signin/identifier";
+    parentLoc.search = "?continue=x";
+    const loc = (w.__zlAnc as Record<string, unknown>).location as Record<string, unknown>;
+    expect(loc.href).toBe("https://accounts.google.com/v3/signin/identifier?continue=x");
+    expect(loc.origin).toBe("https://accounts.google.com");
+    expect(loc.protocol).toBe("https:");
+    expect(loc.host).toBe("accounts.google.com");
+    expect(loc.hostname).toBe("accounts.google.com");
+    expect(loc.port).toBe("");
+    expect(loc.pathname).toBe("/v3/signin/identifier");
+    expect(loc.search).toBe("?continue=x");
+  });
+
+  it("answers the native parent values before __zlVO lands (never a fabricated origin)", () => {
+    const { w, parentLoc } = makeBscWin();
+    const load = vi.fn(() => Promise.resolve());
+    applyEvalShim(w, "virtual", "off", "on", load, "on");
+    const loc = (w.__zlAnc as Record<string, unknown>).location as Record<string, unknown>;
+    expect(loc.href).toBe(parentLoc.href);
+    expect(loc.origin).toBe("https://engine.host");
+  });
+
+  it("never defines top/parent (the [LegacyUnforgeable] surface stays untouched)", () => {
+    const { w } = makeBscWin();
+    const load = vi.fn(() => Promise.resolve());
+    applyEvalShim(w, "virtual", "off", "on", load, "on");
+    expect(Object.getOwnPropertyDescriptor(w, "__zlAnc")?.configurable).toBe(true);
+    expect(Object.getOwnPropertyDescriptor(w, "__zlAnc")?.enumerable).toBe(false);
+  });
+
+  it("installs nothing outside the sentinel mark (page realm has no __zlAnc)", () => {
+    const { w } = makeBscWin();
+    const load = vi.fn(() => Promise.resolve());
+    applyEvalShim(w, "virtual", "on", "off", load, "on");
+    w.__zlVO = "https://accounts.google.com";
+    expect(w.__zlAnc).toBeUndefined();
+  });
+
+  it("installs nothing when the origin gate is off", () => {
+    const { w } = makeBscWin();
+    applyEvalShim(w, "native", "off", "on", vi.fn(() => Promise.resolve()), "on");
+    expect(w.__zlAnc).toBeUndefined();
+  });
+
+  it("installs nothing when the parent location is unreadable (fail-closed)", () => {
+    const { w } = makeBscWin();
+    (w.parent as Record<string, unknown>).location = undefined;
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on");
+    expect(w.__zlAnc).toBeUndefined();
+  });
+
+  it("forwards navigation and postMessage to the native parent", () => {
+    const { w, natParent, parentLoc } = makeBscWin();
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on");
+    const anc = w.__zlAnc as Record<string, unknown>;
+    (anc.location as { assign(u: string): void }).assign("/next");
+    expect(parentLoc.assign).toHaveBeenCalledWith("/next");
+    (anc as { postMessage(...a: unknown[]): void }).postMessage("m", "https://accounts.google.com");
+    expect(natParent.postMessage).toHaveBeenCalledWith("m", "https://accounts.google.com");
+  });
+
+  it("passes the sentinel flag to the renamer only when the stand-in exists", () => {
+    const { w, native, calls } = makeBscWin();
+    const seen: Array<boolean | undefined> = [];
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on");
+    w.__zlRG = (js: string, frame?: boolean, sentinel?: boolean) => {
+      seen.push(sentinel);
+      return sentinel ? js.replace(/\btop\b/g, "__zlAnc") : js;
+    };
+    (w.eval as (s: string) => unknown)("top.location.hostname");
+    expect(seen).toEqual([true]);
+    expect(native).toHaveBeenCalledWith("__zlAnc.location.hostname");
+    delete w.__zlAnc;
+    (w.eval as (s: string) => unknown)("top.location.hostname");
+    expect(native).toHaveBeenLastCalledWith("top.location.hostname");
+    expect(calls.length).toBe(2);
+  });
+
+  it("is idempotent across repeated applies (the once-gate covers the stand-in)", () => {
+    const { w } = makeBscWin();
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on");
+    const first = w.__zlAnc;
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on");
+    expect(w.__zlAnc).toBe(first);
+  });
+
+  it("reports the parent virtual view path when __zl is present (no /j/ route leak)", () => {
+    const { w, natParent, parentLoc } = makeBscWin();
+    parentLoc.pathname = "/j/AbCdEf_route_token";
+    parentLoc.search = "";
+    natParent.__zl = {
+      href: "https://accounts.google.com/v3/signin/identifier?continue=x",
+      pathname: "/v3/signin/identifier",
+      search: "?continue=x",
+      hash: "",
+    };
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on");
+    w.__zlVO = "https://accounts.google.com";
+    const loc = (w.__zlAnc as Record<string, unknown>).location as Record<string, unknown>;
+    expect(loc.pathname).toBe("/v3/signin/identifier");
+    expect(loc.search).toBe("?continue=x");
+    expect(loc.href).toBe("https://accounts.google.com/v3/signin/identifier?continue=x");
+    expect(loc.origin).toBe("https://accounts.google.com");
+  });
+
+  it("reads the parent __zl lazily at get-time (late parent view install still wins)", () => {
+    const { w, natParent, parentLoc } = makeBscWin();
+    parentLoc.pathname = "/j/route_token";
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on");
+    w.__zlVO = "https://accounts.google.com";
+    const loc = (w.__zlAnc as Record<string, unknown>).location as Record<string, unknown>;
+    expect(loc.pathname).toBe("/j/route_token");
+
+    natParent.__zl = { href: "https://accounts.google.com/v3/signin/identifier", pathname: "/v3/signin/identifier", search: "", hash: "" };
+    expect(loc.pathname).toBe("/v3/signin/identifier");
+    expect(loc.href).toBe("https://accounts.google.com/v3/signin/identifier");
+  });
+
+  it("falls back to native parent members when __zl is unreadable or shapeless", () => {
+    const { w, natParent, parentLoc } = makeBscWin();
+    parentLoc.pathname = "/j/route_token";
+    parentLoc.search = "?native=1";
+    natParent.__zl = { pathname: 42 };
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on");
+    w.__zlVO = "https://accounts.google.com";
+    const loc = (w.__zlAnc as Record<string, unknown>).location as Record<string, unknown>;
+    expect(loc.pathname).toBe("/j/route_token");
+    expect(loc.search).toBe("?native=1");
+    expect(loc.href).toBe("https://accounts.google.com/j/route_token?native=1");
+  });
+
+  it("reports the SW-delivered parent virtual path (ancPath) over the native /j/ route (#714 b8)", () => {
+    const { w, parentLoc } = makeBscWin();
+    parentLoc.pathname = "/j/AbCdEf_route_token";
+    parentLoc.search = "";
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on", undefined, undefined, "/v3/signin/identifier?continue=x&hl=en");
+    w.__zlVO = "https://accounts.google.com";
+    const loc = (w.__zlAnc as Record<string, unknown>).location as Record<string, unknown>;
+    expect(loc.pathname).toBe("/v3/signin/identifier");
+    expect(loc.search).toBe("?continue=x&hl=en");
+    expect(loc.hash).toBe("");
+    expect(loc.href).toBe("https://accounts.google.com/v3/signin/identifier?continue=x&hl=en");
+    expect(loc.origin).toBe("https://accounts.google.com");
+    expect(loc.host).toBe("accounts.google.com");
+  });
+
+  it("prefers the SW-delivered ancPath over a readable parent __zl (#714 b8)", () => {
+    const { w, natParent, parentLoc } = makeBscWin();
+    parentLoc.pathname = "/j/route_token";
+    natParent.__zl = { href: "https://accounts.google.com/stale", pathname: "/stale", search: "", hash: "" };
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on", undefined, undefined, "/v3/signin/challenge/pwd");
+    w.__zlVO = "https://accounts.google.com";
+    const loc = (w.__zlAnc as Record<string, unknown>).location as Record<string, unknown>;
+    expect(loc.pathname).toBe("/v3/signin/challenge/pwd");
+    expect(loc.href).toBe("https://accounts.google.com/v3/signin/challenge/pwd");
+  });
+
+  it("fails closed to the native parent path when ancPath is absent or invalid (#714 b8)", () => {
+    const { w, parentLoc } = makeBscWin();
+    parentLoc.pathname = "/j/route_token";
+    parentLoc.search = "?t=1";
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on");
+    w.__zlVO = "https://accounts.google.com";
+    let loc = (w.__zlAnc as Record<string, unknown>).location as Record<string, unknown>;
+    expect(loc.pathname).toBe("/j/route_token");
+    expect(loc.href).toBe("https://accounts.google.com/j/route_token?t=1");
+
+    const { w: w3, parentLoc: pl3 } = makeBscWin();
+    pl3.pathname = "/j/tok2";
+    applyEvalShim(w3, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on", undefined, undefined, "https://evil.example/x");
+    w3.__zlVO = "https://accounts.google.com";
+    loc = (w3.__zlAnc as Record<string, unknown>).location as Record<string, unknown>;
+    expect(loc.pathname).toBe("/j/tok2");
+  });
+
+  it("ignores ancPath outside the sentinel mark (page realm gets no __zlAnc) (#714 b8)", () => {
+    const { w } = makeBscWin();
+    applyEvalShim(w, "virtual", "on", "off", vi.fn(() => Promise.resolve()), "on", undefined, undefined, "/v3/signin/identifier");
+    expect(w.__zlAnc).toBeUndefined();
+  });
+});
+
+describe("applyEvalShim bluetooth lane (#714)", () => {
+  function makeNavRealm() {
+    const realm = makeWin("https://engine.host/zlsw/bootstrap.js");
+    const w = realm.w;
+    class FakeNavigator {
+      get bluetooth() {
+        return { getAvailability: () => Promise.resolve(true) };
+      }
+    }
+    w.Navigator = FakeNavigator;
+    w.navigator = Object.create(FakeNavigator.prototype);
+    return {
+      w,
+      Navigator: FakeNavigator as unknown as {
+        prototype: { bluetooth?: { getAvailability: () => Promise<boolean> } };
+      },
+      navigator: w.navigator as Record<string, unknown>,
+    };
+  }
+
+  it("deletes navigator.bluetooth in the armed gated realm (reference del parity: meta[7]=0 shape)", () => {
+    const { w, navigator } = makeNavRealm();
+    const load = vi.fn(() => Promise.resolve());
+    applyEvalShim(w, "virtual", "off", "on", load, "on");
+    expect(Object.getOwnPropertyDescriptor((w.Navigator as { prototype: object }).prototype, "bluetooth")).toBeUndefined();
+    expect("bluetooth" in navigator).toBe(false);
+    expect(navigator.bluetooth).toBeUndefined();
+    expect(typeof navigator.bluetooth).toBe("undefined");
+  });
+
+  it("keeps the API in a realm that never armed (ungated sites byte-identical)", () => {
+    const { w, Navigator } = makeNavRealm();
+    applyEvalShim(w, "virtual", "off", "off", vi.fn(() => Promise.resolve()), "off");
+    expect("bluetooth" in (w.navigator as object)).toBe(true);
+    expect(typeof Navigator.prototype.bluetooth?.getAvailability).toBe("function");
+  });
+
+  it("does not stub getAvailability - no invented fingerprint signal", () => {
+    const { w, Navigator } = makeNavRealm();
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on");
+    expect(Navigator.prototype.bluetooth).toBeUndefined();
+  });
+});
+
+describe("applyEvalShim eval-rewrite lane (#726/#708)", () => {
+  it("publishes the fail-closed __zlRG stub synchronously when armed", () => {
+    const { w, native } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    const load = vi.fn(() => Promise.resolve());
+    applyEvalShim(w, "virtual", "off", "off", load, "off", "on");
+
+    const rg = w.__zlRG as (a: unknown) => unknown;
+    expect(typeof rg).toBe("function");
+    const obj = { program: "location.origin" };
+    expect(rg(obj)).toBe(obj);
+    expect(rg("location.origin")).toBe("location.origin");
+
+    expect(w.eval).toBe(native);
+    expect(load).toHaveBeenCalledWith("https://engine.host/zlsw/evalrw.js");
+  });
+
+  it("publishes the stub non-enumerably", () => {
+    const { w } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    applyEvalShim(w, "virtual", "off", "off", vi.fn(() => Promise.resolve()), "off", "on");
+    expect(Object.keys(w)).not.toContain("__zlRG");
+  });
+
+  it("publishes nothing when the key is off", () => {
+    const { w } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    applyEvalShim(w, "virtual", "off", "off", vi.fn(() => Promise.resolve()), "on");
+    expect(w.__zlRG).toBeUndefined();
+  });
+
+  it("installs the __zlAnc stand-in on the sentinel mark without the Proxy", () => {
+
+    const { w, native } = makeBscWin();
+    applyEvalShim(w, "virtual", "off", "off", vi.fn(() => Promise.resolve()), "off", "on", "on");
+    expect(w.__zlAnc).toBeDefined();
+    expect(w.eval).toBe(native);
+  });
+});
+
+describe("sentinel-realm runtime eval virtualization (#726 armed Proxy)", () => {
+
+  const indirect = globalThis.eval as (s: string) => unknown;
+  let savedZl: unknown;
+  beforeEach(() => {
+    savedZl = (globalThis as Record<string, unknown>).__zl;
+    (globalThis as Record<string, unknown>).__zl = {
+      href: "https://accounts.google.com/",
+      origin: "https://accounts.google.com",
+    };
+    vi.stubGlobal("location", { origin: "https://engine.example" });
+  });
+  afterEach(() => {
+    if (savedZl === undefined) delete (globalThis as Record<string, unknown>).__zl;
+    else (globalThis as Record<string, unknown>).__zl = savedZl;
+    vi.unstubAllGlobals();
+  });
+
+  function makeRealWin() {
+    const seen: string[] = [];
+    const rec = (s: string) => {
+      seen.push(s);
+      return indirect(s);
+    };
+    const w: Record<string, unknown> = {
+      eval: rec,
+      document: { currentScript: { src: "https://engine.host/zlsw/bootstrap.js" } },
+    };
+    return { w, seen, rec };
+  }
+  const renamer = (js: string): string => js.replace(/\blocation\b/g, "__zl");
+
+  it("eval of a bare-location string in the gated sentinel realm reports accounts.google.com", () => {
+    const { w, seen, rec } = makeRealWin();
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on");
+    expect(w.eval).not.toBe(rec);
+    w.__zlRG = renamer;
+    const out = (w.eval as (s: string) => unknown)("location.origin");
+    expect(seen).toEqual(["__zl.origin"]);
+    expect(out).toBe("https://accounts.google.com");
+  });
+
+  it("proxy key off keeps native behavior in the same realm shape", () => {
+    const { w, seen, rec } = makeRealWin();
+    applyEvalShim(w, "virtual", "off", "off", vi.fn(() => Promise.resolve()), "on");
+    expect(w.eval).toBe(rec);
+    w.__zlRG = renamer;
+    const out = (w.eval as (s: string) => unknown)("location.origin");
+    expect(seen).toEqual(["location.origin"]);
+    expect(out).toBe("https://engine.example");
+  });
+
+  it("a non-gated realm (location-origin native) is unaffected even with the key on", () => {
+    const { w, seen, rec } = makeRealWin();
+    applyEvalShim(w, "native", "off", "on", vi.fn(() => Promise.resolve()), "on");
+    expect(w.eval).toBe(rec);
+    w.__zlRG = renamer;
+    const out = (w.eval as (s: string) => unknown)("location.origin");
+    expect(seen).toEqual(["location.origin"]);
+    expect(out).toBe("https://engine.example");
+  });
+});
+
+function setRG(w: Record<string, unknown>, rg: (js: string) => string): void {
+  Object.defineProperty(w, "__zlRG", { value: rg, configurable: true });
+}
+
+describe("#714 gsign-b6: sentinel-realm TrustedScript lanes", () => {
+
+  function makeTTWin() {
+    const minted: unknown[][] = [];
+    const policy = {
+      getName: () => "test-policy",
+      createScript: (...a: unknown[]) => {
+        minted.push(a);
+        return { __trusted: a[0] };
+      },
+    };
+    const htmlPolicy = { createHTML: (s: unknown) => ({ __html: s }) };
+    const w: Record<string, unknown> = {
+      eval: vi.fn((...a: unknown[]) => a[0]),
+      document: { currentScript: { src: "https://engine.host/zlsw/bootstrap.js" } },
+      trustedTypes: Object.create({
+        createPolicy: vi.fn((name: string) => (name === "html" ? htmlPolicy : policy)),
+      }),
+    };
+    return { w, minted, policy, htmlPolicy };
+  }
+
+  const sentinel = (w: Record<string, unknown>) =>
+    applyEvalShim(w, "virtual", "off", "on", () => Promise.resolve(), "on", "on", "on");
+
+  it("arms the mint-time rename in the bscframe sentinel realm (evalProxy on, page shim off)", () => {
+    const { w, minted } = makeTTWin();
+    sentinel(w);
+    setRG(w, (js: string) => js.replace("location", "__zl"));
+    const p = (w.trustedTypes as { createPolicy: (n: string, o: unknown) => { createScript: (s: string) => unknown } }).createPolicy("test", {});
+    const out = p.createScript("location.origin");
+    expect(out).toEqual({ __trusted: "__zl.origin" });
+    expect(minted[0][0]).toBe("__zl.origin");
+  });
+
+  it("sentinel-realm TT lane fails closed before the renamer lands", () => {
+    const { w, minted } = makeTTWin();
+    sentinel(w);
+    const p = (w.trustedTypes as { createPolicy: (n: string, o: unknown) => { createScript: (s: string) => unknown } }).createPolicy("test", {});
+    p.createScript("location.origin");
+    expect(minted[0][0]).toBe("location.origin");
+  });
+
+  it("sentinel-realm TT lane stays off when the eval Proxy is off", () => {
+    const { w } = makeTTWin();
+    const natCP = (w.trustedTypes as { createPolicy: unknown }).createPolicy;
+    applyEvalShim(w, "virtual", "off", "off", () => Promise.resolve(), "on", "on", "on");
+    expect((w.trustedTypes as { createPolicy: unknown }).createPolicy).toBe(natCP);
+  });
+
+  function makeTSWin(opts?: { rejectPolicy?: boolean }) {
+    const calls: unknown[][] = [];
+    const native = vi.fn((...a: unknown[]) => {
+      calls.push(a);
+      return "native-result";
+    });
+    const policies: string[] = [];
+    const trustedTypes = {
+      isScript: (v: unknown) =>
+        typeof v === "object" && v !== null && (v as { __ts?: boolean }).__ts === true,
+      createPolicy: (name: string, _rules: unknown) => {
+        if (opts?.rejectPolicy) throw new TypeError("policy name rejected by CSP");
+        policies.push(name);
+        return { createScript: (s: unknown) => ({ __ts: true, src: s }) };
+      },
+    };
+    const w: Record<string, unknown> = {
+      eval: native,
+      document: { currentScript: { src: "https://engine.host/zlsw/bootstrap.js" } },
+      trustedTypes,
+    };
+    return { w, calls, native, policies };
+  }
+  const ts = (src: string) => ({ __ts: true, src, toString() { return this.src; } });
+
+  it("eval of a TrustedScript in the sentinel realm re-mints the renamed source", () => {
+    const { w, calls, policies } = makeTSWin();
+    sentinel(w);
+    setRG(w, (js: string) => js.replace(/\blocation\b/g, "__zl"));
+    const out = (w.eval as (...a: unknown[]) => unknown)(ts("location.origin"));
+    expect(out).toBe("native-result");
+    expect(policies.length).toBe(1);
+    const got = calls[0][0] as { __ts?: boolean; src?: string };
+    expect(got.__ts).toBe(true);
+    expect(got.src).toBe("__zl.origin");
+  });
+
+  it("reuses the cached identity policy across evals", () => {
+    const { w, calls, policies } = makeTSWin();
+    sentinel(w);
+    setRG(w, (js: string) => js.replace(/\blocation\b/g, "__zl"));
+    (w.eval as (...a: unknown[]) => unknown)(ts("location.origin"));
+    (w.eval as (...a: unknown[]) => unknown)(ts("location.href"));
+    expect(policies.length).toBe(1);
+    expect((calls[1][0] as { src?: string }).src).toBe("__zl.href");
+  });
+
+  it("passes content through unchanged before the wasm renamer lands (identity stub)", () => {
+    const { w, calls } = makeTSWin();
+    sentinel(w);
+    (w.eval as (...a: unknown[]) => unknown)(ts("location.origin"));
+    const got = calls[0][0] as { __ts?: boolean; src?: string };
+    expect(got.__ts).toBe(true);
+    expect(got.src).toBe("location.origin");
+  });
+
+  it("fails closed when the CSP rejects the re-mint policy name", () => {
+    const { w, calls } = makeTSWin({ rejectPolicy: true });
+    sentinel(w);
+    setRG(w, (js: string) => js.replace(/\blocation\b/g, "__zl"));
+    const arg = ts("location.origin");
+    (w.eval as (...a: unknown[]) => unknown)(arg);
+    expect(calls[0][0]).toBe(arg);
+  });
+
+  it("passes non-TrustedScript non-string args through untouched", () => {
+    const { w, calls } = makeTSWin();
+    sentinel(w);
+    setRG(w, (js: string) => js);
+    const arg = { plain: 1 };
+    (w.eval as (...a: unknown[]) => unknown)(arg);
+    expect(calls[0][0]).toBe(arg);
+  });
+
+  it("keeps the parse-only fallback for a renamed mint that fails to parse", () => {
+    const { w, calls, native } = makeTSWin();
+    sentinel(w);
+    setRG(w, () => "(((");
+    native.mockImplementation((...a: unknown[]) => {
+      if (a[0] && typeof a[0] === "object" && (a[0] as { src?: string }).src === "(((") {
+        throw new SyntaxError("bad parse");
+      }
+      calls.push(a);
+      return "native-result";
+    });
+    const arg = ts("location.origin");
+    (w.eval as (...a: unknown[]) => unknown)(arg);
+
+    expect(calls.length).toBe(1);
+    expect(calls[0][0]).toBe(arg);
+  });
+});
+
+describe("sentinel native Location virtualization", () => {
+  function makeLocWin() {
+    const proto: Record<string, unknown> = {};
+    Object.defineProperty(proto, "href", {
+      configurable: true,
+      get: () => "https://engine.test/zl/x",
+    });
+    Object.defineProperty(proto, "origin", {
+      configurable: true,
+      get: () => "https://engine.test",
+    });
+    const w: Record<string, unknown> = {
+      eval: (s: unknown) => s,
+      document: { currentScript: { src: "https://engine.test/zlsw/bootstrap.js" } },
+      Location: { prototype: proto },
+      __zl: {
+        href: "https://accounts.google.com/_/bscframe",
+        origin: "https://accounts.google.com",
+        ancestorOrigins: { length: 0 },
+      },
+    };
+    return { w, proto };
+  }
+
+  it("sentinel on redefines Location.prototype reads to the virtual view", () => {
+    const { w, proto } = makeLocWin();
+    applyEvalShim(w, "virtual", "off", "off", vi.fn(() => Promise.resolve()), "on", "on", "on");
+    const loc = Object.create(proto) as { href: string; origin: string };
+    expect(loc.href).toBe("https://accounts.google.com/_/bscframe");
+    expect(loc.origin).toBe("https://accounts.google.com");
+  });
+
+  it("sentinel ancestorOrigins lists the parent virtual origin", () => {
+    const { w, proto } = makeLocWin();
+    applyEvalShim(w, "virtual", "off", "off", vi.fn(() => Promise.resolve()), "on", "on", "on");
+    const loc = Object.create(proto) as {
+      ancestorOrigins: {
+        length: number;
+        0: string;
+        item(i: number): string | null;
+        contains(s: string): boolean;
+      };
+    };
+    expect(loc.ancestorOrigins.length).toBe(1);
+    expect(loc.ancestorOrigins[0]).toBe("https://accounts.google.com");
+    expect(loc.ancestorOrigins.item(0)).toBe("https://accounts.google.com");
+    expect(loc.ancestorOrigins.item(1)).toBe(null);
+    expect(loc.ancestorOrigins.contains("https://accounts.google.com")).toBe(true);
+  });
+
+  it("sentinel off leaves Location.prototype native", () => {
+    const { w, proto } = makeLocWin();
+    applyEvalShim(w, "virtual", "off", "off", vi.fn(() => Promise.resolve()), "on", "on", "off");
+    const loc = Object.create(proto) as { href: string; origin: string };
+    expect(loc.href).toBe("https://engine.test/zl/x");
+    expect(loc.origin).toBe("https://engine.test");
+  });
+});
+
+describe("applyEvalShim cross-origin pane realm (#843)", () => {
+  function makePaneWin() {
+    const calls: unknown[][] = [];
+    const native = vi.fn((...a: unknown[]) => {
+      calls.push(a);
+      return "native-result";
+    });
+    const nativeFun = vi.fn(function zlNat(..._a: unknown[]) {
+      return function zlBody(..._r: unknown[]) {
+        return "fn";
+      };
+    });
+    const natParent: Record<string, unknown> = { postMessage: vi.fn() };
+    Object.defineProperty(natParent, "location", {
+      get() {
+        throw new Error("cross-origin");
+      },
+    });
+    const w: Record<string, unknown> = {
+      eval: native,
+      Function: nativeFun,
+      document: {
+        currentScript: { src: "https://engine.host/zlsw/bootstrap.js" },
+      },
+      location: {
+        href: "https://engine.host/zl/accounts.google.com/v3/signin/identifier",
+      },
+      parent: natParent,
+      top: natParent,
+      __zlVO: "https://accounts.google.com",
+    };
+    return { w, natParent, native, nativeFun, calls };
+  }
+
+  it("arms the eval Proxy in the page realm when eval-shim-proxy is on", () => {
+    const { w, native } = makePaneWin();
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on", "on");
+    expect(w.eval).not.toBe(native);
+    expect(w.__zlEvalShim).toBe(true);
+  });
+
+  it("wraps Function in the page realm when eval-shim-proxy is on", () => {
+    const { w, nativeFun } = makePaneWin();
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on", "on");
+    expect(w.Function).not.toBe(nativeFun);
+  });
+
+  it("installs the ancestor stand-in for a cross-origin parent with a virtual origin", () => {
+    const { w } = makePaneWin();
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on", "on");
+    const anc = w.__zlAnc as Record<string, unknown> | undefined;
+    expect(anc).toBeDefined();
+    expect(anc?.top).toBe(anc);
+    expect(anc?.parent).toBe(anc);
+    const loc = anc?.location as Record<string, unknown>;
+    expect(loc.href).toBe("https://accounts.google.com/");
+    expect(loc.origin).toBe("https://accounts.google.com");
+    expect(loc.host).toBe("accounts.google.com");
+    expect(loc.hostname).toBe("accounts.google.com");
+    expect(loc.pathname).toBe("/");
+  });
+
+  it("stays fail-closed for a cross-origin parent without a virtual origin", () => {
+    const { w } = makePaneWin();
+    delete w.__zlVO;
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on", "on");
+    expect(w.__zlAnc).toBeUndefined();
+  });
+
+  it("materializes the stand-in once the async virtual origin lands", () => {
+    const { w } = makePaneWin();
+    delete w.__zlVO;
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on", "on");
+    expect(w.__zlAnc).toBeUndefined();
+    w.__zlVO = "https://accounts.google.com";
+    const anc = w.__zlAnc as Record<string, unknown> | undefined;
+    expect(anc).toBeDefined();
+    const loc = anc?.location as Record<string, unknown>;
+    expect(loc.href).toBe("https://accounts.google.com/");
+    expect(loc.hostname).toBe("accounts.google.com");
+  });
+
+  it("routes pane eval strings through the sentinel renamer once the stand-in exists", () => {
+    const { w, native } = makePaneWin();
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on", "on");
+    const seen: Array<boolean | undefined> = [];
+    Object.defineProperty(w, "__zlRG", { configurable: true, value: (js: string, _frame?: boolean, sentinel?: boolean) => {
+      seen.push(sentinel);
+      return sentinel ? js.replace(/\blocation\b/g, "__zl") : js;
+    } });
+    (w.eval as (s: string) => unknown)("location.hostname");
+    expect(seen).toEqual([true]);
+    expect(native).toHaveBeenCalledWith("__zl.hostname");
+  });
+
+  it("renames new Function bodies through the renamer in the pane realm", () => {
+    const { w, nativeFun } = makePaneWin();
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on", "on");
+    Object.defineProperty(w, "__zlRG", { configurable: true, value: (js: string) => js.replace(/\blocation\b/g, "__zl") });
+    const F = w.Function as (...a: unknown[]) => unknown;
+    F("return location.hostname");
+    expect(nativeFun).toHaveBeenCalledWith("return __zl.hostname");
+  });
+});
+
