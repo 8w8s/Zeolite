@@ -46,7 +46,7 @@ import { altConfigured, altEndpoint, altRegister, altWispFetch, canReplayAfterFa
 import { normalizeWispUrl, primaryWispOverrideValue, setPrimaryWispOverride } from "./config";
 import { raceBoot } from "./lifecycle";
 
-import {PROXY_INJECTED_HEADERS, acceptLanguageValue, applyAcceptedChUa, applyChUa, applyGlifFlowHeader, navigationAccept, noteUpstreamAcceptCh, secFetchHeaders, virtualOriginHeaders, virtualRefererFallback} from "./origin";
+import {DEFAULT_LANGUAGES, PROXY_INJECTED_HEADERS, acceptLanguageValue, applyAcceptedChUa, applyChUa, applyGlifFlowHeader, navigationAccept, noteUpstreamAcceptCh, secFetchHeaders, virtualOriginHeaders, virtualRefererFallback} from "./origin";
 import { acceptEncodingValue } from "./transport-body";
 import {
   capContexts,
@@ -4730,6 +4730,10 @@ export function handleFetch(e: FetchEvent): void {
             const ruleUa = siteUaFor(target);
             if (ruleUa) sendHeaders.set("user-agent", ruleUa);
           }
+          // Real browsers always send Accept-Language; libcurl sends only ours.
+          if (!sendHeaders.has("accept-language")) {
+            sendHeaders.set("accept-language", acceptLanguageValue(DEFAULT_LANGUAGES));
+          }
 
           const wireUa = sendHeaders.get("user-agent") ?? "";
 
@@ -5091,6 +5095,60 @@ export function handleFetch(e: FetchEvent): void {
             url: hopUrl,
             message: "upstream status " + resp.status + (shape ? " (" + shape + ")" : ""),
           });
+          // Name the signals that decide BotGuard and challenge outcomes.
+          {
+            const sig = /batchexecute|identity.boq.scui|recaptcha|cspreport|v3.signin.rejected/i.exec(target);
+            if (sig) {
+              DIAG.emit({
+                traceId,
+                requestId: traceId,
+                category: "CHALLENGE",
+                severity: "info",
+                stage: "UPSTREAM_RESPONSE",
+                message: "challenge signal " + sig[0].toLowerCase() + " status " + resp.status,
+                url: target,
+              });
+              if (/batchexecute/i.test(target) && resp.body && !resp.bodyUsed) {
+                try {
+                  const [serveBranch, diagBranch] = resp.body.tee();
+                  resp = new Response(serveBranch, { status: resp.status, statusText: resp.statusText, headers: resp.headers });
+                  const statusForDiag = resp.status;
+                  void new Response(diagBranch).text().then((t: string) => {
+                    const marks = ['"er"', '"error"', 'SignInError'].filter((m) => t.includes(m));
+                    DIAG.emit({
+                      traceId,
+                      requestId: traceId,
+                      category: "CHALLENGE",
+                      severity: marks.length ? "warning" : "info",
+                      stage: "UPSTREAM_RESPONSE",
+                      message: "batchexecute " + statusForDiag + " body " + t.length + "B " + (marks.length ? "flags " + marks.join(" ") : "clean"),
+                      url: target,
+                    });
+                  }).catch(() => {});
+                } catch {
+                }
+              }
+            }
+            if (dest === "document") {
+              const sec = ["x-frame-options", "cross-origin-opener-policy", "cross-origin-embedder-policy", "cross-origin-resource-policy", "content-security-policy"]
+                .map((n) => {
+                  const v = resp.headers.get(n);
+                  return v ? n + "=" + v.slice(0, 120) : "";
+                })
+                .filter(Boolean)
+                .join(" | ");
+              if (sec)
+                DIAG.emit({
+                  traceId,
+                  requestId: traceId,
+                  category: "CSP",
+                  severity: "info",
+                  stage: "UPSTREAM_RESPONSE",
+                  message: "document security headers " + sec,
+                  url: target,
+                });
+            }
+          }
 
           {
             const upMs = Date.now() - (tSend || t0);
@@ -7413,6 +7471,8 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
 
   const profile = getFpProfile();
   if (profile) out.set("accept-language", acceptLanguageValue(profile.languages));
+  else if (!out.has("accept-language"))
+    out.set("accept-language", acceptLanguageValue(DEFAULT_LANGUAGES));
   if (profile && profile.matchUserAgent !== false) {
     out.set("user-agent", profile.userAgent);
 
