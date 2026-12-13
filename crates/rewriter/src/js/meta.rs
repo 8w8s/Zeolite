@@ -7,7 +7,7 @@ use oxc_allocator::Allocator;
 use oxc_ast::ast::Expression;
 use oxc_ast::ast_kind::AstKind;
 use oxc_ast_visit::{walk, Visit};
-use oxc_parser::{ParseOptions, Parser};
+use oxc_parser::Parser;
 use oxc_span::{GetSpan, SourceType, Span};
 
 pub const MAX_BYTES: usize = crate::js::globals::MAX_BYTES;
