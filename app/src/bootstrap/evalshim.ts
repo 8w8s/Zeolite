@@ -6,23 +6,20 @@ function installAncestorStandIn(w: Record<string, unknown>, ancPath?: string): v
   try {
     const natParent = w.parent as Record<string, unknown> | undefined;
     if (!natParent || (natParent as object) === (w as object)) return;
-    const natParentLoc = natParent.location as
-      | {
-          href: string;
-          origin: string;
-          protocol: string;
-          host: string;
-          hostname: string;
-          port: string;
-          pathname: string;
-          search: string;
-          hash: string;
-          assign(u: string): void;
-          replace(u: string): void;
-          reload(): void;
-        }
-      | undefined;
-    if (!natParentLoc || typeof natParentLoc.href !== "string") return;
+    type PLoc = {
+      href: string;
+      origin: string;
+      protocol: string;
+      host: string;
+      hostname: string;
+      port: string;
+      pathname: string;
+      search: string;
+      hash: string;
+      assign(u: string): void;
+      replace(u: string): void;
+      reload(): void;
+    };
     const voOf = (): string | null => {
       const m = w.__zlVO;
       if (typeof m !== "string" || m === "") return null;
@@ -33,7 +30,43 @@ function installAncestorStandIn(w: Record<string, unknown>, ancPath?: string): v
         return null;
       }
     };
-
+    let natParentLoc: PLoc | undefined;
+    let parentReadable = false;
+    try {
+      natParentLoc = natParent.location as PLoc | undefined;
+      parentReadable = !!natParentLoc && typeof natParentLoc.href === "string";
+    } catch {
+      natParentLoc = undefined;
+    }
+    if (!parentReadable) {
+      // cross-origin parent: stand in with the virtual origin
+      if (voOf() === null) return;
+      natParentLoc = {
+        pathname: "/",
+        search: "",
+        hash: "",
+        set href(v: string) {
+          try {
+            natParent.location = v;
+          } catch {
+          }
+        },
+        assign(u: string): void {
+          try {
+            natParent.location = u;
+          } catch {
+          }
+        },
+        replace(u: string): void {
+          try {
+            (natParent.location as PLoc).replace(u);
+          } catch {
+          }
+        },
+        reload(): void {},
+      } as unknown as PLoc;
+    }
+    if (!natParentLoc) return;
     const parentZl = (): Record<string, unknown> | null => {
       try {
         const pz = natParent.__zl as Record<string, unknown> | undefined;
@@ -399,7 +432,7 @@ export function applyEvalShim(
 
   try {
     const natF = w.Function as ((...a: unknown[]) => unknown) | undefined;
-    if (pageShim && typeof natF === "function") {
+    if ((pageShim || evalProxy === "on") && typeof natF === "function") {
       const renameFArgs = (args: unknown[]): unknown[] => {
         const rg = w.__zlRG as ((js: string, frame?: boolean) => string) | undefined;
         if (typeof rg !== "function") return args;

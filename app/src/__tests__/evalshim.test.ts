@@ -1096,3 +1096,96 @@ describe("sentinel native Location virtualization", () => {
     expect(loc.origin).toBe("https://engine.test");
   });
 });
+
+describe("applyEvalShim cross-origin pane realm (#843)", () => {
+  function makePaneWin() {
+    const calls: unknown[][] = [];
+    const native = vi.fn((...a: unknown[]) => {
+      calls.push(a);
+      return "native-result";
+    });
+    const nativeFun = vi.fn(function zlNat(..._a: unknown[]) {
+      return function zlBody(..._r: unknown[]) {
+        return "fn";
+      };
+    });
+    const natParent: Record<string, unknown> = { postMessage: vi.fn() };
+    Object.defineProperty(natParent, "location", {
+      get() {
+        throw new Error("cross-origin");
+      },
+    });
+    const w: Record<string, unknown> = {
+      eval: native,
+      Function: nativeFun,
+      document: {
+        currentScript: { src: "https://engine.host/zlsw/bootstrap.js" },
+      },
+      location: {
+        href: "https://engine.host/zl/accounts.google.com/v3/signin/identifier",
+      },
+      parent: natParent,
+      top: natParent,
+      __zlVO: "https://accounts.google.com",
+    };
+    return { w, natParent, native, nativeFun, calls };
+  }
+
+  it("arms the eval Proxy in the page realm when eval-shim-proxy is on", () => {
+    const { w, native } = makePaneWin();
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on", "on");
+    expect(w.eval).not.toBe(native);
+    expect(w.__zlEvalShim).toBe(true);
+  });
+
+  it("wraps Function in the page realm when eval-shim-proxy is on", () => {
+    const { w, nativeFun } = makePaneWin();
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on", "on");
+    expect(w.Function).not.toBe(nativeFun);
+  });
+
+  it("installs the ancestor stand-in for a cross-origin parent with a virtual origin", () => {
+    const { w } = makePaneWin();
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on", "on");
+    const anc = w.__zlAnc as Record<string, unknown> | undefined;
+    expect(anc).toBeDefined();
+    expect(anc?.top).toBe(anc);
+    expect(anc?.parent).toBe(anc);
+    const loc = anc?.location as Record<string, unknown>;
+    expect(loc.href).toBe("https://accounts.google.com/");
+    expect(loc.origin).toBe("https://accounts.google.com");
+    expect(loc.host).toBe("accounts.google.com");
+    expect(loc.hostname).toBe("accounts.google.com");
+    expect(loc.pathname).toBe("/");
+  });
+
+  it("stays fail-closed for a cross-origin parent without a virtual origin", () => {
+    const { w } = makePaneWin();
+    delete w.__zlVO;
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on", "on");
+    expect(w.__zlAnc).toBeUndefined();
+  });
+
+  it("routes pane eval strings through the sentinel renamer once the stand-in exists", () => {
+    const { w, native } = makePaneWin();
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on", "on");
+    const seen: Array<boolean | undefined> = [];
+    Object.defineProperty(w, "__zlRG", { configurable: true, value: (js: string, _frame?: boolean, sentinel?: boolean) => {
+      seen.push(sentinel);
+      return sentinel ? js.replace(/\blocation\b/g, "__zl") : js;
+    } });
+    (w.eval as (s: string) => unknown)("location.hostname");
+    expect(seen).toEqual([true]);
+    expect(native).toHaveBeenCalledWith("__zl.hostname");
+  });
+
+  it("renames new Function bodies through the renamer in the pane realm", () => {
+    const { w, nativeFun } = makePaneWin();
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on", "on");
+    Object.defineProperty(w, "__zlRG", { configurable: true, value: (js: string) => js.replace(/\blocation\b/g, "__zl") });
+    const F = w.Function as (...a: unknown[]) => unknown;
+    F("return location.hostname");
+    expect(nativeFun).toHaveBeenCalledWith("return __zl.hostname");
+  });
+});
+
