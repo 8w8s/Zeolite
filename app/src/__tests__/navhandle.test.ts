@@ -47,10 +47,16 @@ describe("navigation handle codec (#63)", () => {
     expect(new TextDecoder().decode(b64uDecode(token)!)).not.toContain("secret.example");
   });
 
-  it("expires past its TTL window", () => {
+  it("expires past its TTL window, and the navset hop still reads it", () => {
     setRouteKey(KEY_A);
     const token = encodeNavHandle("https://example.com/", -1)!;
     expect(decodeNavHandle(token)).toBeNull();
+
+    /* The navset route decodes with { expired: true } on purpose (#410 is the
+       same contract for query routes): the handle carries only the origin and
+       the tail still has to be a rooted path on it, so expiry is not the
+       safety boundary and a live-only decode 404s every stale link. */
+    expect(decodeNavHandle(token, { expired: true })).toBe("https://example.com");
   });
 
   it("refuses without a route key or a non-mintable destination", () => {
