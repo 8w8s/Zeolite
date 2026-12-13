@@ -3579,6 +3579,20 @@ export function handleFetch(e: FetchEvent): void {
         }
       }
 
+      if (initiator === undefined && e.request.mode === "navigate") {
+        const parent = referrerTarget(e.request.referrer);
+        if (parent && /^https?:\/\//.test(parent.target)) {
+          initiator = parent.target;
+          DIAG.emit({
+            category: "TRANSPORT",
+            severity: "info",
+            stage: "REQUEST_INTERCEPTED",
+            message: "frame parent referrer adopted as initiator",
+            url: parent.target,
+          });
+        }
+      }
+
       const mainSurfaceNav =
         e.request.mode === "navigate" &&
         reqMintedHandle &&
@@ -7378,6 +7392,48 @@ export function stripCrossOriginHopHeaders(sendHeaders: Headers, injectedKeys: I
   for (const k of injectedKeys) sendHeaders.delete(k);
 }
 
+function referrerTarget(referrer: string | null | undefined): { target: string; query: boolean; search: string } | null {
+  if (!referrer) return null;
+  let refU: URL;
+  try {
+    refU = new URL(referrer, self.location.origin);
+  } catch {
+    return null;
+  }
+
+  let ref = decodePath(refU.pathname);
+  let query = false;
+
+  if (!ref && refU.pathname.startsWith(NAV + "/")) {
+    const mbytes = b64uDecode(refU.pathname.slice(NAV.length + 1).split(/[?#]/)[0]);
+    if (mbytes) {
+      try {
+        const d = new TextDecoder("utf-8", { fatal: true }).decode(mbytes);
+        if (/^https?:\/\//.test(d)) ref = d;
+      } catch {
+      }
+    }
+  }
+
+  if (!ref && refU.pathname.startsWith(NAVH + "/")) {
+    ref = decodeNavHandlePath(refU.pathname.slice(NAVH.length + 1));
+    if (ref === null) ref = decodeNavHandlePath(refU.pathname.slice(NAVH.length + 1), { expired: true });
+  }
+
+  if (!ref && queryHandleToken(refU.search) !== null) {
+    ref = decodeQueryHandle(refU)?.destination ?? null;
+    query = ref !== null;
+    if (ref === null) {
+      ref = decodeQueryHandle(refU, { expired: true })?.destination ?? null;
+      query = ref !== null;
+    }
+  }
+
+  if (!ref) ref = decodeLegacyRoute(refU.pathname);
+
+  return ref ? { target: ref, query, search: refU.search } : null;
+}
+
 export function forwardedHeaders(req: Request, target: string, initiator?: string, mainSurface = false): Headers {
   const out = new Headers();
 
@@ -7421,47 +7477,8 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
     if (!skip.has(k.toLowerCase())) out.set(k, v);
   }
   if (req.referrer) {
-    const refU = new URL(req.referrer, self.location.origin);
-
-    let ref = decodePath(refU.pathname);
-    let queryReferrer = false;
-
-    if (!ref && refU.pathname.startsWith(NAV + "/")) {
-      const mbytes = b64uDecode(refU.pathname.slice(NAV.length + 1).split(/[?#]/)[0]);
-      if (mbytes) {
-        try {
-
-          const d = new TextDecoder("utf-8", { fatal: true }).decode(mbytes);
-          if (/^https?:\/\//.test(d)) ref = d;
-        } catch {
-        }
-      }
-    }
-
-    if (!ref && refU.pathname.startsWith(NAVH + "/")) {
-
-      ref = decodeNavHandlePath(refU.pathname.slice(NAVH.length + 1));
-
-      if (ref === null)
-        ref = decodeNavHandlePath(refU.pathname.slice(NAVH.length + 1), {expired: true});
-    }
-
-    if (!ref && queryHandleToken(refU.search) !== null) {
-      ref = decodeQueryHandle(refU)?.destination ?? null;
-      queryReferrer = ref !== null;
-
-      if (ref === null) {
-        ref = decodeQueryHandle(refU, {expired: true})?.destination ?? null;
-        queryReferrer = ref !== null;
-      }
-    }
-
-    if (!ref) {
-      ref = decodeLegacyRoute(refU.pathname);
-    }
-
-    if (ref) out.set("referer", queryReferrer ? ref : mergeRouteSearch(ref, refU.search));
-
+    const r = referrerTarget(req.referrer);
+    if (r) out.set("referer", r.query ? r.target : mergeRouteSearch(r.target, r.search));
     else {
       const refererFallback = virtualRefererFallback(initiator);
       if (refererFallback) out.set("referer", refererFallback);
