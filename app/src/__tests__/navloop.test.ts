@@ -168,6 +168,20 @@ describe("navLoopBlockedAt cross-generation reload loop (x.com handle-form shape
     }
     expect(navLoopBlockedAt("https://x.com/", 10500)).toBe(true);
   });
+  it("blocks on the fourth fresh-client hit, before a loop burns eight reloads", () => {
+    navLoopResetForTests();
+    for (let i = 0; i < 4; i++) {
+      recordNavigationAt("https://x.com/", "gen-" + i, 1000 + i * 2500, "iframe");
+    }
+    expect(navLoopBlockedAt("https://x.com/", 8600)).toBe(true);
+  });
+  it("does not block four fresh-client hits that arrive in one burst", () => {
+    navLoopResetForTests();
+    for (let i = 0; i < 4; i++) {
+      recordNavigationAt("https://x.com/", "gen-" + i, 1000 + i * 400, "iframe");
+    }
+    expect(navLoopBlockedAt("https://x.com/", 2300)).toBe(false);
+  });
   it("does not block a same-dest iframe burst (benchmark fan-out)", () => {
     navLoopResetForTests();
     for (let i = 0; i < 10; i++) {
@@ -177,10 +191,10 @@ describe("navLoopBlockedAt cross-generation reload loop (x.com handle-form shape
   });
   it("stays quiet below the cross-generation threshold", () => {
     navLoopResetForTests();
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 3; i++) {
       recordNavigationAt("https://x.com/", "gen-" + i, 1000 + i * 1300, "iframe");
     }
-    expect(navLoopBlockedAt("https://x.com/", 10000)).toBe(false);
+    expect(navLoopBlockedAt("https://x.com/", 4000)).toBe(false);
   });
   it("never blocks when the latest hit is user-initiated", () => {
     navLoopResetForTests();
