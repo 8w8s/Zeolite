@@ -931,6 +931,23 @@ export async function libcurlRequest(
   };
 }
 
+// Every libcurl-family exit returns through here. The client already decoded
+// gzip/br/deflate (docs/passthrough.md), so the framing headers have to come off
+// before the seam decoder reads them; otherwise an already decoded body is
+// decoded a second time and the read throws (#168 wisp route).
+export function libcurlResponse(res: TransferrableResponse): Response {
+  const h = new Headers();
+  for (const [k, v] of res.headers) h.append(k, v);
+  const nullBody = res.status === 204 || res.status === 304;
+  const resp = new Response(nullBody ? null : (res.body as BodyInit | null), {
+    status: res.status,
+    statusText: res.statusText,
+    headers: h,
+  });
+  (resp as Response & { rawHeaders?: RawHeaders }).rawHeaders = res.headers;
+  return decodeTransportResponse(stripDecodedFraming(resp));
+}
+
 export async function altFetch(url: string, init?: RequestInit): Promise<Response> {
   const c = await ensureAlt();
   const method = (init?.method ?? "GET").toUpperCase();
@@ -942,16 +959,7 @@ export async function altFetch(url: string, init?: RequestInit): Promise<Respons
     });
   }
   const res = await libcurlRequest(c, new URL(url), method, init?.body ?? null, headers, init?.signal ?? undefined);
-  const h2 = new Headers();
-  for (const [k, v] of res.headers) h2.append(k, v);
-  const nullBody = res.status === 204 || res.status === 304;
-  const resp = new Response(nullBody ? null : (res.body as BodyInit | null), {
-    status: res.status,
-    statusText: res.statusText,
-    headers: h2,
-  });
-  (resp as Response & { rawHeaders?: RawHeaders }).rawHeaders = res.headers;
-  return decodeTransportResponse(resp);
+  return libcurlResponse(res);
 }
 
 export function reconnectDelay(attempt: number): number {
@@ -1146,18 +1154,7 @@ export async function fetch(url: string, init?: RequestInit): Promise<Response> 
   }
   const signal = init?.signal ?? undefined;
   const res = await libcurlRequest(c, new URL(url), method, init?.body ?? null, headers, signal);
-  const h2 = new Headers();
-  for (const [k, v] of res.headers) h2.append(k, v);
-
-  const nullBody = res.status === 204 || res.status === 304;
-  const resp = new Response(nullBody ? null : (res.body as BodyInit | null), {
-    status: res.status,
-    statusText: res.statusText,
-    headers: h2,
-  });
-
-  (resp as Response & { rawHeaders?: RawHeaders }).rawHeaders = res.headers;
-  return decodeTransportResponse(resp);
+  return libcurlResponse(res);
 }
 
 export interface WsHandlers {
