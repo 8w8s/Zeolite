@@ -4198,7 +4198,15 @@ export function handleFetch(e: FetchEvent): void {
         DIAG.stage(traceId, "REQUEST_INTERCEPTED", { url: target });
 
         if (e.request.mode === "navigate") {
-          recordNavigation(target, e.resultingClientId || e.clientId, traceId, e.request.destination, e.request.headers.get("sec-fetch-user") === "?1");
+          recordNavigation(
+            target,
+            e.resultingClientId || e.clientId,
+            traceId,
+            e.request.destination,
+            e.request.headers.get("sec-fetch-user") === "?1",
+            (e.request as Request & { isReloadNavigation?: boolean }).isReloadNavigation === true,
+            e.request.referrer,
+          );
 
           if (DOC_DESTS.has(e.request.destination) && navLoopBlocked(target)) {
             DIAG.emit({
