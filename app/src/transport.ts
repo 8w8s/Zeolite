@@ -485,8 +485,19 @@ async function wispFetch(dest: string, init?: RequestInit, traceId?: string, opt
       });
     }
 
-    if (transportState() === "dead") {
-      await waitForTransportState("connected", WAIT_FOR_RECONNECT_MS);
+    const parkedState = transportState();
+    if (parkedState === "dead" || parkedState === "connecting") {
+      const parked = await waitForTransportState("connected", WAIT_FOR_RECONNECT_MS);
+      if (!parked) {
+        DIAG.emit({
+          category: "TRANSPORT",
+          severity: "info",
+          message: "transport sat in " + parkedState + " for " + WAIT_FOR_RECONNECT_MS + "ms; dispatching without a socket",
+          url: dest,
+          traceId,
+          requestId: traceId,
+        });
+      }
     }
     await prepareDelivery("wisp", ensureCurl, traceId);
 
@@ -517,6 +528,7 @@ async function wispFetch(dest: string, init?: RequestInit, traceId?: string, opt
         url: dest,
       });
     }
+    const stateAtDispatch = transportState();
     try {
       const started = startWispMetric();
       let succeeded = false;
@@ -544,7 +556,14 @@ async function wispFetch(dest: string, init?: RequestInit, traceId?: string, opt
           category: "TRANSPORT",
           severity: "warning",
           message: "transport failure not retried: non-idempotent method or one-shot body",
-          technicalReason: String(err),
+          technicalReason:
+            String(err) +
+            " | state-at-dispatch=" +
+            stateAtDispatch +
+            " delivery=" +
+            deliveryState(err) +
+            " body-replayable=" +
+            (bodyReplayable(init) ? "yes" : "no"),
           url: dest,
         });
         scheduleCurlResetWhenIdle(curlGen);
