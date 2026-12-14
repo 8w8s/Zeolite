@@ -32,7 +32,7 @@ function siteKeys(store: Storage): string[] {
  return ks;
 }
 
-const HIDE = new Set(["zl:reload-guard", "__zl-name"]);
+const HIDE = new Set(["zl:reload-guard", "zl:page-reload", "__zl-name"]);
 function pageKeys(store: Storage): string[] {
  return siteKeys(store).filter((k) => !HIDE.has(k.slice(P.length)));
 }
