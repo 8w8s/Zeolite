@@ -100,6 +100,7 @@ export interface ControlMessage {
     | "zl:navHandle"
     | "zl:navRecord"
     | "zl:pageError"
+    | "zl:pageReload"
     | "zl:shimError"
     | "zl:rules"
     | "zl:jarProfile"
@@ -138,6 +139,7 @@ export interface ControlMessage {
     | "zl:spa404"
     | "zl:navRecord"
     | "zl:pageError"
+    | "zl:pageReload"
     | "zl:shimError"
     | "zl:dlIntent"
     | "zl:getVirtualOrigin"
@@ -1059,6 +1061,29 @@ case "zl:tracing":
           });
         }
       }
+      break;
+    }
+    case "zl:pageReload": {
+      if (!sourceClientId) break;
+      const pr = msg as { url?: unknown; n?: unknown; allowed?: unknown; st?: unknown };
+      const pu = typeof pr.url === "string" ? pr.url.slice(0, 200) : "?";
+      const pn = typeof pr.n === "number" ? pr.n : 0;
+      const pt = DIAG.trace(sourceClientId);
+      DIAG.emit({
+        traceId: pt,
+        requestId: pt,
+        clientId: sourceClientId,
+        category: "NAVIGATION",
+        severity: pr.allowed === false ? "warning" : "info",
+        stage: "REQUEST_INTERCEPTED",
+        message:
+          (pr.allowed === false
+            ? "page reload of an unchanged URL refused (#856), repeat " + pn + ": "
+            : "page reload allowed: ") + pu,
+        technicalReason: "location.reload() called by page script; stack below",
+        stack: typeof pr.st === "string" ? pr.st.slice(0, 600) : undefined,
+        url: pu,
+      });
       break;
     }
     case "zl:pageError": {
