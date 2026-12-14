@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
   initCalls: [] as string[],
   resets: 0,
+  fetches: 0,
   gate: null as Promise<void> | null,
 }));
 
@@ -17,7 +18,10 @@ vi.mock("../libcurl-transport-vendored", async () => {
       if (h.gate) await h.gate;
       setTransportState("connected", "init ok test");
     },
-    fetch: () => new Promise<Response>(() => {}),
+    fetch: () => {
+      h.fetches++;
+      return Promise.resolve(new Response("ok", { status: 200 }));
+    },
     isConnectClassError: () => false,
     reset: () => {
       h.resets++;
@@ -33,7 +37,7 @@ vi.mock("../libcurl-transport-vendored", async () => {
   };
 });
 
-import { setPrimaryWisp } from "../transport";
+import { setPrimaryWisp, wispTransport } from "../transport";
 import { setTransportState, transportState, waitForTransportState } from "../transport-lifecycle";
 import { setPrimaryWispOverride } from "../config";
 
@@ -42,6 +46,7 @@ const tick = () => new Promise<void>((r) => setTimeout(r, 0));
 beforeEach(() => {
   h.initCalls.length = 0;
   h.resets = 0;
+  h.fetches = 0;
   h.gate = null;
   setPrimaryWispOverride(null);
   setTransportState("idle", "test cleanup");
@@ -69,6 +74,22 @@ describe("primary wisp re-arm reconnect (the dead-transport park)", () => {
     openTheGate();
     expect(await parked).toBe(true);
     expect(h.initCalls).toEqual(["wss://relay.example/wisp/"]);
+  });
+
+  it("a request parked while the transport is connecting waits for the socket instead of dispatching into it", async () => {
+    setTransportState("connected", "warm");
+    await wispTransport.fetch("https://a.example/warm");
+    expect(h.fetches).toBe(1);
+
+    setTransportState("connecting", "relay swap");
+    const parked = wispTransport.fetch("https://a.example/submit", { method: "POST", body: "x" });
+    await tick();
+    await tick();
+    expect(h.fetches).toBe(1);
+
+    setTransportState("connected", "new socket open");
+    expect((await parked).status).toBe(200);
+    expect(h.fetches).toBe(2);
   });
 
   it("an arming from idle never marks the transport dead", async () => {
