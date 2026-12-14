@@ -161,31 +161,77 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
       );
     };
   }
-  /* #560: MV3 bundles read chrome.runtime.onMessage and chrome.tabs at
-     module scope, so the namespaces must exist before page scripts run.
-     Listeners register; no engine event is delivered into a page yet. */
+  /* #560: an MV3 bundle reads chrome.tabs and chrome.runtime.onMessage
+     at module scope, so a missing namespace is a blank page. Every
+     engine namespace answers from here, and events stay inert stubs
+     until event delivery exists; the trio below is the common case. */
   var ZL_EVENT_NAMES = {
     runtime: ["onMessage", "onConnect", "onInstalled", "onStartup", "onSuspend"],
     tabs: ["onCreated", "onUpdated", "onActivated", "onRemoved"],
     storage: ["onChanged"]
   };
+  var ZL_EVENT_STUBS = {};
   browser.__zlEvents = {};
-  function zlEventFor(ns, name) {
+  function zlEventFor(key) {
+    if (ZL_EVENT_STUBS[key]) return ZL_EVENT_STUBS[key];
     var ls = [];
-    browser.__zlEvents[ns + "." + name] = ls;
-    return {
+    browser.__zlEvents[key] = ls;
+    ZL_EVENT_STUBS[key] = {
       addListener: function (l) { if (ls.indexOf(l) === -1) ls.push(l); },
       removeListener: function (l) { var i = ls.indexOf(l); if (i !== -1) ls.splice(i, 1); },
       hasListener: function (l) { return ls.indexOf(l) !== -1; },
       hasListeners: function () { return ls.length > 0; }
     };
+    return ZL_EVENT_STUBS[key];
   }
   for (var ens in ZL_EVENT_NAMES) {
     if (!browser[ens]) browser[ens] = {};
     for (var eni = 0; eni < ZL_EVENT_NAMES[ens].length; eni++) {
       var evn = ZL_EVENT_NAMES[ens][eni];
-      if (!browser[ens][evn]) browser[ens][evn] = zlEventFor(ens, evn);
+      if (!browser[ens][evn]) browser[ens][evn] = zlEventFor(ens + "." + evn);
     }
+  }
+  function zlCallPath(path, args) {
+    var list = Array.prototype.slice.call(args);
+    var cb = null;
+    if (list.length > 0 && typeof list[list.length - 1] === "function") cb = list.pop();
+    var p = call(path, list);
+    if (cb) {
+      p.then(function (r) { cb(r); }, function () { cb(undefined); });
+    }
+    return p;
+  }
+  function zlNode(path) {
+    var last = path[path.length - 1];
+    if (last.length > 2 && last.slice(0, 2) === "on") return zlEventFor(path.join("."));
+    var fn = function () { return zlCallPath(path, arguments); };
+    if (typeof Proxy !== "function") return fn;
+    return new Proxy(fn, {
+      get: function (t, key) {
+        if (typeof key !== "string" || key === "then") return undefined;
+        if (Object.prototype.hasOwnProperty.call(t, key)) return t[key];
+        return zlNode(path.concat(key));
+      }
+    });
+  }
+  var ZL_WRAPS = typeof WeakMap === "function" ? new WeakMap() : null;
+  function zlWrap(path, obj) {
+    if (typeof Proxy !== "function") return obj;
+    if (ZL_WRAPS && ZL_WRAPS.has(obj)) return ZL_WRAPS.get(obj);
+    var wrapped = new Proxy(obj, {
+      get: function (t, key) {
+        if (typeof key !== "string" || key === "then") return undefined;
+        if (Object.prototype.hasOwnProperty.call(t, key)) {
+          var own = t[key];
+          return own && typeof own === "object" ? zlWrap(path.concat(key), own) : own;
+        }
+        var made = zlNode(path.concat(key));
+        t[key] = made;
+        return made;
+      }
+    });
+    if (ZL_WRAPS) ZL_WRAPS.set(obj, wrapped);
+    return wrapped;
   }
   /* #560: runtime.connect from the page world. The stub transfers
      one end of a MessageChannel to the SW, which pairs it with the
@@ -299,7 +345,11 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
       if (!window.__zlPageErr) window.__zlPageErr = String((r && (r.message || r)) || "unhandled rejection");
     });
   }
-  window.browser = browser;
-  window.chrome = browser;
+  /* 2026-12-14: page code sees every engine namespace. The curated calls
+     above stay fast paths; anything else resolves through the SW, which
+     answers "no such api" for a name the engine does not implement. */
+  var zlRoot = zlWrap([], browser);
+  window.browser = zlRoot;
+  window.chrome = zlRoot;
 })();
 `;
