@@ -77,10 +77,19 @@ export function softNavUrl(entryUrl: string, base: string, nativeOrigin: string)
    (bot check) session YouTube's client leaves that column empty: the pane lands
    on a watch page with a gutted #secondary, no recommendations and no mix
    panel, while a plain document load of the same url draws the whole rail
-   again. Watch the rail once per watch url and redo that navigation as a
-   document load when it stays starved (#867). */
+   again. Watch the rail after every watch nav and redo that navigation as a
+   document load when it stays starved (#867).
+
+   The bookkeeping is keyed by video id instead of the whole url, and it is
+   released the moment the rail draws, because the first cut keyed on the exact
+   url and never released it: one good load of that url (a plain F5, or the
+   engine's own reload) disarmed the fix for that url for the rest of the tab,
+   so a refused or unlucky reload could never be retried. */
 const RAILFIX_KEY = "zl:railfix";
 const RAIL_ITEMS = "#secondary :is(yt-lockup-view-model,ytd-compact-video-renderer,ytd-playlist-panel-video-renderer)";
+const RAIL_WATCH_MS = 10_000;
+const RAIL_MAX_TRIES = 2;
+const RAIL_EPISODE_MS = 120_000;
 
 type RailDoc = {
   querySelector?: (sel: string) => unknown;
@@ -93,6 +102,40 @@ export function railStarved(doc: RailDoc | undefined | null): boolean {
   } catch {
     return false;
   }
+}
+
+export type RailTries = { k: string; n: number; t: number };
+
+/* "" for anything that is not a watch page, otherwise the video id as a key.
+   YouTube rewrites its own query string (list, index, pp, t) and the exact-url
+   key used to abort the fix the moment one of those landed. */
+export function railWatchKey(url: string, Ctor: typeof URL = URL): string {
+  try {
+    const u = new Ctor(url);
+    if (u.pathname !== "/watch") return "";
+    const v = u.searchParams.get("v") ?? "";
+    return v ? "/watch?v=" + v : "";
+  } catch {
+    return "";
+  }
+}
+
+/* What a starved rail should do next. The attempt is counted before the reload,
+   so a reload that lands in the same starved state cannot start fresh; the
+   count survives the reload through session storage, expires after
+   RAIL_EPISODE_MS of quiet so a hand retry much later still works, and is
+   cleared the moment the rail draws. */
+export function railNext(
+  prev: RailTries | null,
+  key: string,
+  now: number,
+): { act: "reload" | "stop"; next: RailTries | null } {
+  if (!key) return { act: "stop", next: prev };
+  if (!prev || prev.k !== key || !(now - prev.t < RAIL_EPISODE_MS)) {
+    return { act: "reload", next: { k: key, n: 1, t: now } };
+  }
+  if (prev.n >= RAIL_MAX_TRIES) return { act: "stop", next: prev };
+  return { act: "reload", next: { k: key, n: prev.n + 1, t: now } };
 }
 
 const namedFacades = new Map<string, object>();
@@ -261,26 +304,54 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
       emit();
     })();
   };
-  /* Arm the rail watch once per watch url, from the marker itself: a nav that
-     leaves the secondary column starved is redone as a document load ten
-     seconds later, and that reload carries replace so the shell stack keeps one
-     entry (#867). The marker also carries the once-only rule, so a reloaded
-     document cannot arm again and a dead url cannot loop. */
-  const armRailFix = (): void => {
-    let u: URL;
-    try { u = new NativeURL(cur); } catch { return; }
-    if (u.pathname !== "/watch") return;
-    const ss = (w as { sessionStorage?: Storage }).sessionStorage;
-    const armed = cur;
+  /* Watch the rail after every watch nav: a nav that leaves the secondary
+     column starved is redone as a document load ten seconds later, and that
+     reload carries replace so the shell stack keeps one entry (#867). The
+     attempt is counted in session storage before the reload, the count is
+     released as soon as the rail draws, and the reload is flagged engine
+     initiated so the page-reload guard cannot refuse it (#856). */
+  const railNote = (what: string): void => {
+    try { (w.console as { warn?: (m: string) => void } | undefined)?.warn?.("[zl] railfix " + what); } catch {  }
+  };
+  const readRailTries = (ss: Storage | undefined): RailTries | null => {
     try {
-      if (ss?.getItem(RAILFIX_KEY) === armed) return;
-      ss?.setItem(RAILFIX_KEY, armed);
-    } catch { return; }
-    setTimeout(() => {
-      if (cur !== armed || !railStarved(w.document as RailDoc)) return;
-      markNavReplace(w, true);
-      try { (w.location as { reload?: () => void }).reload?.(); } catch {  }
-    }, 10_000);
+      const raw = ss?.getItem(RAILFIX_KEY);
+      if (!raw) return null;
+      const o = JSON.parse(raw) as { k?: unknown; n?: unknown; t?: unknown };
+      if (typeof o.k === "string" && typeof o.n === "number" && typeof o.t === "number") {
+        return { k: o.k, n: o.n, t: o.t };
+      }
+    } catch {  }
+    return null;
+  };
+  const writeRailTries = (ss: Storage | undefined, v: RailTries | null): void => {
+    try {
+      if (v) ss?.setItem(RAILFIX_KEY, JSON.stringify(v));
+      else ss?.removeItem(RAILFIX_KEY);
+    } catch {  }
+  };
+  const railLook = (key: string, ss: Storage | undefined): void => {
+    if (railWatchKey(cur, NativeURL) !== key) return;
+    if (!railStarved(w.document as RailDoc)) {
+      writeRailTries(ss, null);
+      return;
+    }
+    const step = railNext(readRailTries(ss), key, Date.now());
+    if (step.act !== "reload") {
+      railNote("still starved, out of tries: " + key);
+      return;
+    }
+    writeRailTries(ss, step.next);
+    railNote("starved rail, redoing as a document load (" + (step.next?.n ?? 1) + "/" + RAIL_MAX_TRIES + "): " + key);
+    markNavReplace(w, true);
+    try { (w as { __zlSelfReload?: unknown }).__zlSelfReload = true; } catch {  }
+    try { (w.location as { reload?: () => void }).reload?.(); } catch {  }
+  };
+  const armRailFix = (): void => {
+    const key = railWatchKey(cur, NativeURL);
+    if (!key) return;
+    const ss = (w as { sessionStorage?: Storage }).sessionStorage;
+    setTimeout(() => railLook(key, ss), RAIL_WATCH_MS);
   };
 
   const emit = (replace?: boolean): void => {

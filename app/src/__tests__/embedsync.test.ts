@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyVloc } from "../bootstrap/vloc";
-import { applyEmbedSync, softNavUrl, markNavReplace, takeNavReplace, railStarved } from "../bootstrap/embedsync";
+import { applyEmbedSync, softNavUrl, markNavReplace, takeNavReplace, railStarved, railWatchKey, railNext, type RailTries } from "../bootstrap/embedsync";
 import { applyNavGuard } from "../bootstrap/navguard";
 import { PAGE_MESSAGES } from "../cpgate";
 
@@ -369,6 +369,16 @@ function railDoc(items: number, opts: { flexy?: boolean } = {}) {
 }
 
 const WATCH = "https://www.youtube.com/watch?v=UzOQYMdr7Zk";
+const WATCH_KEY = "/watch?v=UzOQYMdr7Zk";
+
+function railTries(map: Map<string, string>): RailTries | null {
+  const raw = map.get("zl:railfix");
+  return raw ? (JSON.parse(raw) as RailTries) : null;
+}
+
+function seedRail(n: number, ageMs: number): Map<string, string> {
+  return new Map<string, string>([["zl:railfix", JSON.stringify({ k: WATCH_KEY, n, t: Date.now() - ageMs })]]);
+}
 
 async function armed(
   href: string,
@@ -406,26 +416,44 @@ describe("a starved watch rail is redone as a document load (#867)", () => {
     expect(railStarved(undefined)).toBe(false);
   });
 
-  it("redoes a starved watch navigation as a document load, and says it was a replace", async () => {
-    vi.useFakeTimers();
-    const { w, store, count, fire } = await armed(WATCH, railDoc(0));
-    expect(store.get("zl:railfix")).toBe(WATCH);
-    expect(count()).toBe(0);
-    fire("load");
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(count()).toBe(0);
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(count()).toBe(1);
-    expect(takeNavReplace(w)).toBe(true);
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(count()).toBe(1);
+  it("keys on the video id, so a rewritten query string cannot disarm it", () => {
+    expect(railWatchKey(WATCH)).toBe(WATCH_KEY);
+    expect(railWatchKey(WATCH + "&list=RDUzOQYMdr7Zk&start_radio=1&pp=ygUJ")).toBe(WATCH_KEY);
+    expect(railWatchKey("https://www.youtube.com/watch")).toBe("");
+    expect(railWatchKey("https://www.youtube.com/results?search_query=1oneam")).toBe("");
+    expect(railWatchKey("not a url")).toBe("");
   });
 
-  it("leaves a watch page whose rail is drawn alone", async () => {
+  it("counts attempts, expires them, and stops at the cap", () => {
+    const k = WATCH_KEY;
+    expect(railNext(null, k, 1_000)).toEqual({ act: "reload", next: { k, n: 1, t: 1_000 } });
+    expect(railNext({ k, n: 1, t: 1_000 }, k, 2_000)).toEqual({ act: "reload", next: { k, n: 2, t: 2_000 } });
+    expect(railNext({ k, n: 2, t: 1_000 }, k, 2_000)).toEqual({ act: "stop", next: { k, n: 2, t: 1_000 } });
+    expect(railNext({ k, n: 2, t: 1_000 }, k, 201_000)).toEqual({ act: "reload", next: { k, n: 1, t: 201_000 } });
+    expect(railNext({ k: "/watch?v=other", n: 2, t: 1_000 }, k, 2_000)).toEqual({ act: "reload", next: { k, n: 1, t: 2_000 } });
+    expect(railNext(null, "", 1_000)).toEqual({ act: "stop", next: null });
+  });
+
+  it("counts the attempt before it reloads, and says the reload was a replace", async () => {
     vi.useFakeTimers();
-    const { count } = await armed(WATCH, railDoc(6));
+    const { w, store, count } = await armed(WATCH, railDoc(0));
+    expect(count()).toBe(0);
+    expect(store.has("zl:railfix")).toBe(false);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(count()).toBe(0);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(count()).toBe(1);
+    expect(railTries(store)).toEqual({ k: WATCH_KEY, n: 1, t: expect.any(Number) });
+    expect(takeNavReplace(w)).toBe(true);
+    expect((w as { __zlSelfReload?: unknown }).__zlSelfReload).toBe(true);
+  });
+
+  it("leaves a watch page whose rail is drawn alone, and releases the key", async () => {
+    vi.useFakeTimers();
+    const { store, count } = await armed(WATCH, railDoc(6), { seed: seedRail(2, 0) });
     await vi.advanceTimersByTimeAsync(30_000);
     expect(count()).toBe(0);
+    expect(store.has("zl:railfix")).toBe(false);
   });
 
   it("keeps its hands off every url that is not a watch page", async () => {
@@ -435,13 +463,23 @@ describe("a starved watch rail is redone as a document load (#867)", () => {
     expect(count()).toBe(0);
   });
 
-  it("arms a url once, so a reloaded document cannot loop", async () => {
+  it("lets a reloaded document look once more, then stops", async () => {
     vi.useFakeTimers();
-    const seed = new Map<string, string>([["zl:railfix", WATCH]]);
-    const { store, count } = await armed(WATCH, railDoc(0), { seed });
-    await vi.advanceTimersByTimeAsync(30_000);
-    expect(count()).toBe(0);
-    expect(store.get("zl:railfix")).toBe(WATCH);
+    const again = await armed(WATCH, railDoc(0), { seed: seedRail(1, 30_000) });
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(again.count()).toBe(1);
+    expect(railTries(again.store)).toEqual({ k: WATCH_KEY, n: 2, t: expect.any(Number) });
+    const done = await armed(WATCH, railDoc(0), { seed: seedRail(2, 0) });
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(done.count()).toBe(0);
+  });
+
+  it("treats a record older than an episode as fresh, so a retry after a while still works", async () => {
+    vi.useFakeTimers();
+    const { store, count } = await armed(WATCH, railDoc(0), { seed: seedRail(2, 200_000) });
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(count()).toBe(1);
+    expect(railTries(store)).toEqual({ k: WATCH_KEY, n: 1, t: expect.any(Number) });
   });
 
   it("gives up when the url moves on before the look", async () => {
