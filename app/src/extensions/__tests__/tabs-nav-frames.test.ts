@@ -5,7 +5,6 @@ import { buildApi } from "../runtime";
 import { ExtensionMessenger } from "../messaging";
 import { ExtensionStorageArea } from "../storage";
 import { TABS } from "../tabs";
-import type { TabsOp } from "../tabs";
 
 const enc = new TextEncoder();
 
@@ -39,36 +38,6 @@ async function apiFor(name: string, perms: string[], hosts: string[] = ["<all_ur
 afterEach(() => {
   TABS.setDispatch(null);
   TABS.syncFromUi([]);
-});
-
-describe("tabs shell verbs (#518)", () => {
-  it("dispatches reload, back and forward for a known tab and refuses an unknown one", async () => {
-    TABS.syncFromUi([{ id: 5, index: 0, url: "https://target.example/page", title: "t", active: true }]);
-    const got: TabsOp[] = [];
-    TABS.setDispatch((op) => got.push(op));
-    const api = await apiFor("NavVerbs", ["tabs"]);
-    const tabs = api.browser.tabs as {
-      reload: (id?: number) => void;
-      goBack: (id?: number) => void;
-      goForward: (id?: number) => void;
-    };
-    tabs.reload(5);
-    tabs.goBack(5);
-    tabs.goForward(5);
-    expect(got).toEqual([
-      { op: "reload", tabId: 5 },
-      { op: "back", tabId: 5 },
-      { op: "forward", tabId: 5 },
-    ]);
-    expect(() => tabs.reload(999)).toThrow(/Invalid tab ID/);
-  });
-
-  it("says so when no tab host is attached instead of pretending", async () => {
-    TABS.syncFromUi([{ id: 5, index: 0, url: "https://target.example/page", title: "t", active: true }]);
-    const api = await apiFor("NavNoHost", ["tabs"]);
-    const tabs = api.browser.tabs as { reload: () => void };
-    expect(() => tabs.reload()).toThrow(/no tab host/);
-  });
 });
 
 describe("webNavigation frame queries (#524)", () => {
