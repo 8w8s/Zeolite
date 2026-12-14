@@ -1,5 +1,6 @@
 import { decodeClientUrl, recoverPath, unwrapDest } from "./codec";
 import { chromeFullVersionOf, clientHintsForUa, formatUaBrands, type UaIdentity } from "./useragent";
+import { bscframeDoc } from "./pageload";
 
 export interface VirtualOriginHeaders {
   origin?: string;
@@ -187,6 +188,20 @@ export function secFetchHeaders(
   if (mode === "navigate") {
 
     if (!vo.secFetchSite) {
+      // #868: the BotGuard sentinel frame. Its parent is the sign-in page, which
+      // sends referrer-policy: no-referrer, so the frame navigation reaches here with
+      // no initiator. Stamping the top-level set (site none, dest document,
+      // Sec-Fetch-User ?1) claims a user-typed tab load that never happened; Chrome
+      // sends dest iframe, site same-origin and no Sec-Fetch-User for this nav.
+      // mainSurface keeps the top-level claim: that path is not the main surface.
+      if (!mainSurface && bscframeDoc(target)) {
+        return {
+          site: "same-origin",
+          mode: "navigate",
+          dest: "iframe",
+          upgradeInsecureRequests: true,
+        };
+      }
       return {
         site: "none",
         mode: "navigate",
