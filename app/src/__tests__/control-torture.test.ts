@@ -18,6 +18,7 @@ vi.mock("../transport", () => ({
 
   setEpoxyIdentityVoice: () => {},
   epoxyIdentityVoiceOf: (v: unknown) => null,
+  epoxyVoiceDefaultForUserAgent: () => 1,
   wispTransport: {
     ready: () => transportState.readyImpl(),
     switchEngine: (e: string) => {
