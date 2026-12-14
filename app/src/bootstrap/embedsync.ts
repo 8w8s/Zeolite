@@ -1,4 +1,5 @@
 import { controlQuery } from "./controlquery";
+import { wallFromPlayer, wallFromText, type Wall } from "../wall";
 import { onVlocChange, setVlocSiteOrigin } from "./vloc";
 import { NativeURL } from "./anchorshim";
 
@@ -373,8 +374,8 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
       else ss?.removeItem(RAILFIX_KEY);
     } catch {  }
   };
-  const railProbe = (act: string, key: string, shape: RailShape, tries: number): void => {
-    railNote(act + " " + key + " items=" + shape.items + " visible=" + shape.visible + " h=" + shape.height);
+  const railProbe = (act: string, key: string, shape: RailShape, tries: number, why?: string): void => {
+    railNote(act + " " + key + " items=" + shape.items + " visible=" + shape.visible + " h=" + shape.height + (why ? " why=" + why : ""));
     try {
       controlQuery(
         {
@@ -387,11 +388,34 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
           height: shape.height,
           secondary: shape.secondary,
           flexy: shape.flexy,
+          why,
         },
         () => {},
         2000,
       );
     } catch {  }
+  };
+  /* A refusal, if the pane is looking at one. The initial player response is
+     only trusted while it belongs to the video that is playing now, because a
+     soft nav leaves the previous document's response behind, and the error
+     screen covers the case where the refusal arrived after the soft nav. Read
+     only on a starved rail, so one branch per poll costs nothing (#876). */
+  const paneWall = (key: string): Wall | null => {
+    try {
+      const initial = (w as { ytInitialPlayerResponse?: unknown }).ytInitialPlayerResponse;
+      const fromPlayer = wallFromPlayer(initial);
+      if (fromPlayer) {
+        const id = (initial as { videoDetails?: { videoId?: unknown } } | undefined)?.videoDetails?.videoId;
+        if (typeof id !== "string" || !id || id === key.slice(-11)) return fromPlayer;
+      }
+      const doc = w.document as
+        | { querySelector?: (sel: string) => { textContent?: unknown } | null }
+        | undefined;
+      const node = doc?.querySelector?.("ytd-player-error-message-renderer, #error-screen, .ytp-error");
+      return wallFromText(node?.textContent);
+    } catch {
+      return null;
+    }
   };
   const railLook = (key: string, ss: Storage | undefined, t0: number): void => {
     if (railWatchKey(cur, NativeURL) !== key) return;
@@ -400,6 +424,15 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
     if (shape.visible > 0) {
       writeRailTries(ss, null);
       railProbe("drawn", key, shape, 0);
+      return;
+    }
+    /* A reload cannot clear a refusal, and a retry storm on a walled page only
+       feeds the velocity term the risk engine already scores. Stand down and
+       say why, so the export names the wall instead of a starved column. */
+    const wall = paneWall(key);
+    if (wall) {
+      writeRailTries(ss, null);
+      railProbe("walled", key, shape, 0, wall.kind + " " + wall.reason);
       return;
     }
     if (Date.now() - t0 < RAIL_DEADLINE_MS) {

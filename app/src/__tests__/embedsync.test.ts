@@ -404,7 +404,7 @@ async function armed(
   const port2 = (calls[0][1] as Array<{ postMessage: (m: unknown) => void }>)[0];
   port2.postMessage({ ok: true, origin: "https://app.example", url: href });
   await vi.advanceTimersByTimeAsync(50);
-  return { w, store, count: () => reloads, fire };
+  return { w, store, count: () => reloads, fire, calls };
 }
 
 describe("a starved watch rail is redone as a document load (#867)", () => {
@@ -460,6 +460,39 @@ describe("a starved watch rail is redone as a document load (#867)", () => {
     expect(railTries(store)).toEqual({ k: WATCH_KEY, n: 1, t: expect.any(Number) });
     expect(takeNavReplace(w)).toBe(true);
     expect((w as { __zlSelfReload?: unknown }).__zlSelfReload).toBe(true);
+  });
+
+  it("stands down on a refused video instead of reloading it, and names the wall (#876)", async () => {
+    vi.useFakeTimers();
+    const { w, store, count, calls } = await armed(WATCH, railDoc(3, { heights: [0, 0, 0] }));
+    (w as Record<string, unknown>).ytInitialPlayerResponse = {
+      playabilityStatus: {
+        status: "LOGIN_REQUIRED",
+        reason: "Sign in to confirm you're not a bot",
+        errorScreen: {
+          playerErrorMessageRenderer: { subreason: { runs: [{ text: "This helps protect our community." }] } },
+        },
+      },
+      videoDetails: { videoId: "UzOQYMdr7Zk" },
+    };
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(count()).toBe(0);
+    expect(store.has("zl:railfix")).toBe(false);
+    const probes = calls.map(([m]) => m as Record<string, unknown>).filter((m) => m.type === "zl:railProbe");
+    const walled = probes.find((m) => m.act === "walled");
+    expect(walled).toBeTruthy();
+    expect(String(walled && walled.why)).toContain("player-bot");
+  });
+
+  it("does not let a stale refusal condemn the next video", async () => {
+    vi.useFakeTimers();
+    const { w, count } = await armed(WATCH, railDoc(3, { heights: [0, 0, 0] }));
+    (w as Record<string, unknown>).ytInitialPlayerResponse = {
+      playabilityStatus: { status: "LOGIN_REQUIRED", reason: "Sign in to confirm you're not a bot" },
+      videoDetails: { videoId: "AAAAAAAAAAA" },
+    };
+    await vi.advanceTimersByTimeAsync(18_000);
+    expect(count()).toBe(1);
   });
 
   it("leaves a watch page whose rail is drawn alone, and releases the key", async () => {
