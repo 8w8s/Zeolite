@@ -72,6 +72,29 @@ export function softNavUrl(entryUrl: string, base: string, nativeOrigin: string)
   return base + u.pathname + u.search + u.hash;
 }
 
+/* A watch page's rail is drawn from the document's own data, but after a soft
+   navigation it comes from the client's nav payload instead. Under a walled
+   (bot check) session YouTube's client leaves that column empty: the pane lands
+   on a watch page with a gutted #secondary, no recommendations and no mix
+   panel, while a plain document load of the same url draws the whole rail
+   again. Watch the rail once per watch url and redo that navigation as a
+   document load when it stays starved (#867). */
+const RAILFIX_KEY = "zl:railfix";
+const RAIL_ITEMS = "#secondary :is(yt-lockup-view-model,ytd-compact-video-renderer,ytd-playlist-panel-video-renderer)";
+
+type RailDoc = {
+  querySelector?: (sel: string) => unknown;
+  querySelectorAll?: (sel: string) => ArrayLike<unknown>;
+};
+
+export function railStarved(doc: RailDoc | undefined | null): boolean {
+  try {
+    return !!doc?.querySelector?.("ytd-watch-flexy") && doc.querySelectorAll?.(RAIL_ITEMS).length === 0;
+  } catch {
+    return false;
+  }
+}
+
 const namedFacades = new Map<string, object>();
 export function popupFacade(w: object): object | null {
   if (!facadeRouted.has(w)) return null;
@@ -238,6 +261,28 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
       emit();
     })();
   };
+  /* Arm the rail watch once per watch url, from the marker itself: a nav that
+     leaves the secondary column starved is redone as a document load ten
+     seconds later, and that reload carries replace so the shell stack keeps one
+     entry (#867). The marker also carries the once-only rule, so a reloaded
+     document cannot arm again and a dead url cannot loop. */
+  const armRailFix = (): void => {
+    let u: URL;
+    try { u = new NativeURL(cur); } catch { return; }
+    if (u.pathname !== "/watch") return;
+    const ss = (w as { sessionStorage?: Storage }).sessionStorage;
+    const armed = cur;
+    try {
+      if (ss?.getItem(RAILFIX_KEY) === armed) return;
+      ss?.setItem(RAILFIX_KEY, armed);
+    } catch { return; }
+    setTimeout(() => {
+      if (cur !== armed || !railStarved(w.document as RailDoc)) return;
+      markNavReplace(w, true);
+      try { (w.location as { reload?: () => void }).reload?.(); } catch {  }
+    }, 10_000);
+  };
+
   const emit = (replace?: boolean): void => {
     if (!origin || !cur) return;
     const doc = w.document as Document | undefined;
@@ -253,6 +298,7 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
     }
     const icon = favicon ? iconCache.get(favicon) : undefined;
     post({ lb: "nav", data: { url: cur, title, clientId, favicon, ...(replace ? { replace: true } : {}), ...(icon ? { faviconMime: icon.mime, faviconBytes: icon.bytes } : {}) } });
+    armRailFix();
   };
   const startHandshake = (): void => {
     if (settled) return;
