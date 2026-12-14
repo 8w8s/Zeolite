@@ -65,46 +65,6 @@ The wave issues #517-#524 diff against this baseline; a namespace that gains an 
 
 | Namespace | Member | Reason |
 | --- | --- | --- |
-| `action` | `getUserSettings` | toolbar placement and user toggles are host-UI state the engine cannot see |
-| `action` | `openPopup` | opening the action popup is a host-UI gesture; no popup host verb exists |
-| `browserAction` | `getUserSettings` | toolbar placement and user toggles are host-UI state the engine cannot see |
-| `browserAction` | `onUserSettingsChanged` | user action settings are host-UI state with no change reporting |
-| `browserAction` | `openPopup` | opening the action popup is a host-UI gesture; no popup host verb exists |
-| `contextMenus` | `getTargetElement` | menu targets live in the page realm; unreachable without content-script worlds (#517) |
-| `contextMenus` | `onHidden` | menu visibility is host-UI state; no menu host reports it |
-| `contextMenus` | `onShown` | menu visibility is host-UI state; no menu host reports it |
-| `contextMenus` | `overrideContext` | privileged Firefox UI override; no menu host exists |
-| `contextMenus` | `refresh` | no host menu surface to refresh |
-| `downloads` | `acceptDanger` | no OS download manager or danger-prompt surface exists |
-| `downloads` | `cancel` | the engine hands downloads to the host; it holds no live transfer to cancel |
-| `downloads` | `drag` | drag-on-demand is a host-UI gesture with no download surface |
-| `downloads` | `getFileIcon` | no OS file-icon surface exists |
-| `downloads` | `open` | no OS opener surface inside the engine |
-| `downloads` | `pause` | the engine hands downloads to the host; it holds no live transfer to pause |
-| `downloads` | `removeFile` | no OS file-system surface exists |
-| `downloads` | `resume` | the engine hands downloads to the host; it holds no live transfer to resume |
-| `downloads` | `setShelfEnabled` | no download shelf exists in the engine or host |
-| `downloads` | `showDefaultFolder` | no OS download-folder surface exists |
-| `downloads` | `show` | no OS download-folder surface exists |
-| `extension` | `setUpdateUrlData` | update-URL state belongs to a host updater; the engine ships no updater |
-| `history` | `onTitleChanged` | titles never reach the worker; the visit store records URLs only |
-| `i18n` | `detectLanguage` | no language-detection model ships with the engine; a guess would fake the detection |
-| `identity` | `getAccounts` | Chrome account surface; Firefox's own schema does not implement it, and no account host exists (#522) |
-| `identity` | `getAuthToken` | Chrome account surface; Firefox's own schema does not implement it, and no account host exists (#522) |
-| `identity` | `getProfileUserInfo` | Chrome account surface; Firefox's own schema does not implement it, and no account host exists (#522) |
-| `identity` | `launchWebAuthFlow` | no OAuth redirect host or host auth window exists in the engine; getRedirectURL's URL is inert outside a real browser (#522) |
-| `identity` | `onSignInChanged` | Firefox's own identity schema marks it unsupported; no sign-in account host exists (#522) |
-| `identity` | `removeCachedAuthToken` | Chrome account surface; Firefox's own schema does not implement it, and no account host exists (#522) |
-| `management` | `install` | no fetch-and-prompt install host; packages install through the engine's own manager |
-| `menus` | `getTargetElement` | menu targets live in the page realm; unreachable without content-script worlds (#517) |
-| `menus` | `onHidden` | menu visibility is host-UI state; no menu host reports it |
-| `menus` | `onShown` | menu visibility is host-UI state; no menu host reports it |
-| `menus` | `overrideContext` | privileged Firefox UI override; no menu host exists |
-| `menus` | `refresh` | no host menu surface to refresh |
-| `notifications` | `onPermissionLevelChanged` | the permission level is install-granted and immutable in this engine, so it can never honestly fire |
-| `notifications` | `onShowSettings` | no OS notification-settings surface exists |
-| `notifications` | `onShown` | the notification host reports click and close only; no shown event exists |
-| `pageAction` | `openPopup` | opening the action popup is a host-UI gesture; no popup host verb exists |
 | `runtime` | `connectNative` | native-messaging hosts are host-OS processes; the sandboxed worker has no process bridge |
 | `runtime` | `getBackgroundPage` | MV2 background pages have no DOM window in a service-worker engine |
 | `runtime` | `getFrameId` | Firefox's runtime schema allows it in content and devtools contexts only (allowedContexts), never the background; the isolated-world lane owns it (#517) |
@@ -117,6 +77,8 @@ The wave issues #517-#524 diff against this baseline; a namespace that gains an 
 | `runtime` | `onUserScriptMessage` | userScripts messaging needs the isolated-world work (#517) |
 | `runtime` | `restart` | restarting the host browser is outside an embedded engine's authority |
 | `runtime` | `sendNativeMessage` | native-messaging hosts are host-OS processes; the sandboxed worker has no process bridge |
+| `extension` | `setUpdateUrlData` | update-URL state belongs to a host updater; the engine ships no updater |
+| `i18n` | `detectLanguage` | no language-detection model ships with the engine; a guess would fake the detection |
 | `tabs` | `captureTab` | the engine never rasterizes pages; no rendering surface exists |
 | `tabs` | `captureVisibleTab` | the engine never rasterizes pages; no rendering surface exists |
 | `tabs` | `connect` | per-tab channel messaging needs content-script contexts (#517) |
@@ -146,19 +108,57 @@ The wave issues #517-#524 diff against this baseline; a namespace that gains an 
 | `tabs` | `toggleReaderMode` | reader mode is a Firefox UI feature with no engine or host equivalent |
 | `tabs` | `ungroup` | the UI tab model has no group concept |
 | `tabs` | `warmup` | preloading is a host tab-scheduler hint with no engine equivalent |
-| `webNavigation` | `onCreatedNavigationTarget` | target-attribute navigations are not reported by the navigation bridge |
-| `webNavigation` | `onErrorOccurred` | navigation errors are engine-internal; the bridge reports stages only |
-| `webNavigation` | `onHistoryStateUpdated` | same-document session-history updates happen in the page realm; the worker cannot see them |
-| `webNavigation` | `onReferenceFragmentUpdated` | hash-only navigation happens in the page realm; the worker cannot see it |
-| `webNavigation` | `onTabReplaced` | instant/prerender swaps do not exist; the tab model is UI-owned |
-| `webRequest` | `filterResponseData` | response streams belong to the rewriter pipeline; per-listener body filters have no engine surface |
-| `webRequest` | `getSecurityInfo` | transport security details stay inside the transport layer; no security-info surface reaches extensions |
-| `webRequest` | `onAuthRequired` | auth challenges terminate inside the transport; no auth-prompt surface exists |
 | `windows` | `create` | window lifecycle verbs belong to the host UI; the engine window view is synchronized, not driven |
 | `windows` | `onCreated` | window lifecycle events need host-UI reporting; the bridge does not report them |
 | `windows` | `onRemoved` | window lifecycle events need host-UI reporting; the bridge does not report them |
 | `windows` | `remove` | window lifecycle verbs belong to the host UI; the engine window view is synchronized, not driven |
 | `windows` | `update` | window lifecycle verbs belong to the host UI; the engine window view is synchronized, not driven |
+| `webNavigation` | `onCreatedNavigationTarget` | target-attribute navigations are not reported by the navigation bridge |
+| `webNavigation` | `onErrorOccurred` | navigation errors are engine-internal; the bridge reports stages only |
+| `webNavigation` | `onHistoryStateUpdated` | same-document session-history updates happen in the page realm; the worker cannot see them |
+| `webNavigation` | `onReferenceFragmentUpdated` | hash-only navigation happens in the page realm; the worker cannot see it |
+| `webNavigation` | `onTabReplaced` | instant/prerender swaps do not exist; the tab model is UI-owned |
+| `contextMenus` | `getTargetElement` | menu targets live in the page realm; unreachable without content-script worlds (#517) |
+| `contextMenus` | `onHidden` | menu visibility is host-UI state; no menu host reports it |
+| `contextMenus` | `onShown` | menu visibility is host-UI state; no menu host reports it |
+| `contextMenus` | `overrideContext` | privileged Firefox UI override; no menu host exists |
+| `contextMenus` | `refresh` | no host menu surface to refresh |
+| `menus` | `getTargetElement` | menu targets live in the page realm; unreachable without content-script worlds (#517) |
+| `menus` | `onHidden` | menu visibility is host-UI state; no menu host reports it |
+| `menus` | `onShown` | menu visibility is host-UI state; no menu host reports it |
+| `menus` | `overrideContext` | privileged Firefox UI override; no menu host exists |
+| `menus` | `refresh` | no host menu surface to refresh |
+| `downloads` | `acceptDanger` | no OS download manager or danger-prompt surface exists |
+| `downloads` | `cancel` | the engine hands downloads to the host; it holds no live transfer to cancel |
+| `downloads` | `drag` | drag-on-demand is a host-UI gesture with no download surface |
+| `downloads` | `getFileIcon` | no OS file-icon surface exists |
+| `downloads` | `open` | no OS opener surface inside the engine |
+| `downloads` | `pause` | the engine hands downloads to the host; it holds no live transfer to pause |
+| `downloads` | `removeFile` | no OS file-system surface exists |
+| `downloads` | `resume` | the engine hands downloads to the host; it holds no live transfer to resume |
+| `downloads` | `setShelfEnabled` | no download shelf exists in the engine or host |
+| `downloads` | `showDefaultFolder` | no OS download-folder surface exists |
+| `downloads` | `show` | no OS download-folder surface exists |
+| `management` | `install` | no fetch-and-prompt install host; packages install through the engine's own manager |
+| `webRequest` | `filterResponseData` | response streams belong to the rewriter pipeline; per-listener body filters have no engine surface |
+| `webRequest` | `getSecurityInfo` | transport security details stay inside the transport layer; no security-info surface reaches extensions |
+| `webRequest` | `onAuthRequired` | auth challenges terminate inside the transport; no auth-prompt surface exists |
+| `action` | `getUserSettings` | toolbar placement and user toggles are host-UI state the engine cannot see |
+| `action` | `openPopup` | opening the action popup is a host-UI gesture; no popup host verb exists |
+| `browserAction` | `getUserSettings` | toolbar placement and user toggles are host-UI state the engine cannot see |
+| `browserAction` | `onUserSettingsChanged` | user action settings are host-UI state with no change reporting |
+| `browserAction` | `openPopup` | opening the action popup is a host-UI gesture; no popup host verb exists |
+| `pageAction` | `openPopup` | opening the action popup is a host-UI gesture; no popup host verb exists |
+| `notifications` | `onPermissionLevelChanged` | the permission level is install-granted and immutable in this engine, so it can never honestly fire |
+| `notifications` | `onShowSettings` | no OS notification-settings surface exists |
+| `notifications` | `onShown` | the notification host reports click and close only; no shown event exists |
+| `history` | `onTitleChanged` | titles never reach the worker; the visit store records URLs only |
+| `identity` | `getAccounts` | Chrome account surface; Firefox's own schema does not implement it, and no account host exists (#522) |
+| `identity` | `getAuthToken` | Chrome account surface; Firefox's own schema does not implement it, and no account host exists (#522) |
+| `identity` | `getProfileUserInfo` | Chrome account surface; Firefox's own schema does not implement it, and no account host exists (#522) |
+| `identity` | `launchWebAuthFlow` | no OAuth redirect host or host auth window exists in the engine; getRedirectURL's URL is inert outside a real browser (#522) |
+| `identity` | `onSignInChanged` | Firefox's own identity schema marks it unsupported; no sign-in account host exists (#522) |
+| `identity` | `removeCachedAuthToken` | Chrome account surface; Firefox's own schema does not implement it, and no account host exists (#522) |
 
 ## Engine extras (mounted members Firefox does not have)
 
