@@ -96,6 +96,38 @@ export function virtualOriginHeaders(
   return out;
 }
 
+
+/**
+ * Referer for a request to `target` started by the page at `initiator`.
+ *
+ * Chrome default policy is strict-origin-when-cross-origin: the full URL
+ * same-origin, the bare origin cross-origin, and nothing on a secure to
+ * insecure downgrade. Anything we cannot parse keeps the caller value.
+ */
+export function refererValue(
+  initiator: string | null | undefined,
+  target: string,
+  sameOriginValue: string,
+  engineOrigin: string = engineOriginOf(),
+): string | null {
+  if (!initiator) return sameOriginValue;
+  let ii: URL;
+  let ti: URL;
+  try {
+    ii = new URL(initiator);
+    ti = new URL(target);
+  } catch {
+    return sameOriginValue;
+  }
+  if ((ii.protocol !== "https:" && ii.protocol !== "http:") || (ti.protocol !== "https:" && ti.protocol !== "http:")) {
+    return sameOriginValue;
+  }
+  if (engineOrigin !== "" && ii.origin === engineOrigin) return sameOriginValue;
+  if (ii.origin === ti.origin) return sameOriginValue;
+  if (ii.protocol === "https:" && ti.protocol === "http:") return null;
+  return ii.origin + "/";
+}
+
 export function senderVirtualOrigin(
   clientUrl: string | null | undefined,
   engineOrigin: string,

@@ -47,7 +47,7 @@ import { normalizeWispUrl, primaryWispOverrideValue, setPrimaryWispOverride, set
 import { configureTransportNegotiation } from "./wisp-auth";
 import { raceBoot } from "./lifecycle";
 
-import {DEFAULT_LANGUAGES, PROXY_INJECTED_HEADERS, acceptLanguageValue, applyAcceptedChUa, applyChUa, applyGlifFlowHeader, navigationAccept, noteUpstreamAcceptCh, secFetchHeaders, virtualOriginHeaders, virtualRefererFallback} from "./origin";
+import {DEFAULT_LANGUAGES, PROXY_INJECTED_HEADERS, acceptLanguageValue, applyAcceptedChUa, applyChUa, applyGlifFlowHeader, navigationAccept, noteUpstreamAcceptCh, refererValue, secFetchHeaders, virtualOriginHeaders, virtualRefererFallback} from "./origin";
 import { acceptEncodingValue } from "./transport-body";
 import {
   capContexts,
@@ -5003,7 +5003,7 @@ export function handleFetch(e: FetchEvent): void {
 
             if (new URL(next).origin !== new URL(hopUrl).origin) {
               sendHeaders.delete("authorization");
-              stripCrossOriginHopHeaders(sendHeaders, injectedKeys);
+              stripCrossOriginHopHeaders(sendHeaders, injectedKeys, next);
             }
             const stillStream = hopBody != null && typeof (hopBody as ReadableStream).getReader === "function";
             if (resp.status === 307 || resp.status === 308) {
@@ -7515,8 +7515,17 @@ export function recordMaskedScript(requested: string, referrer: string, route: s
   });
 }
 
-export function stripCrossOriginHopHeaders(sendHeaders: Headers, injectedKeys: Iterable<string>): void {
-  sendHeaders.delete("referer");
+export function stripCrossOriginHopHeaders(
+  sendHeaders: Headers,
+  injectedKeys: Iterable<string>,
+  nextUrl: string,
+): void {
+  const ref = sendHeaders.get("referer");
+  if (ref) {
+    const kept = refererValue(ref, nextUrl, ref);
+    if (kept) sendHeaders.set("referer", kept);
+    else sendHeaders.delete("referer");
+  }
   for (const k of injectedKeys) sendHeaders.delete(k);
 }
 
@@ -7606,7 +7615,11 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
   }
   if (req.referrer) {
     const r = referrerTarget(req.referrer);
-    if (r) out.set("referer", r.query ? r.target : mergeRouteSearch(r.target, r.search));
+    if (r) {
+      const sameOriginValue = r.query ? r.target : mergeRouteSearch(r.target, r.search);
+      const referer = refererValue(initiator, target, sameOriginValue);
+      if (referer) out.set("referer", referer);
+    }
     else {
       const refererFallback = virtualRefererFallback(initiator);
       if (refererFallback) out.set("referer", refererFallback);
