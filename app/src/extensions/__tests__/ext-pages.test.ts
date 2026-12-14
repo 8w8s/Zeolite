@@ -11,9 +11,9 @@ import {
   serveRootedExtPage,
   EXT_ROUTE,
 } from "../serve";
-import { handleExtPageCall, pageCallList, pageNamespaceList } from "../pageapi";
+import { handleExtPageCall, pageCallList, pageConstList, pageNamespaceList } from "../pageapi";
 import { PAGE_BRIDGE_SOURCE } from "../pagebridge";
-import { MESSENGER } from "../context";
+import { MESSENGER, getExtensionContext } from "../context";
 import { dispatchExtControl } from "../control";
 import { idleTerminate } from "../background";
 import type { ExtensionRecord } from "../types";
@@ -473,6 +473,43 @@ describe("page namespace objects (#560)", () => {
   it("materializes cfg.ns namespaces in the page bridge source", () => {
     expect(PAGE_BRIDGE_SOURCE).toContain("cfg.ns");
     expect(PAGE_BRIDGE_SOURCE).toContain("inIncognitoContext");
+  });
+  it("resolves data members from the live api instead of a callable stub", async () => {
+    const rec = await nsExt(2, ["webRequest", "webRequestBlocking"]);
+    const ctx = await getExtensionContext(rec);
+    const consts = pageConstList(ctx.api.browser);
+    expect(consts["runtime.lastError"]).toBeNull();
+    const opts = consts["webRequest.OnBeforeRequestOptions"] as Record<string, string>;
+    expect(opts.EXTRA_HEADERS).toBe("extraHeaders");
+  });
+  it("serves cfg.consts and lets a page read lastError and enums at boot", async () => {
+    const rec = await nsExt(2, ["webRequest", "webRequestBlocking"]);
+    const js = reqUrl("https://sw.example" + EXT_ROUTE + rec.id + "/__page.js");
+    const res = await serveExtensionAsset(js.req, js.url, { nav: false });
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain('"consts":{"runtime.lastError":null');
+    const page: Record<string, unknown> = {};
+    const installBridge = new Function(
+      "ZL_PAGE_CFG", "window", "navigator", "MessageChannel", PAGE_BRIDGE_SOURCE,
+    ) as (c: unknown, w: unknown, n: unknown, ch: typeof MessageChannel) => void;
+    const cfg = {
+      ext: "e".repeat(32),
+      calls: [],
+      ns: [],
+      consts: {
+        "runtime.lastError": null,
+        "webRequest.OnBeforeRequestOptions": { BLOCKING: "blocking", EXTRA_HEADERS: "extraHeaders" },
+      },
+    };
+    installBridge(cfg, page, { serviceWorker: { controller: { postMessage() {} } } }, MessageChannel);
+    const chrome = page.chrome as {
+      runtime: { lastError: unknown };
+      webRequest: { OnBeforeRequestOptions: Record<string, string>; onBeforeRequest: { addListener: unknown } };
+    };
+    expect(chrome.runtime.lastError).toBeNull();
+    expect(chrome.webRequest.OnBeforeRequestOptions.EXTRA_HEADERS).toBe("extraHeaders");
+    expect(typeof chrome.webRequest.onBeforeRequest.addListener).toBe("function");
   });
 });
 describe("extension page workers (#700)", () => {
