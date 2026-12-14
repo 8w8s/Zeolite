@@ -6,7 +6,8 @@ import { BRIDGE_SOURCE } from "./bridge";
 import { LISTENER_SOURCE } from "./scripting";
 import { PAGE_BRIDGE_SOURCE } from "./pagebridge";
 import { ACTION } from "./action";
-import { pageCallList, pageNamespaceList } from "./pageapi";
+import { pageCallList, pageConstList, pageNamespaceList } from "./pageapi";
+import { getExtensionContext } from "./context";
 import { devtoolsBindingOf, registerDevtoolsClient } from "./devtools";
 import { recordI18n, resolvePackageI18n, substituteCss, substituteManifestStrings } from "./i18n";
 import type { ExtensionRecord } from "./types";
@@ -401,6 +402,14 @@ export async function serveExtensionAsset(req: Request, url: URL, ctx?: ServeCtx
       typeof rec.manifest.default_locale === "string" ? rec.manifest.default_locale : "",
       (p) => extensions.getResource(sr.id, p, { fromWeb: false }),
     );
+    /* Values a page reads before any call (lastError, enums) cannot ride
+       the call bridge, so they resolve here from the live api. */
+    let consts: Record<string, unknown> = pageConstList({});
+    try {
+      consts = pageConstList((await getExtensionContext(rec)).api.browser);
+    } catch {
+
+    }
     const body =
       "var ZL_PAGE_CFG = " +
       JSON.stringify({
@@ -409,6 +418,7 @@ export async function serveExtensionAsset(req: Request, url: URL, ctx?: ServeCtx
 
         manifest: substituteManifestStrings(rec.manifest, i18n),
         calls: pageCallList(rec, devtoolsBindingOf(ctx?.clientId) !== null),
+        consts: consts,
         ns: pageNamespaceList(rec),
         i18n: { locale: i18n.locale, messages: i18n.messages },
 
