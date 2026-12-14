@@ -1,6 +1,6 @@
 const DB_NAME = "zl-extensions";
 
-const DB_VERSION = 9;
+const DB_VERSION = 10;
 export const STORE_META = "meta";
 export const STORE_FILES = "files";
 export const STORE_STORAGE = "storage";
@@ -21,6 +21,10 @@ export const STORE_HISTORY = "history";
 export const STORE_CSREG = "cs-registrations";
 
 export const STORE_MODULES = "modules";
+
+export const STORE_COMMANDS = "commands";
+
+export const STORE_SESSIONS = "sessions-state";
 let dbp: Promise<IDBDatabase> | null = null;
 
 export function openDb(): Promise<IDBDatabase> {
@@ -42,6 +46,8 @@ export function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_HISTORY)) db.createObjectStore(STORE_HISTORY);
       if (!db.objectStoreNames.contains(STORE_CSREG)) db.createObjectStore(STORE_CSREG);
       if (!db.objectStoreNames.contains(STORE_MODULES)) db.createObjectStore(STORE_MODULES);
+      if (!db.objectStoreNames.contains(STORE_COMMANDS)) db.createObjectStore(STORE_COMMANDS);
+      if (!db.objectStoreNames.contains(STORE_SESSIONS)) db.createObjectStore(STORE_SESSIONS);
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => {

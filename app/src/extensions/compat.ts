@@ -84,7 +84,24 @@ export const COMPAT: Record<string, CompatEntry> = {
   "devtools.panels": { supported: "partial", reason: "#523: create() validates (title, optional icon path, page path), registers the panel and hands it to the host UI over zl:devtoolsOp; the page gets {id, title} because event objects cannot cross the structured-clone RPC channel and panel events (onShown/onSearch) are not delivered to pages yet (the page bridge refuses every on* path); the visible panel surface ships with the LobsterBrowse integration; themeName, elements and search sides are absent" },
   "devtools_page lifecycle": { supported: "partial", reason: "#523: the manifest key is parsed and the page boots through the standard extension-page flow: the host opens it with zl:openExtPage which 'devtools' carrying the inspected tab id, the granted navigation's page token binds the client, and the page bridge serves the devtools call list plus inspectedWindow.tabId only to that client; automatic boot when DevTools opens ships with the host integration" },
   "zip/xpi install": { supported: "yes" },
-  "unpacked install": { supported: "yes" },
+  "unpacked install": { supported: "yes" },  "commands.getAll": { supported: "partial", reason: "returns the manifest's commands with i18n-substituted descriptions plus the extension's persisted overrides; Firefox's implicit _execute_action family appears only when the manifest declares it" },
+  "commands.update": { supported: "partial", reason: "validates the chord against Firefox's modifier and key grammar, persists it per extension in IndexedDB and fires onChanged; cross-extension chord clashes are not enforced because no other extension owns a chord here" },
+  "commands.reset": { supported: "yes", reason: "drops the stored override and fires onChanged" },
+  "commands.onCommand": { supported: "partial", reason: "listeners register and stay registered, but the engine has no keyboard surface, so no chord is ever dispatched" },
+  "commands.onChanged": { supported: "yes", reason: "fires after a successful update or reset" },
+  "sessions.MAX_SESSION_RESULTS": { supported: "yes", reason: "25, Firefox's constant" },
+  "sessions.getRecentlyClosed": { supported: "partial", reason: "closed tabs come from the engine's own tab diff, and a sync that empties the whole list (a shell reset) is never recorded as a close; closed windows are not recorded because window lifecycle verbs belong to the host UI; maxResults arrives as a number or {maxResults} and is capped at 25" },
+  "sessions.restore": { supported: "partial", reason: "reopens the closed tab through the real tabs bridge and answers the new tab; window sessions are refused with an honest error because the engine has no window-create verb" },
+  "sessions.forgetClosedTab": { supported: "yes", reason: "drops the entry and fires onChanged; rejects unknown sessions, window entries and a windowId mismatch" },
+  "sessions.forgetClosedWindow": { supported: "partial", reason: "honoured over the store, but the engine records no window sessions, so it always rejects with no such closed window" },
+  "sessions.getTabValue": { supported: "yes", reason: "per-extension values in IndexedDB, dropped when the tab closes; a tab the registry does not hold rejects" },
+  "sessions.setTabValue": { supported: "yes", reason: "JSON-serializable values only, bounded to 256 keys per tab, persisted per extension" },
+  "sessions.removeTabValue": { supported: "yes", reason: "drops one key and prunes the empty slot" },
+  "sessions.getWindowValue": { supported: "yes", reason: "rejects a windowId no registry tab reports" },
+  "sessions.setWindowValue": { supported: "yes", reason: "JSON-serializable values only, bounded to 256 keys per window" },
+  "sessions.removeWindowValue": { supported: "yes", reason: "drops one key and prunes the empty slot" },
+  "sessions.onChanged": { supported: "yes", reason: "fires when a close is recorded and when the list changes through restore or forget" },
+
 };
 
 export function compatReport(): { api: string; supported: CompatLevel; reason?: string }[] {

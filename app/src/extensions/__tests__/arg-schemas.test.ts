@@ -13,7 +13,7 @@ const ALL_NS_PERMISSIONS = [
   "storage", "tabs", "notifications", "contextMenus", "downloads", "cookies",
   "webRequest", "webRequestBlocking", "webNavigation", "alarms", "management",
   "browsingData", "declarativeNetRequest", "declarativeNetRequestFeedback",
-  "bookmarks", "history", "topSites", "identity",
+  "bookmarks", "history", "topSites", "identity", "sessions",
 ];
 
 const COVERED_NAMESPACES = new Set([
@@ -21,6 +21,7 @@ const COVERED_NAMESPACES = new Set([
   "contextMenus", "menus", "cookies", "declarativeNetRequest", "downloads",
   "extension", "history", "i18n", "identity", "management", "notifications",
   "pageAction",
+  "commands", "sessions",
   "permissions", "runtime", "scripting", "storage", "tabs", "topSites",
   "windows",
 ]);

@@ -17,7 +17,7 @@ const ALL_NS_PERMISSIONS = [
   "storage", "tabs", "notifications", "contextMenus", "downloads", "cookies",
   "webRequest", "webRequestBlocking", "webNavigation", "alarms", "management",
   "browsingData", "declarativeNetRequest", "bookmarks",
-  "history", "topSites", "identity",
+  "history", "topSites", "identity", "sessions",
 ];
 
 async function mountedBrowser(): Promise<Record<string, unknown>> {
