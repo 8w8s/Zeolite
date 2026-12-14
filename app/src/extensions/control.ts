@@ -12,6 +12,7 @@ import { extensions } from "./manager";
 import { NOTIFY } from "./notifications";
 import { normalizeExtensionPath } from "./origin";
 import { handleExtPageCall } from "./pageapi";
+import { attachPageEvents, closePageEvents, subscribePageEvent } from "./pageevents";
 import { csAuthOk, EXT_ROUTE, extPageOpenUrl, mimeForPath, mintPageToken, pageClientOf } from "./serve";
 import type { ExtensionRecord } from "./types";
 import type { ExtensionStorageArea } from "./storage";
@@ -375,6 +376,7 @@ export async function dispatchExtControl(msg: ControlMessage, ctx: ExtCtx): Prom
         boot?: unknown;
         href?: unknown;
         err?: unknown;
+        events?: unknown;
       };
       const path = Array.isArray(call.path) ? call.path : [];
 
@@ -386,6 +388,37 @@ export async function dispatchExtControl(msg: ControlMessage, ctx: ExtCtx): Prom
         if (why) console.warn("[zl-ext] page failed", extId, where, why);
         else console.log("[zl-ext] page boot", extId, where);
         safeRpcReply({ ok: true });
+        break;
+      }
+
+      /* A page that listens to an engine event asks for it by name over a
+         long-lived port; the engine subscribes lazily, so an event the page
+         never touches costs nothing. */
+      if (call.events === 1) {
+        const chan = (e.ports && e.ports[0]) || null;
+        if (!chan) {
+          safeRpcReply({ ok: false, error: "events need a transferred port" });
+          break;
+        }
+        attachPageEvents(srcId, { postMessage: (v: unknown) => chan.postMessage(v) });
+        chan.start();
+        chan.onmessage = (pev: MessageEvent) => {
+          const pd = (pev.data ?? {}) as { t?: string; ev?: unknown };
+          if (pd.t === "bye") {
+            closePageEvents(srcId);
+            try {
+              chan.close();
+            } catch {
+            }
+            return;
+          }
+          if (pd.t !== "sub") return;
+          void getExtensionContext(erec).then(
+            (c) => subscribePageEvent(c.api.browser, srcId, pd.ev),
+            () => false,
+          );
+        };
+        safeRpcReply({ ok: true, events: true });
         break;
       }
 
