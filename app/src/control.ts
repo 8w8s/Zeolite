@@ -19,7 +19,7 @@ import { transportState } from "./transport-lifecycle";
 import { policyDoctorState } from "./policy";
 import { rulesDoctorState } from "./rules";
 import { siteconfigDoctorState } from "./siteconfig";
-import { DIAG, allowPageError, allowRailNote, traceClient } from "./diag";
+import { DIAG, allowEnvProbe, allowPageError, allowRailNote, traceClient } from "./diag";
 import { cacheReasonsSnapshot } from "./cachereasons";
 import { loopLagStats } from "./looplag";
 import { CAPTCHA_TRACE } from "./captcha-trace";
@@ -139,6 +139,7 @@ export interface ControlMessage {
     | "zl:cosmeticTokens"
     | "zl:spa404"
     | "zl:railProbe"
+    | "zl:envProbe"
     | "zl:navRecord"
     | "zl:pageError"
     | "zl:pageReload"
@@ -1119,6 +1120,28 @@ case "zl:tracing":
       });
       break;
     }
+    case "zl:envProbe": {
+      /* #877: what the sign-in document's own JavaScript can see. The
+         export carries the request headers, never navigator, screen or
+         client hints, so a document whose identity contradicts its own
+         headers reads as clean on the wire and is still refused. */
+      if (!sourceClientId || !allowEnvProbe(sourceClientId)) break;
+      const ep = msg as { env?: unknown };
+      let text = "";
+      try {
+        text = JSON.stringify(ep.env ?? null);
+      } catch {
+        text = "";
+      }
+      DIAG.emit({
+        clientId: sourceClientId,
+        category: "CHALLENGE",
+        severity: "info",
+        stage: "SCRIPT_EXECUTION",
+        message: "sign-in page environment: " + (text || "(unreadable)").slice(0, 900),
+      });
+      break;
+    }
     case "zl:pageError": {
 
       if (!sourceClientId || !allowPageError(sourceClientId)) break;
@@ -1736,7 +1759,7 @@ export async function handleControlEvent(
 
 // the dispatch and the registry can never drift apart.
 export const CORE_CONTROL_TYPES: ReadonlySet<string> = new Set([
-  "zl:ping", "zl:config", "zl:wispAuth", "zl:mint", "zl:decodeRoutes", "zl:navHandle", "zl:navRecord", "zl:pageError", "zl:pageReload", "zl:shimError", "zl:adblock", "zl:rules", "zl:jarProfile", "zl:getJars", "zl:clearJar", "zl:transport", "zl:tracing", "zl:getTracing", "zl:siteRoute", "zl:wsOpen", "zl:docCookie", "zl:cosmeticTokens", "zl:spa404", "zl:railProbe", "zl:dlIntent", "zl:getVirtualOrigin", "zl:embedderOrigin", "zl:getEmbedder", "zl:learnEmbedder", "zl:fingerprint", "zl:recordStart", "zl:recordStop", "zl:find", "zl:downloads", "zl:cancelDownload", "zl:pauseDownload", "zl:resumeDownload", "zl:saveDownload", "zl:exportSession", "zl:importSession", "zl:sameSite", "zl:teardown", "zl:getNetLog", "zl:getDiag", "zl:doctor", "zl:exportDiagnostics", "zl:captchaTrace", "zl:domInspect", "zl:eruda", "zl:privacy", "zl:loadState", "zl:relayRegister", "zl:reloadBypass", "zl:navLoopBypass", "zl:topSite", "zl:topChrome", "zl:wispRegister", "zl:wispPrimary", "zl:guestHost", "zl:guestSpawn", "zl:guestTerminate", "zl:guestRegister", "zl:guestUnregister", "zl:wantLazy",
+  "zl:ping", "zl:config", "zl:wispAuth", "zl:mint", "zl:decodeRoutes", "zl:navHandle", "zl:navRecord", "zl:pageError", "zl:pageReload", "zl:shimError", "zl:adblock", "zl:rules", "zl:jarProfile", "zl:getJars", "zl:clearJar", "zl:transport", "zl:tracing", "zl:getTracing", "zl:siteRoute", "zl:wsOpen", "zl:docCookie", "zl:cosmeticTokens", "zl:spa404", "zl:railProbe", "zl:envProbe", "zl:dlIntent", "zl:getVirtualOrigin", "zl:embedderOrigin", "zl:getEmbedder", "zl:learnEmbedder", "zl:fingerprint", "zl:recordStart", "zl:recordStop", "zl:find", "zl:downloads", "zl:cancelDownload", "zl:pauseDownload", "zl:resumeDownload", "zl:saveDownload", "zl:exportSession", "zl:importSession", "zl:sameSite", "zl:teardown", "zl:getNetLog", "zl:getDiag", "zl:doctor", "zl:exportDiagnostics", "zl:captchaTrace", "zl:domInspect", "zl:eruda", "zl:privacy", "zl:loadState", "zl:relayRegister", "zl:reloadBypass", "zl:navLoopBypass", "zl:topSite", "zl:topChrome", "zl:wispRegister", "zl:wispPrimary", "zl:guestHost", "zl:guestSpawn", "zl:guestTerminate", "zl:guestRegister", "zl:guestUnregister", "zl:wantLazy",
 ]);
 
 export function messageListener(deps: ControlDeps) {
