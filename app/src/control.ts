@@ -20,6 +20,7 @@ import { policyDoctorState } from "./policy";
 import { rulesDoctorState } from "./rules";
 import { siteconfigDoctorState } from "./siteconfig";
 import { DIAG, allowPageError, traceClient } from "./diag";
+import { cacheReasonsSnapshot } from "./cachereasons";
 import { loopLagStats } from "./looplag";
 import { CAPTCHA_TRACE } from "./captcha-trace";
 import { buildCompatibilityReport, compatibilityKdl } from "./compat-debugger";
@@ -1502,7 +1503,7 @@ case "zl:tracing":
 
       const since = (msg as { since?: number }).since ?? 0;
       const clientId = msg.clientId === undefined ? undefined : String(msg.clientId).slice(0, 256);
-      reply({ ok: true, generation: netLogGeneration(), clientId: clientId ?? null,  loopLag: loopLagStats(), ...DIAG.snapshot(since, clientId) });
+      reply({ ok: true, generation: netLogGeneration(), clientId: clientId ?? null,  loopLag: loopLagStats(), cacheReasons: cacheReasonsSnapshot(), ...DIAG.snapshot(since, clientId) });
       break;
     }
     case "zl:privacy": {

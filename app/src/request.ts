@@ -80,6 +80,7 @@ import { spoolBody, spoolFromReader, SpoolHandle, SpoolUnavailableError } from "
 
 import { CS_ROUTE, EXT_ROUTE, WEBNAV, WEBREQ, wrTabFor, wrType, extensions, resolveContentScripts, rootedPageGrant, serveExtensionAsset, serveRootedExtPage, DNR, HISTORY } from "./extensions";
 import { memoClear, memoMatch, memoRemember } from "./memo";
+import { cacheReason, cacheServed, cacheReasonsClear } from "./cachereasons";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -764,17 +765,27 @@ export async function pageCacheMatch(
     cache = await caches.open(bk.cache);
     hit = await cache.match(req) ?? undefined;
   } catch {
+    cacheReason("match:error");
     return null;
   }
-  if (!hit) return null;
+  if (!hit) {
+    cacheReason("match:miss");
+    return null;
+  }
 
-  if (!varyMatches(hit.headers, req.headers)) return null;
+  if (!varyMatches(hit.headers, req.headers)) {
+    cacheReason("match:vary");
+    return null;
+  }
   touchPageCache(req, hit, cache, bk);
   const at = Number(hit.headers.get(ZL_CACHED_AT) ?? 0);
   const ttl = cacheTtl(hit.headers, bk.ttlCap);
 
   const cc = (hit.headers.get("cache-control") ?? "").toLowerCase();
-  if (/\bno-store\b/.test(cc)) return null;
+  if (/\bno-store\b/.test(cc)) {
+    cacheReason("match:no-store");
+    return null;
+  }
   const rangeHeader = req.headers.get("range");
 
   if (/\bno-cache\b/.test(cc)) {
@@ -785,10 +796,15 @@ export async function pageCacheMatch(
       await deletePageCacheEntry(req, cache, index, pageCacheIdentity(req, storedVaryFields(hit.headers), bk));
       return null;
     }
+    cacheReason("match:revalidated");
     return await revalidateBeforeUse(req, hit, context);
   }
-  if (!ttl) return null;
+  if (!ttl) {
+    cacheReason("match:no-ttl");
+    return null;
+  }
   if (Date.now() - at >= ttl) {
+    cacheReason("match:stale");
 
     const refreshKey = JSON.stringify([req.url, context.clientId ?? "", req.credentials, context.initiator ?? ""]);
     let refresh = staleRefreshInFlight.get(refreshKey);
@@ -828,7 +844,10 @@ export async function pageCacheMatch(
   }
 
   if (rangeHeader) {
-    if (isHtml(hit) || isCss(hit) || isJs(hit, req.destination)) return null;
+    if (isHtml(hit) || isCss(hit) || isJs(hit, req.destination)) {
+      cacheReason("match:range-rewritable");
+      return null;
+    }
 
     const ifRange = req.headers.get("if-range");
     if (ifRange) {
@@ -838,6 +857,7 @@ export async function pageCacheMatch(
     }
     return await rangeFromEntry(hit, rangeHeader);
   }
+  cacheServed();
   return hit;
 }
 
@@ -950,20 +970,36 @@ export async function pageCacheStore(
   // client-scoped, so it is allowed where the durable cache is not.
   memoRemember(req, resp, clientId);
 
-  if (pageCacheDisabled) return null;
+  if (pageCacheDisabled) {
+    cacheReason("store:disabled");
+    return null;
+  }
 
-  if (!cacheStorable(resp.headers) || resp.status !== 200) return null;
+  if (resp.status !== 200) {
+    cacheReason("store:status:" + resp.status);
+    return null;
+  }
+  if (!cacheStorable(resp.headers)) {
+    cacheReason("store:unstorable");
+    return null;
+  }
 
   {
     const su = new URL(req.url);
     let sroute = decodePath(su.pathname);
 
     if (!sroute) sroute = recoverPath(su.pathname);
-    if (requestHasCredentials(req, sroute ? mergeRouteSearch(sroute, su.search) : su.href, clientId)) return null;
+    if (requestHasCredentials(req, sroute ? mergeRouteSearch(sroute, su.search) : su.href, clientId)) {
+      cacheReason("store:credentials");
+      return null;
+    }
   }
   const lengthHeader = resp.headers.get("content-length");
   const declaredBytes = lengthHeader !== null && /^\d+$/.test(lengthHeader) ? Number(lengthHeader) : null;
-  if (declaredBytes !== null && declaredBytes > bk.storeMax) return null;
+  if (declaredBytes !== null && declaredBytes > bk.storeMax) {
+    cacheReason("store:too-big");
+    return null;
+  }
   const reserveBytes = declaredBytes ?? bk.storeMax;
   let reserved = false;
   let oversized = false;
@@ -977,7 +1013,10 @@ export async function pageCacheStore(
     mapRefreshHeader(storedHeaders, croute ? mergeRouteSearch(croute, cu.search) : cu.href);
     const fields = varyFields(resp.headers);
     storeVaryMeta(storedHeaders, fields, req.headers);
-    if (!(await reservePageCacheSpace(req, cache, index, fields, reserveBytes, bk, clientId))) return null;
+    if (!(await reservePageCacheSpace(req, cache, index, fields, reserveBytes, bk, clientId))) {
+      cacheReason("store:no-space");
+      return null;
+    }
     reserved = true;
 
     const cacheSource = keepView ? resp.clone() : resp;
@@ -1001,7 +1040,10 @@ export async function pageCacheStore(
 
     return keepView ? new Response(resp.body, { status: 200, headers: stripInternalHeaders(storedHeaders) }) : stored;
   } catch {
-    if (oversized) return null;
+    if (oversized) {
+      cacheReason("store:oversized");
+      return null;
+    }
     if (!pageCacheStoreWarned) {
       pageCacheStoreWarned = true;
       DIAG.emit({
@@ -1446,6 +1488,7 @@ async function guestBridgeBody(resp: Response): Promise<string> {
 }
 
 export async function pageCacheClear(): Promise<void> {
+  cacheReasonsClear();
   memoClear();
   try {
     await discardLegacyPageCache();
