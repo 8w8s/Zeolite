@@ -117,6 +117,15 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
       if (standalone) { try { p.fallback(); } catch {  } }
     }
   };
+  /* Every arm below stands the embedder channel down for the rest of the
+     document: no lb:nav URL sync, no title, no favicon, and the toolbar keeps
+     whatever it showed at load. Failing closed is deliberate (#323), but it
+     used to be silent in both logs, so a dead URL bar gave a bug report
+     nothing to point at. One line per document names the arm. */
+  const standDown = (why: string, standalone: boolean): void => {
+    try { (w.console as { warn?: (m: string) => void } | undefined)?.warn?.("zeolite: embedsync " + why); } catch {  }
+    finish(standalone);
+  };
   popups.set(w, (p) => { if (pending.length < 32) { pending.push(p); pendingByPid.set(p.pid, p); } });
 
   facadeRouted.add(w);
@@ -196,15 +205,18 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
   };
   const startHandshake = (): void => {
     if (settled) return;
-    if (++attempts > 4) { finish(false); return; }
+    if (++attempts > 4) { standDown("no answer from the worker after " + attempts + " asks", false); return; }
     cancel = controlQuery({ type: "zl:getEmbedder" }, d => {
       if (settled) return;
       if (!d) { pending.length = 0; startHandshake(); return; }
-      if (d?.ok !== true) { finish(false); return; }
-      if (d.origin === null) { finish(true); return; }
+      if (d?.ok !== true) {
+        standDown("worker refused zl:getEmbedder" + (d?.error ? ": " + String(d.error) : ""), false);
+        return;
+      }
+      if (d.origin === null) { standDown("worker has no embedder origin yet (standalone document)", true); return; }
       if (typeof d.origin !== "string" || !/^https:\/\/[^/]+$/.test(d.origin) ||
-          typeof d.url !== "string" || !/^https?:\/\//.test(d.url)) { finish(false); return; }
-      try { base = new NativeURL(d.url).origin; } catch { finish(false); return; }
+          typeof d.url !== "string" || !/^https?:\/\//.test(d.url)) { standDown("handshake reply is malformed", false); return; }
+      try { base = new NativeURL(d.url).origin; } catch { standDown("handshake url is not a url", false); return; }
       settled = true;
       cancel();
       origin = d.origin;
