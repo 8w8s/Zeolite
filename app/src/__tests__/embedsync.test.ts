@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyVloc } from "../bootstrap/vloc";
-import { applyEmbedSync, softNavUrl, markNavReplace, takeNavReplace } from "../bootstrap/embedsync";
+import { applyEmbedSync, softNavUrl, markNavReplace, takeNavReplace, railStarved } from "../bootstrap/embedsync";
 import { applyNavGuard } from "../bootstrap/navguard";
 import { PAGE_MESSAGES } from "../cpgate";
 
@@ -351,5 +351,113 @@ describe("replace navigations keep the shell stack honest (#866)", () => {
     const ss = fakeStorage(store);
     ss.setItem("zl:navreplace", String(Date.now() - 60_000));
     expect(takeNavReplace({ sessionStorage: ss })).toBe(false);
+  });
+});
+
+
+
+function railDoc(items: number, opts: { flexy?: boolean } = {}) {
+  const flexy = opts.flexy !== false;
+  return {
+    querySelector(sel: string): unknown {
+      return sel === "ytd-watch-flexy" && flexy ? {} : null;
+    },
+    querySelectorAll(sel: string): { length: number } {
+      return { length: sel === "" ? 0 : items };
+    },
+  };
+}
+
+const WATCH = "https://www.youtube.com/watch?v=UzOQYMdr7Zk";
+
+async function armed(
+  href: string,
+  doc: ReturnType<typeof railDoc>,
+  setWait: { seed?: Map<string, string>; nav?: { currentEntry: { url: string }; addEventListener(t: string, fn: () => void): void } } = {},
+) {
+  const store = setWait.seed ?? new Map<string, string>();
+  const ss = fakeStorage(store);
+  const { w, fire } = makeWin(ENGINE + "/", ss);
+  w.document = doc;
+  if (setWait.nav) w.navigation = setWait.nav;
+  let reloads = 0;
+  (w.location as { reload?: () => void }).reload = () => {
+    reloads += 1;
+  };
+  w.parent = { postMessage: vi.fn() };
+  const { calls } = stubController();
+  applyEmbedSync(w);
+  const port2 = (calls[0][1] as Array<{ postMessage: (m: unknown) => void }>)[0];
+  port2.postMessage({ ok: true, origin: "https://app.example", url: href });
+  await vi.advanceTimersByTimeAsync(50);
+  return { w, store, count: () => reloads, fire };
+}
+
+describe("a starved watch rail is redone as a document load (#867)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("calls a watch page starved only when the secondary column holds no item", () => {
+    expect(railStarved(railDoc(0))).toBe(true);
+    expect(railStarved(railDoc(4))).toBe(false);
+    expect(railStarved(railDoc(0, { flexy: false }))).toBe(false);
+    expect(railStarved(null)).toBe(false);
+    expect(railStarved(undefined)).toBe(false);
+  });
+
+  it("redoes a starved watch navigation as a document load, and says it was a replace", async () => {
+    vi.useFakeTimers();
+    const { w, store, count, fire } = await armed(WATCH, railDoc(0));
+    expect(store.get("zl:railfix")).toBe(WATCH);
+    expect(count()).toBe(0);
+    fire("load");
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(count()).toBe(0);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(count()).toBe(1);
+    expect(takeNavReplace(w)).toBe(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(count()).toBe(1);
+  });
+
+  it("leaves a watch page whose rail is drawn alone", async () => {
+    vi.useFakeTimers();
+    const { count } = await armed(WATCH, railDoc(6));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(count()).toBe(0);
+  });
+
+  it("keeps its hands off every url that is not a watch page", async () => {
+    vi.useFakeTimers();
+    const { count } = await armed("https://www.youtube.com/results?search_query=1oneam", railDoc(0));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(count()).toBe(0);
+  });
+
+  it("arms a url once, so a reloaded document cannot loop", async () => {
+    vi.useFakeTimers();
+    const seed = new Map<string, string>([["zl:railfix", WATCH]]);
+    const { store, count } = await armed(WATCH, railDoc(0), { seed });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(count()).toBe(0);
+    expect(store.get("zl:railfix")).toBe(WATCH);
+  });
+
+  it("gives up when the url moves on before the look", async () => {
+    vi.useFakeTimers();
+    const listeners: Record<string, Array<() => void>> = {};
+    const nav = {
+      currentEntry: { url: ENGINE + "/" },
+      addEventListener(t: string, fn: () => void): void {
+        (listeners[t] ?? (listeners[t] = [])).push(fn);
+      },
+    };
+    const { count } = await armed(WATCH, railDoc(0), { nav });
+    await vi.advanceTimersByTimeAsync(4_000);
+    nav.currentEntry.url = ENGINE + "/results?search_query=1oneam";
+    for (const fn of listeners["currententrychange"] ?? []) fn();
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(count()).toBe(0);
   });
 });
