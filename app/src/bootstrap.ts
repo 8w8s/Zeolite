@@ -10,7 +10,7 @@ import { applyFindLoad } from "./bootstrap/findload";
 import { applyPostMessage } from "./bootstrap/postmsg";
 import { applyEruda } from "./bootstrap/eruda";
 import { applyVirtualOrigin } from "./bootstrap/vorigin";
-import { applyVloc, applyAncLoc } from "./bootstrap/vloc";
+import { applyVloc, applyAncLoc, installReloadGuard } from "./bootstrap/vloc";
 import { applyDocView } from "./bootstrap/docview";
 import { applyLocMap } from "./bootstrap/locmap";
 import { applyEvalShim } from "./bootstrap/evalshim";
@@ -29,6 +29,7 @@ const site = ZL.site || fnv1a(pageOrigin(document.baseURI) || "unknown");
 
 const P = "zl:" + site + ":";
 
+runShim("reloadguard", installReloadGuard, w);
 runShim("lazy", applyLazy, w);
 const st = runShim("storage", applyStorage, w, P) as ReturnType<typeof applyStorage>;
 runShim("cookie", applyCookie, site);
