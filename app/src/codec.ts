@@ -933,6 +933,8 @@ export function isEngineAsset(path: string): boolean {
     case "/index.html":
     case "/rewriter_wasm_bg.wasm":
     case "/rewriter_wasm.js":
+    // content hook shipped in public/hooks, armed per site by siteconfig `inject`
+    case "/hooks/x-passkey.js":
       return true;
 
     default:
