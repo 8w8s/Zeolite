@@ -236,6 +236,49 @@ describe("scripting.removeCSS (#519 removal record)", () => {
   });
 });
 
+describe("scripting content-script registrations (#517)", () => {
+  it("round-trips register, list, update and unregister through the registry", async () => {
+    const { api } = await apiFor("CsReg");
+    const scripting = api.browser.scripting as {
+      registerContentScripts: (s: unknown) => Promise<void>;
+      getRegisteredContentScripts: (f?: unknown) => Promise<Array<Record<string, unknown>>>;
+      updateContentScripts: (s: unknown) => Promise<void>;
+      unregisterContentScripts: (f?: unknown) => Promise<void>;
+    };
+    await scripting.registerContentScripts([
+      { id: "a", matches: ["https://target.example/*"], js: ["/inject.js"], runAt: "document_start" },
+    ]);
+    let list = await scripting.getRegisteredContentScripts();
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({
+      id: "a",
+      matches: ["https://target.example/*"],
+      js: ["/inject.js"],
+      runAt: "document_start",
+      persistAcrossSessions: true,
+    });
+    await scripting.updateContentScripts([{ id: "a", runAt: "document_end" }]);
+    list = await scripting.getRegisteredContentScripts({ ids: ["a"] });
+    expect(list[0].runAt).toBe("document_end");
+    expect(list[0].js).toEqual(["/inject.js"]);
+    await scripting.unregisterContentScripts({ ids: ["a"] });
+    expect(await scripting.getRegisteredContentScripts()).toHaveLength(0);
+  });
+
+  it("refuses a registration with no id and one with no files", async () => {
+    const { api } = await apiFor("CsRegBad");
+    const scripting = api.browser.scripting as {
+      registerContentScripts: (s: unknown) => Promise<void>;
+    };
+    await expect(
+      scripting.registerContentScripts([{ matches: ["https://target.example/*"], js: ["/inject.js"] }]),
+    ).rejects.toThrow(/require an id|requires an id/);
+    await expect(
+      scripting.registerContentScripts([{ id: "b", matches: ["https://target.example/*"] }]),
+    ).rejects.toThrow(/at least one js or css/);
+  });
+});
+
 describe("LISTENER_SOURCE removal arm (#519)", () => {
   interface FakeStyle {
     attrs: Record<string, string>;
