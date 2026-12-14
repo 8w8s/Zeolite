@@ -255,6 +255,31 @@ describe("extension pages (#40)", () => {
   it("captures a failed subresource in the page boot slot", () => {
     expect(PAGE_BRIDGE_SOURCE).toContain("failed to load ");
     expect(PAGE_BRIDGE_SOURCE).toContain("ZL_EVENT_STUBS");
+    expect(PAGE_BRIDGE_SOURCE).toContain("bootReport");
+    expect(PAGE_BRIDGE_SOURCE).toContain("boot: 1");
+  });
+
+  it("answers the page boot report so the worker log carries a trace (#573)", async () => {
+    const rec = await pageExt();
+    const clientId = "page-boot-" + seq++;
+    registerPageClient(clientId, rec.id);
+    const replies: unknown[] = [];
+    await dispatchExtControl(
+      {
+        type: "zl:extPage",
+        extId: rec.id,
+        msg: { boot: 1, href: "https://sw.example/popup.html", err: "boom" },
+      } as never,
+      {
+        e: {
+          source: { id: clientId, url: "https://sw.example/popup.html" },
+          ports: [],
+          waitUntil() {},
+        } as unknown as ExtendableMessageEvent,
+        reply: (value: unknown) => replies.push(value),
+      },
+    );
+    expect(replies[0]).toEqual({ ok: true });
   });
 
   it("routes delayed, false and no-reply background responses back through the extension-page RPC (#573)", async () => {
