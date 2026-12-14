@@ -82,9 +82,6 @@ export const ARG_SCHEMAS: Record<string, ArgSchema> = {
   "tabs.query": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (all tabs visible to the extension)" },
   "tabs.remove": { min: 1, max: 1, types: [["number", "array"]] },
   "tabs.sendMessage": { min: 2, max: 3, types: [["number"], ["any"], ["object"]] },
-  "tabs.reload": { min: 0, max: 2, types: [["number", "null"], ["object"]] },
-  "tabs.goBack": { min: 0, max: 1, types: [["number", "null"]] },
-  "tabs.goForward": { min: 0, max: 1, types: [["number", "null"]] },
 
   "tabs.update": { min: 0, max: 2, types: [["number", "object"], ["object"]], ff: [1, 2], note: "the engine also mounts the no-tab form" },
 
