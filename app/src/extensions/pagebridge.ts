@@ -217,8 +217,8 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
   var ZL_EV_TRIES = 0;
   (function evBoot() {
     if (evOpen()) return;
-    if (ZL_EV_TRIES++ > 40) return;
-    setTimeout(evBoot, 50);
+    if (ZL_EV_TRIES++ > 20) return;
+    if (typeof setTimeout === "function") setTimeout(evBoot, 50);
   })();
   if (window && typeof window.addEventListener === "function") {
     window.addEventListener("pagehide", function () {
