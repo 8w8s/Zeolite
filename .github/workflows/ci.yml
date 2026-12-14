@@ -266,7 +266,16 @@ jobs:
           git config user.name "zeolite-ci"
           git config user.email "ci@zeolite.invalid"
           git add -A
-          git commit -q -m "engine bundle: build ${GITHUB_RUN_ID}"
+          # Pin values travel ON the dist commit, not only in the job log:
+          # the ledger needs sha256-16 prefixes of the served artifacts and
+          # the run log is not reachable from a thin client.
+          SW16=$(sha256sum sw.js | cut -c1-16)
+          BOOT16=$(sha256sum bootstrap.js | cut -c1-16)
+          SWB=$(wc -c < sw.js)
+          BOOTB=$(wc -c < bootstrap.js)
+          PINLINE="pin: sw.js ${SWB} B sha16 ${SW16}, bootstrap.js ${BOOTB} B sha16 ${BOOT16}"
+          echo "$PINLINE"
+          git commit -q -m "engine bundle: build ${GITHUB_RUN_ID}" -m "$PINLINE"
           git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/lobsterbs/Zeolite.git" HEAD:dist
 
   compat:
