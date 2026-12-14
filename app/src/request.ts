@@ -1919,6 +1919,17 @@ function navCommitLocation(dest: string, rootClientId?: string): string | null {
   return ns ? ns.url : null;
 }
 
+export function mintsContextHandle(
+  method: string,
+  mode: string,
+  hasHandleToken: boolean,
+  reload: boolean,
+): boolean {
+  // a reload must not reset the client it belongs to
+  if (reload) return false;
+  return method === "GET" && mode === "navigate" && !hasHandleToken;
+}
+
 export function navhCleanFromPrel(pathname: string, dest: string): string | null {
   const cut = pathname.indexOf(NAVP);
   if (cut < 0) return null;
@@ -3328,32 +3339,19 @@ export function handleFetch(e: FetchEvent): void {
           dest0 = unwrapDest(mergeRouteSearch(joinedFirst, url.search));
         } else if (ctxDest) {
 
-          if (
-            e.request.method === "GET" &&
-            e.request.mode === "navigate" &&
-            !queryHandleToken(url.search)
-          ) {
+          const reloadNav =
+            (e.request as Request & { isReloadNavigation?: boolean }).isReloadNavigation === true;
+          // a reload keeps the client it already has
+          const mintCtx = mintsContextHandle(
+            e.request.method,
+            e.request.mode,
+            queryHandleToken(url.search) !== null,
+            reloadNav,
+          );
+          if (mintCtx) {
             const ctxLoc = queryRoutesEnabled() ? navCommitLocation(ctxDest) : null;
             if (ctxLoc) {
               const traceId = DIAG.trace(e.resultingClientId || e.clientId);
-              const reloadNav = (e.request as Request & { isReloadNavigation?: boolean })
-                .isReloadNavigation === true;
-              // name the pane's own reload on the context route
-              if (reloadNav) {
-                DIAG.emit({
-                  traceId,
-                  requestId: traceId,
-                  category: "NAVIGATION",
-                  severity: "warning",
-                  stage: "REQUEST_INTERCEPTED",
-                  message: "context route reloaded: minted a fresh handle",
-                  technicalReason:
-                    "reload navigation on an unminted context route; referrer=" +
-                    (e.request.referrer || "-"),
-                  url: ctxDest,
-                });
-              }
-
               netLogPush({
                 method: e.request.method,
                 traceId,
@@ -3369,6 +3367,21 @@ export function handleFetch(e: FetchEvent): void {
               });
               return new Response(null, { status: 302, headers: { location: ctxLoc } });
             }
+          }
+          if (reloadNav && e.request.mode === "navigate") {
+            const rtid = DIAG.trace(e.resultingClientId || e.clientId);
+            DIAG.emit({
+              traceId: rtid,
+              requestId: rtid,
+              category: "NAVIGATION",
+              severity: "info",
+              stage: "REQUEST_INTERCEPTED",
+              message: "context route reload served in the existing client",
+              technicalReason:
+                "reload navigation kept its client instead of minting a handle; referrer=" +
+                (e.request.referrer || "-"),
+              url: ctxDest,
+            });
           }
           dest0 = ctxDest;
         } else {
