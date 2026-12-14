@@ -86,6 +86,40 @@ export function pageNamespaceList(rec: ExtensionRecord): string[] {
   return ns;
 }
 
+/* Data members a page reads synchronously (lastError, enums, ids): the
+   page proxy answers a callable for anything unknown, which turns
+   chrome.runtime.lastError into a truthy object and rejects every call
+   an extension's own promise shim wraps. Only real values ride along. */
+export function pageConstList(api: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { "runtime.lastError": null, "extension.lastError": null };
+  for (const ns of Object.keys(api)) {
+    const group = api[ns];
+    if (typeof group !== "object" || group === null) continue;
+    for (const key of Object.keys(group as Record<string, unknown>)) {
+      const v = (group as Record<string, unknown>)[key];
+      if (typeof v === "function" || v === undefined) continue;
+      if (!isPageData(v, 0)) continue;
+      out[ns + "." + key] = v;
+    }
+  }
+  return out;
+}
+
+function isPageData(v: unknown, depth: number): boolean {
+  if (v === null) return true;
+  const t = typeof v;
+  if (t === "string") return (v as string).length <= 2048;
+  if (t === "number" || t === "boolean") return true;
+  if (t !== "object" || depth > 2) return false;
+  const obj = v as Record<string, unknown>;
+  const keys = Object.keys(obj);
+  if (keys.length > 64) return false;
+  for (const k of keys) {
+    if (!isPageData(obj[k], depth + 1)) return false;
+  }
+  return true;
+}
+
 export async function handleExtPageCall(
   rec: ExtensionRecord,
   senderUrl: string | null,
