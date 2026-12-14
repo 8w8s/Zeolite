@@ -12,7 +12,7 @@ ZL_UPDATE_GAPS_DOC=1 npx vitest run src/extensions/__tests__/gaps-doc.test.ts   
 
 ## Summary
 
-- Mounted namespaces: **26** (245 members), the union of the action-family fixtures
+- Mounted namespaces: **26** (250 members), the union of the action-family fixtures
 - Firefox namespaces not mounted: **37**, each with its honest reason
 - Mounted namespaces with member-level gaps: **17**
 - Engine extras (mounted members Firefox does not have): **13**, each justified in COMPAT
@@ -85,8 +85,6 @@ The wave issues #517-#524 diff against this baseline; a namespace that gains an 
 | `tabs` | `discard` | tab lifecycle (memory pressure, discard) belongs to the host UI; the tab registry is synchronized, not driven |
 | `tabs` | `getZoom` | zoom is host-UI state; the virtualized page has no zoom surface |
 | `tabs` | `getZoomSettings` | zoom is host-UI state; the virtualized page has no zoom surface |
-| `tabs` | `goBack` | session-history control is a host-UI verb; the tab bridge carries no history verb |
-| `tabs` | `goForward` | session-history control is a host-UI verb; the tab bridge carries no history verb |
 | `tabs` | `group` | the UI tab model has no group concept |
 | `tabs` | `hide` | tab visibility is host-UI state; the tab bridge carries no visibility verb |
 | `tabs` | `move` | tab placement belongs to the host UI; the bridge has no move verb |
@@ -99,7 +97,6 @@ The wave issues #517-#524 diff against this baseline; a namespace that gains an 
 | `tabs` | `onZoomChange` | zoom is host-UI state; the virtualized page has no zoom surface |
 | `tabs` | `print` | no rendering surface exists to print a proxied page |
 | `tabs` | `printPreview` | no rendering surface exists to print a proxied page |
-| `tabs` | `reload` | reload is a host-UI verb; the tab bridge carries no reload verb |
 | `tabs` | `saveAsPDF` | no rendering surface exists to rasterize a proxied page to PDF |
 | `tabs` | `setZoom` | zoom is host-UI state; the virtualized page has no zoom surface |
 | `tabs` | `setZoomSettings` | zoom is host-UI state; the virtualized page has no zoom surface |
@@ -112,8 +109,6 @@ The wave issues #517-#524 diff against this baseline; a namespace that gains an 
 | `windows` | `onRemoved` | window lifecycle events need host-UI reporting; the bridge does not report them |
 | `windows` | `remove` | window lifecycle verbs belong to the host UI; the engine window view is synchronized, not driven |
 | `windows` | `update` | window lifecycle verbs belong to the host UI; the engine window view is synchronized, not driven |
-| `webNavigation` | `getAllFrames` | no frame-tree query surface exists; navigation events carry what the bridge reports |
-| `webNavigation` | `getFrame` | no frame-tree query surface exists; navigation events carry what the bridge reports |
 | `webNavigation` | `onCreatedNavigationTarget` | target-attribute navigations are not reported by the navigation bridge |
 | `webNavigation` | `onErrorOccurred` | navigation errors are engine-internal; the bridge reports stages only |
 | `webNavigation` | `onHistoryStateUpdated` | same-document session-history updates happen in the page realm; the worker cannot see them |
@@ -205,8 +200,8 @@ The wave issues #517-#524 diff against this baseline; a namespace that gains an 
 | `runtime` | `connect` (method), `getBrowserInfo` (method), `getContexts` (method), `getManifest` (method), `getPlatformInfo` (method), `getURL` (method), `id` (constant), `lastError` (constant), `onConnect` (event), `onConnectExternal` (event), `onInstalled` (event), `onMessage` (event), `onMessageExternal` (event), `onStartup` (event), `onSuspend` (event), `onUpdateAvailable` (event), `openOptionsPage` (method), `reload` (method), `requestUpdateCheck` (method), `sendMessage` (method), `setUninstallURL` (method) |
 | `scripting` | `executeScript` (method), `getRegisteredContentScripts` (method), `insertCSS` (method), `registerContentScripts` (method), `removeCSS` (method), `unregisterContentScripts` (method), `updateContentScripts` (method) |
 | `storage` | `local` (constant), `managed` (constant), `onChanged` (event), `session` (constant), `sync` (constant) |
-| `tabs` | `TAB_ID_NONE` (constant), `create` (method), `duplicate` (method), `executeScript` (method), `get` (method), `getCurrent` (method), `highlight` (method), `insertCSS` (method), `onActivated` (event), `onCreated` (event), `onRemoved` (event), `onUpdated` (event), `query` (method), `remove` (method), `removeCSS` (method), `sendMessage` (method), `update` (method) |
+| `tabs` | `TAB_ID_NONE` (constant), `create` (method), `duplicate` (method), `executeScript` (method), `get` (method), `getCurrent` (method), `goBack` (method), `goForward` (method), `highlight` (method), `insertCSS` (method), `onActivated` (event), `onCreated` (event), `onRemoved` (event), `onUpdated` (event), `query` (method), `reload` (method), `remove` (method), `removeCSS` (method), `sendMessage` (method), `update` (method) |
 | `topSites` | `get` (method) |
-| `webNavigation` | `onBeforeNavigate` (event), `onCommitted` (event), `onCompleted` (event), `onDOMContentLoaded` (event) |
+| `webNavigation` | `getAllFrames` (method), `getFrame` (method), `onBeforeNavigate` (event), `onCommitted` (event), `onCompleted` (event), `onDOMContentLoaded` (event) |
 | `webRequest` | `MAX_HANDLER_BEHAVIOR_CHANGED_CALLS_PER_10_MINUTES` (constant), `OnAuthRequiredOptions` (constant), `OnBeforeRedirectOptions` (constant), `OnBeforeRequestOptions` (constant), `OnBeforeSendHeadersOptions` (constant), `OnCompletedOptions` (constant), `OnErrorOccurredOptions` (constant), `OnHeadersReceivedOptions` (constant), `OnResponseStartedOptions` (constant), `OnSendHeadersOptions` (constant), `handlerBehaviorChanged` (method), `onBeforeRedirect` (event), `onBeforeRequest` (event), `onBeforeSendHeaders` (event), `onCompleted` (event), `onErrorOccurred` (event), `onHeadersReceived` (event), `onResponseStarted` (event), `onSendHeaders` (event) |
 | `windows` | `WINDOW_ID_CURRENT` (constant), `WINDOW_ID_NONE` (constant), `get` (method), `getAll` (method), `getCurrent` (method), `getLastFocused` (method), `onFocusChanged` (event) |
