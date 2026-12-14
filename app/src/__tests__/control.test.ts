@@ -9,10 +9,12 @@ vi.mock("../transport", () => ({
 }));
 
 const wsOpenUrls = vi.hoisted(() => [] as string[]);
+const wsOpenHeaders = vi.hoisted(() => [] as Array<Array<[string, string]>>);
 vi.mock("../ws-runtime", () => ({
   wsBridge: {
-    open: (_port: unknown, url: string) => {
+    open: (_port: unknown, url: string, _protocols: unknown, headers: Array<[string, string]>) => {
       wsOpenUrls.push(url);
+      wsOpenHeaders.push(headers ?? []);
     },
     closeAll: () => {},
   },
@@ -648,6 +650,46 @@ describe("zl:wsOpen engine-local retarget (#279)", () => {
     });
     await handleControlEvent(ev, deps);
     expect(wsOpenUrls).toEqual(["wss://other.example/chat"]);
+  });
+});
+
+describe("zl:wsOpen upgrade origin", () => {
+  beforeEach(() => {
+    vi.stubGlobal("self", { location: { origin: "https://w.example.org", host: "w.example.org" } });
+    wsOpenUrls.length = 0;
+    wsOpenHeaders.length = 0;
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    VCTX.clear();
+  });
+
+  const originOf = (i: number): string | undefined =>
+    (wsOpenHeaders[i] ?? []).find((p) => p[0] === "origin")?.[1];
+
+  it("carries the page site origin, never the engine origin", async () => {
+    const minted = mkEvent("https://w.example.org/", { type: "zl:mint", dest: "https://discord.com/login" });
+    await handleControlEvent(minted.ev, deps);
+    const route = (minted.posted[0] as { ok: boolean; route: string }).route;
+    wsOpenHeaders.length = 0;
+    const { ev } = mkEvent("https://w.example.org" + route, {
+      type: "zl:wsOpen",
+      url: "wss://remote-auth-gateway.discord.gg/?v=2",
+      protocols: [],
+    });
+    await handleControlEvent(ev, deps);
+    expect(originOf(0)).toBe("https://discord.com");
+  });
+
+  it("still sends an origin when the sender route no longer decodes", async () => {
+    establishContext(VCTX, "c1", "https://discord.com/login");
+    const { ev } = mkEvent("https://w.example.org/", {
+      type: "zl:wsOpen",
+      url: "wss://remote-auth-gateway.discord.gg/?v=2",
+      protocols: [],
+    });
+    await handleControlEvent(ev, deps);
+    expect(originOf(0)).toBe("https://discord.com");
   });
 });
 

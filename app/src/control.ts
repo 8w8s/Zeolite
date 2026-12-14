@@ -302,6 +302,35 @@ function senderOrigin(e: ExtendableMessageEvent): string | null {
   return null;
 }
 
+/** The Origin a real browser puts on this ws handshake: the page's own
+    site origin. Two failure modes are closed here. A sender route that
+    no longer decodes leaves the header off entirely, and a
+    Cloudflare-fronted gateway (Discord's remote-auth-gateway among
+    them) answers a headerless upgrade with 403, which the page retries
+    forever. And the engine origin is never a browser origin, so it must
+    not leak upstream either. When the route is gone the context store
+    still knows where the page really is, so take the origin from there
+    before giving up on the header. */
+async function senderSiteOrigin(e: ExtendableMessageEvent): Promise<string | null> {
+  const engineOrigin = self.location.origin;
+  const direct = senderOrigin(e);
+  if (direct !== null && direct !== engineOrigin) return direct;
+  const srcId = (e.source as { id?: string } | null)?.id;
+  let home: string | null = srcId ? contextOf(VCTX, srcId)?.targetOrigin ?? null : null;
+  if (!home && srcId) home = (await rehydrateClientContext(srcId))?.targetOrigin ?? null;
+  for (const cand of [home, verifiedPageUrl(e)]) {
+    if (!cand) continue;
+    try {
+      const u = new URL(cand);
+      if ((u.protocol === "https:" || u.protocol === "http:") && u.origin !== engineOrigin) {
+        return u.origin;
+      }
+    } catch {
+    }
+  }
+  return null;
+}
+
 function verifiedPageUrl(e: ExtendableMessageEvent): string | null {
   const src = e.source as (Client & { id?: string }) | null;
   if (src && src.url) {
@@ -954,7 +983,7 @@ case "zl:tracing":
         }
       }
 
-      let wsOrigin: string | null = senderOrigin(e);
+      let wsOrigin: string | null = await senderSiteOrigin(e);
 
       let wsUrl = msg.url;
       try {
