@@ -137,7 +137,7 @@ jobs:
           ls -la app/public/libcurl
       - name: Splice libcurl fork bundle
         run: |
-          curl -fsSL "https://raw.githubusercontent.com/lobsterbs/Zeolite/1366d694ce0980d11984f4ad893848e4922ab333/vendor/libcurljs/dist/libcurl_full.mjs" -o .vendor/libcurl_full.mjs
+          curl -fsSL "https://raw.githubusercontent.com/lobsterbs/Zeolite/d2685cc6fb74118f551d689f2b06f42b4f5b1666/vendor/libcurljs/dist/libcurl_full.mjs" -o .vendor/libcurl_full.mjs
           node app/scripts/splice-libcurl-fork.mjs app/public/libcurl/index.mjs .vendor/libcurl_full.mjs app/public/libcurl/index.mjs
           grep -q "_http_set_upload_stream" app/public/libcurl/index.mjs
           grep -q "_http_pause" app/public/libcurl/index.mjs
@@ -374,7 +374,7 @@ jobs:
           echo "6938320f271dd266e36a49dba5d43fba82e5797bae5a1589ecc4ba39b1f85ec6  app/public/epoxy/epoxy.wasm" | sha256sum -c -
       - name: Splice libcurl fork bundle
         run: |
-          curl -fsSL "https://raw.githubusercontent.com/lobsterbs/Zeolite/1366d694ce0980d11984f4ad893848e4922ab333/vendor/libcurljs/dist/libcurl_full.mjs" -o .vendor/libcurl_full.mjs
+          curl -fsSL "https://raw.githubusercontent.com/lobsterbs/Zeolite/d2685cc6fb74118f551d689f2b06f42b4f5b1666/vendor/libcurljs/dist/libcurl_full.mjs" -o .vendor/libcurl_full.mjs
           node app/scripts/splice-libcurl-fork.mjs app/public/libcurl/index.mjs .vendor/libcurl_full.mjs app/public/libcurl/index.mjs
           grep -q "_http_set_upload_stream" app/public/libcurl/index.mjs
           grep -q "_http_pause" app/public/libcurl/index.mjs
@@ -586,7 +586,7 @@ jobs:
           echo "6938320f271dd266e36a49dba5d43fba82e5797bae5a1589ecc4ba39b1f85ec6  app/public/epoxy/epoxy.wasm" | sha256sum -c -
       - name: Splice libcurl fork bundle
         run: |
-          curl -fsSL "https://raw.githubusercontent.com/lobsterbs/Zeolite/1366d694ce0980d11984f4ad893848e4922ab333/vendor/libcurljs/dist/libcurl_full.mjs" -o .vendor/libcurl_full.mjs
+          curl -fsSL "https://raw.githubusercontent.com/lobsterbs/Zeolite/d2685cc6fb74118f551d689f2b06f42b4f5b1666/vendor/libcurljs/dist/libcurl_full.mjs" -o .vendor/libcurl_full.mjs
           node app/scripts/splice-libcurl-fork.mjs app/public/libcurl/index.mjs .vendor/libcurl_full.mjs app/public/libcurl/index.mjs
           grep -q "_http_set_upload_stream" app/public/libcurl/index.mjs
           grep -q "_http_pause" app/public/libcurl/index.mjs
