@@ -1097,10 +1097,12 @@ case "zl:tracing":
       const rp = msg as {
         act?: unknown; key?: unknown; tries?: unknown; items?: unknown;
         visible?: unknown; height?: unknown; secondary?: unknown; flexy?: unknown;
+        why?: unknown;
       };
       const num = (v: unknown): string => (typeof v === "number" && Number.isFinite(v) ? String(Math.round(v)) : "?");
       const act = typeof rp.act === "string" ? rp.act.slice(0, 16) : "?";
       const key = typeof rp.key === "string" ? rp.key.slice(0, 80) : "?";
+      const why = typeof rp.why === "string" ? rp.why.slice(0, 160) : "";
       DIAG.emit({
         clientId: sourceClientId,
         category: "NAVIGATION",
@@ -1112,7 +1114,8 @@ case "zl:tracing":
           " secondary=" + (rp.secondary === true ? "yes" : "no") +
           " height=" + num(rp.height) +
           " flexy=" + (rp.flexy === true ? "yes" : "no") +
-          " tries=" + num(rp.tries),
+          " tries=" + num(rp.tries) +
+          (why ? " why=" + why : ""),
       });
       break;
     }
