@@ -37,6 +37,38 @@ export function homeAnchorDest(
   return null;
 }
 
+/**
+ * The Referer a pane-home document would have sent.
+ *
+ * Same origin as the target: the pane URL itself, minus the fragment. Cross
+ * origin: the pane origin, which is what strict-origin-when-cross-origin (the
+ * default policy) sends. Null when there is no pane home, it is not http(s),
+ * or it is the engine origin, which must never leak upstream.
+ */
+export function homeReferer(
+  home: string | null | undefined,
+  target: string,
+  engineOrigin: string,
+): string | null {
+  if (!home) return null;
+  let h: URL;
+  try {
+    h = new URL(home);
+  } catch {
+    return null;
+  }
+  if (h.protocol !== "http:" && h.protocol !== "https:") return null;
+  if (h.origin === normalizeOrigin(engineOrigin)) return null;
+  let t: URL | null = null;
+  try {
+    t = new URL(target);
+  } catch {
+    t = null;
+  }
+  if (t && t.origin === h.origin) return h.origin + h.pathname + h.search;
+  return h.origin + "/";
+}
+
 function normalizeOrigin(origin: string): string {
   try {
     return new URL(origin).origin;
