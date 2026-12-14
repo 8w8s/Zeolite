@@ -47,6 +47,21 @@ describe("wisp hints", () => {
     expect(hintPacket([])).toBeNull();
   });
 
+  it("does not name the same host twice in a minute", () => {
+    registerHints({ send: (frame) => sent.push(frame) }, [0x49]);
+    const html = '<img src="https://cdn.example/a.png">';
+    expect(sendHints(html, "https://site.example/")).toBe(1);
+    expect(sendHints(html, "https://site.example/")).toBe(0);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("still names a new host inside the window", () => {
+    registerHints({ send: (frame) => sent.push(frame) }, [0x49]);
+    sendHints('<img src="https://a.example/1.png">', "https://site.example/");
+    expect(sendHints('<img src="https://b.example/2.png">', "https://site.example/")).toBe(1);
+    expect(sent).toHaveLength(2);
+  });
+
   it("sends only once the relay advertised 0x49", () => {
     registerHints({ send: (frame) => sent.push(frame) }, [0x01, 0x48]);
     expect(sendHints('<img src="https://cdn.example/a.png">', "https://site.example/")).toBe(0);

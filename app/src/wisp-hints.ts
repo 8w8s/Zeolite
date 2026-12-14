@@ -5,6 +5,8 @@ const PKT_HINTS = 0x0e;
 const MAX_HOSTS = 12;
 const MAX_PACKET_BYTES = 1400;
 const MAX_SCAN_BYTES = 65536;
+const REPEAT_MS = 60_000;
+const SEEN_MAX = 256;
 
 export type HintTarget = [string, number];
 
@@ -12,6 +14,7 @@ type HintSocket = { send: (data: Uint8Array) => void };
 
 let socket: HintSocket | null = null;
 let negotiated = false;
+let hinted = new Map<string, number>();
 
 export function registerHints(next: HintSocket, extensions: number[]): void {
   socket = next;
@@ -21,6 +24,7 @@ export function registerHints(next: HintSocket, extensions: number[]): void {
 export function clearHints(): void {
   socket = null;
   negotiated = false;
+  hinted = new Map();
 }
 
 export function hintsReady(): boolean {
@@ -77,13 +81,30 @@ export function hintPacket(targets: HintTarget[]): Uint8Array | null {
 export function sendHints(html: string, base: string): number {
   if (!hintsReady()) return 0;
   try {
-    const packet = hintPacket(hintTargets(html, base));
+    const now = Date.now();
+    const targets = hintTargets(html, base).filter(([host, port]) => {
+      const at = hinted.get(host + ":" + port);
+      return at === undefined || now - at >= REPEAT_MS;
+    });
+    const packet = hintPacket(targets);
     if (!packet || !socket) return 0;
     socket.send(packet);
+    for (const [host, port] of targets.slice(0, packet[5])) {
+      hinted.set(host + ":" + port, now);
+    }
+    if (hinted.size > SEEN_MAX) forget(now);
     return packet[5];
   } catch {
     return 0;
   }
+}
+
+// A host named in the last minute is left alone: the relay budget is small.
+function forget(now: number): void {
+  for (const [key, at] of hinted) {
+    if (now - at >= REPEAT_MS) hinted.delete(key);
+  }
+  if (hinted.size > SEEN_MAX) hinted.clear();
 }
 
 // The document head names most of what the page will fetch.
