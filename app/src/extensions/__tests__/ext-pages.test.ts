@@ -169,6 +169,12 @@ describe("extension pages (#40)", () => {
     expect(body).toContain("cookies.get");
   });
 
+  it("stubs the page world events and the boot error slot", () => {
+    expect(PAGE_BRIDGE_SOURCE).toContain("ZL_EVENT_NAMES");
+    expect(PAGE_BRIDGE_SOURCE).toContain("__zlPageErr");
+    expect(PAGE_BRIDGE_SOURCE).toContain("onMessage");
+  });
+
   it("computes the page call list from live permissions", async () => {
     const rec = await pageExt();
     const calls = pageCallList(rec);
@@ -176,7 +182,8 @@ describe("extension pages (#40)", () => {
     expect(calls).toContain("storage.local.get");
     expect(calls).toContain("cookies.set");
     expect(calls).not.toContain("notifications.create");
-    expect(calls).not.toContain("tabs.query");
+    /* #560: a popup reads the tab registry, so tabs is page world API. */
+    expect(calls).toContain("tabs.query");
   });
 
   it("walks whitelisted namespaces and refuses events, ports, and others", async () => {
@@ -194,7 +201,10 @@ describe("extension pages (#40)", () => {
     expect(get.response).toEqual({ k: 1 });
 
     const tabs = await handleExtPageCall(rec, null, { path: ["tabs", "query"], args: [{}] });
-    expect(tabs.ok).toBe(false);
+    expect(tabs.ok).toBe(true);
+    expect(Array.isArray(tabs.response)).toBe(true);
+    const noNs = await handleExtPageCall(rec, null, { path: ["history", "search"], args: [{}] });
+    expect(noNs.ok).toBe(false);
     const ev = await handleExtPageCall(rec, null, { path: ["notifications", "onClicked"], args: [] });
     expect(ev.ok).toBe(false);
     const port = await handleExtPageCall(rec, null, { path: ["runtime", "connect"], args: [] });
