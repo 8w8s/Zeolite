@@ -5108,6 +5108,78 @@ export function handleFetch(e: FetchEvent): void {
           WEBREQ.sendHeaders(wrDetails, sendHeaders);
 
           wireShot = flatRed(sendHeaders);
+
+          // #875: what the sign-in submit looks like on the wire. Names only for
+          // cookies, a length plus a body digest rather than the body itself, so
+          // an export stays shareable. The point is comparing this row against a
+          // real Chrome submit of the same step.
+          if (
+            hopMethod === "POST" &&
+            hopUrl.startsWith("https://accounts.google.com/") &&
+            (hopUrl.includes("/v3/signin/") || hopUrl.includes("/batchexecute"))
+          ) {
+            let wireLen = -1;
+            let wireSha = "unread";
+            try {
+              const raw: Uint8Array | null =
+                typeof hopBody === "string"
+                  ? new TextEncoder().encode(hopBody)
+                  : hopBody instanceof ArrayBuffer
+                    ? new Uint8Array(hopBody)
+                    : hopBody && ArrayBuffer.isView(hopBody)
+                      ? new Uint8Array(hopBody.buffer, hopBody.byteOffset, hopBody.byteLength)
+                      : null;
+              if (raw) {
+                wireLen = raw.byteLength;
+                const digestInput = new Uint8Array(raw.byteLength);
+                digestInput.set(raw);
+                const digest = await crypto.subtle.digest("SHA-256", digestInput);
+                wireSha = Array.from(new Uint8Array(digest).slice(0, 8))
+                  .map((b) => b.toString(16).padStart(2, "0"))
+                  .join("");
+              }
+            } catch {
+              wireSha = "unread";
+            }
+            const cookieNames = (sendHeaders.get("cookie") ?? "")
+              .split(";")
+              .map((part) => part.split("=")[0].trim())
+              .filter(Boolean)
+              .join(",");
+            const params = ["rpcids", "f.sid", "dsh", "bl", "_reqid", "source-path", "rt"]
+              .filter((k) => hopUrl.includes(k + "="))
+              .join(",");
+            let wireUrl = hopUrl;
+            try {
+              const u = new URL(hopUrl);
+              wireUrl = u.origin + u.pathname;
+            } catch {
+              wireUrl = hopUrl;
+            }
+            DIAG.emit({
+              traceId,
+              requestId: traceId,
+              category: "CHALLENGE",
+              severity: "info",
+              stage: "UPSTREAM_REQUEST",
+              url: wireUrl,
+              message:
+                "sign-in submit heading out: ct=" + (sendHeaders.get("content-type") ?? "-") +
+                " len=" + wireLen +
+                " sha16=" + wireSha +
+                " params=" + (params || "-") +
+                " cookies=" + (cookieNames || "-") +
+                " origin=" + (sendHeaders.get("origin") ?? "-") +
+                " site=" + (sendHeaders.get("sec-fetch-site") ?? "-") +
+                " mode=" + (sendHeaders.get("sec-fetch-mode") ?? "-") +
+                " dest=" + (sendHeaders.get("sec-fetch-dest") ?? "-") +
+                " referer=" + (sendHeaders.get("referer") ? "yes" : "no") +
+                " al=" + (sendHeaders.get("accept-language") ?? "-"),
+              technicalReason:
+                "the outgoing shape of a Google sign-in submit, so the next export can be diffed against a real browser (#875",
+            });
+          }
+
           tSend = Date.now();
           let resp: Response;
           try {
