@@ -81,3 +81,30 @@ describe("raw-frame identity (#714 gsign-b10)", () => {
     expect(cw).not.toBe(childWin);
   });
 });
+
+describe("raw-frame parent seam (#843 gsign)", () => {
+  it("repairs parent.postMessage for the virtual targetOrigin", () => {
+    const { w, parent, pmCalls } = fakeParent();
+    applyPostMessage(w, true);
+    expect(w.parent).toBe(parent);
+    (parent.postMessage as unknown as (m: unknown, t: unknown) => void)("ready", "https://accounts.google.com");
+    expect(pmCalls).toHaveLength(1);
+    expect(pmCalls[0].t).toBe("https://engine.example");
+  });
+
+  it("drops a parent post aimed at another site", () => {
+    const { w, parent, pmCalls } = fakeParent();
+    parent.__zlVO = "https://other.example";
+    applyPostMessage(w, true);
+    (parent.postMessage as unknown as (m: unknown, t: unknown) => void)("ready", "https://accounts.google.com");
+    expect(pmCalls).toHaveLength(0);
+  });
+
+  it("passes a wildcard target straight to native", () => {
+    const { w, parent, pmCalls } = fakeParent();
+    applyPostMessage(w, true);
+    (parent.postMessage as unknown as (m: unknown, t: unknown) => void)("ready", "*");
+    expect(pmCalls).toHaveLength(1);
+    expect(pmCalls[0].t).toBe("*");
+  });
+});
