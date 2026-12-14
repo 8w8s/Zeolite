@@ -645,12 +645,23 @@ import { decodeTransportResponse, stripDecodedFraming } from "./transport-body";
 const CONNECT_CLASS_RE =
   /websocket did not open|failed sending data|failure when receiving data|server returned nothing|error code (?:7|35|52|55|56)\b|muxtaskended|multiplexor task ended|wisp transport already closed|failed to (?:send|receive) multiplexor message|websocket implementation error: websocket closed/i;
 
+// A wisp server reports its own upstream failure as prose, and the same class of error
+// also arrives from a server that dialled the target itself: hyper connect and IO
+// errors, broken pipes, resets. None of those produced a response, so they belong to
+// the connect-class family and the one-shot retry has to cover them. Before this, a
+// burst that killed several upstream sockets reached the page as status=0 with no
+// retry and no diagnostic row at all (x.com chunk burst, 2026-12-14).
+const UPSTREAM_CONNECT_CLASS_RE =
+  /hyper client|hyper::Error\(Io|broken pipe|connection reset|connection refused|connection error|dns error|name or service not known|cannot connect to upstream/i;
+
 export function isConnectClassError(err: unknown): boolean {
 
   if (err instanceof Error && err.name === "RuntimeError") return true;
+  const text = String(err);
   return (
-    CONNECT_CLASS_RE.test(String(err)) ||
-    /memory access out of bounds|out of bounds memory access|unreachable executed/i.test(String(err))
+    CONNECT_CLASS_RE.test(text) ||
+    UPSTREAM_CONNECT_CLASS_RE.test(text) ||
+    /memory access out of bounds|out of bounds memory access|unreachable executed/i.test(text)
   );
 }
 
