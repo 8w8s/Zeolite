@@ -4797,6 +4797,30 @@ export function handleFetch(e: FetchEvent): void {
         }
         const rules = await siteRules();
         const rule = ruleFor(rules, target);
+        const hookPath = injectHookPath(rule, target, e.request);
+        if (hookPath !== null) {
+          const body = await hookAssetBody(hookPath);
+          if (body) {
+            const ht = DIAG.trace(e.resultingClientId || e.clientId);
+            DIAG.emit({
+              traceId: ht,
+              requestId: ht,
+              category: "REWRITE",
+              severity: "info",
+              stage: "REQUEST_INTERCEPTED",
+              message: "injected hook served from the engine bundle",
+              technicalReason: "site rule inject entry matched the request path; upstream not contacted",
+              url: target,
+            });
+            return new Response(body, {
+              status: 200,
+              headers: {
+                "content-type": "application/javascript; charset=utf-8",
+                "cache-control": "no-store",
+              },
+            });
+          }
+        }
         const plugins = rule.plugins;
 
         let curStage: DiagStage = "UPSTREAM_REQUEST";
@@ -7431,6 +7455,38 @@ function percentDecode(s: string): string {
 export function needsScriptBodyMask(dest: string, destination: string, contentType: string): boolean {
   if (dest !== "script" && !isWorkerDestination(destination)) return false;
   return contentType.includes("text/html") || contentType.includes("text/css");
+}
+
+let hookBodies: Map<string, Promise<string>> | null = null;
+
+function hookAssetBody(path: string): Promise<string> {
+  if (!hookBodies) hookBodies = new Map();
+  const hit = hookBodies.get(path);
+  if (hit) return hit;
+  const p = fetch(new URL(path, self.registration.scope))
+    .then((r) => (r.ok ? r.text() : ""))
+    .catch(() => "");
+  hookBodies.set(path, p);
+  return p;
+}
+
+export function injectHookPath(
+  rule: { inject?: string[] },
+  target: string,
+  req: { method: string; destination?: string },
+): string | null {
+  if (req.method !== "GET") return null;
+  // the tag lands on the site origin, so answer it here
+  if (req.destination !== "script") return null;
+  const inject = rule.inject;
+  if (!inject || inject.length === 0) return null;
+  let path: string;
+  try {
+    path = new URL(target).pathname;
+  } catch {
+    return null;
+  }
+  return inject.includes(path) ? path : null;
 }
 
 export function maskedScriptResponse(status: number, contentType: string): Response {
