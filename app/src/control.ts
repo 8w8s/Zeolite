@@ -74,7 +74,7 @@ import { locationTargetSnapshot, recordSpa404Report } from "./location-targeting
 import { setTracing, tracingSnapshot } from "./tracing";
 import { transitStats } from "./transit";
 import { relayAvailable, relayRegister } from "./relayfetch";
-import { altConfigured, altRegister, currentEngine, engineReady, setPrimaryWisp, setTransport, setEpoxyUserAgent, setEpoxyIdentityVoice, epoxyIdentityVoiceOf, wispTransport } from "./transport";
+import { altConfigured, altRegister, currentEngine, engineReady, setPrimaryWisp, setTransport, setEpoxyUserAgent, setEpoxyIdentityVoice, epoxyIdentityVoiceOf, epoxyVoiceDefaultForUserAgent, wispTransport } from "./transport";
 import { loadInflight } from "./loadstate";
 import { activeStreams } from "./streams-alive";
 import { contextOf } from "./vctx";
@@ -1201,10 +1201,15 @@ case "zl:tracing":
 
         if (r.ok) setEpoxyUserAgent(r.profile ? r.profile.userAgent : (self.navigator?.userAgent ?? ""));
 
-        if (r.ok)
-          setEpoxyIdentityVoice(
-            epoxyIdentityVoiceOf((msg.profile as { tlsVoice?: unknown } | null | undefined)?.tlsVoice),
+        if (r.ok) {
+          const explicitVoice = epoxyIdentityVoiceOf(
+            (msg.profile as { tlsVoice?: unknown } | null | undefined)?.tlsVoice,
           );
+          setEpoxyIdentityVoice(
+            explicitVoice ??
+              epoxyVoiceDefaultForUserAgent(r.profile ? r.profile.userAgent : (self.navigator?.userAgent ?? "")),
+          );
+        }
         reply(r);
       }
       break;

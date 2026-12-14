@@ -30,13 +30,14 @@ import {
   setEpoxyUserAgent,
   setEpoxyIdentityVoice,
   epoxyIdentityVoiceOf,
+  epoxyVoiceDefaultForUserAgent,
   type TransportEngine,
 } from "./libcurl-transport-vendored";
 import { relayAvailable, relayFetch, relayHeaderDeadlineMs, RelayDeliveryUnknownError } from "./relayfetch";
 import { materializeBlobBody } from "./transport-body";
 import { uploadStreamingSupported } from "./libcurl-transport-vendored";
 
-export { currentEngine, openWebSocket, altRegister, altConfigured, altEndpoint, setEpoxyUserAgent, setEpoxyIdentityVoice, epoxyIdentityVoiceOf, type TransportEngine };
+export { currentEngine, openWebSocket, altRegister, altConfigured, altEndpoint, setEpoxyUserAgent, setEpoxyIdentityVoice, epoxyIdentityVoiceOf, epoxyVoiceDefaultForUserAgent, type TransportEngine };
 
 export interface Transport {
 
