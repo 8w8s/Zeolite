@@ -14,6 +14,30 @@ describe("secFetchHeaders", () => {
     });
   });
 
+  it("#868: the bscframe sentinel frame with no initiator is a same-origin subframe navigation", () => {
+    const sf = secFetchHeaders(undefined, "https://accounts.google.com/_/bscframe", "GET", "navigate", "iframe");
+    expect(sf).toEqual({
+      site: "same-origin",
+      mode: "navigate",
+      dest: "iframe",
+      upgradeInsecureRequests: true,
+    });
+  });
+
+  it("#868: a main-surface claim on the same path still reports the top-level shape", () => {
+    const sf = secFetchHeaders(undefined, "https://accounts.google.com/_/bscframe", "GET", "navigate", "document", true);
+    expect(sf.site).toBe("none");
+    expect(sf.dest).toBe("document");
+    expect(sf.user).toBe("?1");
+  });
+
+  it("#868: a no-initiator navigation to any other path keeps the user-typed shape", () => {
+    const sf = secFetchHeaders(undefined, "https://accounts.google.com/v3/signin/identifier", "GET", "navigate", "iframe");
+    expect(sf.site).toBe("none");
+    expect(sf.dest).toBe("document");
+    expect(sf.user).toBe("?1");
+  });
+
   it("typed tab load: the physical iframe destination is virtualized to document", () => {
     const sf = secFetchHeaders(undefined, "https://target.example/", "GET", "navigate", "iframe");
     expect(sf).toEqual({
