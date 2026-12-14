@@ -32,6 +32,18 @@ const EMPTY_ANCESTOR_ORIGINS = Object.freeze({
 
 let vlocHook: ((virt: string) => void) | null = null;
 
+/* A page's own absolute URLs (a router that builds full hrefs, a
+   location.replace with the whole https URL) cannot be mapped here on our own:
+   the shim never learns the real site origin by design. embedsync gets it from
+   the embedder handshake and hands it over, so such a URL maps to its virtual
+   path instead of falling through to a native call that throws SecurityError
+   and drops the move without a trace (#866). */
+let siteOriginEnv = "";
+
+export function setVlocSiteOrigin(o: string): void {
+  siteOriginEnv = typeof o === "string" ? o : "";
+}
+
 export function onVlocChange(cb: (virt: string) => void): void {
   vlocHook = cb;
 }
@@ -321,12 +333,11 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
     if (!/^https?:$/.test(u.protocol)) return null;
 
     const lead = s.replace(/^[\u0000-\u0020]+/, "");
-    if (
-      (/^[a-z][a-z0-9+.-]*:/i.test(lead) || /^[\\/][\\/]/.test(lead)) &&
-      u.origin !== origin &&
-      u.origin !== vOrigin()
-    ) {
-      return null;
+    if (/^[a-z][a-z0-9+.-]*:/i.test(lead) || /^[\\/][\\/]/.test(lead)) {
+      if (siteOriginEnv !== "" && u.origin === siteOriginEnv) {
+        return u.pathname + u.search + u.hash;
+      }
+      if (u.origin !== origin && u.origin !== vOrigin()) return null;
     }
 
     if (

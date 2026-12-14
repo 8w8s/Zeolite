@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { applyVloc, applyAncLoc } from "../bootstrap/vloc";
+import { afterEach, describe, expect, it } from "vitest";
+import { applyVloc, applyAncLoc, setVlocSiteOrigin } from "../bootstrap/vloc";
 import { onVlocChange } from "../bootstrap/vloc";
 
 const ENGINE = "https://engine.host";
@@ -892,5 +892,44 @@ describe("applyVloc virtual document surface (#843)", () => {
     expect(String(doc.documentURI)).toBe("https://engine.host/j/abc123");
     expect(String(doc.referrer)).toBe("https://engine.host/shell");
     expect(String(win.origin)).toBe("https://engine.host");
+  });
+});
+
+describe("site-absolute URLs (#866)", () => {
+  afterEach(() => setVlocSiteOrigin(""));
+
+  it("maps a site-absolute pushState instead of letting the native call throw", () => {
+    setVlocSiteOrigin("https://site.example");
+    const { w, state } = makeWin(ENGINE + ENTRY);
+    applyVloc(w, "/real");
+    const h = w.history as { pushState(s: unknown, t: string, u?: string | null): void };
+    h.pushState({}, "", "https://site.example/abs?y=2");
+    expect(zl(w).pathname).toBe("/abs");
+    expect(zl(w).search).toBe("?y=2");
+    expect(state.href).toContain("/__zl_prel__/");
+  });
+
+  it("re-anchors a site-absolute assign onto the entry route", () => {
+    setVlocSiteOrigin("https://site.example");
+    const { w, state } = makeWin(ENGINE + ENTRY);
+    applyVloc(w, "/real");
+    zl(w).assign("https://site.example/spa/next?k=1");
+    expect(state.href).toBe(ENGINE + ENTRY + "/__zl_prel__/" + encodeURIComponent("/spa/next?k=1"));
+  });
+
+  it("keeps a genuinely other-origin URL native", () => {
+    setVlocSiteOrigin("https://site.example");
+    const { w, state } = makeWin(ENGINE + ENTRY);
+    applyVloc(w, "/real");
+    zl(w).assign("https://other.site/x");
+    expect(state.href).toBe("https://other.site/x");
+  });
+
+  it("stays inert until the handshake hands the site origin over", () => {
+    const { w } = makeWin(ENGINE + ENTRY);
+    applyVloc(w, "/real");
+    const h = w.history as { pushState(s: unknown, t: string, u?: string | null): void };
+    h.pushState({}, "", "https://site.example/abs");
+    expect(zl(w).pathname).toBe("/real");
   });
 });
