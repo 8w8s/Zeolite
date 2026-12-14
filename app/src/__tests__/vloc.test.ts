@@ -636,11 +636,32 @@ describe("applyVloc reload guard (#745 pin 286, #830 page-vs-self split)", () =>
     } as unknown as Storage;
     return { ...base, reloads: () => reloads, store: m };
   }
-  it("does not pause a page-initiated reload inside the window (#830)", () => {
+  it("allows the first page reload, then refuses a repeat of the same document inside the window (#856 x.com loop)", () => {
     const { w, reloads } = makeWinSs(ENGINE + ENTRY);
     applyVloc(w, "/");
     const l = zl(w) as unknown as { reload(): void };
     l.reload();
+    expect(reloads()).toBe(1);
+    l.reload();
+    l.reload();
+    expect(reloads()).toBe(1);
+  });
+  it("lets a page reload through once the repeat window has expired (#856)", () => {
+    const { w, reloads, store } = makeWinSs(ENGINE + ENTRY);
+    applyVloc(w, "/");
+    store.set("zl:page-reload", JSON.stringify({ v: "/", t: Date.now() - 16_000, n: 3 }));
+    (zl(w) as unknown as { reload(): void }).reload();
+    expect(reloads()).toBe(1);
+  });
+  it("counts a reload of a different document separately (#856)", () => {
+    const { w, reloads } = makeWinSs(ENGINE + ENTRY);
+    applyVloc(w, "/");
+    const hist = w.history as unknown as {
+      pushState(s: unknown, t: string, u?: string | null): void;
+    };
+    const l = zl(w) as unknown as { reload(): void };
+    l.reload();
+    hist.pushState({}, "", ENGINE + "/other");
     l.reload();
     expect(reloads()).toBe(2);
   });
