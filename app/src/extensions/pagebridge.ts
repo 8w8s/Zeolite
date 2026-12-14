@@ -332,22 +332,26 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
      sandbox suites evaluate this source against a stub window. */
   if (window && typeof window.addEventListener === "function") {
     window.__zlPageErr = null;
+    /* Capture phase: a failed script or link fires on the element and
+       never reaches a bubble listener, which is how a 404 reads blank. */
     window.addEventListener("error", function (e) {
+      if (window.__zlPageErr) return;
+      var t = e && e.target;
+      var src = t && t !== window ? String(t.src || t.href || "") : "";
+      if (src) {
+        window.__zlPageErr = "failed to load " + src;
+        return;
+      }
       var origin = typeof location !== "undefined" && location ? String(location.origin || "") : "";
       var file = String((e && e.filename) || "");
       var where = origin ? file.replace(origin, "") : file;
-      if (!window.__zlPageErr) {
-        window.__zlPageErr = ((e && e.message) || "script error") + (where ? " @ " + where + ":" + ((e && e.lineno) || 0) : "");
-      }
-    });
+      window.__zlPageErr = ((e && e.message) || "script error") + (where ? " @ " + where + ":" + ((e && e.lineno) || 0) : "");
+    }, true);
     window.addEventListener("unhandledrejection", function (e) {
       var r = e && e.reason;
       if (!window.__zlPageErr) window.__zlPageErr = String((r && (r.message || r)) || "unhandled rejection");
     });
   }
-  /* 2026-12-14: page code sees every engine namespace. The curated calls
-     above stay fast paths; anything else resolves through the SW, which
-     answers "no such api" for a name the engine does not implement. */
   var zlRoot = zlWrap([], browser);
   window.browser = zlRoot;
   window.chrome = zlRoot;
