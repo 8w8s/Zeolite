@@ -34,6 +34,8 @@ import { setUninstallUrlOf } from "./uninstall-url";
 import type { ExtensionStorageArea, StorageValue } from "./storage";
 import type { ExtensionMessenger, MessageListener, ConnectListener, MessageSender, ExtensionPort } from "./messaging";
 import { ALARMS } from "./alarms";
+import { COMMANDS } from "./commands";
+import { SESSIONS, MAX_SESSION_RESULTS } from "./sessions";
 import type { Alarm, AlarmCreateInfo } from "./alarms";
 import { BOOKMARKS } from "./bookmarks";
 import type {
@@ -1263,6 +1265,40 @@ export function buildApi(
     : undefined;
 
   const identityExtNs = ext.permissions.includes("identity") ? identityNs(ext) : undefined;
+  const commandsNs = {
+    getAll: () => COMMANDS.getAll(ext),
+    update: (c: unknown) => COMMANDS.update(ext, c),
+    reset: (name: unknown) => COMMANDS.reset(ext, name),
+    onCommand: bridged((l: (name: string) => void) => COMMANDS.onCommand(ext.id, l)),
+    onChanged: bridged((l: () => void) => COMMANDS.onChanged(ext.id, l)),
+  };
+
+  /* Recently closed tabs live in the engine, so restore reopens through the tab host. */
+  const sessionsNs = ext.permissions.includes("sessions")
+    ? (() => {
+        SESSIONS.wire();
+        return {
+          MAX_SESSION_RESULTS,
+          getRecentlyClosed: (filter?: unknown) => Promise.resolve(SESSIONS.getRecentlyClosed(filter)),
+          restore: (sessionId?: unknown) => SESSIONS.restore(sessionId),
+          forgetClosedTab: (windowId: unknown, sessionId: unknown) =>
+            SESSIONS.forgetClosedTab(windowId, sessionId),
+          forgetClosedWindow: (sessionId: unknown) => SESSIONS.forgetClosedWindow(sessionId),
+          getTabValue: (tabId: unknown, key: unknown) => SESSIONS.getTabValue(ext.id, tabId, key),
+          setTabValue: (tabId: unknown, key: unknown, value: unknown) =>
+            SESSIONS.setTabValue(ext.id, tabId, key, value),
+          removeTabValue: (tabId: unknown, key: unknown) => SESSIONS.removeTabValue(ext.id, tabId, key),
+          getWindowValue: (windowId: unknown, key: unknown) =>
+            SESSIONS.getWindowValue(ext.id, windowId, key),
+          setWindowValue: (windowId: unknown, key: unknown, value: unknown) =>
+            SESSIONS.setWindowValue(ext.id, windowId, key, value),
+          removeWindowValue: (windowId: unknown, key: unknown) =>
+            SESSIONS.removeWindowValue(ext.id, windowId, key),
+          onChanged: bridged((l: (s?: unknown) => void) => SESSIONS.onChanged(ext.id, l)),
+        };
+      })()
+    : undefined;
+
   const browser: Record<string, unknown> = {
     runtime,
     ...(extensionNs ? { extension: extensionNs } : {}),
@@ -1270,6 +1306,8 @@ export function buildApi(
     ...(storageNs && !isApiDetached("storage") ? { storage: storageNs } : {}),
     tabs: tabsNs,
     windows: windowsNs,
+    commands: commandsNs,
+    ...(sessionsNs ? { sessions: sessionsNs } : {}),
     scripting: scriptingNs,
     ...(isApiDetached("webNavigation") ? {} : { webNavigation: webNavigationNs }),
     ...(isApiDetached("menus") ? {} : { contextMenus: contextMenusNs, menus: contextMenusNs }),

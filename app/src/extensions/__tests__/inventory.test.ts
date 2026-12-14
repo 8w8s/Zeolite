@@ -19,7 +19,7 @@ const ALL_NS_PERMISSIONS = [
   "storage", "tabs", "notifications", "contextMenus", "downloads", "cookies",
   "webRequest", "webRequestBlocking", "webNavigation", "alarms", "management",
   "browsingData", "declarativeNetRequest", "bookmarks",
-  "history", "topSites", "identity",
+  "history", "topSites", "identity", "sessions",
 ];
 
 function pkg(name: string, permissions: string[], extra: Record<string, unknown> = {}): Map<string, Uint8Array> {
@@ -217,17 +217,22 @@ describe("Firefox API inventory conformance (#516 slice 2)", () => {
     const report = firefoxGapReport(browser);
 
     const absent = new Map(report.absentNamespaces.map((a) => [a.name, a.reason]));
-    for (const ns of ["idle", "sessions", "sidebarAction", "userScripts"]) {
+    for (const ns of ["idle", "sidebarAction", "userScripts"]) {
       expect(absent.get(ns)?.length, `${ns} absent without a reason`).toBeGreaterThan(0);
     }
     expect(absent.has("bookmarks"), "bookmarks mounted by the #520 slice").toBe(false);
     expect(absent.has("history"), "history mounted by the #520 slice").toBe(false);
     expect(absent.has("topSites"), "topSites mounted by the #520 slice").toBe(false);
     expect(absent.has("identity"), "identity mounted by the #522 slice").toBe(false);
+    expect(absent.has("sessions"), "sessions mounted by the #519 slice").toBe(false);
+    expect(absent.has("commands"), "commands mounted by the #519 slice").toBe(false);
 
     const missingOf = (ns: string) => report.missingMembers.find((m) => m.namespace === ns)?.members ?? [];
     expect(missingOf("i18n")).toContain("detectLanguage");
     expect(missingOf("storage"), "managed mounted by the #520 slice").toEqual([]);
+    expect(missingOf("sessions")).toEqual(["getDevices"]);
+    expect(missingOf("commands")).toEqual(["openShortcutSettings"]);
+    expect(missingOf("sessions")).not.toContain("getTabValue");
 
     expect(missingOf("runtime")).toContain("connectNative");
     expect(missingOf("runtime")).not.toContain("setUninstallURL");

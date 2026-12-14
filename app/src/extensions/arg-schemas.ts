@@ -230,7 +230,20 @@ export const ARG_SCHEMAS: Record<string, ArgSchema> = {
   "windows.get": { min: 1, max: 2, types: [["number"], ["object"]] },
   "windows.getCurrent": { min: 0, max: 1, types: [["object"]] },
   "windows.getLastFocused": { min: 0, max: 1, types: [["object"]] },
-  "windows.getAll": { min: 0, max: 1, types: [["object"]] },
+  "windows.getAll": { min: 0, max: 1, types: [["object"]] },  "commands.getAll": { min: 0, max: 0 },
+  "commands.update": { min: 1, max: 1, types: [["object"]] },
+  "commands.reset": { min: 1, max: 1, types: [["string"]] },
+  "sessions.getRecentlyClosed": { min: 0, max: 1, types: [["number", "object"]] },
+  "sessions.restore": { min: 0, max: 1, types: [["string"]] },
+  "sessions.forgetClosedTab": { min: 2, max: 2, types: [["number"], ["string"]] },
+  "sessions.forgetClosedWindow": { min: 1, max: 1, types: [["string"]] },
+  "sessions.getTabValue": { min: 2, max: 2, types: [["number"], ["string"]] },
+  "sessions.setTabValue": { min: 3, max: 3, types: [["number"], ["string"], ["any"]] },
+  "sessions.removeTabValue": { min: 2, max: 2, types: [["number"], ["string"]] },
+  "sessions.getWindowValue": { min: 2, max: 2, types: [["number"], ["string"]] },
+  "sessions.setWindowValue": { min: 3, max: 3, types: [["number"], ["string"], ["any"]] },
+  "sessions.removeWindowValue": { min: 2, max: 2, types: [["number"], ["string"]] },
+
 };
 
 export function argKindOf(v: unknown): ArgKind {

@@ -12,9 +12,9 @@ ZL_UPDATE_GAPS_DOC=1 npx vitest run src/extensions/__tests__/gaps-doc.test.ts   
 
 ## Summary
 
-- Mounted namespaces: **26** (247 members), the union of the action-family fixtures
-- Firefox namespaces not mounted: **37**, each with its honest reason
-- Mounted namespaces with member-level gaps: **17**
+- Mounted namespaces: **28** (264 members), the union of the action-family fixtures
+- Firefox namespaces not mounted: **35**, each with its honest reason
+- Mounted namespaces with member-level gaps: **19**
 - Engine extras (mounted members Firefox does not have): **13**, each justified in COMPAT
 
 The wave issues #517-#524 diff against this baseline; a namespace that gains an implementation removes its reason from `FIREFOX_UNMOUNTED_REASONS` and this document regenerates with it gone.
@@ -28,7 +28,6 @@ The wave issues #517-#524 diff against this baseline; a namespace that gains an 
 | `browserSettings.colorManagement` | no host color-management surface (#521) |
 | `captivePortal` | no captive-portal detection exists in the engine (#522) |
 | `clipboard` | setImageData needs a page-realm clipboard host surface (#523) |
-| `commands` | manifest commands are parsed and recorded (#519) but no keyboard surface exists to fire onCommand or to report shortcuts |
 | `contentScripts` | programmatic content-script registration needs the isolated-world work (#517) |
 | `contextualIdentities` | no Firefox container model; jar profiles are engine-internal, not a contextualIdentities surface (#522) |
 | `devtools` | the devtools surface is served through the devtools page bridge (#523), not on browser.* |
@@ -52,7 +51,6 @@ The wave issues #517-#524 diff against this baseline; a namespace that gains an 
 | `privacy.websites` | host privacy settings have no engine surface (#521) |
 | `proxy` | proxy configuration is engine config (KDL), not an extension API (#521) |
 | `search` | no search-engine integration (#522) |
-| `sessions` | no closed-tab/window history; the UI tab model does not report closures to the engine (#519) |
 | `sidebarAction` | parsed from manifests; no sidebar host (#519) |
 | `tabGroups` | the UI tab model has no group concept (#519) |
 | `telemetry` | privileged namespace; no engine surface |
@@ -112,6 +110,8 @@ The wave issues #517-#524 diff against this baseline; a namespace that gains an 
 | `windows` | `onRemoved` | window lifecycle events need host-UI reporting; the bridge does not report them |
 | `windows` | `remove` | window lifecycle verbs belong to the host UI; the engine window view is synchronized, not driven |
 | `windows` | `update` | window lifecycle verbs belong to the host UI; the engine window view is synchronized, not driven |
+| `commands` | `openShortcutSettings` | no host shortcut-settings surface exists; shortcuts come from the manifest and the engine's own overrides store |
+| `sessions` | `getDevices` | Firefox Sync's device list has no engine or account surface (#522) |
 | `webNavigation` | `onCreatedNavigationTarget` | target-attribute navigations are not reported by the navigation bridge |
 | `webNavigation` | `onErrorOccurred` | navigation errors are engine-internal; the bridge reports stages only |
 | `webNavigation` | `onHistoryStateUpdated` | same-document session-history updates happen in the page realm; the worker cannot see them |
@@ -187,6 +187,7 @@ The wave issues #517-#524 diff against this baseline; a namespace that gains an 
 | `bookmarks` | `create` (method), `get` (method), `getChildren` (method), `getRecent` (method), `getSubTree` (method), `getTree` (method), `move` (method), `onChanged` (event), `onCreated` (event), `onMoved` (event), `onRemoved` (event), `remove` (method), `removeTree` (method), `search` (method), `update` (method) |
 | `browserAction` | `disable` (method), `enable` (method), `getBadgeBackgroundColor` (method), `getBadgeText` (method), `getBadgeTextColor` (method), `getPopup` (method), `getTitle` (method), `isEnabled` (method), `onClicked` (event), `setBadgeBackgroundColor` (method), `setBadgeText` (method), `setBadgeTextColor` (method), `setIcon` (method), `setPopup` (method), `setTitle` (method) |
 | `browsingData` | `remove` (method), `removeAppcache` (method), `removeCache` (method), `removeCookies` (method), `removeDownloads` (method), `removeFileSystems` (method), `removeFormData` (method), `removeHistory` (method), `removeIndexedDB` (method), `removeLocalStorage` (method), `removePasswords` (method), `removePluginData` (method), `removeServiceWorkers` (method), `removeWebSQL` (method), `settings` (method) |
+| `commands` | `getAll` (method), `onChanged` (event), `onCommand` (event), `reset` (method), `update` (method) |
 | `contextMenus` | `ACTION_MENU_TOP_LEVEL_LIMIT` (constant), `create` (method), `onClicked` (event), `remove` (method), `removeAll` (method), `update` (method) |
 | `cookies` | `get` (method), `getAll` (method), `getAllCookieStores` (method), `onChanged` (event), `remove` (method), `set` (method) |
 | `declarativeNetRequest` | `DYNAMIC_RULESET_ID` (constant), `GUARANTEED_MINIMUM_STATIC_RULES` (constant), `MAX_NUMBER_OF_DISABLED_STATIC_RULES` (constant), `MAX_NUMBER_OF_DYNAMIC_AND_SESSION_RULES` (constant), `MAX_NUMBER_OF_DYNAMIC_RULES` (constant), `MAX_NUMBER_OF_ENABLED_STATIC_RULESETS` (constant), `MAX_NUMBER_OF_REGEX_RULES` (constant), `MAX_NUMBER_OF_SESSION_RULES` (constant), `MAX_NUMBER_OF_STATIC_RULESETS` (constant), `SESSION_RULESET_ID` (constant), `getAvailableStaticRuleCount` (method), `getDisabledRuleIds` (method), `getDynamicRules` (method), `getEnabledRulesets` (method), `getSessionRules` (method), `isRegexSupported` (method), `testMatchOutcome` (method), `updateDynamicRules` (method), `updateEnabledRulesets` (method), `updateSessionRules` (method), `updateStaticRules` (method) |
@@ -202,6 +203,7 @@ The wave issues #517-#524 diff against this baseline; a namespace that gains an 
 | `permissions` | `contains` (method), `getAll` (method), `onAdded` (event), `onRemoved` (event), `remove` (method), `request` (method) |
 | `runtime` | `connect` (method), `getBrowserInfo` (method), `getContexts` (method), `getManifest` (method), `getPlatformInfo` (method), `getURL` (method), `id` (constant), `lastError` (constant), `onConnect` (event), `onConnectExternal` (event), `onInstalled` (event), `onMessage` (event), `onMessageExternal` (event), `onStartup` (event), `onSuspend` (event), `onUpdateAvailable` (event), `openOptionsPage` (method), `reload` (method), `requestUpdateCheck` (method), `sendMessage` (method), `setUninstallURL` (method) |
 | `scripting` | `executeScript` (method), `getRegisteredContentScripts` (method), `insertCSS` (method), `registerContentScripts` (method), `removeCSS` (method), `unregisterContentScripts` (method), `updateContentScripts` (method) |
+| `sessions` | `MAX_SESSION_RESULTS` (constant), `forgetClosedTab` (method), `forgetClosedWindow` (method), `getRecentlyClosed` (method), `getTabValue` (method), `getWindowValue` (method), `onChanged` (event), `removeTabValue` (method), `removeWindowValue` (method), `restore` (method), `setTabValue` (method), `setWindowValue` (method) |
 | `storage` | `local` (constant), `managed` (constant), `onChanged` (event), `session` (constant), `sync` (constant) |
 | `tabs` | `TAB_ID_NONE` (constant), `create` (method), `duplicate` (method), `executeScript` (method), `get` (method), `getCurrent` (method), `highlight` (method), `insertCSS` (method), `onActivated` (event), `onCreated` (event), `onRemoved` (event), `onUpdated` (event), `query` (method), `remove` (method), `removeCSS` (method), `sendMessage` (method), `update` (method) |
 | `topSites` | `get` (method) |
