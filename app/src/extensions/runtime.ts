@@ -3,6 +3,7 @@ import { extensionUrl } from "./origin";
 import { TABS, tabView, changeView } from "./tabs";
 import type { TabsEvent } from "./tabs";
 import { SCRIPTING } from "./scripting";
+import { REGISTRATIONS } from "./registrations";
 import type { ScriptingInjection } from "./scripting";
 import { WEBNAV, navigationFilterPredicate } from "./webnavigation";
 import type { NavigationCommitted, NavigationKind, NavigationUrlFilter } from "./webnavigation";
@@ -380,6 +381,39 @@ function finishLegacyInject<T>(p: Promise<T>, callback?: (value?: unknown) => vo
   }
   return p;
 }
+/* Programmatic content scripts live in the same registry the page
+   injector serves from, so the scripting quartet and the manifest
+   content scripts cannot drift apart. Chrome's camelCase fields map
+   onto the registration spec. */
+function registrationList(v: unknown): Record<string, unknown>[] {
+  const list = Array.isArray(v) ? v : v && typeof v === "object" ? [v] : [];
+  const out: Record<string, unknown>[] = [];
+  for (const one of list) {
+    if (one && typeof one === "object") out.push(one as Record<string, unknown>);
+  }
+  return out;
+}
+
+function registeredScriptsFor(extId: ExtensionId, filter: Record<string, unknown>): Record<string, unknown>[] {
+  const ids = Array.isArray(filter?.ids) ? (filter.ids as unknown[]).map(String) : null;
+  return REGISTRATIONS.recordsFor(extId)
+    .filter((s) => s.origin === "scripting")
+    .filter((s) => ids === null || ids.includes(s.id))
+    .map((s) => ({
+      id: s.id,
+      matches: s.spec.matches,
+      excludeMatches: s.spec.exclude_matches,
+      includeGlobs: s.spec.include_globs,
+      excludeGlobs: s.spec.exclude_globs,
+      js: s.spec.js,
+      css: s.spec.css,
+      runAt: s.spec.run_at,
+      allFrames: s.spec.all_frames,
+      matchAboutBlank: s.spec.match_about_blank,
+      persistAcrossSessions: s.persist,
+    }));
+}
+
 export function buildApi(
   ext: ExtensionRecord,
   sender: MessageSender,
@@ -698,6 +732,18 @@ export function buildApi(
     executeScript: (inj: ScriptingInjection) => SCRIPTING.executeScript(ext, inj),
     insertCSS: (inj: ScriptingInjection) => SCRIPTING.insertCSS(ext, inj),
     removeCSS: (inj: ScriptingInjection) => SCRIPTING.removeCSS(ext, inj),
+    getRegisteredContentScripts: async (filter: Record<string, unknown> = {}) =>
+      registeredScriptsFor(ext.id, filter),
+    registerContentScripts: async (scripts: unknown) => {
+      for (const one of registrationList(scripts)) REGISTRATIONS.register(ext.id, one, "scripting");
+    },
+    updateContentScripts: async (scripts: unknown) => {
+      for (const one of registrationList(scripts)) REGISTRATIONS.update(ext.id, one);
+    },
+    unregisterContentScripts: async (filter: Record<string, unknown> = {}) => {
+      const ids = Array.isArray(filter?.ids) ? (filter.ids as unknown[]).map(String) : undefined;
+      REGISTRATIONS.unregister(ext.id, ids);
+    },
   };
 
   const webNavigationNs = {
