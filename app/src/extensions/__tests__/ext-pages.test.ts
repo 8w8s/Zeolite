@@ -215,6 +215,48 @@ describe("extension pages (#40)", () => {
     expect(badPath.ok).toBe(false);
   });
 
+  it("serves every engine namespace to a page, not just the curated calls", async () => {
+    const rec = await pageExt();
+    const win = await handleExtPageCall(rec, null, { path: ["windows", "getAll"], args: [] });
+    expect(win.ok).toBe(true);
+    expect(Array.isArray(win.response)).toBe(true);
+    const missing = await handleExtPageCall(rec, null, { path: ["nosuchNamespace", "call"], args: [] });
+    expect(missing.ok).toBe(false);
+  });
+
+  it("resolves unlisted page world paths through the SW, events stay stubs", async () => {
+    const page: Record<string, unknown> = {};
+    const seen: string[][] = [];
+    const controller = {
+      postMessage(message: { msg?: { path?: string[] } }, ports: MessagePort[]) {
+        seen.push((message.msg && message.msg.path) || []);
+        queueMicrotask(() => ports[0].postMessage({ ok: true, response: [1] }));
+      },
+    };
+    const installBridge = new Function(
+      "ZL_PAGE_CFG", "window", "navigator", "MessageChannel", PAGE_BRIDGE_SOURCE,
+    ) as (cfg: unknown, win: unknown, nav: unknown, channel: typeof MessageChannel) => void;
+    installBridge({ ext: "e".repeat(32), calls: [], ns: [] }, page, { serviceWorker: { controller } }, MessageChannel);
+    const chrome = page.chrome as {
+      windows: {
+        getAll: () => Promise<number[]>;
+        onCreated: { addListener: (f: () => void) => void };
+        notThere: unknown;
+      };
+    };
+    expect(await chrome.windows.getAll()).toEqual([1]);
+    expect(seen[0]).toEqual(["windows", "getAll"]);
+    let fired = 0;
+    chrome.windows.onCreated.addListener(() => { fired += 1; });
+    expect(fired).toBe(0);
+    expect(typeof chrome.windows.notThere).toBe("function");
+  });
+
+  it("captures a failed subresource in the page boot slot", () => {
+    expect(PAGE_BRIDGE_SOURCE).toContain("failed to load ");
+    expect(PAGE_BRIDGE_SOURCE).toContain("ZL_EVENT_STUBS");
+  });
+
   it("routes delayed, false and no-reply background responses back through the extension-page RPC (#573)", async () => {
     const rec = await messagePageExt();
     const clientId = "page-send-" + seq++;
