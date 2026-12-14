@@ -1,3 +1,5 @@
+import type { BoundedBody } from "./transform";
+
 const EXT_HINTS = 0x49;
 const PKT_HINTS = 0x0e;
 const MAX_HOSTS = 12;
@@ -89,4 +91,23 @@ export function hintFromDocument(bytes: Uint8Array, base: string): number {
   if (!hintsReady()) return 0;
   const head = bytes.subarray(0, MAX_SCAN_BYTES);
   return sendHints(new TextDecoder("utf-8", { fatal: false }).decode(head), base);
+}
+
+export function hintFromBody(body: BoundedBody, base: string): number {
+  if (!body.over) return hintFromDocument(body.bytes, base);
+  const size = Math.min(
+    body.head.reduce((n, part) => n + part.byteLength, 0),
+    MAX_SCAN_BYTES,
+  );
+  const head = new Uint8Array(size);
+  let at = 0;
+  for (const part of body.head) {
+    const take = Math.min(part.byteLength, size - at);
+    if (take > 0) {
+      head.set(part.subarray(0, take), at);
+      at += take;
+    }
+    if (at === size) break;
+  }
+  return hintFromDocument(head, base);
 }
