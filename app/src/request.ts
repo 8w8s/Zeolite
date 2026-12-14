@@ -31,6 +31,7 @@ import { DIAG, classifyStageFailure, captureErrorBodyPrefix, redactSecrets, reco
 import { navLoopBlocked, navLoopBreakHtml, recordNavigation } from "./navloop";
 import { recordChallengeServe, type ChallengeProvider } from "./challengeloop";
 import { formatWrbRefusals, isBatchexecuteUrl, parseWrbRefusals } from "./rpcsniff";
+import { hintFromDocument } from "./wisp-hints";
 import { isTelemetryBeaconUrl, scrubTelemetryBody, scrubTelemetryUrl } from "./telemetry-scrub";
 
 import { CAPTCHA_TRACE, outcomeOf, type CaptchaProvider } from "./captcha-trace";
@@ -5762,6 +5763,7 @@ export function handleFetch(e: FetchEvent): void {
             const sniffReader = docBody.getReader();
             const { value: sniffHead } = await sniffReader.read();
             if (sniffHead && sniffsAsHtml(sniffHead)) {
+              hintFromDocument(sniffHead, String(finalDest ?? target));
               outHeaders.set("content-type", "text/html; charset=utf-8");
               return new Response(
                 rewriteStream(
