@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DIAG, classifyStageFailure, installWorkerErrorTrap, redactSecrets } from "../diag";
 
 describe("classifyStageFailure (#95)", () => {
@@ -41,6 +41,25 @@ describe("diag ring bounds (#95)", () => {
     expect(snap.events.length).toBeLessThanOrEqual(512);
     expect(snap.demotedInfo).toBeGreaterThan(before);
   });
+  it("keeps the newest INFO rows once the ring is full (#871)", () => {
+    vi.useFakeTimers();
+    try {
+      for (let i = 0; i < 700; i++) {
+        DIAG.emit({ category: "TRANSPORT", severity: "info", message: "info roll " + i });
+        if (i % 50 === 49) vi.advanceTimersByTime(1_100);
+      }
+      const snap = DIAG.snapshot(0);
+      /* snapshot() merges the kept warnings of earlier tests with the ring, so
+         count this test's rows instead of the whole snapshot. */
+      const rows = snap.events.filter((e) => e.message.indexOf("info roll ") === 0);
+      expect(rows.length).toBe(512);
+      expect(rows[0].message).toBe("info roll 188");
+      expect(rows[rows.length - 1].message).toBe("info roll 699");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("redacts stack traces along with message, URL and technical reason (#494)", () => {
     const start = DIAG.snapshot(0).lastSeq;
     DIAG.emit({

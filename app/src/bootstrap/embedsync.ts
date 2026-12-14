@@ -87,7 +87,9 @@ export function softNavUrl(entryUrl: string, base: string, nativeOrigin: string)
    so a refused or unlucky reload could never be retried. */
 const RAILFIX_KEY = "zl:railfix";
 const RAIL_ITEMS = "#secondary :is(yt-lockup-view-model,ytd-compact-video-renderer,ytd-playlist-panel-video-renderer)";
-const RAIL_WATCH_MS = 10_000;
+const RAIL_FIRST_MS = 6_000;
+const RAIL_POLL_MS = 2_000;
+const RAIL_DEADLINE_MS = 16_000;
 const RAIL_MAX_TRIES = 2;
 const RAIL_EPISODE_MS = 120_000;
 
@@ -96,12 +98,48 @@ type RailDoc = {
   querySelectorAll?: (sel: string) => ArrayLike<unknown>;
 };
 
-export function railStarved(doc: RailDoc | undefined | null): boolean {
+export type RailShape = { flexy: boolean; secondary: boolean; items: number; visible: number; height: number };
+
+/* What the secondary column looks like right now. It counts the rail items AND
+   how many of them take up space, because a column that holds lockups at zero
+   height reads as drawn to a bare count while the operator sees an empty rail.
+   Every rail decision rides this shape into the engine diagnostics, so one
+   export says why the watch acted or stood down (#871). */
+export function railShape(doc: RailDoc | undefined | null): RailShape {
+  const shape: RailShape = { flexy: false, secondary: false, items: 0, visible: 0, height: 0 };
   try {
-    return !!doc?.querySelector?.("ytd-watch-flexy") && doc.querySelectorAll?.(RAIL_ITEMS).length === 0;
+    if (!doc?.querySelector) return shape;
+    shape.flexy = !!doc.querySelector("ytd-watch-flexy");
+    const column = doc.querySelector("#secondary") as { getBoundingClientRect?: () => { height?: unknown } } | null | undefined;
+    shape.secondary = !!column;
+    if (column && typeof column.getBoundingClientRect === "function") {
+      const rect = column.getBoundingClientRect();
+      if (typeof rect.height === "number" && Number.isFinite(rect.height)) shape.height = Math.round(rect.height);
+    }
+    const all = doc.querySelectorAll?.(RAIL_ITEMS);
+    shape.items = all ? all.length : 0;
+    if (!all || shape.items === 0) return shape;
+    let measured = 0;
+    let visible = 0;
+    for (let i = 0; i < shape.items; i++) {
+      const el = all[i] as { getBoundingClientRect?: () => { height?: unknown } } | undefined;
+      const rect = el && typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
+      if (!rect) continue;
+      measured++;
+      if (typeof rect.height === "number" && rect.height > 0) visible++;
+    }
+    /* A document without layout (a fixture, a detached document) cannot
+       measure, so there a present item counts as visible. */
+    shape.visible = measured === 0 ? shape.items : visible;
+    return shape;
   } catch {
-    return false;
+    return shape;
   }
+}
+
+export function railStarved(doc: RailDoc | undefined | null): boolean {
+  const shape = railShape(doc);
+  return shape.flexy && shape.visible === 0;
 }
 
 export type RailTries = { k: string; n: number; t: number };
@@ -305,11 +343,16 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
     })();
   };
   /* Watch the rail after every watch nav: a nav that leaves the secondary
-     column starved is redone as a document load ten seconds later, and that
-     reload carries replace so the shell stack keeps one entry (#867). The
-     attempt is counted in session storage before the reload, the count is
-     released as soon as the rail draws, and the reload is flagged engine
-     initiated so the page-reload guard cannot refuse it (#856). */
+     column visibly starved is redone as a document load, and that reload
+     carries replace so the shell stack keeps one entry (#867). The column is
+     polled from six to sixteen seconds instead of looked at once, because a
+     watch page on a thin upstream can still be filling in at ten seconds and
+     a reload costs the operator the whole player. The attempt is counted in
+     session storage before the reload, the count is released as soon as the
+     rail draws, and the reload is flagged engine initiated so the page-reload
+     guard cannot refuse it (#856). Every decision is also posted to the
+     engine's diagnostics ring, because a pane console.warn never reaches an
+     export (#871). */
   const railNote = (what: string): void => {
     try { (w.console as { warn?: (m: string) => void } | undefined)?.warn?.("[zl] railfix " + what); } catch {  }
   };
@@ -330,28 +373,63 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
       else ss?.removeItem(RAILFIX_KEY);
     } catch {  }
   };
-  const railLook = (key: string, ss: Storage | undefined): void => {
+  const railProbe = (act: string, key: string, shape: RailShape, tries: number): void => {
+    railNote(act + " " + key + " items=" + shape.items + " visible=" + shape.visible + " h=" + shape.height);
+    try {
+      controlQuery(
+        {
+          type: "zl:railProbe",
+          act,
+          key,
+          tries,
+          items: shape.items,
+          visible: shape.visible,
+          height: shape.height,
+          secondary: shape.secondary,
+          flexy: shape.flexy,
+        },
+        () => {},
+        2000,
+      );
+    } catch {  }
+  };
+  const railLook = (key: string, ss: Storage | undefined, t0: number): void => {
     if (railWatchKey(cur, NativeURL) !== key) return;
-    if (!railStarved(w.document as RailDoc)) {
+    const shape = railShape(w.document as RailDoc);
+    if (!shape.flexy) return;
+    if (shape.visible > 0) {
       writeRailTries(ss, null);
+      railProbe("drawn", key, shape, 0);
+      return;
+    }
+    if (Date.now() - t0 < RAIL_DEADLINE_MS) {
+      setTimeout(() => railLook(key, ss, t0), RAIL_POLL_MS);
       return;
     }
     const step = railNext(readRailTries(ss), key, Date.now());
     if (step.act !== "reload") {
       railNote("still starved, out of tries: " + key);
+      railProbe("out of tries", key, shape, step.next?.n ?? 0);
       return;
     }
     writeRailTries(ss, step.next);
     railNote("starved rail, redoing as a document load (" + (step.next?.n ?? 1) + "/" + RAIL_MAX_TRIES + "): " + key);
+    railProbe("reload", key, shape, step.next?.n ?? 1);
     markNavReplace(w, true);
     try { (w as { __zlSelfReload?: unknown }).__zlSelfReload = true; } catch {  }
     try { (w.location as { reload?: () => void }).reload?.(); } catch {  }
   };
+  /* One watch per video id. The head MutationObserver calls emit() on every
+     title or favicon change, so without this the poll would be armed dozens of
+     times over one nav. */
+  let railArmedKey = "";
   const armRailFix = (): void => {
     const key = railWatchKey(cur, NativeURL);
-    if (!key) return;
+    if (!key || key === railArmedKey) return;
+    railArmedKey = key;
     const ss = (w as { sessionStorage?: Storage }).sessionStorage;
-    setTimeout(() => railLook(key, ss), RAIL_WATCH_MS);
+    const t0 = Date.now();
+    setTimeout(() => railLook(key, ss, t0), RAIL_FIRST_MS);
   };
 
   const emit = (replace?: boolean): void => {

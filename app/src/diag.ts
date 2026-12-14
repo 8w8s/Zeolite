@@ -197,12 +197,21 @@ class Diag {
         url: raw(e.url),
         stack: raw(e.stack),
       };
-      if (ev.severity === "info" && (events.length >= EVENT_LIMIT - 32 || winCount > 240)) {
+      if (ev.severity === "info" && winCount > 240) {
         demotedInfo++;
         return;
       }
+      /* The ring has to keep the NEWEST events. A full ring used to drop every
+         incoming info row instead of evicting the oldest, and nothing ever
+         shrinks the array, so one burst froze the diagnostics for the life of
+         the worker: a YouTube page load emits about five hundred lines in ten
+         seconds, after which every export described a moment ten seconds in
+         the past and everything the pane did later was invisible (#871). */
+      if (events.length >= EVENT_LIMIT) {
+        const evicted = events.shift();
+        if (evicted && evicted.severity === "info") demotedInfo++;
+      }
       events.push(ev);
-      if (events.length > EVENT_LIMIT) events.shift();
       if (ev.severity !== "info") {
         kept.push(ev);
         if (kept.length > KEPT_LIMIT) kept.shift();
@@ -363,6 +372,16 @@ export function installWorkerErrorTrap(scope: Pick<EventTarget, "addEventListene
 
 const PAGE_ERROR_BUDGET = 40;
 const pageErrors = new Map<string, number>();
+const railNotes = new Map<string, number>();
+const RAIL_NOTE_BUDGET = 16;
+
+export function allowRailNote(clientId: string): boolean {
+  const n = (railNotes.get(clientId) ?? 0) + 1;
+  railNotes.set(clientId, n);
+  if (railNotes.size > EVENT_LIMIT) railNotes.delete(railNotes.keys().next().value!);
+  return n <= RAIL_NOTE_BUDGET;
+}
+
 export function allowPageError(clientId: string): boolean {
   const n = (pageErrors.get(clientId) ?? 0) + 1;
   pageErrors.set(clientId, n);

@@ -19,7 +19,7 @@ import { transportState } from "./transport-lifecycle";
 import { policyDoctorState } from "./policy";
 import { rulesDoctorState } from "./rules";
 import { siteconfigDoctorState } from "./siteconfig";
-import { DIAG, allowPageError, traceClient } from "./diag";
+import { DIAG, allowPageError, allowRailNote, traceClient } from "./diag";
 import { cacheReasonsSnapshot } from "./cachereasons";
 import { loopLagStats } from "./looplag";
 import { CAPTCHA_TRACE } from "./captcha-trace";
@@ -138,6 +138,7 @@ export interface ControlMessage {
     | "zl:docCookie"
     | "zl:cosmeticTokens"
     | "zl:spa404"
+    | "zl:railProbe"
     | "zl:navRecord"
     | "zl:pageError"
     | "zl:pageReload"
@@ -1087,6 +1088,34 @@ case "zl:tracing":
       });
       break;
     }
+    case "zl:railProbe": {
+      /* A rail-watch decision from the pane. The DOM shape rides the message
+         because the export formatter writes message and url only, and this is
+         the only place a starved (or invisibly rendered) secondary column is
+         visible at all (#871). */
+      if (!sourceClientId || !allowRailNote(sourceClientId)) break;
+      const rp = msg as {
+        act?: unknown; key?: unknown; tries?: unknown; items?: unknown;
+        visible?: unknown; height?: unknown; secondary?: unknown; flexy?: unknown;
+      };
+      const num = (v: unknown): string => (typeof v === "number" && Number.isFinite(v) ? String(Math.round(v)) : "?");
+      const act = typeof rp.act === "string" ? rp.act.slice(0, 16) : "?";
+      const key = typeof rp.key === "string" ? rp.key.slice(0, 80) : "?";
+      DIAG.emit({
+        clientId: sourceClientId,
+        category: "NAVIGATION",
+        severity: "info",
+        stage: "SCRIPT_EXECUTION",
+        message:
+          "rail watch " + act + ": " + key +
+          " items=" + num(rp.items) + " visible=" + num(rp.visible) +
+          " secondary=" + (rp.secondary === true ? "yes" : "no") +
+          " height=" + num(rp.height) +
+          " flexy=" + (rp.flexy === true ? "yes" : "no") +
+          " tries=" + num(rp.tries),
+      });
+      break;
+    }
     case "zl:pageError": {
 
       if (!sourceClientId || !allowPageError(sourceClientId)) break;
@@ -1704,7 +1733,7 @@ export async function handleControlEvent(
 
 // the dispatch and the registry can never drift apart.
 export const CORE_CONTROL_TYPES: ReadonlySet<string> = new Set([
-  "zl:ping", "zl:config", "zl:wispAuth", "zl:mint", "zl:decodeRoutes", "zl:navHandle", "zl:navRecord", "zl:pageError", "zl:pageReload", "zl:shimError", "zl:adblock", "zl:rules", "zl:jarProfile", "zl:getJars", "zl:clearJar", "zl:transport", "zl:tracing", "zl:getTracing", "zl:siteRoute", "zl:wsOpen", "zl:docCookie", "zl:cosmeticTokens", "zl:spa404", "zl:dlIntent", "zl:getVirtualOrigin", "zl:embedderOrigin", "zl:getEmbedder", "zl:learnEmbedder", "zl:fingerprint", "zl:recordStart", "zl:recordStop", "zl:find", "zl:downloads", "zl:cancelDownload", "zl:pauseDownload", "zl:resumeDownload", "zl:saveDownload", "zl:exportSession", "zl:importSession", "zl:sameSite", "zl:teardown", "zl:getNetLog", "zl:getDiag", "zl:doctor", "zl:exportDiagnostics", "zl:captchaTrace", "zl:domInspect", "zl:eruda", "zl:privacy", "zl:loadState", "zl:relayRegister", "zl:reloadBypass", "zl:navLoopBypass", "zl:topSite", "zl:topChrome", "zl:wispRegister", "zl:wispPrimary", "zl:guestHost", "zl:guestSpawn", "zl:guestTerminate", "zl:guestRegister", "zl:guestUnregister", "zl:wantLazy",
+  "zl:ping", "zl:config", "zl:wispAuth", "zl:mint", "zl:decodeRoutes", "zl:navHandle", "zl:navRecord", "zl:pageError", "zl:pageReload", "zl:shimError", "zl:adblock", "zl:rules", "zl:jarProfile", "zl:getJars", "zl:clearJar", "zl:transport", "zl:tracing", "zl:getTracing", "zl:siteRoute", "zl:wsOpen", "zl:docCookie", "zl:cosmeticTokens", "zl:spa404", "zl:railProbe", "zl:dlIntent", "zl:getVirtualOrigin", "zl:embedderOrigin", "zl:getEmbedder", "zl:learnEmbedder", "zl:fingerprint", "zl:recordStart", "zl:recordStop", "zl:find", "zl:downloads", "zl:cancelDownload", "zl:pauseDownload", "zl:resumeDownload", "zl:saveDownload", "zl:exportSession", "zl:importSession", "zl:sameSite", "zl:teardown", "zl:getNetLog", "zl:getDiag", "zl:doctor", "zl:exportDiagnostics", "zl:captchaTrace", "zl:domInspect", "zl:eruda", "zl:privacy", "zl:loadState", "zl:relayRegister", "zl:reloadBypass", "zl:navLoopBypass", "zl:topSite", "zl:topChrome", "zl:wispRegister", "zl:wispPrimary", "zl:guestHost", "zl:guestSpawn", "zl:guestTerminate", "zl:guestRegister", "zl:guestUnregister", "zl:wantLazy",
 ]);
 
 export function messageListener(deps: ControlDeps) {
