@@ -222,6 +222,10 @@ export const ARG_SCHEMAS: Record<string, ArgSchema> = {
   "scripting.executeScript": { min: 1, max: 1, types: [["object"]] },
   "scripting.insertCSS": { min: 1, max: 1, types: [["object"]] },
   "scripting.removeCSS": { min: 1, max: 1, types: [["object"]] },
+  "scripting.getRegisteredContentScripts": { min: 0, max: 1, types: [["object"]] },
+  "scripting.registerContentScripts": { min: 1, max: 1, types: [["array"]] },
+  "scripting.updateContentScripts": { min: 1, max: 1, types: [["array"]] },
+  "scripting.unregisterContentScripts": { min: 0, max: 1, types: [["object"]] },
 
   "windows.get": { min: 1, max: 2, types: [["number"], ["object"]] },
   "windows.getCurrent": { min: 0, max: 1, types: [["object"]] },
