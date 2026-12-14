@@ -228,8 +228,9 @@ describe("extension pages (#40)", () => {
     const page: Record<string, unknown> = {};
     const seen: string[][] = [];
     const controller = {
-      postMessage(message: { msg?: { path?: string[] } }, ports: MessagePort[]) {
+      postMessage(message: { msg?: { path?: string[] } }, ports?: MessagePort[]) {
         seen.push((message.msg && message.msg.path) || []);
+        if (!ports || !ports[0]) return;
         queueMicrotask(() => ports[0].postMessage({ ok: true, response: [1] }));
       },
     };
@@ -317,7 +318,8 @@ describe("extension pages (#40)", () => {
   it("page bridge resolves both the returned promise and trailing callback (#573)", async () => {
     const page: Record<string, unknown> = {};
     const controller = {
-      postMessage(_message: unknown, ports: MessagePort[]) {
+      postMessage(_message: unknown, ports?: MessagePort[]) {
+        if (!ports || !ports[0]) return;
         queueMicrotask(() => ports[0].postMessage({ ok: true, response: "pong" }));
       },
     };
