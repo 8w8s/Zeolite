@@ -12,6 +12,7 @@ pub fn is_url_attr(tag: &str, attr: &str) -> bool {
             "img"
                 | "script"
                 | "iframe"
+                | "frame"
                 | "source"
                 | "video"
                 | "audio"
