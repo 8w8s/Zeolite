@@ -367,8 +367,27 @@ export async function dispatchExtControl(msg: ControlMessage, ctx: ExtCtx): Prom
         safeRpcReply({ ok: false, error: "no such extension" });
         break;
       }
-      const call = (ep.msg ?? {}) as { path?: unknown; args?: unknown; port?: unknown; name?: unknown };
+      const call = (ep.msg ?? {}) as {
+        path?: unknown;
+        args?: unknown;
+        port?: unknown;
+        name?: unknown;
+        boot?: unknown;
+        href?: unknown;
+        err?: unknown;
+      };
       const path = Array.isArray(call.path) ? call.path : [];
+
+      /* A page reports once when it boots or dies; the line lands in the
+         worker log, so a blank popup leaves a trace without devtools. */
+      if (call.boot) {
+        const where = typeof call.href === "string" ? call.href : "";
+        const why = typeof call.err === "string" ? call.err : "";
+        if (why) console.warn("[zl-ext] page failed", extId, where, why);
+        else console.log("[zl-ext] page boot", extId, where);
+        safeRpcReply({ ok: true });
+        break;
+      }
 
       if (call.port === "connect") {
         const chan = (e.ports && e.ports[0]) || null;
@@ -436,7 +455,12 @@ export async function dispatchExtControl(msg: ControlMessage, ctx: ExtCtx): Prom
       e.waitUntil(
         wake
           .then(() => handleExtPageCall(erec, srcUrl, call, srcId))
-          .then(safeRpcReply)
+          .then((out) => {
+            if (!out.ok) {
+              console.warn("[zl-ext] page call failed", extId, path.join("."), out.error);
+            }
+            return safeRpcReply(out);
+          })
           .catch((err: unknown) => safeRpcReply({ ok: false, error: String(err) })),
       );
       break;
