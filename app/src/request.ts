@@ -96,6 +96,17 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 const DNR_REDIRECT_HOPS = 5;
 
+// #868: client ids of documents served as the BotGuard sentinel frame. A request
+// carrying one of these ids proves the frame attached and ran the program the page
+// eval'd into it; a sentinel document with no follow-up request proves it did not.
+const SENTINEL_REALMS = new Set<string>();
+const SENTINEL_REALMS_CAP = 64;
+
+function noteSentinelRealm(...ids: (string | undefined)[]): void {
+  for (const id of ids) if (id) SENTINEL_REALMS.add(id);
+  if (SENTINEL_REALMS.size > SENTINEL_REALMS_CAP) SENTINEL_REALMS.clear();
+}
+
 const NAV_TTFB_DEADLINE_MS = 30_000;
 
 const PRE_DEADLINE_BOUND_MS = 1_500;
@@ -3664,6 +3675,20 @@ export function handleFetch(e: FetchEvent): void {
         }
       }
 
+      if (e.clientId && SENTINEL_REALMS.has(e.clientId)) {
+        const stid = DIAG.trace(e.clientId);
+        DIAG.emit({
+          traceId: stid,
+          requestId: stid,
+          category: "CHALLENGE",
+          cause: "challenge",
+          severity: "info",
+          stage: "REQUEST_INTERCEPTED",
+          message: "request from the bscframe sentinel realm (the frame attached and ran page-eval'd program)",
+          url: target,
+        });
+      }
+
       const mainSurfaceNav =
         e.request.mode === "navigate" &&
         reqMintedHandle &&
@@ -4854,6 +4879,20 @@ export function handleFetch(e: FetchEvent): void {
           DIAG.stage(traceId, "UPSTREAM_REQUEST", { url: target });
           const fwd = forwardedHeaders(e.request, target, initiator, mainSurfaceNav);
 
+          if (e.request.mode === "navigate" && bscframeDoc(target)) {
+            DIAG.stage(traceId, "REQUEST_INTERCEPTED", {
+              url: target,
+              message:
+                "bscframe sentinel navigation stamped" +
+                " dest=" + (fwd.get("sec-fetch-dest") ?? "-") +
+                " site=" + (fwd.get("sec-fetch-site") ?? "-") +
+                " user=" + (fwd.get("sec-fetch-user") ?? "-") +
+                " referer=" + (fwd.get("referer") ? "yes" : "no") +
+                " mainSurface=" + mainSurfaceNav +
+                " clientDest=" + e.request.destination,
+            });
+          }
+
           DNR.applyRequestHeaders({ ...wrDetails, initiator }, fwd);
 
           const replaced = WEBREQ.beforeSendHeaders(wrDetails, fwd);
@@ -5749,6 +5788,21 @@ export function handleFetch(e: FetchEvent): void {
               });
             }
             hintFromBody(bbD, String(finalDest ?? target));
+            if (bscframeDoc(String(finalDest ?? target))) {
+              noteSentinelRealm(e.clientId, e.resultingClientId);
+              const preview = bbD.over
+                ? "over cap"
+                : redactSecrets(new TextDecoder().decode(bbD.bytes.subarray(0, 400)))
+                    .replace(/\s+/g, " ")
+                    .trim();
+              DIAG.stage(traceId, "REWRITE_STARTED", {
+                url: String(finalDest ?? target),
+                message: bscframeDoc(String(finalDest ?? target))
+                  ? "bscframe sentinel document served: " + preview
+                  : "",
+                category: "CHALLENGE",
+              });
+            }
             traceDecision({ subsystem: "rewriter", rule: "html", original: target, result: "streaming", resource: rtype, traceId });
 
             if (e.request.mode === "navigate") {
