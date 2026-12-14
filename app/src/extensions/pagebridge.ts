@@ -49,6 +49,20 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
   }
   bootReport("");
   var browser = {};
+  /* Constants land before any call stub, so a page reading
+     chrome.runtime.lastError or an enum sees the engine value. */
+  if (cfg.consts) {
+    for (var ck in cfg.consts) {
+      if (!Object.prototype.hasOwnProperty.call(cfg.consts, ck)) continue;
+      var csegs = ck.split(".");
+      var cnode = browser;
+      for (var ci = 0; ci < csegs.length - 1; ci++) {
+        if (!cnode[csegs[ci]] || typeof cnode[csegs[ci]] !== "object") cnode[csegs[ci]] = {};
+        cnode = cnode[csegs[ci]];
+      }
+      cnode[csegs[csegs.length - 1]] = cfg.consts[ck];
+    }
+  }
   for (var i = 0; i < cfg.calls.length; i++) {
     (function (dotted) {
       var segs = dotted.split(".");
