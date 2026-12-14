@@ -224,6 +224,42 @@ export function patchRawChildPm(c: AnyRecord, real: string): void {
   }
 }
 
+export function patchParentPm(pw: AnyRecord, real: string): boolean {
+  let native: unknown;
+  try {
+    native = pw.postMessage;
+  } catch {
+    return false;
+  }
+  if (typeof native !== "function") return false;
+  const np = native as (...a: unknown[]) => void;
+  if ((np as AnyRecord).__zlPPM) return false;
+  const pm = senderPm(pw, np, real) as ((...a: unknown[]) => void) & AnyRecord;
+  pm.__zlPPM = 1;
+  try {
+    Object.defineProperty(pw, "postMessage", { value: pm, configurable: true });
+  } catch {
+    return false;
+  }
+  return true;
+}
+
+export function patchAncestorPm(w: AnyRecord, real: string): void {
+  const seen = new Set<unknown>();
+  const pick = [(x: AnyRecord) => x.parent, (x: AnyRecord) => x.top];
+  for (const get of pick) {
+    let a: AnyRecord | undefined;
+    try {
+      a = get(w) as AnyRecord | undefined;
+    } catch {
+      a = undefined;
+    }
+    if (!a || (a as unknown) === (w as unknown) || seen.has(a)) continue;
+    seen.add(a);
+    patchParentPm(a, real);
+  }
+}
+
 function applyChildWindowShim(w: AnyRecord, real: string, rawIdentity = false): void {
   const wrap = (child: unknown): unknown => {
     const c = child as AnyRecord | null;
@@ -272,19 +308,28 @@ export function applySenderShim(w: AnyRecord, rawIdentity = false): void {
   if (!real) return;
 
   applyChildWindowShim(w, real, rawIdentity);
-  if (rawIdentity) {
-
-    return;
-  }
   let pw: AnyRecord | undefined;
   let np: ((...a: unknown[]) => void) | undefined;
   try {
     pw = w.parent as AnyRecord | undefined;
-    np = pw?.__zlNativePM as ((...a: unknown[]) => void) | undefined;
   } catch {
     return;
   }
   if (!pw || (pw as unknown) === (w as unknown)) return;
+  if (rawIdentity) {
+    // #843 gsign: raw mode keeps the ancestor handles themselves native so page
+    // identity checks still hold, but the send path cannot stay native. A raw
+    // realm computes its targetOrigin from the virtual location, the real
+    // ancestor origin is the engine origin, and the browser drops the post with
+    // no error and no trace. The botguard frame handshake is exactly that post.
+    patchAncestorPm(w, real);
+    return;
+  }
+  try {
+    np = pw.__zlNativePM as ((...a: unknown[]) => void) | undefined;
+  } catch {
+    return;
+  }
   if (typeof np !== "function") return;
   const target = pw;
   try {
