@@ -2484,6 +2484,24 @@ function prefetchSinkFor(e: FetchEvent, initiator?: string): PrefetchSink {
 export function handleFetch(e: FetchEvent): void {
   const url = new URL(e.request.url);
 
+  /* #868 follow-up: the sentinel frame reaches the engine through more than
+     one route (the decoded path, the navh handle form and the prel form's
+     opaque path), and those routes serve the document from different
+     branches. Log the entry once so an export says which one was taken,
+     instead of leaving a 200 with no row to explain it. */
+  if (url.pathname.includes("bscframe")) {
+    DIAG.stage(DIAG.trace(e.resultingClientId || e.clientId), "REQUEST_INTERCEPTED", {
+      url: e.request.url,
+      message:
+        "bscframe sentinel request entered: mode=" + e.request.mode +
+        " dest=" + e.request.destination +
+        " referer=" + (e.request.referrer ? "yes" : "no") +
+        " prel=" + (url.pathname.includes(NAVP) ? "yes" : "no") +
+        " navh=" + (url.pathname.startsWith(NAVH) ? "yes" : "no"),
+      category: "CHALLENGE",
+    });
+  }
+
   if (url.pathname === NAVSET_PATH) {
     e.respondWith(navsetRedirect(e, url));
     return;
