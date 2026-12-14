@@ -286,6 +286,12 @@ export function effectiveEpoxyIdentity(): number {
   return epoxyVoiceFallbackArmed ? 0 : epoxyIdentityVoice ?? 0;
 }
 
+export function epoxyVoiceDefaultForUserAgent(ua: string): number {
+  if (/Firefox\//.test(ua)) return 2;
+  if (/(?:Chrome|Chromium|Edg|OPR)\//.test(ua)) return 1;
+  return 0;
+}
+
 export function setEpoxyIdentityVoice(v: number | null): void {
   const next = v === 0 || v === 1 || v === 2 ? v : null;
   if (next === epoxyIdentityVoice) return;
