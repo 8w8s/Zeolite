@@ -15,7 +15,11 @@ const MEMO_TTL_MS = 30_000;
 const MEMO_ENTRY_MAX = 512 * 1024;
 const MEMO_TOTAL_MAX = 24 * 1024 * 1024;
 const MEMO_ENTRIES_MAX = 512;
-const MEMO_DESTS = new Set(["script", "style"]);
+const MEMO_DESTS = new Set(["script", "style", "font"]);
+// A content-hashed name that calls itself immutable cannot change under that
+// URL, so the 30 s window is the wrong bound for it.
+const MEMO_IMMUTABLE_TTL_MS = 30 * 60_000;
+const HASHED_PATH = /[.\-_][0-9a-f]{8,}(?:[.\-_]|$)/i;
 
 type MemoEntry = { exp: number; body: Uint8Array; headers: Headers };
 const memoTable = new Map<string, MemoEntry>();
@@ -37,6 +41,16 @@ function memoMaxAge(headers: Headers): number {
   const m = /(?:^|[,\s])max-age=(\d+)/.exec(cc);
   if (m) return Math.min(Number(m[1]) * 1000, MEMO_TTL_MS);
   return MEMO_TTL_MS;
+}
+
+function memoImmutableTtl(req: Request, headers: Headers): number {
+  const cc = (headers.get("cache-control") ?? "").toLowerCase();
+  if (!/\bimmutable\b/.test(cc) || /\bno-store\b|\bno-cache\b/.test(cc)) return 0;
+  let path = req.url;
+  try { path = new URL(req.url).pathname; } catch { return 0; }
+  if (!HASHED_PATH.test(path)) return 0;
+  const m = /(?:^|[,\s])max-age=(\d+)/.exec(cc);
+  return m ? Math.min(Number(m[1]) * 1000, MEMO_IMMUTABLE_TTL_MS) : MEMO_IMMUTABLE_TTL_MS;
 }
 
 function memoHeaders(h: Headers): Headers {
@@ -103,7 +117,7 @@ export function memoRemember(req: Request, resp: Response, clientId?: string): v
   const cc = (resp.headers.get("cache-control") ?? "").toLowerCase();
   if (/\bno-store\b|\bno-cache\b|\bprivate\b/.test(cc)) return;
   if (resp.headers.has("set-cookie")) return;
-  const ttl = memoMaxAge(resp.headers);
+  const ttl = memoImmutableTtl(req, resp.headers) || memoMaxAge(resp.headers);
   if (ttl < 5_000) return;
   const declared = Number(resp.headers.get("content-length") ?? "");
   if (Number.isFinite(declared) && declared > MEMO_ENTRY_MAX) return;
