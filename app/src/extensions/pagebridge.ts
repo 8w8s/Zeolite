@@ -172,10 +172,63 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
       );
     };
   }
+  /* #560: events reach the page over one long-lived port. The page names
+     the event it listens to and the engine subscribes then, so a page that
+     touches no listener costs nothing and background hooks stay off. */
+  var ZL_EV_PORT = null;
+  var ZL_EV_QUEUE = [];
+  function evSend(msg) {
+    if (ZL_EV_PORT) {
+      try { ZL_EV_PORT.postMessage(msg); return; } catch (ignored) {}
+    }
+    ZL_EV_QUEUE.push(msg);
+  }
+  function evDispatch(key, args) {
+    if (!browser.__zlEvents || !browser.__zlEvents[key]) return;
+    var ls = browser.__zlEvents[key];
+    for (var i = 0; i < ls.length; i++) {
+      try { ls[i].apply(null, args); } catch (ignored) {}
+    }
+  }
+  function evOpen() {
+    var c = ctl();
+    if (!c) return false;
+    var mc = new MessageChannel();
+    mc.port1.onmessage = function (ev) {
+      var d = ev.data || {};
+      if (typeof d.ev !== "string") return;
+      evDispatch(d.ev, Array.isArray(d.args) ? d.args : []);
+    };
+    if (mc.port1.start) mc.port1.start();
+    try {
+      c.postMessage({ type: "zl:extPage", extId: cfg.ext, msg: { events: 1 } }, [mc.port2]);
+    } catch (ignored) {
+      try { mc.port1.close(); } catch (ignored2) {}
+      return false;
+    }
+    ZL_EV_PORT = mc.port1;
+    var q = ZL_EV_QUEUE;
+    ZL_EV_QUEUE = [];
+    for (var j = 0; j < q.length; j++) {
+      try { ZL_EV_PORT.postMessage(q[j]); } catch (ignored) {}
+    }
+    return true;
+  }
+  var ZL_EV_TRIES = 0;
+  (function evBoot() {
+    if (evOpen()) return;
+    if (ZL_EV_TRIES++ > 40) return;
+    setTimeout(evBoot, 50);
+  })();
+  if (window && typeof window.addEventListener === "function") {
+    window.addEventListener("pagehide", function () {
+      try { if (ZL_EV_PORT) ZL_EV_PORT.postMessage({ t: "bye" }); } catch (ignored) {}
+    });
+  }
   /* #560: an MV3 bundle reads chrome.tabs and chrome.runtime.onMessage
      at module scope, so a missing namespace is a blank page. Every
-     engine namespace answers from here, and events stay inert stubs
-     until event delivery exists; the trio below is the common case. */
+     engine namespace answers from here; the events below ride the page
+     event channel, subscribed on first listener. */
   var ZL_EVENT_NAMES = {
     runtime: ["onMessage", "onConnect", "onInstalled", "onStartup", "onSuspend"],
     tabs: ["onCreated", "onUpdated", "onActivated", "onRemoved"],
@@ -193,6 +246,7 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
       hasListener: function (l) { return ls.indexOf(l) !== -1; },
       hasListeners: function () { return ls.length > 0; }
     };
+    evSend({ t: "sub", ev: key });
     return ZL_EVENT_STUBS[key];
   }
   for (var ens in ZL_EVENT_NAMES) {
