@@ -19,7 +19,7 @@ const MEMO_DESTS = new Set(["script", "style", "font"]);
 // A content-hashed name that calls itself immutable cannot change under that
 // URL, so the 30 s window is the wrong bound for it.
 const MEMO_IMMUTABLE_TTL_MS = 30 * 60_000;
-const HASHED_PATH = /[.\-_][0-9a-f]{8,}(?:[.\-_]|$)/i;
+const HASHED_PATH = /[.\-_\/][0-9a-f]{8,}(?:[.\-_]|$)/i;
 
 type MemoEntry = { exp: number; body: Uint8Array; headers: Headers };
 const memoTable = new Map<string, MemoEntry>();
