@@ -1,5 +1,6 @@
 import { normalizeWispUrl, primaryWispUrl } from "./config";
 import { DIAG } from "./diag";
+import { registerHints } from "./wisp-hints";
 
 export type WispAuthOutcome = "auth-required" | "invalid-credential" | "auth-unsupported";
 
@@ -24,6 +25,7 @@ const CLOSE_AUTH_REQUIRED = 0xc2;
 const HANDSHAKE_TIMEOUT_MS = 10000;
 
 const EXT_NATIVE = 0x48;
+const EXT_HINTS = 0x49;
 export const MENURA_SUBPROTOCOL = "wisp+menura";
 
 export const WISP_GRANT_PACKETS = 0x10000;
@@ -408,9 +410,15 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
 
     private withMenura(frame: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
       if (!this.menura || this.menuraSeen) return frame;
-      const out = appendNativeExtension(frame);
-      if (out) this.menuraSeen = true;
-      return out ?? frame;
+      const native = appendNativeExtension(frame);
+      const both = native ? appendExtension(native, EXT_HINTS) : null;
+      if (both) this.menuraSeen = true;
+      return both ?? frame;
+    }
+
+    // Hints skip the send override: it holds frames until auth is done.
+    private hint(frame: Uint8Array): void {
+      super.send(frame as unknown as BufferSource);
     }
 
     private onMenuraMessage(ev: MessageEvent): void {
@@ -420,6 +428,7 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
       const exts = infoExtensions(bytes);
       if (!exts) return;
       lastRelayExts = exts.map(([id]) => id);
+      registerHints({ send: (frame: Uint8Array) => this.hint(frame) }, lastRelayExts);
       DIAG.emit({
         category: "TRANSPORT",
         severity: "info",

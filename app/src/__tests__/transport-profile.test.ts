@@ -93,7 +93,7 @@ describe("transport profile", () => {
     expect(appendNativeExtension(new Uint8Array([0x01, 0, 0, 0, 0, 0, 0, 0]))).toBeNull();
   });
 
-  it("offers wisp+menura and announces NATIVE once when the profile is menura", () => {
+  it("offers wisp+menura and announces NATIVE and HINTS once when the profile is menura", () => {
     setPrimaryWispOverride("ws://127.0.0.1:6002/wisp/");
     setTransportProfile("menura");
     configureTransportNegotiation("menura");
@@ -103,8 +103,9 @@ describe("transport profile", () => {
     sock.send(infoFrame([]));
     expect(sent.length).toBe(1);
     const first = sent[0] as Uint8Array;
-    expect(first.length).toBe(12);
+    expect(first.length).toBe(17);
     expect(first[7]).toBe(0x48);
+    expect(first[12]).toBe(0x49);
     sock.send(infoFrame([]));
     expect((sent[1] as Uint8Array).length).toBe(7);
   });
