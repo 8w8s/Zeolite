@@ -756,3 +756,24 @@ Import map awareness (#554) has two seams with honest limits:
 - Bare specifier resolution in page scripts (not workers) is
   native: the browser resolves them against the REWRITTEN map
   the rewriter served inline.
+
+## Raw-frame parent postMessage seam (#843 gsign)
+
+`raw-frame-identity "on"` (accounts.google.com only) keeps
+`iframe.contentWindow` and `window.parent` real so page identity checks
+hold, and `patchRawChildPm` repairs the parent to child direction. The
+child to parent direction stayed native until this seam: a raw realm
+computes its targetOrigin from the virtual location
+(`https://accounts.google.com`), the real ancestor origin is the engine
+origin, and Chromium drops the post silently. The BotGuard frame
+(`/_/bscframe`) handshake is exactly that post. The frame loads, its
+ready message never lands, the identifier page retires it and mints a
+fresh one about every 450 ms (three `/_/bscframe` 302+200 pairs inside
+0.9 s, then the `rrk=46` refusal with no `/js/bg`, `gen204` or
+challenge request ever following), so the VM program is never delivered.
+`patchParentPm` repairs the slot on the real ancestor objects (`parent`
+and `top` while same origin), gated on the receiver's own `__zlVO` so
+cross-site posts still drop, and never redefines `window.parent` itself
+([LegacyUnforgeable] in Chromium, the #714 trap). Live acceptance is
+unproven: the seam needs one operator rerun showing the frame handshake
+completing and the attestation token present.
