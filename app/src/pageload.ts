@@ -46,6 +46,43 @@ export const ANCHOR_DL_WATCHER =
   '}catch(e){}}' +
   'document.addEventListener("click",h,true)})();';
 
+/* #877: the sign-in document reports what its own JavaScript can see. An
+   export carries the request headers but never navigator, screen or client
+   hints, so a document whose identity contradicts its own headers reads as
+   clean on the wire and is still refused. One control message per document,
+   no reply, no engine state. */
+const ENV_PROBE_HOST = "accounts.google.com";
+
+export const ENV_PROBE_JS =
+  "(function(w){" +
+  "try{" +
+  "var n=w.navigator||{},s=w.screen||{},l=w.location||{},d=w.document||{};" +
+  "var p={ua:String(n.userAgent||''),plat:String(n.platform||''),wd:n.webdriver===true," +
+  "lang:String(n.language||''),langs:Array.isArray(n.languages)?n.languages.join(','):''," +
+  "hc:Number(n.hardwareConcurrency||0),dm:Number(n.deviceMemory||0)," +
+  "scr:Number(s.width||0)+'x'+Number(s.height||0)+'@'+Number(s.colorDepth||0)," +
+  "avail:Number(s.availWidth||0)+'x'+Number(s.availHeight||0),dpr:Number(w.devicePixelRatio||0)," +
+  "tzo:String(new Date().getTimezoneOffset())," +
+  "plug:Number((n.plugins&&n.plugins.length)||0),mime:Number((n.mimeTypes&&n.mimeTypes.length)||0)," +
+  "pdf:n.pdfViewerEnabled===true,ck:n.cookieEnabled===true,coi:w.crossOriginIsolated===true," +
+  "chrome:typeof w.chrome==='object'&&w.chrome!==null,zl:typeof w.__ZL==='object'&&w.__ZL!==null," +
+  "org:String(l.origin||''),host:String(l.host||''),ref:String(d.referrer||'')};" +
+  "try{var tz=new Intl.DateTimeFormat().resolvedOptions().timeZone;if(tz)p.tzn=String(tz);}catch(e){}" +
+  "try{var u=n.userAgentData;if(u&&u.brands){p.br=u.brands.map(function(b){return b.brand+'/'+b.version;}).join(',');p.uap=String(u.platform||'');p.mob=u.mobile===true;}}catch(e){}" +
+  "var c=n.serviceWorker&&n.serviceWorker.controller;" +
+  "if(!c||typeof c.postMessage!=='function')return;" +
+  "var sent=false;" +
+  "var send=function(){if(sent)return;sent=true;try{c.postMessage({type:'zl:envProbe',env:p});}catch(e){}};" +
+  "if(typeof w.setTimeout==='function')w.setTimeout(send,1200);" +
+  "try{" +
+  "var uad=n.userAgentData;" +
+  "if(uad&&typeof uad.getHighEntropyValues==='function'){" +
+  "uad.getHighEntropyValues(['platformVersion','architecture','bitness','model','uaFullVersion','wow64']).then(function(hv){if(hv&&typeof hv==='object')p.he=hv;send();},function(){send();});" +
+  "}else{send();}" +
+  "}catch(e){send();}" +
+  "}catch(e){}" +
+  "})(window);";
+
 export function bscframeDoc(dest: string): boolean {
   try {
     return new URL(dest).pathname === "/_/bscframe";
@@ -59,6 +96,12 @@ export function initScript(dest: string, fpScript: string | null, locationOrigin
   let hash = "";
   try {
     hash = new URL(dest).hash;
+  } catch {
+  }
+
+  let envProbe = false;
+  try {
+    envProbe = new URL(dest).host === ENV_PROBE_HOST;
   } catch {
   }
 
@@ -111,6 +154,7 @@ export function initScript(dest: string, fpScript: string | null, locationOrigin
     `<script>${SPA404_WATCHER}</script>` +
     `<script>${BLOCKED_NOTICE_WATCHER}</script>` +
     `<script>${ANCHOR_DL_WATCHER}</script>` +
+    (envProbe ? `<script>${ENV_PROBE_JS}</script>` : "") +
     (fpScript ? `<script>${fpScript}</script>` : "")
   );
 }
