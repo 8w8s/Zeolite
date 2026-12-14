@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyVloc } from "../bootstrap/vloc";
-import { applyEmbedSync, softNavUrl, markNavReplace, takeNavReplace, railStarved, railWatchKey, railNext, type RailTries } from "../bootstrap/embedsync";
+import { applyEmbedSync, softNavUrl, markNavReplace, takeNavReplace, railShape, railStarved, railWatchKey, railNext, type RailTries } from "../bootstrap/embedsync";
 import { applyNavGuard } from "../bootstrap/navguard";
 import { PAGE_MESSAGES } from "../cpgate";
 
@@ -356,14 +356,18 @@ describe("replace navigations keep the shell stack honest (#866)", () => {
 
 
 
-function railDoc(items: number, opts: { flexy?: boolean } = {}) {
+function railDoc(items: number, opts: { flexy?: boolean; heights?: number[] } = {}) {
   const flexy = opts.flexy !== false;
+  const els = Array.from({ length: items }, (_v, i) => {
+    const h = opts.heights ? opts.heights[i] : undefined;
+    return h === undefined ? {} : { getBoundingClientRect: () => ({ height: h }) };
+  });
   return {
     querySelector(sel: string): unknown {
       return sel === "ytd-watch-flexy" && flexy ? {} : null;
     },
-    querySelectorAll(sel: string): { length: number } {
-      return { length: sel === "" ? 0 : items };
+    querySelectorAll(sel: string): ArrayLike<unknown> {
+      return sel === "" ? [] : els;
     },
   };
 }
@@ -416,6 +420,14 @@ describe("a starved watch rail is redone as a document load (#867)", () => {
     expect(railStarved(undefined)).toBe(false);
   });
 
+  it("counts an item that takes no space as starved, not as drawn (#871)", () => {
+    expect(railShape(railDoc(3, { heights: [180, 0, 0] }))).toMatchObject({ flexy: true, items: 3, visible: 1 });
+    expect(railStarved(railDoc(3, { heights: [180, 0, 0] }))).toBe(false);
+    expect(railShape(railDoc(3, { heights: [0, 0, 0] })).visible).toBe(0);
+    expect(railStarved(railDoc(3, { heights: [0, 0, 0] }))).toBe(true);
+    expect(railShape(railDoc(2)).visible).toBe(2);
+  });
+
   it("keys on the video id, so a rewritten query string cannot disarm it", () => {
     expect(railWatchKey(WATCH)).toBe(WATCH_KEY);
     expect(railWatchKey(WATCH + "&list=RDUzOQYMdr7Zk&start_radio=1&pp=ygUJ")).toBe(WATCH_KEY);
@@ -441,7 +453,9 @@ describe("a starved watch rail is redone as a document load (#867)", () => {
     expect(store.has("zl:railfix")).toBe(false);
     await vi.advanceTimersByTimeAsync(5_000);
     expect(count()).toBe(0);
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(count()).toBe(0);
+    await vi.advanceTimersByTimeAsync(8_000);
     expect(count()).toBe(1);
     expect(railTries(store)).toEqual({ k: WATCH_KEY, n: 1, t: expect.any(Number) });
     expect(takeNavReplace(w)).toBe(true);
@@ -466,7 +480,7 @@ describe("a starved watch rail is redone as a document load (#867)", () => {
   it("lets a reloaded document look once more, then stops", async () => {
     vi.useFakeTimers();
     const again = await armed(WATCH, railDoc(0), { seed: seedRail(1, 30_000) });
-    await vi.advanceTimersByTimeAsync(11_000);
+    await vi.advanceTimersByTimeAsync(18_000);
     expect(again.count()).toBe(1);
     expect(railTries(again.store)).toEqual({ k: WATCH_KEY, n: 2, t: expect.any(Number) });
     const done = await armed(WATCH, railDoc(0), { seed: seedRail(2, 0) });
@@ -477,7 +491,7 @@ describe("a starved watch rail is redone as a document load (#867)", () => {
   it("treats a record older than an episode as fresh, so a retry after a while still works", async () => {
     vi.useFakeTimers();
     const { store, count } = await armed(WATCH, railDoc(0), { seed: seedRail(2, 200_000) });
-    await vi.advanceTimersByTimeAsync(11_000);
+    await vi.advanceTimersByTimeAsync(18_000);
     expect(count()).toBe(1);
     expect(railTries(store)).toEqual({ k: WATCH_KEY, n: 1, t: expect.any(Number) });
   });
