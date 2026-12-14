@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyVloc } from "../bootstrap/vloc";
-import { applyEmbedSync, softNavUrl } from "../bootstrap/embedsync";
+import { applyEmbedSync, softNavUrl, markNavReplace, takeNavReplace } from "../bootstrap/embedsync";
 import { applyNavGuard } from "../bootstrap/navguard";
 import { PAGE_MESSAGES } from "../cpgate";
 
 const ENGINE = "https://engine.host";
 const ENTRY = "/j/abc123";
 
-function makeWin(href: string) {
+function makeWin(href: string, ss?: unknown) {
   const state = { href };
   const nat = {
     get href() {
@@ -50,6 +50,7 @@ function makeWin(href: string) {
     },
     document: { title: "Example Domain" },
   };
+  if (ss) w.sessionStorage = ss;
   return {
     w,
     state,
@@ -261,5 +262,94 @@ describe("soft navigation through the Navigation API (#866)", () => {
     expect(softNavUrl("https://other.host/x", base, ENGINE)).toBeNull();
     expect(softNavUrl("", base, ENGINE)).toBeNull();
     expect(softNavUrl(ENGINE + "/search?q=1#h", base, ENGINE)).toBe(base + "/search?q=1#h");
+  });
+});
+
+function fakeStorage(map: Map<string, string>) {
+  return {
+    getItem: (k: string): string | null => map.get(k) ?? null,
+    setItem: (k: string, v: string): void => {
+      map.set(k, v);
+    },
+    removeItem: (k: string): void => {
+      map.delete(k);
+    },
+  };
+}
+
+describe("replace navigations keep the shell stack honest (#866)", () => {
+  it("carries replace:true on the first emit of a document that replaced the last one", async () => {
+    const store = new Map<string, string>();
+    const ss = fakeStorage(store);
+    markNavReplace({ sessionStorage: ss }, true);
+    const { w } = makeWin(ENGINE + "/?themeRefresh=1", ss);
+    const parent = { postMessage: vi.fn() };
+    w.parent = parent;
+    const { calls } = stubController();
+    applyEmbedSync(w);
+    const port2 = (calls[0][1] as Array<{ postMessage: (m: unknown) => void }>)[0];
+    port2.postMessage({ ok: true, origin: "https://app.example", url: "https://site.example/?themeRefresh=1" });
+    await tick();
+    expect(parent.postMessage).toHaveBeenCalledWith(
+      {
+        lb: "nav",
+        data: {
+          url: "https://site.example/?themeRefresh=1",
+          title: "Example Domain",
+          clientId: "",
+          favicon: "",
+          replace: true,
+        },
+      },
+      "https://app.example",
+    );
+  });
+
+  it("tags a same-document replace move as replace", async () => {
+    const store = new Map<string, string>();
+    const ss = fakeStorage(store);
+    const listeners: Record<string, Array<(e?: unknown) => void>> = {};
+    const nav = {
+      currentEntry: { url: ENGINE + "/" },
+      addEventListener(t: string, fn: (e?: unknown) => void) {
+        (listeners[t] ?? (listeners[t] = [])).push(fn);
+      },
+    };
+    const { w } = makeWin(ENGINE + "/", ss);
+    w.navigation = nav;
+    const parent = { postMessage: vi.fn() };
+    w.parent = parent;
+    const { calls } = stubController();
+    applyEmbedSync(w);
+    const port2 = (calls[0][1] as Array<{ postMessage: (m: unknown) => void }>)[0];
+    port2.postMessage({ ok: true, origin: "https://app.example", url: "https://site.example/" });
+    await tick();
+    for (const fn of listeners["navigate"] ?? [])
+      fn({ navigationType: "replace", destination: { url: ENGINE + "/?themeRefresh=1" } });
+    nav.currentEntry.url = ENGINE + "/?themeRefresh=1";
+    for (const fn of listeners["currententrychange"] ?? []) fn();
+    const last = parent.postMessage.mock.lastCall?.[0] as { lb: string; data: { url: string; replace?: boolean } };
+    expect(last.lb).toBe("nav");
+    expect(last.data.url).toBe("https://site.example/?themeRefresh=1");
+    expect(last.data.replace).toBe(true);
+  });
+
+  it("spends the marker once and lets a push clear it", () => {
+    const store = new Map<string, string>();
+    const ss = fakeStorage(store);
+    const w = { sessionStorage: ss };
+    markNavReplace(w, true);
+    expect(takeNavReplace(w)).toBe(true);
+    expect(takeNavReplace(w)).toBe(false);
+    markNavReplace(w, true);
+    markNavReplace(w, false);
+    expect(takeNavReplace(w)).toBe(false);
+  });
+
+  it("leaves a stale marker unusable", () => {
+    const store = new Map<string, string>();
+    const ss = fakeStorage(store);
+    ss.setItem("zl:navreplace", String(Date.now() - 60_000));
+    expect(takeNavReplace({ sessionStorage: ss })).toBe(false);
   });
 });
