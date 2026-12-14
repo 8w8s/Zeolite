@@ -388,3 +388,16 @@ export function allowPageError(clientId: string): boolean {
   if (pageErrors.size > EVENT_LIMIT) pageErrors.delete(pageErrors.keys().next().value!);
   return n <= PAGE_ERROR_BUDGET;
 }
+
+const ENV_PROBE_BUDGET = 4;
+const envProbes = new Map<string, number>();
+
+/* #877: per-client budget for the sign-in environment report. Four rows
+   cover a flow (identifier, rejected, a reload); a page that reloads in a
+   loop cannot flood the ring. */
+export function allowEnvProbe(clientId: string): boolean {
+  const n = (envProbes.get(clientId) ?? 0) + 1;
+  envProbes.set(clientId, n);
+  if (envProbes.size > EVENT_LIMIT) envProbes.delete(envProbes.keys().next().value!);
+  return n <= ENV_PROBE_BUDGET;
+}
