@@ -39,7 +39,8 @@ enum St {
 }
 
 const BLOCKABLE: &[&str] = &[
-    "script", "img", "iframe", "link", "source", "video", "audio", "embed", "track", "object",
+    "script", "img", "iframe", "frame", "link", "source", "video", "audio", "embed", "track",
+    "object",
 ];
 
 pub struct Rewriter {
@@ -3599,6 +3600,22 @@ document.write('<script src=x></script>');
             format!("{}{}{}{}", a, b, c, r.finish())
         };
         assert_eq!(chunked, one_shot);
+    }
+
+    #[test]
+    fn frameset_frame_src_routes_like_iframe_src() {
+        let route = |html: &str| {
+            let mut r = Rewriter::new(cfg());
+            r.set_base("https://example.com/dir/page.html");
+            let out = format!("{}{}", r.process(html), r.finish());
+            decoded_attr(&out, "src")
+        };
+        let want = route("<iframe src=\"menu.html\"></iframe>");
+        assert_ne!(want, "menu.html", "iframe src must be routed");
+        assert_eq!(
+            route("<frameset><frame src=\"menu.html\"></frameset>"),
+            want
+        );
     }
 
     #[test]
