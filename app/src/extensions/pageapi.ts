@@ -13,6 +13,7 @@ export const PAGE_APIS = new Set([
   "action",
   "browserAction",
   "pageAction",
+  "tabs",
 
   "devtools",
 ]);
@@ -45,6 +46,9 @@ export function pageCallList(rec: ExtensionRecord, isDevtoolsPage = false): stri
   for (const ns of ["contextMenus", "menus"]) {
     for (const op of ["create", "update", "remove", "removeAll"]) calls.push(ns + "." + op);
   }
+
+  /* Popups drive the shell over tabs: query, get, message, create. */
+  for (const op of ["query", "get", "sendMessage", "create"]) calls.push("tabs." + op);
 
   const actionKindOf = rec.action?.kind;
   if (actionKindOf === "page_action") {
