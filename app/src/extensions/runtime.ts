@@ -694,15 +694,6 @@ export function buildApi(
     remove: (ids: number | number[]) => TABS.remove(Array.isArray(ids) ? ids : [ids]),
     sendMessage: (tabId: number, msg: unknown, options?: { frameId?: number }) =>
       TABS.sendMessage(ext, tabId, msg, options),
-    reload: (tabId?: number | null) => {
-      TABS.nav("reload", tabId ?? null);
-    },
-    goBack: (tabId?: number | null) => {
-      TABS.nav("back", tabId ?? null);
-    },
-    goForward: (tabId?: number | null) => {
-      TABS.nav("forward", tabId ?? null);
-    },
     TAB_ID_NONE: -1,
 
     duplicate: (tabId: number, props?: { index?: number; active?: boolean }) => {
