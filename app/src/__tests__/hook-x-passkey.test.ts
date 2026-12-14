@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseKdl } from "../kdl";
+import { isEngineAsset } from "../codec";
 import { rulesFromNodes, ruleFor } from "../siteconfig";
 
 const SRC = readFileSync(join(__dirname, "../../public/hooks/x-passkey.js"), "utf8");
@@ -45,5 +46,12 @@ describe("x.com passkey hook", () => {
     const rules = rulesFromNodes(parseKdl(readFileSync(join(__dirname, "../../public/siteconfig.kdl"), "utf8")));
     expect(ruleFor(rules, "https://x.com/i/flow/login").inject).toEqual(["/hooks/x-passkey.js"]);
     expect(ruleFor(rules, "https://example.com/").inject ?? []).toEqual([]);
+  });
+  it("every injected hook path is an engine asset, so the SW never recovers it against the site origin (#856)", () => {
+    const rules = rulesFromNodes(parseKdl(readFileSync(join(__dirname, "../../public/siteconfig.kdl"), "utf8")));
+    const paths = new Set<string>();
+    for (const r of Object.values(rules)) for (const p of r.inject ?? []) paths.add(p);
+    expect(paths.size).toBeGreaterThan(0);
+    for (const p of paths) expect(isEngineAsset(p)).toBe(true);
   });
 });
