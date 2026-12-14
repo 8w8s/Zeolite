@@ -98,9 +98,9 @@ export async function handleExtPageCall(
   }
   const path = rawPath as string[];
   const args = Array.isArray(call.args) ? call.args : [];
-  if (!PAGE_APIS.has(path[0] ?? "")) {
-    return { ok: false, error: "api not available to extension pages: " + path[0] };
-  }
+  /* 2026-12-14: pages reach every engine namespace, not a curated few.
+     The path is resolved against the live api object below, so a name the
+     engine does not implement answers "no such api" and nothing more. */
   for (const seg of path) {
     if (seg.startsWith("on")) {
       return { ok: false, error: "events are not delivered to extension pages" };
