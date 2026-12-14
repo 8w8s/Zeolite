@@ -1481,7 +1481,7 @@ case "zl:tracing":
       const clientId = msg.clientId === undefined ? undefined : String(msg.clientId).slice(0, 256);
       const scoped = clientId === undefined ? null : netLogSince(0, clientId);
       reply({ entries: netLogSince(since, clientId), lastSeq: netLogCursor(), generation: netLogGeneration(), clientId: clientId ?? null,
-          version: ZEOLITE_VERSION, stats: scoped === null ? { ...transitStats(), adaptive: adaptiveEvidenceSnapshot(), locationTarget: locationTargetSnapshot() } : {
+          version: ZEOLITE_VERSION, cacheReasons: cacheReasonsSnapshot(), stats: scoped === null ? { ...transitStats(), adaptive: adaptiveEvidenceSnapshot(), locationTarget: locationTargetSnapshot() } : {
             native: scoped.filter(x => x.transport === "NativeTransit").length,
             fallback: scoped.filter(x => x.transport === "RewriteFallback").length,
             fallbacks: scoped.filter(x => x.fallbackReason).map(x => ({ ts: x.ts, url: x.dest, reason: x.fallbackReason, traceId: x.traceId })),
