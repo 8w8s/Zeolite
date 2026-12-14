@@ -543,7 +543,10 @@ async function wispFetch(dest: string, init?: RequestInit, traceId?: string, opt
         finishWispMetric(started, succeeded);
       }
     } catch (err) {
-      if (!isConnectClassError(deliveryCause(err)) && !(deliveryCause(err) instanceof WispStallError)) throw err;
+      if (!isConnectClassError(deliveryCause(err)) && !(deliveryCause(err) instanceof WispStallError)) {
+        reportUnretriedFailure(err, dest);
+        throw err;
+      }
 
       if (opts?.isolated) {
         scheduleCurlResetWhenIdle(curlGen);
@@ -632,6 +635,22 @@ async function wispFetch(dest: string, init?: RequestInit, traceId?: string, opt
   }
 }
 
+// A transport failure the engine declines to retry used to leave no row at all: the page
+// saw status=0 and the export explained nothing (x.com, 2026-12-14). Name the decision
+// and the state it saw, and keep page aborts quiet.
+function reportUnretriedFailure(err: unknown, dest: string): void {
+  const cause = deliveryCause(err);
+  if (cause instanceof Error && cause.name === "AbortError") return;
+  DIAG.emit({
+    category: "TRANSPORT",
+    severity: "warning",
+    stage: "UPSTREAM_REQUEST",
+    message: "transport failure not retried: not a connection-class failure",
+    technicalReason: String(err) + " | delivery=" + deliveryState(err) + " | class=socket-unknown",
+    url: dest,
+  });
+}
+
 export const wispTransport: Transport = {
   fetch: wispFetch,
   ready: ensureCurl,
@@ -684,7 +703,10 @@ export async function altWispFetch(dest: string, init?: RequestInit, traceId?: s
     try {
       return await fetchWithDeadline(zlAltFetch, dest, init, "wisp-route", traceId);
     } catch (err) {
-      if (!isConnectClassError(deliveryCause(err)) && !(deliveryCause(err) instanceof WispStallError)) throw err;
+      if (!isConnectClassError(deliveryCause(err)) && !(deliveryCause(err) instanceof WispStallError)) {
+        reportUnretriedFailure(err, dest);
+        throw err;
+      }
       if (!retryable(init, err)) {
         DIAG.emit({
           category: "TRANSPORT",
