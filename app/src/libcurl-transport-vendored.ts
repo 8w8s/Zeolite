@@ -639,6 +639,7 @@ async function getClient(cfg: { websocket: string }): Promise<LibcurlClientLike>
 }
 
 import { setTransportState, transportState } from "./transport-lifecycle";
+import { beforeDispatchFailure } from "./delivery";
 import { decodeTransportResponse, stripDecodedFraming } from "./transport-body";
 
 const CONNECT_CLASS_RE =
@@ -979,6 +980,23 @@ interface WatcherGlobal {
 
 const WATCH_FLAG = "__zlWispWatch";
 const liveWisp = new Set<WebSocket>();
+
+let wispOpened = 0;
+
+export interface WispDispatchEvidence {
+
+  live: number;
+
+  opened: number;
+}
+
+export function wispDispatchEvidence(): WispDispatchEvidence {
+  return { live: liveWisp.size, opened: wispOpened };
+}
+
+export function provableNonDispatch(before: WispDispatchEvidence, after: WispDispatchEvidence): boolean {
+  return before.live === 0 && after.opened === before.opened && after.live === 0;
+}
 let lastCfg: { websocket: string } | null = null;
 let reconnectAttempt = 0;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1008,6 +1026,7 @@ export function installWispWatcher(g: WatcherGlobal = globalThis as WatcherGloba
         if (!wisp || target.origin !== wisp.origin || target.pathname !== wisp.pathname) return;
         liveWisp.add(this);
         this.addEventListener("open", () => {
+          wispOpened++;
           reconnectAttempt = 0; // healthy again: backoff restarts from 1s
           setTransportState("connected", "wisp socket open");
         });
@@ -1159,8 +1178,17 @@ export async function fetch(url: string, init?: RequestInit): Promise<Response> 
     });
   }
   const signal = init?.signal ?? undefined;
-  const res = await libcurlRequest(c, new URL(url), method, init?.body ?? null, headers, signal);
-  return libcurlResponse(res);
+  const evidenceBefore = wispDispatchEvidence();
+  try {
+    const res = await libcurlRequest(c, new URL(url), method, init?.body ?? null, headers, signal);
+    return libcurlResponse(res);
+  } catch (err) {
+
+    if (isConnectClassError(err) && provableNonDispatch(evidenceBefore, wispDispatchEvidence())) {
+      throw beforeDispatchFailure("wisp", err);
+    }
+    throw err;
+  }
 }
 
 export interface WsHandlers {
