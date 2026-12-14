@@ -704,7 +704,7 @@ function buildExportAllKdl(): string {
   return lines.join("\n");
 }
 
-allKdlExport.addEventListener("click", () => {
+function saveExportAllKdl(): void {
   const url = URL.createObjectURL(new Blob([buildExportAllKdl()], { type: "text/plain;charset=utf-8" }));
   const a = document.createElement("a");
   a.href = url;
@@ -715,7 +715,30 @@ allKdlExport.addEventListener("click", () => {
   setTimeout(() => URL.revokeObjectURL(url), 0);
   allKdlStatus.textContent = lastDoctor
     ? "Exported netlog, tracing, diagnostics and doctor (" + entries.length + " requests)."
-    : "Exported netlog, tracing, diagnostics (" + entries.length + " requests; doctor not run yet).";
+    : "Exported netlog, tracing, diagnostics (" + entries.length + " requests; doctor did not answer).";
+}
+
+let allKdlPending = false;
+allKdlExport.addEventListener("click", () => {
+  /* The doctor section belongs to this document, so an export never ships an
+     empty one: when the Doctor panel has not run yet, ask the worker first
+     and fall back to a plain export if it stays quiet. */
+  if (lastDoctor) {
+    saveExportAllKdl();
+    return;
+  }
+  if (allKdlPending) return;
+  allKdlPending = true;
+  allKdlStatus.textContent = "Collecting the Doctor report...";
+  doctorRequest(false, () => {
+    allKdlPending = false;
+    saveExportAllKdl();
+  });
+  setTimeout(() => {
+    if (!allKdlPending) return;
+    allKdlPending = false;
+    saveExportAllKdl();
+  }, 6000);
 });
 
 interface DomNode {
