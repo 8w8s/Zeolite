@@ -57,7 +57,7 @@ export const ENV_PROBE_JS =
   "(function(w){" +
   "try{" +
   "var n=w.navigator||{},s=w.screen||{},l=w.location||{},d=w.document||{};" +
-  "var p={ua:String(n.userAgent||''),plat:String(n.platform||''),wd:n.webdriver===true," +
+  "var p={st:1,ua:String(n.userAgent||''),plat:String(n.platform||''),wd:n.webdriver===true," +
   "lang:String(n.language||''),langs:Array.isArray(n.languages)?n.languages.join(','):''," +
   "hc:Number(n.hardwareConcurrency||0),dm:Number(n.deviceMemory||0)," +
   "scr:Number(s.width||0)+'x'+Number(s.height||0)+'@'+Number(s.colorDepth||0)," +
@@ -69,11 +69,15 @@ export const ENV_PROBE_JS =
   "org:String(l.origin||''),host:String(l.host||''),ref:String(d.referrer||'')};" +
   "try{var tz=new Intl.DateTimeFormat().resolvedOptions().timeZone;if(tz)p.tzn=String(tz);}catch(e){}" +
   "try{var u=n.userAgentData;if(u&&u.brands){p.br=u.brands.map(function(b){return b.brand+'/'+b.version;}).join(',');p.uap=String(u.platform||'');p.mob=u.mobile===true;}}catch(e){}" +
-  "var c=n.serviceWorker&&n.serviceWorker.controller;" +
-  "if(!c||typeof c.postMessage!=='function')return;" +
-  "var sent=false;" +
-  "var send=function(){if(sent)return;sent=true;try{c.postMessage({type:'zl:envProbe',env:p});}catch(e){}};" +
-  "if(typeof w.setTimeout==='function')w.setTimeout(send,1200);" +
+  "var sent=false,known=null,wired=false;" +
+  "var ctl=function(){try{var sw=n.serviceWorker;return (sw&&sw.controller)||known||null;}catch(e){return known;}};" +
+  "var send=function(){if(sent)return;var c=ctl();if(!c||typeof c.postMessage!=='function')return;sent=true;try{c.postMessage({type:'zl:envProbe',env:p});}catch(e){}};" +
+  "var watch=function(){if(wired)return;wired=true;try{var sw=n.serviceWorker;if(!sw)return;" +
+  "if(sw.ready&&typeof sw.ready.then==='function'){try{sw.ready.then(function(r){try{if(r&&r.active)known=r.active;}catch(e){}send();},function(){});}catch(e){}}" +
+  "if(typeof sw.addEventListener==='function'){try{sw.addEventListener('controllerchange',function(){try{if(sw.controller)known=sw.controller;}catch(e){}send();});}catch(e){}}" +
+  "}catch(e){}};" +
+  "watch();" +
+  "if(typeof w.setTimeout==='function')w.setTimeout(function(){send();watch();},1200);" +
   "try{" +
   "var uad=n.userAgentData;" +
   "if(uad&&typeof uad.getHighEntropyValues==='function'){" +
