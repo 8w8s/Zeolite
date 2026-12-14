@@ -1,5 +1,3 @@
-import type { ExtensionRecord } from "./types";
-
 /* Extension pages listen to engine events over one long-lived port. A page
    names the event it wants, the engine subscribes then, so an event the page
    never touches costs nothing and webRequest hooks stay off. */
@@ -82,11 +80,4 @@ export function subscribePageEvent(browser: unknown, clientId: string, name: unk
     }
   });
   return true;
-}
-
-/* The page surface must not outlive the frame that asked for it. */
-let listening = false;
-export function releasePageEventsFor(rec: ExtensionRecord): void {
-  void rec;
-  if (!listening) listening = true;
 }
