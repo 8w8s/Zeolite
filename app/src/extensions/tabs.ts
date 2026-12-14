@@ -30,7 +30,7 @@ export type TabsEvent =
 export type TabsListener = (ev: TabsEvent) => void;
 
 export interface TabsOp {
-  op: "create" | "update" | "remove";
+  op: "create" | "update" | "remove" | "reload" | "back" | "forward";
   nonce?: string;
   tabId?: number;
   props?: Record<string, unknown>;
@@ -302,6 +302,17 @@ export class TabRegistry {
     if (want.active !== undefined && t.active !== !!want.active) return false;
     if (want.url !== undefined && t.url !== want.url) return false;
     return true;
+  }
+
+  /* Shell verbs: reload, history back and history forward resolve at once,
+     because Chrome does not wait for the page either. */
+  nav(op: "reload" | "back" | "forward", tabId: number | null): void {
+    if (!this.dispatch) throw new Error("zeolite: no tab host attached to this engine");
+    const id = tabId ?? this.activeTab()?.id ?? null;
+    if (id === null || !this.tabs.has(id)) {
+      throw new Error("Invalid tab ID: " + String(id));
+    }
+    this.dispatch({ op, tabId: id });
   }
 
   create(props: CreateProps): Promise<UiTab> {
