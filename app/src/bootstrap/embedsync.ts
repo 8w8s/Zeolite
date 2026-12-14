@@ -28,6 +28,37 @@ function originOk(t: unknown): boolean {
    results while the address bar still showed the pre-search URL (#866). Map
    the committed entry back onto the embedder's site URL instead. Engine routes
    stay with vloc, which owns their virtual decoding. */
+/* A site that replaces its own URL (location.replace, a soft replace then a
+   reload) leaves no trace in the URL itself, so a fresh document cannot tell a
+   replace from a push. The document that replaces writes a short-lived marker
+   and the next document spends it on its first emit, which is what keeps the
+   shell's history stack honest (#866). */
+const NAVREPL_KEY = "zl:navreplace";
+const NAVREPL_TTL = 15_000;
+
+export function takeNavReplace(w: Record<string, unknown>): boolean {
+  try {
+    const ss = w.sessionStorage as Storage | undefined;
+    if (!ss) return false;
+    const raw = ss.getItem(NAVREPL_KEY);
+    if (raw === null) return false;
+    ss.removeItem(NAVREPL_KEY);
+    const at = Number(raw);
+    return Number.isFinite(at) && Math.abs(Date.now() - at) < NAVREPL_TTL;
+  } catch {
+    return false;
+  }
+}
+
+export function markNavReplace(w: Record<string, unknown>, on: boolean): void {
+  try {
+    const ss = w.sessionStorage as Storage | undefined;
+    if (!ss) return;
+    if (on) ss.setItem(NAVREPL_KEY, String(Date.now()));
+    else ss.removeItem(NAVREPL_KEY);
+  } catch {  }
+}
+
 export function softNavUrl(entryUrl: string, base: string, nativeOrigin: string): string | null {
   if (entryUrl === "" || base === "" || nativeOrigin === "") return null;
   let u: URL;
@@ -207,7 +238,7 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
       emit();
     })();
   };
-  const emit = (): void => {
+  const emit = (replace?: boolean): void => {
     if (!origin || !cur) return;
     const doc = w.document as Document | undefined;
     let title = "";
@@ -221,7 +252,7 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
       pumpIcons();
     }
     const icon = favicon ? iconCache.get(favicon) : undefined;
-    post({ lb: "nav", data: { url: cur, title, clientId, favicon, ...(icon ? { faviconMime: icon.mime, faviconBytes: icon.bytes } : {}) } });
+    post({ lb: "nav", data: { url: cur, title, clientId, favicon, ...(replace ? { replace: true } : {}), ...(icon ? { faviconMime: icon.mime, faviconBytes: icon.bytes } : {}) } });
   };
   const startHandshake = (): void => {
     if (settled) return;
@@ -273,22 +304,37 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
       facadeRouted.add(w);
       ops.set(w, (op, pid, name, data) => { post({ lb: op, data: Object.assign({ pid, name }, data) }); });
       for (const p of pending.splice(0)) open(p);
-      emit();
+      emit(takeNavReplace(w));
       onVlocChange((virt: string) => { if (base) { cur = base + virt; emit(); } });
       const navApi = (w as {
         navigation?: {
-          addEventListener?: (t: string, fn: () => void) => void;
+          addEventListener?: (t: string, fn: (e?: unknown) => void) => void;
           currentEntry?: { url?: string };
         };
       }).navigation;
       const nativeOrigin = String((w.location as { origin?: string } | undefined)?.origin ?? "");
+      let navType = "";
       if (navApi && typeof navApi.addEventListener === "function") {
+        try {
+          navApi.addEventListener("navigate", (ev: unknown) => {
+            const e = ev as { navigationType?: string; destination?: { url?: string } };
+            const type = String(e.navigationType ?? "");
+            const dest = String(e.destination?.url ?? "");
+            navType = type;
+            if (type === "push") markNavReplace(w, false);
+            else if (type === "replace" && dest !== "" && dest !== String((w.location as { href?: string } | undefined)?.href ?? "")) {
+              markNavReplace(w, true);
+            }
+          });
+        } catch {  }
         try {
           navApi.addEventListener("currententrychange", () => {
             const next = softNavUrl(String(navApi.currentEntry?.url ?? ""), base, nativeOrigin);
+            const replace = navType === "replace";
+            navType = "";
             if (next === null || next === cur) return;
             cur = next;
-            emit();
+            emit(replace);
           });
         } catch {  }
       }
@@ -320,12 +366,12 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
     if (!settled) { cancel(); pending.length = 0; startHandshake(); }
   }); } catch {  }
   startHandshake();
-  (w.addEventListener as Window["addEventListener"] | undefined)?.call(w as unknown as Window, "load", emit);
+  (w.addEventListener as Window["addEventListener"] | undefined)?.call(w as unknown as Window, "load", () => emit());
   const MO = (w as { MutationObserver?: typeof MutationObserver }).MutationObserver;
   const doc = w.document as Document | undefined;
   if (typeof MO === "function" && doc) {
     try {
-      const mo = new MO(emit);
+      const mo = new MO(() => emit());
       if (doc.head) mo.observe(doc.head, { subtree: true, characterData: true, childList: true,
         attributes: true, attributeFilter: ["href", "rel"] });
     } catch {  }
