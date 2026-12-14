@@ -245,7 +245,8 @@ describe("extension pages (#40)", () => {
       };
     };
     expect(await chrome.windows.getAll()).toEqual([1]);
-    expect(seen[0]).toEqual(["windows", "getAll"]);
+    /* The boot report is posted before any call, so compare past it. */
+    expect(seen.filter((p) => p.length > 0)).toEqual([["windows", "getAll"]]);
     let fired = 0;
     chrome.windows.onCreated.addListener(() => { fired += 1; });
     expect(fired).toBe(0);
