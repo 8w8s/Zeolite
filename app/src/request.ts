@@ -7787,7 +7787,12 @@ function referrerTarget(referrer: string | null | undefined): { target: string; 
     return null;
   }
 
-  let ref = decodePath(refU.pathname);
+  // A split route puts the destination origin in the keyed token and keeps the
+  // visible path after it. decodePath decodes the token alone and hands back an
+  // origin-only URL, which then became the Referer for every request the page
+  // made. recoverPath rebuilds origin plus visible tail, so a same-origin
+  // request carries the full page URL the way Chrome sends it.
+  let ref = recoverPath(refU.pathname) ?? decodePath(refU.pathname);
   let query = false;
 
   if (!ref && refU.pathname.startsWith(NAV + "/")) {

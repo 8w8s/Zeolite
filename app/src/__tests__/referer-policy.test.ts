@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { b64uEncode, encodeDestLegacy, setRouteKey, setScheme } from "../codec";
+import { b64uEncode, encodeDest, encodeDestLegacy, setRouteKey, setScheme } from "../codec";
 import { refererValue } from "../origin";
 import { forwardedHeaders } from "../request";
 
@@ -72,3 +72,34 @@ describe("forwardedHeaders applies the policy to the decoded referrer", () => {
     expect(out.get("referer")).toBe(page);
   });
 });
+
+describe("a split route referrer keeps its visible tail (#signin referer parity)", () => {
+  it("sends the full page URL to a same-origin target", () => {
+    vi.stubGlobal("self", { location: { origin: ENGINE } });
+    const page =
+      "https://accounts.google.com/v3/signin/identifier?continue=https%3A%2F%2Fwww.google.com%2F";
+    const originToken = encodeDest("https://accounts.google.com").slice("/j/".length);
+    const referrer =
+      ENGINE + "/j/" + originToken + "/v3/signin/identifier?continue=https%3A%2F%2Fwww.google.com%2F";
+    const req = new Request(ENGINE + "/j/AAAA", { referrer });
+    const out = forwardedHeaders(
+      req,
+      "https://accounts.google.com/v3/signin/_/AccountsSignInUi/data/batchexecute",
+      page,
+    );
+    expect(out.get("referer")).toBe(page);
+  });
+
+  it("still narrows to the origin on another site", () => {
+    vi.stubGlobal("self", { location: { origin: ENGINE } });
+    const page =
+      "https://accounts.google.com/v3/signin/identifier?continue=https%3A%2F%2Fwww.google.com%2F";
+    const originToken = encodeDest("https://accounts.google.com").slice("/j/".length);
+    const referrer =
+      ENGINE + "/j/" + originToken + "/v3/signin/identifier?continue=https%3A%2F%2Fwww.google.com%2F";
+    const req = new Request(ENGINE + "/j/AAAA", { referrer });
+    const out = forwardedHeaders(req, "https://www.gstatic.com/x.js", page);
+    expect(out.get("referer")).toBe("https://accounts.google.com/");
+  });
+});
+
