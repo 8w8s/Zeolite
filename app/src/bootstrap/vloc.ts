@@ -65,7 +65,7 @@ export interface ReloadGuardEntry {
 
 export const RELOAD_GUARD_WINDOW_MS = 60_000;
 
-const RELG_KEY = "zl:reload-guard-v2";
+const RGK = "zl:reload-guard-v2";
 
 export function reloadGuardVerdict(
   prev: ReloadGuardEntry | null,
@@ -73,63 +73,78 @@ export function reloadGuardVerdict(
   now: number,
   windowMs: number = RELOAD_GUARD_WINDOW_MS,
 ): { allow: boolean; next: ReloadGuardEntry } {
-  if (prev !== null && prev.v === url && now - prev.t >= 0 && now - prev.t < windowMs) {
-    return { allow: false, next: { v: url, t: prev.t, n: prev.n + 1 } };
-  }
-  return { allow: true, next: { v: url, t: now, n: 0 } };
+  return prev !== null && prev.v === url && now - prev.t >= 0 && now - prev.t < windowMs
+    ? { allow: false, next: { v: url, t: prev.t, n: prev.n + 1 } }
+    : { allow: true, next: { v: url, t: now, n: 0 } };
 }
 
-function reloadStackHead(): string {
+export function installReloadGuard(w: Record<string, unknown>): boolean {
+  const win = w as {
+    Location?: { prototype?: object };
+    location?: { href?: string };
+    sessionStorage?: Storage;
+    __zlSelfReload?: unknown;
+    __zlReloadGuarded?: unknown;
+  };
   try {
-    const s = String(new Error().stack ?? "");
-    return s.split("\n").slice(1, 6).join(" | ").slice(0, 600);
-  } catch {
-    return "";
-  }
-}
+    const proto = win.Location?.prototype;
+    if (!proto) return false;
+    if (win.__zlReloadGuarded === true) return true;
+    const desc = Object.getOwnPropertyDescriptor(proto, "reload");
+    const orig =
+      desc && typeof desc.value === "function" ? (desc.value as (this: unknown) => void) : null;
+    if (!orig) return false;
+    const read = (): ReloadGuardEntry | null => {
+      try {
+        const raw = win.sessionStorage?.getItem(RGK) ?? "";
+        if (!raw) return null;
+        const o = JSON.parse(raw) as { v?: unknown; t?: unknown; n?: unknown };
+        return typeof o.v === "string" && typeof o.t === "number"
+          ? { v: o.v, t: o.t, n: typeof o.n === "number" ? o.n : 0 }
+          : null;
+      } catch {
+        return null;
+      }
+    };
+    const write = (e: ReloadGuardEntry): void => {
+      try {
+        win.sessionStorage?.setItem(RGK, JSON.stringify(e));
+      } catch {
 
-export interface ReloadReport {
-  url: string;
-  n: number;
-  allowed: boolean;
-  stack: string;
-}
+      }
+    };
+    const tell = (url: string, n: number, allowed: boolean): void => {
+      try {
+        swc()?.postMessage({
+          type: "zl:pageReload",
+          url,
+          n,
+          allowed,
+          st: allowed ? "" : String(new Error().stack ?? "").slice(0, 600),
+        });
+      } catch {
 
-export function patchReload(
-  proto: object,
-  currentUrl: () => string,
-  store: { read(): ReloadGuardEntry | null; write(e: ReloadGuardEntry): void },
-  report: (r: ReloadReport) => void,
-  bypass: () => boolean = () => false,
-  windowMs: number = RELOAD_GUARD_WINDOW_MS,
-  now: () => number = () => Date.now(),
-): boolean {
-  let desc: PropertyDescriptor | undefined;
-  try {
-    desc = Object.getOwnPropertyDescriptor(proto, "reload");
-  } catch {
-    desc = undefined;
-  }
-  const orig =
-    desc && typeof desc.value === "function" ? (desc.value as (this: unknown) => void) : null;
-  if (!orig) return false;
-  try {
+      }
+    };
     Object.defineProperty(proto, "reload", {
       configurable: true,
       enumerable: desc ? desc.enumerable : false,
       writable: true,
       value: function (this: unknown): void {
-        if (bypass()) {
+        if (win.__zlSelfReload === true) {
+          try {
+            delete win.__zlSelfReload;
+          } catch {
+
+          }
           orig.call(this);
           return;
         }
-        const url = currentUrl();
-        const at = now();
-        const verdict = reloadGuardVerdict(store.read(), url, at, windowMs);
-        const stack = reloadStackHead();
-        store.write(verdict.next);
+        const url = String(win.location?.href ?? "");
+        const verdict = reloadGuardVerdict(read(), url, Date.now());
+        write(verdict.next);
         if (!verdict.allow) {
-          report({ url, n: verdict.next.n, allowed: false, stack });
+          tell(url, verdict.next.n, false);
           try {
             console.warn("[zl] page reload of an unchanged URL refused (#856): " + url);
           } catch {
@@ -137,91 +152,15 @@ export function patchReload(
           }
           return;
         }
-        report({ url, n: 0, allowed: true, stack });
+        tell(url, 0, true);
         orig.call(this);
       },
     });
+    Object.defineProperty(w, "__zlReloadGuarded", { value: true, configurable: true });
+    return true;
   } catch {
     return false;
   }
-  return true;
-}
-
-export function installReloadGuard(w: Record<string, unknown>): boolean {
-  let proto: object | null = null;
-  try {
-    const L = (w as { Location?: { prototype?: object } }).Location;
-    proto = L && L.prototype ? L.prototype : null;
-  } catch {
-    proto = null;
-  }
-  if (!proto) return false;
-  const guarded = (w as { __zlReloadGuarded?: unknown }).__zlReloadGuarded;
-  if (guarded === true) return true;
-  const store = {
-    read(): ReloadGuardEntry | null {
-      try {
-        const ss = w.sessionStorage as Storage | undefined;
-        const raw = ss ? String(ss.getItem(RELG_KEY) ?? "") : "";
-        if (!raw) return null;
-        const o = JSON.parse(raw) as { v?: unknown; t?: unknown; n?: unknown };
-        if (typeof o.v === "string" && typeof o.t === "number") {
-          return { v: o.v, t: o.t, n: typeof o.n === "number" ? o.n : 0 };
-        }
-      } catch {
-
-      }
-      return null;
-    },
-    write(e: ReloadGuardEntry): void {
-      try {
-        const ss = w.sessionStorage as Storage | undefined;
-        if (ss) ss.setItem(RELG_KEY, JSON.stringify(e));
-      } catch {
-
-      }
-    },
-  };
-  const report = (r: ReloadReport): void => {
-    try {
-      swc()?.postMessage({ type: "zl:pageReload", url: r.url, n: r.n, allowed: r.allowed, st: r.stack });
-    } catch {
-
-    }
-  };
-  const bypass = (): boolean => {
-    const self = (w as Record<string, unknown>).__zlSelfReload === true;
-    if (self) {
-      try {
-        delete (w as Record<string, unknown>).__zlSelfReload;
-      } catch {
-
-      }
-    }
-    return self;
-  };
-  const ok = patchReload(
-    proto,
-    () => {
-      try {
-        const nat = w.location as { href?: string } | undefined;
-        return String(nat?.href ?? "");
-      } catch {
-        return "";
-      }
-    },
-    store,
-    report,
-    bypass,
-  );
-  if (ok) {
-    try {
-      Object.defineProperty(w, "__zlReloadGuarded", { value: true, configurable: true });
-    } catch {
-
-    }
-  }
-  return ok;
 }
 
 export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode?: "virtual", cleanRoutes?: boolean): void {
