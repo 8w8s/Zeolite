@@ -63,7 +63,7 @@ import {
   VCTX_CAP,
   type VirtualContext,
 } from "./vctx";
-import { homeAnchorDest } from "./homeanchor";
+import { homeAnchorDest, homeReferer } from "./homeanchor";
 import { assetBaseCount, isFlagSurgeryPath, isRecoverableAssetDest, isRecoverableAssetPath, recordAssetBase, recoverFlatAsset, recordScriptUrl, recoverFlagSurgeryScript, type FlatFetch } from "./assetbases";
 import { anySessionProfileActive, applySetCookie, cookieHeaderFor, flushJarPersist, inheritJarClient, isPassChallenge, jarClientHasRoot, jarHeaders, jarProfilesReady, jarProfileState, markJarClientUnbound, pruneJarClients, type CookieRequestContext } from "./cookies";
 
@@ -4949,7 +4949,13 @@ export function handleFetch(e: FetchEvent): void {
         let curStage: DiagStage = "UPSTREAM_REQUEST";
         try {
           DIAG.stage(traceId, "UPSTREAM_REQUEST", { url: target });
-          const fwd = forwardedHeaders(e.request, target, initiator, mainSurfaceNav);
+          const fwd = forwardedHeaders(
+            e.request,
+            target,
+            initiator,
+            mainSurfaceNav,
+            contextOf(VCTX, e.clientId)?.currentUrl ?? getTopSite() ?? null,
+          );
 
           if (e.request.mode === "navigate" && bscframeDoc(target)) {
             DIAG.stage(traceId, "REQUEST_INTERCEPTED", {
@@ -7724,7 +7730,7 @@ function referrerTarget(referrer: string | null | undefined): { target: string; 
   return ref ? { target: ref, query, search: refU.search } : null;
 }
 
-export function forwardedHeaders(req: Request, target: string, initiator?: string, mainSurface = false): Headers {
+export function forwardedHeaders(req: Request, target: string, initiator?: string, mainSurface = false, paneHome?: string | null): Headers {
   const out = new Headers();
 
   const skip = new Set([
@@ -7776,13 +7782,25 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
     else {
       const refererFallback = virtualRefererFallback(initiator);
       if (refererFallback) out.set("referer", refererFallback);
-      else
-        DIAG.emit({
-          category: "TRANSPORT",
-          severity: "warning",
-          message: "engine-route referrer did not decode; Referer omitted",
-          url: req.referrer,
-        });
+      else {
+        const homeRefererValue = homeReferer(paneHome, target, self.location.origin);
+        if (homeRefererValue) {
+          out.set("referer", homeRefererValue);
+          DIAG.emit({
+            category: "TRANSPORT",
+            severity: "info",
+            message: "engine-route referrer did not decode; the pane home supplied the Referer",
+            technicalReason: "referrer=" + req.referrer + " home=" + homeRefererValue,
+            url: target,
+          });
+        } else
+          DIAG.emit({
+            category: "TRANSPORT",
+            severity: "warning",
+            message: "engine-route referrer did not decode; Referer omitted",
+            url: req.referrer,
+          });
+      }
     }
   }
 
