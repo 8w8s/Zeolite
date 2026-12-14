@@ -36,6 +36,7 @@ let cred: { endpoint: string; user: string; password: string; secure: boolean } 
 let lastOutcome: WispAuthOutcome | null = null;
 let menuraProfile = false;
 let lastRelayExts: number[] = [];
+let nativeEarly = false;
 
 function outcome(o: WispAuthOutcome): void {
   if (lastOutcome === o) return;
@@ -96,10 +97,42 @@ export function clearWispAuth(): void {
 export function configureTransportNegotiation(profile: "wisp" | "menura"): void {
   menuraProfile = profile === "menura";
   lastRelayExts = [];
+  publishNativeEarly(false);
 }
 
 export function transportNegotiation(): { profile: "wisp" | "menura"; extensions: number[] } {
   return { profile: menuraProfile ? "menura" : "wisp", extensions: [...lastRelayExts] };
+}
+
+// NATIVE (0x48) lets a stream write its request before the relay's first
+// CONTINUE, which saves one round trip per stream. It needs both halves: the
+// subprotocol was negotiated and the relay advertised 0x48 in its INFO.
+export function nativeEarlyEnabled(protocol: string | undefined, exts: readonly number[]): boolean {
+  return protocol === MENURA_SUBPROTOCOL && exts.includes(EXT_NATIVE);
+}
+
+export function nativeEarlyActive(): boolean {
+  return nativeEarly;
+}
+
+// The vendored WISP client cannot import engine code, so it reads this flag.
+function publishNativeEarly(on: boolean, reason?: number): void {
+  const changed = nativeEarly !== on;
+  nativeEarly = on;
+  (globalThis as unknown as Record<string, unknown>).__zlWispNative = on;
+  if (!changed) return;
+  DIAG.emit(
+    on
+      ? { category: "TRANSPORT", severity: "info", message: "menura NATIVE early data on" }
+      : {
+          category: "TRANSPORT",
+          severity: "warning",
+          message:
+            "menura NATIVE early data off" +
+            (reason === undefined ? "" : " after close 0x" + reason.toString(16)) +
+            ", buffering again",
+        },
+  );
 }
 
 export function wispAuthStatus(): WispAuthStatus {
@@ -265,6 +298,8 @@ type HsState = "wait-info" | "wait-continue" | "done";
 export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal): void {
   const Orig = g.WebSocket;
   if (!Orig || (Orig as unknown as Record<string, unknown>)[AUTH_FLAG]) return;
+  (g as unknown as Record<string, unknown>).__zlWispEarlyOff = (reason: number) =>
+    publishNativeEarly(false, reason);
 
   class ZlWispAuthWebSocket extends Orig {
     private armed = false;
@@ -295,6 +330,7 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
       }
       super(url, protos);
       this.menura = menura;
+      if (menura) this.addEventListener("close", () => publishNativeEarly(false));
       this.armed = matched;
       if (!matched) {
         if (menura) this.addEventListener("message", (ev: MessageEvent) => this.onMenuraMessage(ev));
@@ -428,6 +464,7 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
       const exts = infoExtensions(bytes);
       if (!exts) return;
       lastRelayExts = exts.map(([id]) => id);
+      publishNativeEarly(nativeEarlyEnabled(this.protocol, lastRelayExts));
       registerHints({ send: (frame: Uint8Array) => this.hint(frame) }, lastRelayExts);
       DIAG.emit({
         category: "TRANSPORT",
