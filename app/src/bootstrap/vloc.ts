@@ -736,7 +736,6 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
     /* In Chromium window.origin is an own accessor on the global, which
        shadows Window.prototype, so the prototype patch above never fires. */
     over(w, "origin", () => vOrigin());
-    installReloadGuard(w);
   }
 }
 export function applyAncLoc(w: Record<string, unknown>): void {
