@@ -63,10 +63,11 @@ import {
   VCTX_CAP,
   type VirtualContext,
 } from "./vctx";
+import { homeAnchorDest } from "./homeanchor";
 import { assetBaseCount, isFlagSurgeryPath, isRecoverableAssetDest, isRecoverableAssetPath, recordAssetBase, recoverFlatAsset, recordScriptUrl, recoverFlagSurgeryScript, type FlatFetch } from "./assetbases";
 import { anySessionProfileActive, applySetCookie, cookieHeaderFor, flushJarPersist, inheritJarClient, isPassChallenge, jarClientHasRoot, jarHeaders, jarProfilesReady, jarProfileState, markJarClientUnbound, pruneJarClients, type CookieRequestContext } from "./cookies";
 
-import { bodyCaptureEnabled, coiEnabled, destUpgraded, getFpProfile, getFpWorkerScript, httpExemptAdd, httpExemptHas, isHttpsUpgrade, navHandlesEnabled, adaptiveTransitEnabled, pushDocCookieView, queryRoutesEnabled, reloadBypassArmed, recordRealmOrigin, setAdaptiveTransit, setCoi, setHttpsUpgrade, setNavHandles, setQueryRoutes, setReloadBypass, setRouteKey, siteDisabled, replayBodyCapBytes, siteProfileFor, spoolUploadsEnabled, setStrictOpacity, strictOpacityEnabled, VCTX, armVctxPending, awaitVctxPending, settleVctxPending, VCTX_PENDING_BUDGET_MS, ZEOLITE_BASE_VERSION, ZEOLITE_VERSION } from "./swstate";
+import { bodyCaptureEnabled, coiEnabled, destUpgraded, getFpProfile, getFpWorkerScript, httpExemptAdd, httpExemptHas, isHttpsUpgrade, navHandlesEnabled, adaptiveTransitEnabled, pushDocCookieView, queryRoutesEnabled, reloadBypassArmed, recordRealmOrigin, getTopSite, setAdaptiveTransit, setCoi, setHttpsUpgrade, setNavHandles, setQueryRoutes, setReloadBypass, setRouteKey, siteDisabled, replayBodyCapBytes, siteProfileFor, spoolUploadsEnabled, setStrictOpacity, strictOpacityEnabled, VCTX, armVctxPending, awaitVctxPending, settleVctxPending, VCTX_PENDING_BUDGET_MS, ZEOLITE_BASE_VERSION, ZEOLITE_VERSION } from "./swstate";
 import { newSriRegistry, SRI_VERIFY_BYTE_CAP, sriBlockedResponse, sriClearClient, sriExpectation, sriNote, sriVerifyBytes } from "./sri";
 import { newImportmapRegistry, importmapNote, importmapReset, resolveBareImportFor, pageKeyOf } from "./importmaps";
 
@@ -3539,21 +3540,49 @@ export function handleFetch(e: FetchEvent): void {
 
                 recordRealmOrigin(e.resultingClientId || e.clientId || "", realmDest);
               } else {
+                const homeDest = homeAnchorDest(
+                  url.pathname,
+                  url.search,
+                  [contextOf(VCTX, e.clientId)?.currentUrl, getTopSite()],
+                  self.location.origin,
+                );
+                if (homeDest) {
 
-                netLogPush({
-                  method: e.request.method,
-                  traceId: DIAG.trace(e.resultingClientId || e.clientId),
-                  path: url.pathname + url.search,
-                  dest: e.request.url,
-                  status: 0,
-                  rtype: classifyRtype(reqDest(e.request), ""),
-                  ms: -1,
-                  bytes: -1,
-                  verdict: "escape: same-origin unknown home",
-                  transport: "browser",
-                  detail: { internalUrl: url.pathname + url.search, ttfb: -1 },
-                });
-                return passthroughFetch(e.request);
+                  dest0 = homeDest;
+                  recordRealmOrigin(e.resultingClientId || e.clientId || "", homeDest);
+                  const htid = DIAG.trace(e.resultingClientId || e.clientId);
+                  DIAG.emit({
+                    traceId: htid,
+                    requestId: htid,
+                    category: "TRANSPORT",
+                    severity: "info",
+                    stage: "REQUEST_INTERCEPTED",
+                    message: "same-origin escape re-anchored to the pane home",
+                    technicalReason:
+                      "a root-relative " +
+                      e.request.method +
+                      " " +
+                      (e.request.mode || "-") +
+                      " resolved against the engine origin; routed to the pane home instead",
+                    url: homeDest,
+                  });
+                } else {
+
+                  netLogPush({
+                    method: e.request.method,
+                    traceId: DIAG.trace(e.resultingClientId || e.clientId),
+                    path: url.pathname + url.search,
+                    dest: e.request.url,
+                    status: 0,
+                    rtype: classifyRtype(reqDest(e.request), ""),
+                    ms: -1,
+                    bytes: -1,
+                    verdict: "escape: same-origin unknown home",
+                    transport: "browser",
+                    detail: { internalUrl: url.pathname + url.search, ttfb: -1 },
+                  });
+                  return passthroughFetch(e.request);
+                }
               }
             }
           } else {
