@@ -1,6 +1,5 @@
 import { decodeClientUrl, recoverPath, unwrapDest } from "./codec";
 import { chromeFullVersionOf, clientHintsForUa, formatUaBrands, type UaIdentity } from "./useragent";
-import { bscframeDoc } from "./pageload";
 
 export interface VirtualOriginHeaders {
   origin?: string;
@@ -175,6 +174,18 @@ export interface SecFetchHeaderSet {
   upgradeInsecureRequests?: true;
 }
 
+// #868: the BotGuard sentinel frame path. Kept local (not imported from pageload) so
+// this module keeps the module graph it had before the fix.
+const SENTINEL_FRAME_PATH = "/_/bscframe";
+
+function isSentinelFrameDoc(dest: string): boolean {
+  try {
+    return new URL(dest).pathname === SENTINEL_FRAME_PATH;
+  } catch {
+    return false;
+  }
+}
+
 export function secFetchHeaders(
   initiator: string | null | undefined,
   target: string,
@@ -194,7 +205,7 @@ export function secFetchHeaders(
       // Sec-Fetch-User ?1) claims a user-typed tab load that never happened; Chrome
       // sends dest iframe, site same-origin and no Sec-Fetch-User for this nav.
       // mainSurface keeps the top-level claim: that path is not the main surface.
-      if (!mainSurface && bscframeDoc(target)) {
+      if (!mainSurface && isSentinelFrameDoc(target)) {
         return {
           site: "same-origin",
           mode: "navigate",
