@@ -385,6 +385,25 @@ function finishLegacyInject<T>(p: Promise<T>, callback?: (value?: unknown) => vo
    injector serves from, so the scripting quartet and the manifest
    content scripts cannot drift apart. Chrome's camelCase fields map
    onto the registration spec. */
+/* The engine virtualizes one document per tab, so frame 0 is the only
+   frame and its parent is -1. A frame the engine does not have answers
+   null, which is what Chrome returns for an unknown frame. */
+function navFrameOf(ext: ExtensionRecord, details: { tabId?: number; frameId?: number }) {
+  if (typeof details?.tabId !== "number") throw new Error("zeolite: tabId is required");
+  const tab = TABS.get(details.tabId);
+  if (!tab || !tab.url || !hostPatternsMatch(ext.hostPermissions, tab.url)) return null;
+  if (details.frameId !== undefined && details.frameId !== 0) return null;
+  return {
+    tabId: tab.id,
+    frameId: 0,
+    parentFrameId: -1,
+    url: tab.url,
+    documentId: "zl-" + tab.id,
+    documentLifecycle: "active",
+    processId: -1,
+  };
+}
+
 function registrationList(v: unknown): Record<string, unknown>[] {
   const list = Array.isArray(v) ? v : v && typeof v === "object" ? [v] : [];
   const out: Record<string, unknown>[] = [];
@@ -675,6 +694,15 @@ export function buildApi(
     remove: (ids: number | number[]) => TABS.remove(Array.isArray(ids) ? ids : [ids]),
     sendMessage: (tabId: number, msg: unknown, options?: { frameId?: number }) =>
       TABS.sendMessage(ext, tabId, msg, options),
+    reload: (tabId?: number | null) => {
+      TABS.nav("reload", tabId ?? null);
+    },
+    goBack: (tabId?: number | null) => {
+      TABS.nav("back", tabId ?? null);
+    },
+    goForward: (tabId?: number | null) => {
+      TABS.nav("forward", tabId ?? null);
+    },
     TAB_ID_NONE: -1,
 
     duplicate: (tabId: number, props?: { index?: number; active?: boolean }) => {
@@ -747,6 +775,11 @@ export function buildApi(
   };
 
   const webNavigationNs = {
+    getFrame: async (details: { tabId?: number; frameId?: number } = {}) => navFrameOf(ext, details),
+    getAllFrames: async (details: { tabId?: number } = {}) => {
+      const one = navFrameOf(ext, { tabId: details?.tabId, frameId: 0 });
+      return one ? [one] : [];
+    },
     onBeforeNavigate: makeWebNavEvent(ext, "beforeNavigate"),
     onCommitted: makeWebNavEvent(ext, "committed"),
     onCompleted: makeWebNavEvent(ext, "completed"),
