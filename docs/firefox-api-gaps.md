@@ -83,26 +83,26 @@ The wave issues #517-#524 diff against this baseline; a namespace that gains an 
 | `tabs` | `connect` | per-tab channel messaging needs content-script contexts (#517) |
 | `tabs` | `detectLanguage` | no language-detection model ships with the engine; a guess would fake the detection |
 | `tabs` | `discard` | tab lifecycle (memory pressure, discard) belongs to the host UI; the tab registry is synchronized, not driven |
-| `tabs` | `getZoomSettings` | zoom is host-UI state; the virtualized page has no zoom surface |
 | `tabs` | `getZoom` | zoom is host-UI state; the virtualized page has no zoom surface |
+| `tabs` | `getZoomSettings` | zoom is host-UI state; the virtualized page has no zoom surface |
 | `tabs` | `goBack` | session-history control is a host-UI verb; the tab bridge carries no history verb |
 | `tabs` | `goForward` | session-history control is a host-UI verb; the tab bridge carries no history verb |
 | `tabs` | `group` | the UI tab model has no group concept |
 | `tabs` | `hide` | tab visibility is host-UI state; the tab bridge carries no visibility verb |
-| `tabs` | `moveInSuccession` | tab placement belongs to the host UI; the bridge has no move verb |
 | `tabs` | `move` | tab placement belongs to the host UI; the bridge has no move verb |
+| `tabs` | `moveInSuccession` | tab placement belongs to the host UI; the bridge has no move verb |
 | `tabs` | `onAttached` | window/tab attachment events need host-UI reporting; the bridge does not report them |
 | `tabs` | `onDetached` | window/tab attachment events need host-UI reporting; the bridge does not report them |
 | `tabs` | `onHighlighted` | the UI tab model has no selection surface to highlight |
 | `tabs` | `onMoved` | the tab bridge does not report movement |
 | `tabs` | `onReplaced` | prerender swaps do not exist; the tab model is UI-owned |
 | `tabs` | `onZoomChange` | zoom is host-UI state; the virtualized page has no zoom surface |
-| `tabs` | `printPreview` | no rendering surface exists to print a proxied page |
 | `tabs` | `print` | no rendering surface exists to print a proxied page |
+| `tabs` | `printPreview` | no rendering surface exists to print a proxied page |
 | `tabs` | `reload` | reload is a host-UI verb; the tab bridge carries no reload verb |
 | `tabs` | `saveAsPDF` | no rendering surface exists to rasterize a proxied page to PDF |
-| `tabs` | `setZoomSettings` | zoom is host-UI state; the virtualized page has no zoom surface |
 | `tabs` | `setZoom` | zoom is host-UI state; the virtualized page has no zoom surface |
+| `tabs` | `setZoomSettings` | zoom is host-UI state; the virtualized page has no zoom surface |
 | `tabs` | `show` | tab visibility is host-UI state; the tab bridge carries no visibility verb |
 | `tabs` | `toggleReaderMode` | reader mode is a Firefox UI feature with no engine or host equivalent |
 | `tabs` | `ungroup` | the UI tab model has no group concept |
@@ -136,8 +136,8 @@ The wave issues #517-#524 diff against this baseline; a namespace that gains an 
 | `downloads` | `removeFile` | no OS file-system surface exists |
 | `downloads` | `resume` | the engine hands downloads to the host; it holds no live transfer to resume |
 | `downloads` | `setShelfEnabled` | no download shelf exists in the engine or host |
-| `downloads` | `showDefaultFolder` | no OS download-folder surface exists |
 | `downloads` | `show` | no OS download-folder surface exists |
+| `downloads` | `showDefaultFolder` | no OS download-folder surface exists |
 | `management` | `install` | no fetch-and-prompt install host; packages install through the engine's own manager |
 | `webRequest` | `filterResponseData` | response streams belong to the rewriter pipeline; per-listener body filters have no engine surface |
 | `webRequest` | `getSecurityInfo` | transport security details stay inside the transport layer; no security-info surface reaches extensions |
