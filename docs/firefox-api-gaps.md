@@ -12,9 +12,9 @@ ZL_UPDATE_GAPS_DOC=1 npx vitest run src/extensions/__tests__/gaps-doc.test.ts   
 
 ## Summary
 
-- Mounted namespaces: **26** (241 members), the union of the action-family fixtures
+- Mounted namespaces: **26** (245 members), the union of the action-family fixtures
 - Firefox namespaces not mounted: **37**, each with its honest reason
-- Mounted namespaces with member-level gaps: **18**
+- Mounted namespaces with member-level gaps: **17**
 - Engine extras (mounted members Firefox does not have): **13**, each justified in COMPAT
 
 The wave issues #517-#524 diff against this baseline; a namespace that gains an implementation removes its reason from `FIREFOX_UNMOUNTED_REASONS` and this document regenerates with it gone.
@@ -112,10 +112,6 @@ The wave issues #517-#524 diff against this baseline; a namespace that gains an 
 | `windows` | `onRemoved` | window lifecycle events need host-UI reporting; the bridge does not report them |
 | `windows` | `remove` | window lifecycle verbs belong to the host UI; the engine window view is synchronized, not driven |
 | `windows` | `update` | window lifecycle verbs belong to the host UI; the engine window view is synchronized, not driven |
-| `scripting` | `getRegisteredContentScripts` | persistent content-script registration targets the content-script world (#517) |
-| `scripting` | `registerContentScripts` | persistent content-script registration targets the content-script world (#517) |
-| `scripting` | `unregisterContentScripts` | persistent content-script registration targets the content-script world (#517) |
-| `scripting` | `updateContentScripts` | persistent content-script registration targets the content-script world (#517) |
 | `webNavigation` | `getAllFrames` | no frame-tree query surface exists; navigation events carry what the bridge reports |
 | `webNavigation` | `getFrame` | no frame-tree query surface exists; navigation events carry what the bridge reports |
 | `webNavigation` | `onCreatedNavigationTarget` | target-attribute navigations are not reported by the navigation bridge |
@@ -207,7 +203,7 @@ The wave issues #517-#524 diff against this baseline; a namespace that gains an 
 | `pageAction` | `getPopup` (method), `getTitle` (method), `hide` (method), `isShown` (method), `onClicked` (event), `setIcon` (method), `setPopup` (method), `setTitle` (method), `show` (method) |
 | `permissions` | `contains` (method), `getAll` (method), `onAdded` (event), `onRemoved` (event), `remove` (method), `request` (method) |
 | `runtime` | `connect` (method), `getBrowserInfo` (method), `getContexts` (method), `getManifest` (method), `getPlatformInfo` (method), `getURL` (method), `id` (constant), `lastError` (constant), `onConnect` (event), `onConnectExternal` (event), `onInstalled` (event), `onMessage` (event), `onMessageExternal` (event), `onStartup` (event), `onSuspend` (event), `onUpdateAvailable` (event), `openOptionsPage` (method), `reload` (method), `requestUpdateCheck` (method), `sendMessage` (method), `setUninstallURL` (method) |
-| `scripting` | `executeScript` (method), `insertCSS` (method), `removeCSS` (method) |
+| `scripting` | `executeScript` (method), `getRegisteredContentScripts` (method), `insertCSS` (method), `registerContentScripts` (method), `removeCSS` (method), `unregisterContentScripts` (method), `updateContentScripts` (method) |
 | `storage` | `local` (constant), `managed` (constant), `onChanged` (event), `session` (constant), `sync` (constant) |
 | `tabs` | `TAB_ID_NONE` (constant), `create` (method), `duplicate` (method), `executeScript` (method), `get` (method), `getCurrent` (method), `highlight` (method), `insertCSS` (method), `onActivated` (event), `onCreated` (event), `onRemoved` (event), `onUpdated` (event), `query` (method), `remove` (method), `removeCSS` (method), `sendMessage` (method), `update` (method) |
 | `topSites` | `get` (method) |
