@@ -1946,6 +1946,16 @@ export function mintsContextHandle(
   return method === "GET" && mode === "navigate" && !hasHandleToken;
 }
 
+export function samePageDest(a: string, b: string): boolean {
+  try {
+    const ua = new URL(a);
+    const ub = new URL(b);
+    return ua.origin === ub.origin && ua.pathname === ub.pathname && ua.search === ub.search;
+  } catch {
+    return false;
+  }
+}
+
 export function navhCleanFromPrel(pathname: string, dest: string): string | null {
   const cut = pathname.indexOf(NAVP);
   if (cut < 0) return null;
@@ -3357,12 +3367,17 @@ export function handleFetch(e: FetchEvent): void {
 
           const reloadNav =
             (e.request as Request & { isReloadNavigation?: boolean }).isReloadNavigation === true;
-          // a reload keeps the client it already has
+          const selfDest =
+            reloadNav || !e.request.referrer
+              ? null
+              : referrerDest(e.request.referrer, url.pathname + url.search);
+          // a page asking for its own page keeps its client
+          const keepClient = reloadNav || (selfDest !== null && samePageDest(selfDest, ctxDest));
           const mintCtx = mintsContextHandle(
             e.request.method,
             e.request.mode,
             queryHandleToken(url.search) !== null,
-            reloadNav,
+            keepClient,
           );
           if (mintCtx) {
             const ctxLoc = queryRoutesEnabled() ? navCommitLocation(ctxDest) : null;
@@ -3384,7 +3399,7 @@ export function handleFetch(e: FetchEvent): void {
               return new Response(null, { status: 302, headers: { location: ctxLoc } });
             }
           }
-          if (reloadNav && e.request.mode === "navigate") {
+          if (keepClient && e.request.mode === "navigate") {
             const rtid = DIAG.trace(e.resultingClientId || e.clientId);
             DIAG.emit({
               traceId: rtid,
@@ -3392,9 +3407,11 @@ export function handleFetch(e: FetchEvent): void {
               category: "NAVIGATION",
               severity: "info",
               stage: "REQUEST_INTERCEPTED",
-              message: "context route reload served in the existing client",
+              message: "context route self navigation served in the existing client",
               technicalReason:
-                "reload navigation kept its client instead of minting a handle; referrer=" +
+                "kept the client instead of minting a handle; reload=" +
+                (reloadNav ? "yes" : "no") +
+                " referrer=" +
                 (e.request.referrer || "-"),
               url: ctxDest,
             });
