@@ -1,5 +1,5 @@
 import { controlQuery } from "./controlquery";
-import { onVlocChange } from "./vloc";
+import { onVlocChange, setVlocSiteOrigin } from "./vloc";
 import { NativeURL } from "./anchorshim";
 
 type Popup = { href: string; fallback: () => void; top?: boolean; pid: string; name: string; dead?: boolean };
@@ -237,6 +237,7 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
       if (typeof d.origin !== "string" || !/^https:\/\/[^/]+$/.test(d.origin) ||
           typeof d.url !== "string" || !/^https?:\/\//.test(d.url)) { standDown("handshake reply is malformed", false); return; }
       try { base = new NativeURL(d.url).origin; } catch { standDown("handshake url is not a url", false); return; }
+      setVlocSiteOrigin(base);
       settled = true;
       cancel();
       origin = d.origin;
