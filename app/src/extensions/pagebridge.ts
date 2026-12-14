@@ -282,20 +282,23 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
     );
   }
   /* #560: keep the first boot error on the frame window; the host card
-     shows it, so a dead popup explains itself without devtools. */
-  window.__zlPageErr = null;
-  function zlNoteError(text) {
-    if (!window.__zlPageErr) window.__zlPageErr = String(text || "extension page error");
+     shows it, so a dead popup explains itself without devtools. The
+     sandbox suites evaluate this source against a stub window. */
+  if (window && typeof window.addEventListener === "function") {
+    window.__zlPageErr = null;
+    window.addEventListener("error", function (e) {
+      var origin = typeof location !== "undefined" && location ? String(location.origin || "") : "";
+      var file = String((e && e.filename) || "");
+      var where = origin ? file.replace(origin, "") : file;
+      if (!window.__zlPageErr) {
+        window.__zlPageErr = ((e && e.message) || "script error") + (where ? " @ " + where + ":" + ((e && e.lineno) || 0) : "");
+      }
+    });
+    window.addEventListener("unhandledrejection", function (e) {
+      var r = e && e.reason;
+      if (!window.__zlPageErr) window.__zlPageErr = String((r && (r.message || r)) || "unhandled rejection");
+    });
   }
-  window.addEventListener("error", function (e) {
-    var where = String((e && e.filename) || "").replace(location.origin, "");
-    var line = (e && e.lineno) || 0;
-    zlNoteError(((e && e.message) || "script error") + (where ? " @ " + where + ":" + line : ""));
-  });
-  window.addEventListener("unhandledrejection", function (e) {
-    var r = e && e.reason;
-    zlNoteError((r && (r.message || r)) || "unhandled rejection");
-  });
   window.browser = browser;
   window.chrome = browser;
 })();
