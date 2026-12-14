@@ -1876,26 +1876,42 @@ export function navpResolve(pathname: string, engineOrigin?: string, baseFallbac
 }
 
 async function navsetRedirect(e: FetchEvent, url: URL): Promise<Response> {
-  const bad = (): Response =>
-    new Response("zeolite: bad navset", { status: 404, headers: { "content-type": "text/plain" } });
+  const bad = (why: string): Response => {
+    DIAG.emit({
+      category: "TRANSPORT",
+      cause: "blocked",
+      severity: "warning",
+      message: "navset rejected: " + why,
+      url: url.href,
+    });
+    return new Response("zeolite: bad navset", { status: 404, headers: { "content-type": "text/plain" } });
+  };
   const h = rawQueryParam(url.search, "h");
   const u = rawQueryParam(url.search, "u");
-  const origin = h !== null ? decodeNavHandle(h) : null;
+  /* A navset hop is the same class of hop as a query route, so an expired
+     handle rides through exactly like decodeQueryHandle({ expired: true })
+     does (#410). A live-only decode 404'd the whole navigation, which is
+     where "zeolite: bad navset" came from: any link clicked more than
+     NAVH_TTL_MS after the document that minted it. The handle only carries
+     the origin and the tail still has to be a rooted path on it, so the TTL
+     was never the safety boundary here. */
+  const origin = h !== null ? decodeNavHandle(h, { expired: true }) : null;
   const tail = u !== null ? b64uDecodeText(u) : null;
   let originOnly = false;
   if (origin !== null) {
     try { originOnly = new URL(origin).origin === origin; } catch { originOnly = false; }
   }
-  if (origin === null || !originOnly || tail === null || !tail.startsWith("/") || tail.startsWith("//")) {
-    return Promise.resolve(bad());
-  }
+  if (origin === null) return Promise.resolve(bad(h === null ? "handle missing" : "handle undecodable"));
+  if (!originOnly) return Promise.resolve(bad("handle is not an origin"));
+  if (tail === null) return Promise.resolve(bad(u === null ? "tail missing" : "tail undecodable"));
+  if (!tail.startsWith("/") || tail.startsWith("//")) return Promise.resolve(bad("tail is not a rooted path"));
   let tailUrl: URL;
   try {
     tailUrl = new URL(tail, self.location.origin);
   } catch {
-    return Promise.resolve(bad());
+    return Promise.resolve(bad("tail is not a URL"));
   }
-  if (queryHandlePathShaped(tailUrl.pathname)) return Promise.resolve(bad());
+  if (queryHandlePathShaped(tailUrl.pathname)) return Promise.resolve(bad("tail path is handle-shaped"));
   const cid = e.clientId || e.resultingClientId || "";
   const rec: NavRec = {
     token: h as string,
