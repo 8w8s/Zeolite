@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyVloc } from "../bootstrap/vloc";
-import { applyEmbedSync } from "../bootstrap/embedsync";
+import { applyEmbedSync, softNavUrl } from "../bootstrap/embedsync";
 import { applyNavGuard } from "../bootstrap/navguard";
 import { PAGE_MESSAGES } from "../cpgate";
 
@@ -216,5 +216,50 @@ describe("embedder popup routing (#416)", () => {
     expect(e.nativeOpen).not.toHaveBeenCalled();
     expect(e.parent.postMessage).toHaveBeenCalledWith(
       { lb: "navigate", data: { href: "https://site.example/next", newTab: true } }, "*");
+  });
+});
+
+describe("soft navigation through the Navigation API (#866)", () => {
+  it("mirrors a page-intercepted navigation into the embedder url", async () => {
+    const { w } = makeWin(ENGINE + "/");
+    const parent = { postMessage: vi.fn() };
+    w.parent = parent;
+    const { calls } = stubController();
+    const listeners: Record<string, Array<() => void>> = {};
+    const nav = {
+      currentEntry: { url: ENGINE + "/" },
+      addEventListener(t: string, fn: () => void) {
+        (listeners[t] ?? (listeners[t] = [])).push(fn);
+      },
+    };
+    w.navigation = nav;
+    applyEmbedSync(w);
+    const port2 = (calls[0][1] as Array<{ postMessage: (m: unknown) => void }>)[0];
+    port2.postMessage({ ok: true, origin: "https://app.example", url: "https://site.example/" });
+    await tick();
+    expect(parent.postMessage).toHaveBeenCalledTimes(1);
+    nav.currentEntry.url = ENGINE + "/results?search_query=1oneam";
+    for (const fn of listeners["currententrychange"] ?? []) fn();
+    expect(parent.postMessage).toHaveBeenLastCalledWith(
+      {
+        lb: "nav",
+        data: {
+          url: "https://site.example/results?search_query=1oneam",
+          title: "Example Domain",
+          clientId: "",
+          favicon: "",
+        },
+      },
+      "https://app.example",
+    );
+  });
+
+  it("leaves engine routes and cross-origin entries to vloc", () => {
+    const base = "https://site.example";
+    expect(softNavUrl(ENGINE + "/__zl_navh__/TOKEN123/x", base, ENGINE)).toBeNull();
+    expect(softNavUrl(ENGINE + "/p?q=1&zlNavh=TOKEN123", base, ENGINE)).toBeNull();
+    expect(softNavUrl("https://other.host/x", base, ENGINE)).toBeNull();
+    expect(softNavUrl("", base, ENGINE)).toBeNull();
+    expect(softNavUrl(ENGINE + "/search?q=1#h", base, ENGINE)).toBe(base + "/search?q=1#h");
   });
 });

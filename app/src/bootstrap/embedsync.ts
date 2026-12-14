@@ -21,6 +21,26 @@ function originOk(t: unknown): boolean {
     return false;
   }
 }
+/* A soft navigation through the Navigation API ("navigation.navigate" plus a
+   "navigate" event the page intercepts) rewrites the document URL without
+   touching pushState and without firing popstate, so vloc never saw it.
+   YouTube's own search box is exactly that shape: the pane rendered the
+   results while the address bar still showed the pre-search URL (#866). Map
+   the committed entry back onto the embedder's site URL instead. Engine routes
+   stay with vloc, which owns their virtual decoding. */
+export function softNavUrl(entryUrl: string, base: string, nativeOrigin: string): string | null {
+  if (entryUrl === "" || base === "" || nativeOrigin === "") return null;
+  let u: URL;
+  try {
+    u = new NativeURL(entryUrl);
+  } catch {
+    return null;
+  }
+  if (u.origin !== nativeOrigin) return null;
+  if (u.pathname.startsWith("/__zl_") || u.searchParams.has("zlNavh")) return null;
+  return base + u.pathname + u.search + u.hash;
+}
+
 const namedFacades = new Map<string, object>();
 export function popupFacade(w: object): object | null {
   if (!facadeRouted.has(w)) return null;
@@ -254,6 +274,23 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
       for (const p of pending.splice(0)) open(p);
       emit();
       onVlocChange((virt: string) => { if (base) { cur = base + virt; emit(); } });
+      const navApi = (w as {
+        navigation?: {
+          addEventListener?: (t: string, fn: () => void) => void;
+          currentEntry?: { url?: string };
+        };
+      }).navigation;
+      const nativeOrigin = String((w.location as { origin?: string } | undefined)?.origin ?? "");
+      if (navApi && typeof navApi.addEventListener === "function") {
+        try {
+          navApi.addEventListener("currententrychange", () => {
+            const next = softNavUrl(String(navApi.currentEntry?.url ?? ""), base, nativeOrigin);
+            if (next === null || next === cur) return;
+            cur = next;
+            emit();
+          });
+        } catch {  }
+      }
 
       try {
         (w.addEventListener as Window["addEventListener"] | undefined)?.call(
