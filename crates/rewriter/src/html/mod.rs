@@ -860,17 +860,25 @@ impl Rewriter {
     }
 
     fn rewrite_refresh_content(&self, v: &str) -> String {
-        let Some((delay, tail)) = v.split_once(';') else {
-            return v.to_string();
-        };
-        let t = tail.trim_start();
-        let t = t.strip_prefix(',').unwrap_or(t).trim_start();
-        if !t.to_ascii_lowercase().starts_with("url") {
+        // HTML "shared declarative refresh steps": delay, then `;` `,` or
+        // whitespace, then an optional `url=` before the target.
+        let s = v.trim_start();
+        let n = s
+            .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+            .unwrap_or(s.len());
+        let (delay, tail) = s.split_at(n);
+        if n == 0 || tail.is_empty() {
             return v.to_string();
         }
-        let after = t[3..].trim_start();
-        let Some(u) = after.strip_prefix('=') else {
-            return v.to_string();
+        let t = tail.trim_start();
+        let t = t.strip_prefix([';', ',']).unwrap_or(t).trim_start();
+        let u = if t.get(..3).is_some_and(|p| p.eq_ignore_ascii_case("url")) {
+            match t[3..].trim_start().strip_prefix('=') {
+                Some(u) => u,
+                None => return v.to_string(),
+            }
+        } else {
+            t
         };
         let u = u.trim();
         let (quote, inner) = match u.as_bytes().first() {
@@ -884,8 +892,8 @@ impl Rewriter {
         }
         let new = self.enc(inner);
         match quote {
-            Some(q) => format!("{}; url={}{}{}", delay.trim(), q, new, q),
-            None => format!("{}; url={}", delay.trim(), new),
+            Some(q) => format!("{}; url={}{}{}", delay, q, new, q),
+            None => format!("{}; url={}", delay, new),
         }
     }
 
@@ -3577,6 +3585,58 @@ document.write('<script src=x></script>');
             "got: {}",
             out
         );
+    }
+
+    #[test]
+    fn meta_refresh_bare_url_forms_route() {
+        // `url=` is optional, and `;` `,` or plain whitespace may separate.
+        for c in [
+            "5; a.html",
+            "5;a.html",
+            "5 a.html",
+            "5, a.html",
+            "0.5 ; A.html",
+        ] {
+            let mut r = Rewriter::new(cfg());
+            r.set_base("https://example.com/dir/page.html");
+            let out = format!(
+                "{}{}",
+                r.process(&format!("<meta http-equiv=\"Refresh\" content=\"{}\">", c)),
+                r.finish()
+            );
+            let want = if c.ends_with("A.html") {
+                "A.html"
+            } else {
+                "a.html"
+            };
+            assert_eq!(
+                decoded_attr(&out, "content"),
+                format!("https://example.com/dir/{}", want),
+                "{}: {}",
+                c,
+                out
+            );
+        }
+        // A multibyte char where `url` would end must not panic.
+        let mut r = Rewriter::new(cfg());
+        r.set_base("https://example.com/dir/page.html");
+        let _ = r.process("<meta http-equiv=\"refresh\" content=\"5; uré.html\">");
+        // No target, or a `url` word with no `=`, is left alone.
+        for c in ["5", "5;", "5; url", "x; a.html"] {
+            let mut r = Rewriter::new(cfg());
+            r.set_base("https://example.com/dir/page.html");
+            let out = format!(
+                "{}{}",
+                r.process(&format!("<meta http-equiv=\"refresh\" content=\"{}\">", c)),
+                r.finish()
+            );
+            assert!(
+                out.contains(&format!("content=\"{}\"", c)),
+                "{}: {}",
+                c,
+                out
+            );
+        }
     }
 
     #[test]

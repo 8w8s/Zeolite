@@ -40,9 +40,18 @@ export function mapRefreshHeader(headers: Headers, dest: string): void {
   const refresh = headers.get("refresh");
   if (!refresh) return;
 
-  const m = refresh.match(/url\s*=\s*/i);
-  if (!m || m.index === undefined) return;
-  let v = refresh.slice(m.index + m[0].length).trim();
+  // HTML refresh steps: delay, then ; , or space, then an optional url= before the target.
+  const d = /^\s*[\d.]+\s*[;,]?\s*/.exec(refresh);
+  if (!d) return;
+  let v = refresh.slice(d[0].length);
+  const prefix = d[0].replace(/[;,]?\s*$/, "").trim();
+  if (/^url/i.test(v)) {
+    const u = /^url\s*=\s*/i.exec(v);
+    if (!u) return;
+    v = v.slice(u[0].length);
+  }
+  v = v.trim();
+  if (!v) return;
 
   if (v.startsWith('"') || v.startsWith("'")) {
     const q = v[0]!;
@@ -57,7 +66,7 @@ export function mapRefreshHeader(headers: Headers, dest: string): void {
     const full = new URL(v, dest);
     const hash = full.hash;
     full.hash = "";
-    headers.set("refresh", refresh.slice(0, m.index) + "url=" + encodeDest(full.href) + hash);
+    headers.set("refresh", prefix + "; url=" + encodeDest(full.href) + hash);
   } catch {
     headers.delete("refresh");
   }
