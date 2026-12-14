@@ -125,19 +125,7 @@ export function installReloadGuard(w: Record<string, unknown>): boolean {
 
       }
     };
-    const tell = (url: string, n: number, allowed: boolean): void => {
-      try {
-        swc()?.postMessage({
-          type: "zl:pageReload",
-          url,
-          n,
-          allowed,
-          st: allowed ? "" : String(new Error().stack ?? "").slice(0, 600),
-        });
-      } catch {
-
-      }
-    };
+    const tell = tellPageReload;
     Object.defineProperty(proto, "reload", {
       configurable: true,
       enumerable: desc ? desc.enumerable : false,
@@ -173,6 +161,18 @@ export function installReloadGuard(w: Record<string, unknown>): boolean {
   } catch {
     return false;
   }
+}
+
+export function tellPageReload(url: string, n: number, allowed: boolean): void {
+  try {
+    swc()?.postMessage({
+      type: "zl:pageReload",
+      url,
+      n,
+      allowed,
+      st: allowed ? "" : String(new Error().stack ?? "").slice(0, 600),
+    });
+  } catch {  }
 }
 
 export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode?: "virtual", cleanRoutes?: boolean): void {
@@ -542,6 +542,25 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
     } catch {  }
   };
 
+  const PR_KEY = "zl:page-reload";
+  const PR_WINDOW_MS = 15_000;
+  const readPageReload = (): ReloadGuardEntry | null => {
+    try {
+      const raw = (w.sessionStorage as Storage | undefined)?.getItem(PR_KEY);
+      if (!raw) return null;
+      const o = JSON.parse(raw) as { v?: unknown; t?: unknown; n?: unknown };
+      if (typeof o.v === "string" && typeof o.t === "number") {
+        return { v: o.v, t: o.t, n: typeof o.n === "number" ? o.n : 0 };
+      }
+    } catch {  }
+    return null;
+  };
+  const writePageReload = (e: ReloadGuardEntry): void => {
+    try {
+      (w.sessionStorage as Storage | undefined)?.setItem(PR_KEY, JSON.stringify(e));
+    } catch {  }
+  };
+
   writeReloadGuard(cur, Date.now());
 
   const zl = {
@@ -618,18 +637,29 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
       go(u, true);
     },
     reload(): void {
-
       const self = (w as Record<string, unknown>).__zlSelfReload === true;
+      const now = Date.now();
       if (self) {
         try { delete (w as Record<string, unknown>).__zlSelfReload; } catch {  }
         const g = readReloadGuard();
-        const now = Date.now();
         if (g !== null && g.v === cur && now - g.t >= 0 && now - g.t < RL_WINDOW_MS) {
           try { console.warn("[zl] engine self-reload of unchanged URL paused (#830)"); } catch {  }
           return;
         }
       }
-      writeReloadGuard(cur, Date.now());
+      const verdict = reloadGuardVerdict(readPageReload(), cur, now, PR_WINDOW_MS);
+      writePageReload({ ...verdict.next, t: now });
+      if (!self && !verdict.allow) {
+        try {
+          console.warn(
+            "[zl] page reload of this document refused (#856), repeat " + verdict.next.n + ": " + cur,
+          );
+        } catch {  }
+        tellPageReload(cur, verdict.next.n, false);
+        return;
+      }
+      tellPageReload(cur, verdict.next.n, true);
+      writeReloadGuard(cur, now);
       nat.reload();
     },
     toString(): string {
