@@ -37,6 +37,17 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
       }
     });
   }
+  /* One line per page in the worker log, with the first boot error
+     riding along: a dead popup explains itself without devtools. */
+  function bootReport(err) {
+    try {
+      var c0 = ctl();
+      if (!c0) return;
+      var href = typeof location === "object" && location ? String(location.href) : "";
+      c0.postMessage({ type: "zl:extPage", extId: cfg.ext, msg: { boot: 1, href: href, err: err || "" } });
+    } catch (ignored) {}
+  }
+  bootReport("");
   var browser = {};
   for (var i = 0; i < cfg.calls.length; i++) {
     (function (dotted) {
@@ -340,16 +351,19 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
       var src = t && t !== window ? String(t.src || t.href || "") : "";
       if (src) {
         window.__zlPageErr = "failed to load " + src;
+        bootReport(window.__zlPageErr);
         return;
       }
       var origin = typeof location !== "undefined" && location ? String(location.origin || "") : "";
       var file = String((e && e.filename) || "");
       var where = origin ? file.replace(origin, "") : file;
       window.__zlPageErr = ((e && e.message) || "script error") + (where ? " @ " + where + ":" + ((e && e.lineno) || 0) : "");
+      bootReport(window.__zlPageErr);
     }, true);
     window.addEventListener("unhandledrejection", function (e) {
       var r = e && e.reason;
       if (!window.__zlPageErr) window.__zlPageErr = String((r && (r.message || r)) || "unhandled rejection");
+      bootReport(window.__zlPageErr);
     });
   }
   var zlRoot = zlWrap([], browser);
