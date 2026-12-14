@@ -161,6 +161,32 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
       );
     };
   }
+  /* #560: MV3 bundles read chrome.runtime.onMessage and chrome.tabs at
+     module scope, so the namespaces must exist before page scripts run.
+     Listeners register; no engine event is delivered into a page yet. */
+  var ZL_EVENT_NAMES = {
+    runtime: ["onMessage", "onConnect", "onInstalled", "onStartup", "onSuspend"],
+    tabs: ["onCreated", "onUpdated", "onActivated", "onRemoved"],
+    storage: ["onChanged"]
+  };
+  browser.__zlEvents = {};
+  function zlEventFor(ns, name) {
+    var ls = [];
+    browser.__zlEvents[ns + "." + name] = ls;
+    return {
+      addListener: function (l) { if (ls.indexOf(l) === -1) ls.push(l); },
+      removeListener: function (l) { var i = ls.indexOf(l); if (i !== -1) ls.splice(i, 1); },
+      hasListener: function (l) { return ls.indexOf(l) !== -1; },
+      hasListeners: function () { return ls.length > 0; }
+    };
+  }
+  for (var ens in ZL_EVENT_NAMES) {
+    if (!browser[ens]) browser[ens] = {};
+    for (var eni = 0; eni < ZL_EVENT_NAMES[ens].length; eni++) {
+      var evn = ZL_EVENT_NAMES[ens][eni];
+      if (!browser[ens][evn]) browser[ens][evn] = zlEventFor(ens, evn);
+    }
+  }
   /* #560: runtime.connect from the page world. The stub transfers
      one end of a MessageChannel to the SW, which pairs it with the
      extension's real port: background onConnect listeners receive
@@ -255,6 +281,21 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
       true
     );
   }
+  /* #560: keep the first boot error on the frame window; the host card
+     shows it, so a dead popup explains itself without devtools. */
+  window.__zlPageErr = null;
+  function zlNoteError(text) {
+    if (!window.__zlPageErr) window.__zlPageErr = String(text || "extension page error");
+  }
+  window.addEventListener("error", function (e) {
+    var where = String((e && e.filename) || "").replace(location.origin, "");
+    var line = (e && e.lineno) || 0;
+    zlNoteError(((e && e.message) || "script error") + (where ? " @ " + where + ":" + line : ""));
+  });
+  window.addEventListener("unhandledrejection", function (e) {
+    var r = e && e.reason;
+    zlNoteError((r && (r.message || r)) || "unhandled rejection");
+  });
   window.browser = browser;
   window.chrome = browser;
 })();
