@@ -681,7 +681,7 @@ describe("redirect hop gates and cross-origin header scoping (#186, #194)", () =
     expect(served.headers.get("location")).toBeTruthy();
   });
 
-  it("drops the Referer on a cross-origin hop, keeps it same-origin (#194)", async () => {
+  it("keeps the origin Referer on a cross-origin hop, full URL same-origin (#194)", async () => {
     transportMock.queue = [
       new Response(null, { status: 302, headers: { location: "https://other.example/x" } }),
       new Response("ok", { headers: { "content-type": "text/plain" } }),
@@ -690,8 +690,8 @@ describe("redirect hop gates and cross-origin header scoping (#186, #194)", () =
     const { ev, armed } = mkEvent(ORIGIN + encodeDestLegacy("https://site.example/"), "hop-194", ref);
     handleFetch(ev);
     await armed[0]!;
-    expect(transportMock.inits[0]?.headers?.get("referer")).toBe("https://page.example/a");
-    expect(transportMock.inits[1]?.headers?.get("referer")).toBe(null);
+    expect(transportMock.inits[0]?.headers?.get("referer")).toBe("https://page.example/");
+    expect(transportMock.inits[1]?.headers?.get("referer")).toBe("https://page.example/");
 
     transportMock.queue = [
       new Response(null, { status: 302, headers: { location: "https://site.example/?x=1" } }),
@@ -701,21 +701,29 @@ describe("redirect hop gates and cross-origin header scoping (#186, #194)", () =
     const second = mkEvent(ORIGIN + encodeDestLegacy("https://site.example/"), "hop-194b", ref);
     handleFetch(second.ev);
     await second.armed[0]!;
-    expect(transportMock.inits[1]?.headers?.get("referer")).toBe("https://page.example/a");
+    expect(transportMock.inits[1]?.headers?.get("referer")).toBe("https://page.example/");
   });
 
-  it("strips referer and injected keys, keeps the rest (#194 unit)", () => {
+  it("narrows the referer and strips injected keys, keeps the rest (#194 unit)", () => {
     const h = new Headers({
       referer: "https://a.example/x",
       "x-inject": "1",
       "x-mine": "2",
       authorization: "Bearer t",
     });
-    stripCrossOriginHopHeaders(h, ["x-inject"]);
-    expect(h.get("referer")).toBe(null);
+    stripCrossOriginHopHeaders(h, ["x-inject"], "https://b.example/x");
+    expect(h.get("referer")).toBe("https://a.example/");
     expect(h.get("x-inject")).toBe(null);
     expect(h.get("x-mine")).toBe("2");
     expect(h.get("authorization")).toBe("Bearer t");
+
+    const same = new Headers({ referer: "https://a.example/x?q=1" });
+    stripCrossOriginHopHeaders(same, [], "https://a.example/y");
+    expect(same.get("referer")).toBe("https://a.example/x?q=1");
+
+    const down = new Headers({ referer: "https://a.example/x" });
+    stripCrossOriginHopHeaders(down, [], "http://a.example/x");
+    expect(down.get("referer")).toBe(null);
   });
 });
 
@@ -1042,7 +1050,7 @@ describe("forwardedHeaders drops hop-by-hop tokens (#525)", () => {
     expect(out.get("x-goog-ext-278367001-jspb")).toBe('["GlifWebSignIn"]');
     expect(out.get("x-goog-ext-391502476-jspb")).toBe('["S255301260:1796329993570435"]');
 
-    stripCrossOriginHopHeaders(out, ["x-zl-sri"]);
+    stripCrossOriginHopHeaders(out, ["x-zl-sri"], "https://accounts.google.com/v3/signin/identifier");
     expect(out.get("x-same-domain")).toBe("1");
     expect(out.get("x-goog-ext-278367001-jspb")).toBe('["GlifWebSignIn"]');
   });
