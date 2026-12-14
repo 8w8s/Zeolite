@@ -40,6 +40,7 @@ vi.mock("../rewriter_wasm/rewriter_wasm.js", () => {
 
 import { handleFetch } from "../request";
 import { cookiesResetForTests } from "../cookies";
+import { memoClear } from "../memo";
 import { currentPrefix, decodePath, encodeDestLegacy, setScheme } from "../codec";
 import { DIAG } from "../diag";
 import { netLog } from "../netlog";
@@ -106,6 +107,7 @@ const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => {
 
 describe("#663 JS_BODY_CAP seam at the request layer", () => {
   beforeEach(() => {
+    memoClear();
     cookiesResetForTests();
     setScheme("/j/");
     transportMock.calls = 0;

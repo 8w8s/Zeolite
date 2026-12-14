@@ -79,6 +79,7 @@ import { classifyServeFailure, literalPassDemotion, noteDemotionServed, recordBo
 import { spoolBody, spoolFromReader, SpoolHandle, SpoolUnavailableError } from "./bodyspool";
 
 import { CS_ROUTE, EXT_ROUTE, WEBNAV, WEBREQ, wrTabFor, wrType, extensions, resolveContentScripts, rootedPageGrant, serveExtensionAsset, serveRootedExtPage, DNR, HISTORY } from "./extensions";
+import { memoClear, memoMatch, memoRemember } from "./memo";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -484,6 +485,7 @@ export async function syncCacheGeneration(): Promise<void> {
     await caches.delete(ZL_PAGE_INDEX);
     await caches.delete(ZL_ASSETS);
     await caches.delete(ZL_ASSET_INDEX);
+    memoClear();
     await gen.put(ZL_GEN_KEY, new Response(ZEOLITE_BASE_VERSION));
   } catch {
 
@@ -933,6 +935,9 @@ export async function pageCacheStore(
   clientId?: string,
 ): Promise<Response | null> {
   const bk = cacheBucketFor(req);
+  // Fires before every eligibility gate below: the memo is memory-only and
+  // client-scoped, so it is allowed where the durable cache is not.
+  memoRemember(req, resp, clientId);
 
   if (pageCacheDisabled) return null;
 
@@ -1430,6 +1435,7 @@ async function guestBridgeBody(resp: Response): Promise<string> {
 }
 
 export async function pageCacheClear(): Promise<void> {
+  memoClear();
   try {
     await discardLegacyPageCache();
 
@@ -4566,6 +4572,25 @@ export function handleFetch(e: FetchEvent): void {
 
         const bypassArmed = e.request.mode === "navigate" && reloadBypassArmed();
         if (bypassArmed) setReloadBypass(false);
+        if (e.request.method === "GET" && !bypassArmed) {
+          const repeat = memoMatch(e.request, cookieClientId);
+          if (repeat) {
+            netLogPush({
+              method: e.request.method,
+              traceId,
+              path: internalUrl,
+              dest: target,
+              status: 200,
+              rtype: rtype.toUpperCase(),
+              ms: Date.now() - t0,
+              bytes: -1,
+              verdict: "memo:repeat",
+              transport: decision.mode,
+              fallbackReason: reasonOf(decision),
+            });
+            return repeat;
+          }
+        }
         if (
           e.request.method === "GET" &&
           !bypassArmed &&

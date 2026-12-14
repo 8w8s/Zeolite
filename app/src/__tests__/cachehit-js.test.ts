@@ -18,6 +18,7 @@ vi.mock("../transport", () => ({
 
 import { handleFetch } from "../request";
 import { cookiesResetForTests } from "../cookies";
+import { memoClear } from "../memo";
 import { currentPrefix, decodePath, encodeDestLegacy } from "../codec";
 
 const ORIGIN = "https://zl.test";
@@ -77,6 +78,7 @@ describe("cache-hit JS transform parity (#134)", () => {
     });
 
   beforeEach(() => {
+    memoClear();
     cookiesResetForTests();
     transportMock.calls = 0;
     puts.length = 0;
