@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { bscframeDoc, initScript, siteToken, initSplicePoint, SPA404_WATCHER, BLOCKED_NOTICE_WATCHER, ANCHOR_DL_WATCHER } from "../pageload";
+import { bscframeDoc, initScript, siteToken, initSplicePoint, SPA404_WATCHER, BLOCKED_NOTICE_WATCHER, ANCHOR_DL_WATCHER, ENV_PROBE_JS } from "../pageload";
 import { b64uEncode, setRouteKey } from "../codec";
 
 const DEST = "https://real.site/deep/page?q=1";
@@ -247,5 +247,59 @@ describe("bscframe sentinel scope (#708 run 23)", () => {
     expect(s).not.toContain("ancPath");
     const empty = initScript("https://accounts.google.com/_/bscframe", null, "virtual", "on", "on", false, "off", "off", "on", "off", "");
     expect(empty).not.toContain("ancPath");
+  });
+});
+
+describe("sign-in environment probe (#877)", () => {
+  const IDENT = "https://accounts.google.com/v3/signin/identifier?continue=https://www.google.com/";
+  type Post = { type?: string; env?: Record<string, unknown> };
+  const fakeWin = (posted: Post[]) => ({
+    navigator: {
+      userAgent: "Mozilla/5.0 (X11; CrOS x86_64 16868.39.0) Chrome/143.0.0.0 Safari/537.36",
+      platform: "Linux x86_64",
+      webdriver: false,
+      language: "en-US",
+      languages: ["en-US", "en"],
+      hardwareConcurrency: 8,
+      deviceMemory: 8,
+      plugins: { length: 5 },
+      mimeTypes: { length: 2 },
+      pdfViewerEnabled: true,
+      cookieEnabled: true,
+      serviceWorker: { controller: { postMessage: (m: Post) => posted.push(m) } },
+      userAgentData: {
+        brands: [{ brand: "Chromium", version: "143" }],
+        platform: "Chrome OS",
+        mobile: false,
+        getHighEntropyValues: () => Promise.resolve({ platformVersion: "16868.39.0", architecture: "x86" }),
+      },
+    },
+    screen: { width: 1280, height: 800, availWidth: 1280, availHeight: 800, colorDepth: 24 },
+    location: { origin: "https://engine.example", host: "engine.example" },
+    document: { referrer: "" },
+    devicePixelRatio: 1,
+    crossOriginIsolated: false,
+    __ZL: { site: "abc" },
+    chrome: {},
+    setTimeout: () => 0,
+  });
+
+  it("rides the identity document only, not every page", () => {
+    expect(initScript(IDENT, null)).toContain("zl:envProbe");
+    expect(initScript(DEST, null)).not.toContain("zl:envProbe");
+  });
+
+  it("reports what the page itself can see, high entropy included", async () => {
+    const posted: Post[] = [];
+    new Function("window", ENV_PROBE_JS)(fakeWin(posted));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(posted.length).toBe(1);
+    const env = posted[0].env ?? {};
+    expect(posted[0].type).toBe("zl:envProbe");
+    expect(env.uap).toBe("Chrome OS");
+    expect(String(env.ua)).toContain("CrOS");
+    expect((env.he as { platformVersion?: string }).platformVersion).toBe("16868.39.0");
+    expect(env.zl).toBe(true);
+    expect(env.plug).toBe(5);
   });
 });
