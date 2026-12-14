@@ -1,0 +1,127 @@
+// ---- repeat-request memo (#856) -------------------------------------------
+// Immutable subresources are asked for more than once in a single load: the
+// modulepreload pass, then the import graph, then client-side re-imports. A
+// direct browser answers the repeat from its own memory cache; a service
+// worker response is not kept there, so every repeat comes back to us and pays
+// a full relay round trip (Brave sample: 500 requests for 285 distinct URLs,
+// 215 repeats at ~450 ms each). This keeps the just-served bytes for a few
+// seconds, scoped to one client, so a repeat is answered locally. Memory only,
+// never outlives the worker, dropped with the page cache.
+//
+// Deliberately dependency free: request.ts and siteconfig.ts both import it,
+// so it must not import either of them back.
+
+const MEMO_TTL_MS = 30_000;
+const MEMO_ENTRY_MAX = 512 * 1024;
+const MEMO_TOTAL_MAX = 24 * 1024 * 1024;
+const MEMO_ENTRIES_MAX = 512;
+const MEMO_DESTS = new Set(["script", "style"]);
+
+type MemoEntry = { exp: number; body: Uint8Array; headers: Headers };
+const memoTable = new Map<string, MemoEntry>();
+let memoTotal = 0;
+
+function memoKey(req: Request, clientId?: string): string | null {
+  if (!clientId) return null;
+  if (req.method !== "GET" || req.mode === "navigate") return null;
+  if (!MEMO_DESTS.has(req.destination)) return null;
+  if (req.headers.has("range") || req.headers.has("authorization")) return null;
+  return clientId + " " + req.url;
+}
+
+// Same rule as cacheTtl() in request.ts, but local so this module stays a leaf:
+// an explicit max-age may shorten the window, never lengthen it past the cap.
+function memoMaxAge(headers: Headers): number {
+  const cc = (headers.get("cache-control") ?? "").toLowerCase();
+  if (/\bno-store\b|\bno-cache\b/.test(cc)) return 0;
+  const m = /(?:^|[,\s])max-age=(\d+)/.exec(cc);
+  if (m) return Math.min(Number(m[1]) * 1000, MEMO_TTL_MS);
+  return MEMO_TTL_MS;
+}
+
+function memoHeaders(h: Headers): Headers {
+  const out = new Headers(h);
+  for (const name of [...out.keys()]) {
+    if (name.startsWith("x-zl-")) out.delete(name);
+  }
+  out.delete("content-encoding");
+  out.delete("content-length");
+  return out;
+}
+
+export function memoClear(): void {
+  memoTable.clear();
+  memoTotal = 0;
+}
+
+export function memoMatch(req: Request, clientId?: string): Response | null {
+  const key = memoKey(req, clientId);
+  if (!key) return null;
+  const entry = memoTable.get(key);
+  if (!entry) return null;
+  if (Date.now() >= entry.exp) {
+    memoTotal -= entry.body.byteLength;
+    memoTable.delete(key);
+    return null;
+  }
+  return new Response(entry.body.slice(), { status: 200, headers: new Headers(entry.headers) });
+}
+
+async function readMemoBody(resp: Response, cap: number): Promise<Uint8Array | null> {
+  const body = resp.body;
+  if (!body) return null;
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > cap) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  }
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return out;
+}
+
+export function memoRemember(req: Request, resp: Response, clientId?: string): void {
+  const key = memoKey(req, clientId);
+  if (!key || resp.status !== 200 || !resp.body) return;
+  const cc = (resp.headers.get("cache-control") ?? "").toLowerCase();
+  if (/\bno-store\b|\bno-cache\b|\bprivate\b/.test(cc)) return;
+  if (resp.headers.has("set-cookie")) return;
+  const ttl = memoMaxAge(resp.headers);
+  if (ttl < 5_000) return;
+  const declared = Number(resp.headers.get("content-length") ?? "");
+  if (Number.isFinite(declared) && declared > MEMO_ENTRY_MAX) return;
+  const clone = resp.clone();
+  void (async () => {
+    const body = await readMemoBody(clone, MEMO_ENTRY_MAX);
+    if (!body) return;
+    const headers = memoHeaders(clone.headers);
+    const previous = memoTable.get(key);
+    if (previous) memoTotal -= previous.body.byteLength;
+    memoTable.set(key, { exp: Date.now() + ttl, body, headers });
+    memoTotal += body.byteLength;
+    while (memoTable.size > MEMO_ENTRIES_MAX || memoTotal > MEMO_TOTAL_MAX) {
+      const oldest = memoTable.keys().next();
+      if (oldest.done) break;
+      const victim = memoTable.get(oldest.value);
+      if (victim) memoTotal -= victim.body.byteLength;
+      memoTable.delete(oldest.value);
+    }
+  })().catch(() => {});
+}

@@ -56,6 +56,7 @@ vi.mock("../transport", () => ({
 import { parseKdl } from "../kdl";
 import { rulesFromNodes } from "../siteconfig";
 import { handleFetch } from "../request";
+import { memoClear } from "../memo";
 import { encodeDestLegacy } from "../codec";
 import { initTransform } from "../transform";
 
@@ -103,6 +104,7 @@ const stubGlobals = () => {
 
 describe("literal-rewrite siteconfig key (#724)", () => {
   beforeEach(() => {
+    memoClear();
     state.rules = {};
     state.bodies.length = 0;
     initTransform({ routeReady: async () => {}, routeKey: () => null, fpScript: () => null,

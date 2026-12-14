@@ -21,6 +21,7 @@ vi.mock("../transport", () => ({
 
 import { handleFetch } from "../request";
 import { cookiesResetForTests } from "../cookies";
+import { memoClear } from "../memo";
 import { encodeDestLegacy } from "../codec";
 
 const ORIGIN = "https://sh.test";
@@ -63,6 +64,7 @@ const noCache = () =>
 
 describe("script destination body honesty (#158/#159)", () => {
   beforeEach(() => {
+    memoClear();
     cookiesResetForTests();
     transportMock.calls = 0;
     transportMock.queue = [];

@@ -1,5 +1,6 @@
 import { engineBindingError, resolveProfile, type FingerprintProfile } from "./fingerprint";
 import { parseKdl, type KdlNode } from "./kdl";
+import { memoClear } from "./memo";
 import { activeSeam } from "./seam";
 
 export interface LocationPolicy { mode: "legacy" | "hybrid" | "off"; maxBytes: number }
@@ -80,6 +81,9 @@ export function siteRules(): Promise<SiteRules> {
           result = rulesFromNodes(parseKdl(body));
         }
         doctorState = "loaded";
+        // Rules changed (reload, first load after a 5xx): drop memoized bytes
+        // that may have been served under the previous rule set.
+        memoClear();
         return result;
       } catch {
         doctorState = parsing ? "invalid" : "unavailable";
