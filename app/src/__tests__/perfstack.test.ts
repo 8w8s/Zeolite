@@ -161,3 +161,23 @@ describe("perf entry names resolve a nav-prelude route", () => {
     expect(perfShimmed.getEntries().map((e) => e.name)).toEqual([`${VO}/_/bscframe`]);
   });
 });
+
+describe("perf stack text never names the engine origin", () => {
+  it("maps engine URLs inside an eval frame to the virtual origin", () => {
+    const fakeError = function () {} as unknown as { prepareStackTrace?: unknown };
+    const site = {
+      getFileName: () => `${ENGINE}/bootstrap.js`,
+      toString: () => `eval at apply (${ENGINE}/bootstrap.js:8:7906), <anonymous>:1:1`,
+    };
+    const w: Record<string, unknown> = {
+      location: { origin: ENGINE },
+      __zlVO: VO,
+      Error: fakeError,
+    };
+    applyPerfStackShim(w);
+    const prep = fakeError.prepareStackTrace as (e: unknown, s: unknown[]) => string;
+    const rendered = prep({ name: "Error", message: "boom" }, [site]);
+    expect(rendered).toContain(`${VO}/bootstrap.js`);
+    expect(rendered).not.toContain("engine.example");
+  });
+});
