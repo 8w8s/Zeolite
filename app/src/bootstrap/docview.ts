@@ -32,14 +32,9 @@ export function applyDocView(w: Record<string, unknown>): void {
   if (!zl || typeof zl.href !== "string" || typeof zl.origin !== "string") return;
   const doc = w.document as object | undefined;
   if (!doc || done.has(doc)) return;
-  const natOrigin = String((w.location as { origin?: string } | undefined)?.origin ?? "");
-  if (natOrigin === "") return;
   done.add(doc);
 
-  const strip = (u: string): string =>
-    u.indexOf(natOrigin) === 0 ? u.slice(natOrigin.length) : "";
-
-  const patch = (key: string, value: (native: string) => string): void => {
+  const patch = (key: string, value: () => string): void => {
     const hit = find(Object.getPrototypeOf(doc) as object | null, key);
     if (!hit || hit.d.configurable !== true) return;
     const natGet = hit.get;
@@ -48,13 +43,12 @@ export function applyDocView(w: Record<string, unknown>): void {
         configurable: true,
         enumerable: hit.d.enumerable,
         get(this: object): string {
-          let nv: string;
+          if (this === doc) return value();
           try {
-            nv = String(natGet.call(this));
+            return String(natGet.call(this));
           } catch {
-            return zl.href;
+            return value();
           }
-          return this === doc ? value(nv) : nv;
         },
       });
     } catch {
@@ -63,8 +57,8 @@ export function applyDocView(w: Record<string, unknown>): void {
 
   patch("URL", () => zl.href);
   patch("documentURI", () => zl.href);
-  patch("baseURI", (nv) => zl.origin + (strip(nv) || "/"));
   patch("referrer", () => zl.origin + "/");
+  /* baseURI stays with vloc: it resolves base href and the served base. */
 
   const hit = find(Object.getPrototypeOf(doc) as object | null, "domain");
   if (hit && hit.d.configurable === true) {

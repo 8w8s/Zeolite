@@ -59,7 +59,7 @@ describe("docview", () => {
     applyDocView(r.w);
     expect(r.read("URL")).toBe(SITE.href);
     expect(r.read("documentURI")).toBe(SITE.href);
-    expect(r.read("baseURI")).toBe("https://site.example/dir/page");
+    expect(r.read("baseURI")).toBe(ENGINE + "/dir/page");
     expect(r.read("referrer")).toBe("https://site.example/");
     expect(r.read("domain")).toBe("site.example");
   });

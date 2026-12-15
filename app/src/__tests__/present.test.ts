@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { nativeFn, nativeGetter, nativeSetter, nativeValue } from "../bootstrap/native";
+import { presentSurface, snapshotSurface } from "../bootstrap/present";
+
+const isNative = (f: unknown): boolean => String(f).includes("[native code]");
+
+describe("native presentation", () => {
+  it("presents a method and keeps this dynamic", () => {
+    const impl = function (this: any, a: number, b: number) {
+      return this.v + a + b;
+    };
+    const f = nativeFn(impl, "add", 2);
+    expect(f.name).toBe("add");
+    expect(f.length).toBe(2);
+    expect(isNative(f)).toBe(true);
+    expect(String(f)).not.toContain("this.v");
+    expect(f.call({ v: 1 }, 2, 3)).toBe(6);
+  });
+
+  it("presents a getter and setter", () => {
+    const g = nativeGetter("x", function (this: any) {
+      return this.v;
+    });
+    const s = nativeSetter("x", function (this: any, v: any) {
+      this.v = v;
+    });
+    expect(g).not.toBeNull();
+    expect(s).not.toBeNull();
+    expect(g!.name).toBe("get x");
+    expect(s!.name).toBe("set x");
+    expect(isNative(g)).toBe(true);
+    expect(isNative(s)).toBe(true);
+    const o: any = { v: 3 };
+    expect(g!.call(o)).toBe(3);
+    s!.call(o, 9);
+    expect(o.v).toBe(9);
+  });
+
+  it("presents a constructor and keeps instanceof", () => {
+    class Ch {
+      constructor(public t: string) {}
+    }
+    const C = nativeValue(Ch, "BroadcastChannel", 1);
+    expect(C.name).toBe("BroadcastChannel");
+    expect(C.length).toBe(1);
+    expect(isNative(C)).toBe(true);
+    expect(new (C as any)("t") instanceof Ch).toBe(true);
+  });
+
+  it("presents surfaces installed after the snapshot", () => {
+    function El(): void {}
+    El.prototype.getAttribute = function getAttribute(this: any, n: string) {
+      return "n:" + n;
+    };
+    const w: any = { Element: El };
+    const holder = {
+      get parent(): any {
+        return w;
+      },
+    };
+    const nativeParent = Object.getOwnPropertyDescriptor(holder, "parent")!.get!;
+    Object.defineProperty(w, "parent", { configurable: true, get: nativeParent });
+    snapshotSurface(w);
+    El.prototype.getAttribute = function (this: any, n: string) {
+      return "e:" + n;
+    };
+    Object.defineProperty(w, "parent", { configurable: true, get: () => w });
+    presentSurface(w);
+    const d = Object.getOwnPropertyDescriptor(El.prototype, "getAttribute")!;
+    expect(typeof d.value).toBe("function");
+    expect(d.value.name).toBe("getAttribute");
+    expect(d.value.length).toBe(1);
+    expect(isNative(d.value)).toBe(true);
+    expect(d.value.call({}, "z")).toBe("e:z");
+    const p = Object.getOwnPropertyDescriptor(w, "parent")!;
+    expect(p.get!.name).toBe("get parent");
+    expect(isNative(p.get)).toBe(true);
+    expect(p.get!.call(w)).toBe(w);
+  });
+});
