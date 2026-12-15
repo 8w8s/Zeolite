@@ -1155,20 +1155,37 @@ case "zl:tracing":
          client hints, so a document whose identity contradicts its own
          headers reads as clean on the wire and is still refused. */
       if (!sourceClientId || !allowEnvProbe(sourceClientId)) break;
-      const ep = msg as { env?: unknown };
-      let text = "";
+      /* #889: one row is 900 characters, which the client hints alone fill,
+         so the served snapshot and the post-identity snapshot get a row each. */
+      const ep = msg as { env?: Record<string, unknown> | null };
+      let served = "";
+      let patched = "";
       try {
-        text = JSON.stringify(ep.env ?? null);
+        const env = ep.env && typeof ep.env === "object" ? { ...ep.env } : null;
+        const now = env ? env.now : undefined;
+        if (env) delete env.now;
+        served = JSON.stringify(env);
+        if (now !== undefined) patched = JSON.stringify(now);
       } catch {
-        text = "";
+        served = "";
+        patched = "";
       }
       DIAG.emit({
         clientId: sourceClientId,
         category: "CHALLENGE",
         severity: "info",
         stage: "SCRIPT_EXECUTION",
-        message: "sign-in page environment: " + (text || "(unreadable)").slice(0, 900),
+        message: "sign-in page environment: " + (served || "(unreadable)").slice(0, 900),
       });
+      if (patched) {
+        DIAG.emit({
+          clientId: sourceClientId,
+          category: "CHALLENGE",
+          severity: "info",
+          stage: "SCRIPT_EXECUTION",
+          message: "sign-in page environment after identity: " + patched.slice(0, 900),
+        });
+      }
       break;
     }
     case "zl:pageError": {
