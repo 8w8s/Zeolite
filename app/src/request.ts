@@ -5017,7 +5017,7 @@ export function handleFetch(e: FetchEvent): void {
 
           const wireUa = sendHeaders.get("user-agent") ?? "";
 
-          // #891: the build both the wire and the page report is the one the
+          // #888: the build both the wire and the page report is the one the
           // client runs, and the reduced UA token cannot answer it. Primed
           // here so the first document of a session already carries it.
           await primePhysicalFullVersion();
