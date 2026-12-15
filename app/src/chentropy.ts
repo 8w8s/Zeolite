@@ -15,13 +15,27 @@
  */
 
 let fullVersion: string | null = null;
+let platformBuild: string | null = null;
 let pending: Promise<string | null> | null = null;
 
 const BUILD = /^\d+\.\d+\.\d+\.\d+$/;
+const PLATFORM_BUILD = /^\d+(?:\.\d+){1,3}$/;
 
 /** The cached build, or null while unknown. Never guesses. */
 export function physicalFullVersion(): string | null {
   return fullVersion;
+}
+
+/**
+ * The client's own platform build (#890).
+ *
+ * ChromeOS reports this only through high entropy values: the user agent
+ * carries a frozen token that names no shipped image, so whatever answers
+ * `sec-ch-ua-platform-version` has to come from here. Null until read, and
+ * null on a platform that does not publish one.
+ */
+export function physicalPlatformVersion(): string | null {
+  return platformBuild;
 }
 
 /** Read the client's own build once. Safe to call on every request. */
@@ -38,9 +52,11 @@ export function primePhysicalFullVersion(): Promise<string | null> {
       const uad = nav?.userAgentData;
       const read = uad?.getHighEntropyValues;
       if (!uad || typeof read !== "function") return null;
-      const values = await read.call(uad, ["uaFullVersion"]);
+      const values = await read.call(uad, ["uaFullVersion", "platformVersion"]);
       const value = values ? values.uaFullVersion : undefined;
       if (typeof value === "string" && BUILD.test(value)) fullVersion = value;
+      const build = values ? values.platformVersion : undefined;
+      if (typeof build === "string" && PLATFORM_BUILD.test(build)) platformBuild = build;
       return fullVersion;
     } catch {
       return null;
@@ -51,5 +67,6 @@ export function primePhysicalFullVersion(): Promise<string | null> {
 
 export function resetPhysicalFullVersion(): void {
   fullVersion = null;
+  platformBuild = null;
   pending = null;
 }
