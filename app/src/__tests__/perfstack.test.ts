@@ -132,3 +132,32 @@ describe("applyPerfStackShim (#wave2 rows 11/12, #812 drop)", () => {
     ]);
   });
 });
+
+describe("perf entry names resolve a nav-prelude route (#895)", () => {
+  it("exposes the prelude target, never the engine marker", () => {
+    const entry = {
+      name: `${ENGINE}/v3/signin/identifier/__zl_prel__/${encodeURIComponent("/_/bscframe")}`,
+      entryType: "resource",
+      toString() {
+        return this.name;
+      },
+    };
+    const perf = {
+      getEntries: () => [entry],
+      getEntriesByName: (n: string) => [entry].filter((e) => e.name === n),
+      getEntriesByType: (t: string) => [entry].filter((e) => e.entryType === t),
+    };
+    const w: Record<string, unknown> = {
+      location: { origin: ENGINE },
+      __zlVO: VO,
+      performance: perf,
+      PerformanceObserver: class {
+        constructor(public cb: (list: unknown, obs: unknown) => void) {}
+      },
+      Error,
+    };
+    applyPerfStackShim(w);
+    const perfShimmed = w.performance as { getEntries(): Array<{ name: string }> };
+    expect(perfShimmed.getEntries().map((e) => e.name)).toEqual([`${VO}/_/bscframe`]);
+  });
+});

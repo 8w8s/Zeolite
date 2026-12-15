@@ -19,6 +19,22 @@ function makeRelabel(w: Record<string, unknown>): { entry: Relabel; frame: (u: s
     const vo = virtualOrigin();
     return vo !== null ? vo + rest : engineOrigin() + rest;
   };
+  const NAVP_MARK = "/__zl_prel__/";
+  const navTarget = (u: string): string | null => {
+    const at = u.indexOf(NAVP_MARK);
+    if (at < 0) return null;
+    let target: string;
+    try {
+      target = decodeURIComponent(u.slice(at + NAVP_MARK.length));
+    } catch {
+      return null;
+    }
+    return target.startsWith("/") ? target : null;
+  };
+  const navResolved = (u: string): string => {
+    const target = navTarget(u);
+    return target === null ? u : swap(target);
+  };
   const core = (u: string): string | null => {
     if (typeof u !== "string" || u === "") return u;
     const eo = engineOrigin();
@@ -27,14 +43,14 @@ function makeRelabel(w: Record<string, unknown>): { entry: Relabel; frame: (u: s
     if (rest.startsWith("/")) {
       try {
         const decoded = decodePath(rest);
-        if (decoded) return decoded;
+        if (decoded) return navResolved(decoded);
       } catch {
 
       }
 
       if (engineOwnedPath(rest)) return null;
     }
-    return swap(rest);
+    return navResolved(swap(rest));
   };
   return {
     entry: core,
