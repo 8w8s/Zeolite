@@ -2,7 +2,11 @@ import { decodePath, engineOwnedPath } from "../codec";
 
 type Relabel = (u: string) => string | null;
 
-function makeRelabel(w: Record<string, unknown>): { entry: Relabel; frame: (u: string) => string } {
+function makeRelabel(w: Record<string, unknown>): {
+  entry: Relabel;
+  frame: (u: string) => string;
+  text: (s: string) => string;
+} {
   const engineOrigin = (): string => {
     try {
       const lo = w.location as Location | undefined;
@@ -52,9 +56,16 @@ function makeRelabel(w: Record<string, unknown>): { entry: Relabel; frame: (u: s
     }
     return navResolved(swap(rest));
   };
+  const text = (s: string): string => {
+    const eo = engineOrigin();
+    const vo = virtualOrigin();
+    if (eo === "" || vo === null || s.indexOf(eo) < 0) return s;
+    return s.split(eo).join(vo);
+  };
   return {
     entry: core,
     frame: (u: string): string => core(u) ?? swap(u.slice(engineOrigin().length)),
+    text,
   };
 }
 
@@ -108,7 +119,7 @@ export function applyPerfStackShim(w: Record<string, unknown>): void {
   } catch {
     return;
   }
-  const { entry: relabel, frame } = makeRelabel(w);
+  const { entry: relabel, frame, text: scrubText } = makeRelabel(w);
 
   const perf = w.performance as Record<string, unknown> | undefined;
   if (perf) {
@@ -188,8 +199,9 @@ export function applyPerfStackShim(w: Record<string, unknown>): void {
           }) as CallSiteLike;
         });
         const frames = changed ? mapped : sites;
-        if (typeof natPrep === "function") return natPrep(err, frames);
-        return defaultStack(err, frames);
+        const rendered =
+          typeof natPrep === "function" ? natPrep(err, frames) : defaultStack(err, frames);
+        return scrubText(rendered);
       };
     } catch {
     }
