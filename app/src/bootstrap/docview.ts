@@ -43,12 +43,12 @@ export function applyDocView(w: Record<string, unknown>): void {
         configurable: true,
         enumerable: hit.d.enumerable,
         get(this: object): string {
+          if (this === doc) return value();
           try {
-            natGet.call(this);
+            return String(natGet.call(this));
           } catch {
             return value();
           }
-          return this === doc ? value() : String(natGet.call(this));
         },
       });
     } catch {
