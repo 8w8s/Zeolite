@@ -11,6 +11,7 @@ import { applyPostMessage } from "./bootstrap/postmsg";
 import { applyEruda } from "./bootstrap/eruda";
 import { applyVirtualOrigin } from "./bootstrap/vorigin";
 import { applyVloc, applyAncLoc, installReloadGuard } from "./bootstrap/vloc";
+import { applyLocMirror } from "./bootstrap/locmirror";
 import { applyDocView } from "./bootstrap/docview";
 import { applyLocMap } from "./bootstrap/locmap";
 import { applyEvalShim } from "./bootstrap/evalshim";
@@ -54,6 +55,7 @@ runShim("vorigin", applyVirtualOrigin, w);
 runShim("vloc", applyVloc, w, ZL.vpath, ZL.locationOrigin, ZL.queryRoutes === "on");
 runShim("docview", applyDocView, w);
 runShim("ancloc", applyAncLoc, w);
+runShim("locmirror", applyLocMirror, w);
 
 runShim("chrome", () => {
   if (ZL.locationOrigin === "virtual") {
