@@ -1,9 +1,9 @@
-import { chromeFullVersionOf, userAgentDataScript } from "./useragent";
+import { truthFullVersion, userAgentDataScript } from "./useragent";
 
 function physicalFullVersionHint(): string | null {
   try {
     const ua = (globalThis as { navigator?: { userAgent?: string } }).navigator?.userAgent;
-    return ua ? chromeFullVersionOf(ua) : null;
+    return truthFullVersion(ua);
   } catch {
     return null;
   }
