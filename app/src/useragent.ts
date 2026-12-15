@@ -1,11 +1,11 @@
-import { physicalFullVersion } from "./chentropy";
+import { physicalFullVersion, physicalPlatformVersion } from "./chentropy";
 
 export interface UaBrand { brand: string; version: string }
 export interface UaIdentity {
   brands: UaBrand[]; mobile: boolean; platform: string;
   uaFullVersion?: string; fullVersionList?: UaBrand[];
   architecture?: string; bitness?: string;
-  platformVersion?: string; model?: string; wow64?: boolean;
+  platformVersion?: string; model?: string; wow64?: boolean; formFactors?: string[];
 }
 
 function chPlatform(ua: string): string {
@@ -27,6 +27,22 @@ function platformVersionForUa(ua: string): string | undefined {
   m = /Mac OS X (\d+)_(\d+)(?:_(\d+))?/.exec(ua);
   if (m) return m[1] + "." + m[2] + "." + (m[3] ?? "0");
   return undefined;
+}
+
+/**
+ * The platform build a ChromeOS profile must report (#890).
+ *
+ * Chrome freezes the CrOS token inside the user agent (14541.0.0) and
+ * answers the real build only through high entropy values, so the user
+ * agent cannot supply it. Borrow the client's own answer, and only when
+ * the client is itself ChromeOS: the number names a specific image, so
+ * putting it on another platform's profile would replace one
+ * contradiction with another. Unknown stays unknown.
+ */
+function physicalCrosPlatformVersion(platform: string): string | undefined {
+  if (platform !== "Chrome OS") return undefined;
+  if (!/CrOS/.test(physicalUserAgent() ?? "")) return undefined;
+  return physicalPlatformVersion() ?? undefined;
 }
 
 const GREASE_CHARS = [" ", "(", ":", "-", ".", "/", ")", ";", "=", "?", "_"];
@@ -89,10 +105,13 @@ export function clientHintsForUa(userAgent: string, fullVersionHint?: string | n
   else if (/x64|x86_64|amd64/i.test(userAgent)) { data.architecture = "x86"; data.bitness = "64"; }
   else if (/i[3-6]86/.test(userAgent)) { data.architecture = "x86"; data.bitness = "32"; }
 
-  const platformVersion = platformVersionForUa(userAgent);
+  const platformVersion = platformVersionForUa(userAgent) ?? physicalCrosPlatformVersion(platform);
   if (platformVersion !== undefined) data.platformVersion = platformVersion;
-  if (platform === "Windows" || platform === "macOS" || platform === "Linux" || platform === "Chrome OS") data.model = "";
-  if (platform === "Windows") data.wow64 = /WOW64/i.test(userAgent);
+  if (platform === "Windows" || platform === "macOS" || platform === "Linux" || platform === "Chrome OS") {
+    data.model = "";
+    data.wow64 = /WOW64/i.test(userAgent);
+  }
+  data.formFactors = data.mobile ? ["Mobile"] : ["Desktop"];
   return data;
 }
 
