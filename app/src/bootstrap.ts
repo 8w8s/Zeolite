@@ -19,12 +19,14 @@ import { applyEmbedSync } from "./bootstrap/embedsync";
 import { applyAnchorShim, applyUrlShim } from "./bootstrap/anchorshim";
 import { runShim } from "./bootstrap/apply";
 import { applyLazy } from "./bootstrap/lazy";
+import { snapshotSurface, presentSurface } from "./bootstrap/present";
 
 const w = window as unknown as Record<string, unknown>;
 const loc = w.location as Location;
 const ZL = (w.__ZL as { site?: string; vpath?: string; locationOrigin?: "virtual"; evalShim?: "on"; evalProxy?: "on"; queryRoutes?: "on"; evalShimRenamer?: "on"; evalRewrite?: "on"; evalSentinel?: "on"; ancPath?: string; rawFrame?: "on" } | undefined) ?? {};
 
 hideInitMark(w);
+snapshotSurface(w as Record<string, any>);
 const site = ZL.site || fnv1a(pageOrigin(document.baseURI) || "unknown");
 
 const P = "zl:" + site + ":";
@@ -84,3 +86,4 @@ runShim("evalshim", applyEvalShim, w, ZL.locationOrigin, ZL.evalShim, ZL.evalPro
 runShim("sctext", applySCTextShim, w, ZL.locationOrigin, ZL.evalShim);
 
 runShim("embedsync", applyEmbedSync, w);
+presentSurface(w as Record<string, any>);
