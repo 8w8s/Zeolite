@@ -261,6 +261,11 @@ function runtimeFullVersionHint(): string | null {
   }
 }
 
+function formFactorsValue(list: string[] | undefined): string | undefined {
+  if (list === undefined) return undefined;
+  return list.length === 1 ? JSON.stringify(list[0]) : JSON.stringify(list);
+}
+
 function chUaHeaderValues(data: UaIdentity): Record<string, string | undefined> {
   return {
     "sec-ch-ua": formatUaBrands(data.brands),
@@ -273,6 +278,7 @@ function chUaHeaderValues(data: UaIdentity): Record<string, string | undefined> 
     "sec-ch-ua-platform-version": data.platformVersion === undefined ? undefined : JSON.stringify(data.platformVersion),
     "sec-ch-ua-model": data.model === undefined ? undefined : JSON.stringify(data.model),
     "sec-ch-ua-wow64": data.wow64 === undefined ? undefined : data.wow64 ? "?1" : "?0",
+    "sec-ch-ua-form-factors": formFactorsValue(data.formFactors),
   };
 }
 
