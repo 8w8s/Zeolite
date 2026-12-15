@@ -442,3 +442,25 @@ describe("virtual origin listener shim surface", () => {
     expect(seen).toContain("message");
   });
 });
+
+describe("virtual origin listener shim presents as native", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("stringifies as native code with the native arity", () => {
+    stubController();
+    const proto: Record<string, unknown> = {
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    const w: Record<string, unknown> = Object.create(proto);
+    w.location = { origin: "https://engine.example" };
+    w.window = w;
+    applyVirtualOrigin(w);
+    const add = proto.addEventListener as (...a: unknown[]) => unknown;
+    expect(Function.prototype.toString.call(add)).toContain("[native code]");
+    expect(add.length).toBe(2);
+    expect(add.name).toBe("addEventListener");
+  });
+});
