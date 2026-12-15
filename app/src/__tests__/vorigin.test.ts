@@ -403,3 +403,64 @@ describe("applyVirtualOrigin (#451 origin relabel does not need the frame in the
     expect((seen[0] as { origin: unknown }).origin).toBe("https://challenges.cloudflare.com");
   });
 });
+
+describe("virtual origin listener shim surface", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("installs the message wrappers on the window prototype, not the instance", () => {
+    stubController();
+    const proto: Record<string, unknown> = {
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    const w: Record<string, unknown> = Object.create(proto);
+    w.location = { origin: "https://engine.example" };
+    w.window = w;
+    applyVirtualOrigin(w);
+    expect(Object.prototype.hasOwnProperty.call(w, "addEventListener")).toBe(false);
+    expect(Object.prototype.hasOwnProperty.call(w, "removeEventListener")).toBe(false);
+    expect((proto.addEventListener as { name?: string }).name).toBe("addEventListener");
+    expect((proto.removeEventListener as { name?: string }).name).toBe("removeEventListener");
+  });
+
+  it("still shadows through the prototype for a real lookup", () => {
+    stubController();
+    const seen: string[] = [];
+    const proto: Record<string, unknown> = {
+      addEventListener: (t: unknown) => {
+        seen.push(String(t));
+      },
+      removeEventListener: () => {},
+    };
+    const w: Record<string, unknown> = Object.create(proto);
+    w.location = { origin: "https://engine.example" };
+    w.window = w;
+    applyVirtualOrigin(w);
+    (w.addEventListener as (t: string, f: unknown) => void)("message", () => {});
+    expect(seen).toContain("message");
+  });
+});
+
+describe("virtual origin listener shim presents as native", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("stringifies as native code with the native arity", () => {
+    stubController();
+    const proto: Record<string, unknown> = {
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    const w: Record<string, unknown> = Object.create(proto);
+    w.location = { origin: "https://engine.example" };
+    w.window = w;
+    applyVirtualOrigin(w);
+    const add = proto.addEventListener as (...a: unknown[]) => unknown;
+    expect(Function.prototype.toString.call(add)).toContain("[native code]");
+    expect(add.length).toBe(2);
+    expect(add.name).toBe("addEventListener");
+  });
+});

@@ -186,11 +186,32 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
     return nativeRemove(a[0], f ?? a[1], a[2]);
   };
 
-  try {
-    Object.defineProperty(w, "addEventListener", { value: addWrap, configurable: true });
-    Object.defineProperty(w, "removeEventListener", { value: remWrap, configurable: true });
-  } catch {
-  }
+  const installListenerShim = (name: string, fn: (...a: unknown[]) => unknown, len: number): void => {
+    let shim: (...a: unknown[]) => unknown = fn;
+    try {
+      const bound = Function.prototype.bind.call(fn, w) as (...a: unknown[]) => unknown;
+      Object.defineProperty(bound, "name", { value: name, configurable: true });
+      Object.defineProperty(bound, "length", { value: len, configurable: true });
+      shim = bound;
+    } catch {
+    }
+    let target: object = w;
+    try {
+      const proto = Object.getPrototypeOf(w) as object | null;
+      if (proto && w === (w as { window?: unknown }).window) target = proto;
+    } catch {
+    }
+    try {
+      Object.defineProperty(target, name, { value: shim, configurable: true, writable: true });
+    } catch {
+      try {
+        Object.defineProperty(w, name, { value: shim, configurable: true });
+      } catch {
+      }
+    }
+  };
+  installListenerShim("addEventListener", addWrap, 2);
+  installListenerShim("removeEventListener", remWrap, 2);
 
   let onmsg: ((ev: unknown) => unknown) | null = null;
   try {
