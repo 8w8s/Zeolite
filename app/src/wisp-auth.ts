@@ -37,6 +37,8 @@ let lastOutcome: WispAuthOutcome | null = null;
 let menuraProfile = false;
 let lastRelayExts: number[] = [];
 let nativeEarly = false;
+// Relay sockets that negotiated NATIVE; the flag stays on while any is open.
+const earlySockets = new Set<object>();
 
 function outcome(o: WispAuthOutcome): void {
   if (lastOutcome === o) return;
@@ -97,6 +99,7 @@ export function clearWispAuth(): void {
 export function configureTransportNegotiation(profile: "wisp" | "menura"): void {
   menuraProfile = profile === "menura";
   lastRelayExts = [];
+  earlySockets.clear();
   publishNativeEarly(false);
 }
 
@@ -309,6 +312,7 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
     private held: Uint8Array<ArrayBuffer>[] = [];
     private menura = false;
     private menuraSeen = false;
+    private extsSeen = false;
 
     private credits = new Map<number, number>();
     private timer: ReturnType<typeof setTimeout> | null = null;
@@ -330,7 +334,12 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
       }
       super(url, protos);
       this.menura = menura;
-      if (menura) this.addEventListener("close", () => publishNativeEarly(false));
+      if (menura) {
+        this.addEventListener("close", () => {
+          earlySockets.delete(this);
+          publishNativeEarly(earlySockets.size > 0);
+        });
+      }
       this.armed = matched;
       if (!matched) {
         if (menura) this.addEventListener("message", (ev: MessageEvent) => this.onMenuraMessage(ev));
@@ -458,13 +467,15 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
     }
 
     private onMenuraMessage(ev: MessageEvent): void {
-      if (!this.menura || lastRelayExts.length > 0) return;
+      if (!this.menura || this.extsSeen) return;
       const bytes = toBytes(ev.data);
       if (!bytes) return;
       const exts = infoExtensions(bytes);
       if (!exts) return;
+      this.extsSeen = true;
       lastRelayExts = exts.map(([id]) => id);
-      publishNativeEarly(nativeEarlyEnabled(this.protocol, lastRelayExts));
+      if (nativeEarlyEnabled(this.protocol, lastRelayExts)) earlySockets.add(this);
+      publishNativeEarly(earlySockets.size > 0);
       registerHints({ send: (frame: Uint8Array) => this.hint(frame) }, lastRelayExts);
       DIAG.emit({
         category: "TRANSPORT",
