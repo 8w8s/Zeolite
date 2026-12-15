@@ -1,4 +1,4 @@
-type Facade = { hostname: string };
+type Facade = { href: string; origin: string; hostname: string };
 type Hit = { proto: object; d: PropertyDescriptor; get: (this: object) => unknown };
 
 const done = new WeakSet<object>();
@@ -29,14 +29,38 @@ export function applyDocView(w: Record<string, unknown>): void {
   const ZL = w.__ZL as { locationOrigin?: string } | undefined;
   if (!ZL || ZL.locationOrigin !== "virtual") return;
   const zl = w.__zl as Facade | undefined;
-  if (!zl || typeof zl.hostname !== "string") return;
+  if (!zl || typeof zl.href !== "string" || typeof zl.origin !== "string") return;
   const doc = w.document as object | undefined;
   if (!doc || done.has(doc)) return;
   done.add(doc);
 
-  /* URL, documentURI, baseURI and referrer belong to vloc: it resolves
-     base href and the served base. Re-patching here broke baseURI. */
-const hit = find(Object.getPrototypeOf(doc) as object | null, "domain");
+  const patch = (key: string, value: () => string): void => {
+    const hit = find(Object.getPrototypeOf(doc) as object | null, key);
+    if (!hit || hit.d.configurable !== true) return;
+    const natGet = hit.get;
+    try {
+      Object.defineProperty(hit.proto, key, {
+        configurable: true,
+        enumerable: hit.d.enumerable,
+        get(this: object): string {
+          try {
+            natGet.call(this);
+          } catch {
+            return value();
+          }
+          return this === doc ? value() : String(natGet.call(this));
+        },
+      });
+    } catch {
+    }
+  };
+
+  patch("URL", () => zl.href);
+  patch("documentURI", () => zl.href);
+  patch("referrer", () => zl.origin + "/");
+  /* baseURI stays with vloc: it resolves base href and the served base. */
+
+  const hit = find(Object.getPrototypeOf(doc) as object | null, "domain");
   if (hit && hit.d.configurable === true) {
     const natGet = hit.get;
     const natSet = hit.d.set as ((this: object, v: string) => void) | undefined;
