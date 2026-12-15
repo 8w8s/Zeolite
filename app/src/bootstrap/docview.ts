@@ -1,4 +1,4 @@
-type Facade = { href: string; origin: string; hostname: string };
+type Facade = { hostname: string };
 type Hit = { proto: object; d: PropertyDescriptor; get: (this: object) => unknown };
 
 const done = new WeakSet<object>();
@@ -29,44 +29,14 @@ export function applyDocView(w: Record<string, unknown>): void {
   const ZL = w.__ZL as { locationOrigin?: string } | undefined;
   if (!ZL || ZL.locationOrigin !== "virtual") return;
   const zl = w.__zl as Facade | undefined;
-  if (!zl || typeof zl.href !== "string" || typeof zl.origin !== "string") return;
+  if (!zl || typeof zl.hostname !== "string") return;
   const doc = w.document as object | undefined;
   if (!doc || done.has(doc)) return;
-  const natOrigin = String((w.location as { origin?: string } | undefined)?.origin ?? "");
-  if (natOrigin === "") return;
   done.add(doc);
 
-  const strip = (u: string): string =>
-    u.indexOf(natOrigin) === 0 ? u.slice(natOrigin.length) : "";
-
-  const patch = (key: string, value: (native: string) => string): void => {
-    const hit = find(Object.getPrototypeOf(doc) as object | null, key);
-    if (!hit || hit.d.configurable !== true) return;
-    const natGet = hit.get;
-    try {
-      Object.defineProperty(hit.proto, key, {
-        configurable: true,
-        enumerable: hit.d.enumerable,
-        get(this: object): string {
-          let nv: string;
-          try {
-            nv = String(natGet.call(this));
-          } catch {
-            return zl.href;
-          }
-          return this === doc ? value(nv) : nv;
-        },
-      });
-    } catch {
-    }
-  };
-
-  patch("URL", () => zl.href);
-  patch("documentURI", () => zl.href);
-  patch("baseURI", (nv) => zl.origin + (strip(nv) || "/"));
-  patch("referrer", () => zl.origin + "/");
-
-  const hit = find(Object.getPrototypeOf(doc) as object | null, "domain");
+  /* URL, documentURI, baseURI and referrer belong to vloc: it resolves
+     base href and the served base. Re-patching here broke baseURI. */
+const hit = find(Object.getPrototypeOf(doc) as object | null, "domain");
   if (hit && hit.d.configurable === true) {
     const natGet = hit.get;
     const natSet = hit.d.set as ((this: object, v: string) => void) | undefined;
