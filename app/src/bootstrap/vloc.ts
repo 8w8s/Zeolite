@@ -501,10 +501,29 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
     }
   }
 
+  /* The mirror answers virtual reads, so engine internals read the native
+     href through the descriptor captured here. */
+  const realHref = ((): (() => string) => {
+    let g: ((this: object) => unknown) | null = null;
+    try {
+      const d = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(nat) as object, "href");
+      g = d && typeof d.get === "function" ? (d.get as (this: object) => unknown) : null;
+    } catch {
+      g = null;
+    }
+    const gg = g;
+    return (): string => {
+      try {
+        return gg ? String(gg.call(nat)) : String(nat.href);
+      } catch {
+        return "";
+      }
+    };
+  })();
   const sync = (): void => {
     let u: URL;
     try {
-      u = new NativeURL(nat.href);
+      u = new NativeURL(realHref());
     } catch {
       return;
     }
