@@ -33,6 +33,12 @@ export const PAGE_MESSAGES: ReadonlySet<string> = new Set([
 
   "zl:dlIntent",
   "zl:wantLazy",
+
+  /* #877: the sign-in environment probe is posted by the proxied
+     document itself, so it has to clear this gate. control.ts still
+     holds it to allowEnvProbe per client (four rows), so a page cannot
+     flood the diagnostic ring. */
+  "zl:envProbe",
 ]);
 
 export function senderIsProxiedPath(pathname: string, search?: string): boolean {
