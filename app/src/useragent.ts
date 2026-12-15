@@ -1,3 +1,5 @@
+import { physicalFullVersion } from "./chentropy";
+
 export interface UaBrand { brand: string; version: string }
 export interface UaIdentity {
   brands: UaBrand[]; mobile: boolean; platform: string;
@@ -97,6 +99,35 @@ export function clientHintsForUa(userAgent: string, fullVersionHint?: string | n
 export function chromeFullVersionOf(userAgent: string): string | null {
   const m = /(?:Chrome|Chromium)\/(\d+(?:\.\d+){3})(?![\d.])/.exec(userAgent);
   return m ? m[1] : null;
+}
+
+const REDUCED_BUILD = /^\d+\.0\.0\.0$/;
+
+/**
+ * The full version to report as this client's build (#888).
+ *
+ * `chromeFullVersionOf` answers the user agent token, which modern Chrome
+ * pads to `x.0.0.0`. That token is a major version wearing four parts, not a
+ * build, and reporting it as one claims a browser nobody ships. A UA that
+ * carries its own build keeps it; otherwise, when the profile is this client,
+ * the client's own high entropy answer wins; otherwise unknown.
+ */
+export function truthFullVersion(userAgent: string | null | undefined): string | null {
+  const token = userAgent ? chromeFullVersionOf(userAgent) : null;
+  if (token !== null && !REDUCED_BUILD.test(token)) return token;
+  const physical = physicalUserAgent();
+  const physicalToken = physical ? chromeFullVersionOf(physical) : null;
+  if (token !== null && physicalToken !== null && token === physicalToken) return physicalFullVersion();
+  return null;
+}
+
+function physicalUserAgent(): string | null {
+  try {
+    const ua = (globalThis as { navigator?: { userAgent?: string } }).navigator?.userAgent;
+    return typeof ua === "string" && ua !== "" ? ua : null;
+  } catch {
+    return null;
+  }
 }
 
 export function formatUaBrands(brands: UaBrand[]): string {

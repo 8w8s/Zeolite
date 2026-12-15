@@ -1,5 +1,5 @@
 import { decodeClientUrl, recoverPath, unwrapDest } from "./codec";
-import { chromeFullVersionOf, clientHintsForUa, formatUaBrands, type UaIdentity } from "./useragent";
+import { clientHintsForUa, formatUaBrands, truthFullVersion, type UaIdentity } from "./useragent";
 
 export interface VirtualOriginHeaders {
   origin?: string;
@@ -255,7 +255,7 @@ export const PROXY_INJECTED_HEADERS = [
 function runtimeFullVersionHint(): string | null {
   try {
     const ua = (globalThis as { navigator?: { userAgent?: string } }).navigator?.userAgent;
-    return ua ? chromeFullVersionOf(ua) : null;
+    return truthFullVersion(ua);
   } catch {
     return null;
   }
