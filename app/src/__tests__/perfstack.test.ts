@@ -133,7 +133,7 @@ describe("applyPerfStackShim (#wave2 rows 11/12, #812 drop)", () => {
   });
 });
 
-describe("perf entry names resolve a nav-prelude route (#895)", () => {
+describe("perf entry names resolve a nav-prelude route", () => {
   it("exposes the prelude target, never the engine marker", () => {
     const entry = {
       name: `${ENGINE}/v3/signin/identifier/__zl_prel__/${encodeURIComponent("/_/bscframe")}`,
