@@ -12,7 +12,7 @@ export function nativeMethod<T extends Fn>(fn: T, name: string, len: number, rec
 
 export function nativeGetter(name: string, impl: (this: any) => unknown): (() => unknown) | null {
   try {
-    const holder = { get [name]() { return impl.call(this); } };
+    const holder = { get [name](): unknown { return impl.call(this); } };
     const d = Object.getOwnPropertyDescriptor(holder, name);
     return d && typeof d.get === "function" ? d.get : null;
   } catch {
