@@ -25,7 +25,7 @@ afterEach(() => {
   else delete (globalThis as Record<string, unknown>).navigator;
 });
 
-describe("truthFullVersion (#891: the padded UA token is not a build)", () => {
+describe("truthFullVersion (#888: the padded UA token is not a build)", () => {
   it("reports nothing rather than 158.0.0.0 when the client cannot answer", () => {
     stubNavigator(CROS);
     expect(truthFullVersion(CROS)).toBeNull();
@@ -76,7 +76,7 @@ describe("truthFullVersion (#891: the padded UA token is not a build)", () => {
     expect(await primePhysicalFullVersion()).toBeNull();
   });
 
-  it("refuses a value that is not a four part build", async () => {
+  it("refuses a value that is not a four-part build", async () => {
     stubNavigator(CROS, async () => ({ uaFullVersion: "158" }));
     expect(await primePhysicalFullVersion()).toBeNull();
     expect(truthFullVersion(CROS)).toBeNull();
