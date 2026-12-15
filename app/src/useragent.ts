@@ -104,7 +104,7 @@ export function chromeFullVersionOf(userAgent: string): string | null {
 const REDUCED_BUILD = /^\d+\.0\.0\.0$/;
 
 /**
- * The full version to report as this client's build (#891).
+ * The full version to report as this client's build (#888).
  *
  * `chromeFullVersionOf` answers the user agent token, which modern Chrome
  * pads to `x.0.0.0`. That token is a major version wearing four parts, not a
