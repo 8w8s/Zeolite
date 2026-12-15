@@ -1,4 +1,5 @@
 import { NativeURL } from "./anchorshim";
+import { nativeGetter, nativeMethod } from "./native";
 type AnyRecord = Record<string, any>;
 
 const childProxies = new WeakMap<object, AnyRecord>();
@@ -165,9 +166,10 @@ function proxyOf(
   target: AnyRecord,
   pm: (msg: unknown, a2: unknown, a3: unknown) => void,
 ): AnyRecord {
+  const send = nativeMethod(pm, "postMessage", 1, target);
   return new Proxy(target, {
     get(t: AnyRecord, p: string | symbol): unknown {
-      if (p === "postMessage") return pm;
+      if (p === "postMessage") return send;
       const d = Reflect.getOwnPropertyDescriptor(t, p);
       const v = Reflect.get(t, p, t);
       if (typeof v !== "function") return v;
@@ -217,8 +219,9 @@ export function patchRawChildPm(c: AnyRecord, real: string): void {
     }
     native.apply(c, args);
   };
+  const shim = nativeMethod(wrapped, "postMessage", 1, c);
   try {
-    Object.defineProperty(c, "postMessage", { value: wrapped, configurable: true });
+    Object.defineProperty(c, "postMessage", { value: shim, configurable: true });
     pmPatched.add(c);
   } catch {
   }
@@ -235,9 +238,10 @@ export function patchParentPm(pw: AnyRecord, real: string): boolean {
   const np = native as (...a: unknown[]) => void;
   if ((np as AnyRecord).__zlPPM) return false;
   const pm = senderPm(pw, np, real) as ((...a: unknown[]) => void) & AnyRecord;
-  pm.__zlPPM = 1;
+  const shim = nativeMethod(pm, "postMessage", 1, pw) as ((...a: unknown[]) => void) & AnyRecord;
+  shim.__zlPPM = 1;
   try {
-    Object.defineProperty(pw, "postMessage", { value: pm, configurable: true });
+    Object.defineProperty(pw, "postMessage", { value: shim, configurable: true });
   } catch {
     return false;
   }
@@ -281,13 +285,14 @@ function applyChildWindowShim(w: AnyRecord, real: string, rawIdentity = false): 
     if (!d || !d.configurable || typeof d.get !== "function") return;
     if ((d.get as AnyRecord).__zlCW) return;
     const orig = d.get as (this: AnyRecord) => unknown;
-    const get = function (this: AnyRecord): unknown {
+    const run = function (this: AnyRecord): unknown {
       try {
         return wrap(orig.call(this));
       } catch {
         return orig.call(this);
       }
     };
+    const get = nativeGetter("contentWindow", run) ?? run;
     (get as AnyRecord).__zlCW = 1;
     try {
       Object.defineProperty(proto, "contentWindow", { get, configurable: true });
@@ -335,7 +340,8 @@ export function applySenderShim(w: AnyRecord, rawIdentity = false): void {
   try {
     Object.defineProperty(w, "parent", {
 
-      get: () => mintChildProxy(real, target) ?? target,
+      get: nativeGetter("parent", () => mintChildProxy(real, target) ?? target) ??
+        (() => mintChildProxy(real, target) ?? target),
       configurable: true,
       enumerable: true,
     });
@@ -388,7 +394,7 @@ export function applyPostMessage(w: AnyRecord, rawIdentity = false): void {
   };
   try {
     Object.defineProperty(w, "postMessage", {
-      value: wrapped,
+      value: nativeMethod(wrapped, "postMessage", 1, w),
       configurable: true,
     });
   } catch {
