@@ -94,6 +94,19 @@ describe("sender gate preserved by the extraction (#41/#48)", () => {
     vi.unstubAllGlobals();
   });
 
+  it("lets the sign-in environment probe through the page gate (#877)", async () => {
+    const start = DIAG.snapshot(0).lastSeq;
+    const { ev, posted } = mkEvent("https://w.example.org/j/abc", {
+      type: "zl:envProbe", env: { st: 1, ua: "probe-ua" },
+    } as unknown as ControlMessage);
+    await handleControlEvent(ev, deps);
+    expect(posted).toEqual([]);
+    const rows = DIAG.snapshot(start).events
+      .filter((row) => row.message.startsWith("sign-in page environment:"));
+    expect(rows).toHaveLength(1);
+    expect(rows[0].message).toContain('"st":1');
+  });
+
   it("refuses a host-only message from a proxied page", async () => {
     const { ev, posted } = mkEvent("https://w.example.org/j/abc", { type: "zl:config", prefix: "/k/" });
     await handleControlEvent(ev, deps);
