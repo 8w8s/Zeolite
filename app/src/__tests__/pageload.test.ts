@@ -302,4 +302,29 @@ describe("sign-in environment probe (#877)", () => {
     expect(env.zl).toBe(true);
     expect(env.plug).toBe(5);
   });
+
+  it("re-snapshots the identity the page ends up with (#889)", async () => {
+    const posted: Post[] = [];
+    const win = fakeWin(posted) as unknown as {
+      navigator: Record<string, unknown> & { userAgentData: { getHighEntropyValues: () => Promise<Record<string, unknown>> } };
+    };
+    /* the identity script is spliced in behind this probe, so it patches
+       the same navigator between the first snapshot and the send. */
+    win.navigator.userAgentData.getHighEntropyValues = () => {
+      win.navigator.userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/158.0.0.0 Safari/537.36";
+      win.navigator.language = "en-US";
+      win.navigator.languages = ["en-US", "en"];
+      return Promise.resolve({ platformVersion: "10.0.0" });
+    };
+    new Function("window", ENV_PROBE_JS)(win);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(posted.length).toBe(1);
+    const env = posted[0].env ?? {};
+    expect(String(env.ua)).toContain("CrOS");
+    expect((env.he as { platformVersion?: string }).platformVersion).toBe("10.0.0");
+    const now = env.now as Record<string, unknown>;
+    expect(String(now.ua)).toContain("Windows NT 10.0");
+    expect(now.lang).toBe("en-US");
+    expect(now.langs).toBe("en-US,en");
+  });
 });
