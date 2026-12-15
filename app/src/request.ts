@@ -50,6 +50,7 @@ import { raceBoot } from "./lifecycle";
 
 import {DEFAULT_LANGUAGES, PROXY_INJECTED_HEADERS, acceptLanguageValue, applyAcceptedChUa, applyChUa, applyGlifFlowHeader, navigationAccept, noteUpstreamAcceptCh, refererValue, secFetchHeaders, virtualOriginHeaders, virtualRefererFallback} from "./origin";
 import { acceptEncodingValue } from "./transport-body";
+import { primePhysicalFullVersion } from "./chentropy";
 import {
   capContexts,
   contextOf,
@@ -5015,6 +5016,11 @@ export function handleFetch(e: FetchEvent): void {
           }
 
           const wireUa = sendHeaders.get("user-agent") ?? "";
+
+          // #891: the build both the wire and the page report is the one the
+          // client runs, and the reduced UA token cannot answer it. Primed
+          // here so the first document of a session already carries it.
+          await primePhysicalFullVersion();
 
           // low- and high-entropy brand lists can never disagree.
           const nativeIdentity = !identityProfile && wireUa === (e.request.headers.get("user-agent") ?? "");
