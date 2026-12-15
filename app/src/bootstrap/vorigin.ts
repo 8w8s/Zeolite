@@ -187,22 +187,15 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
   };
 
   const installListenerShim = (name: string, fn: (...a: unknown[]) => unknown, len: number): void => {
-    let shim: (...a: unknown[]) => unknown = fn;
+    const shim = fn.bind(w);
     try {
-      const bound = Function.prototype.bind.call(fn, w) as (...a: unknown[]) => unknown;
-      Object.defineProperty(bound, "name", { value: name, configurable: true });
-      Object.defineProperty(bound, "length", { value: len, configurable: true });
-      shim = bound;
+      Object.defineProperties(shim, { name: { value: name }, length: { value: len } });
     } catch {
     }
-    let target: object = w;
+    const proto = Object.getPrototypeOf(w) as object | null;
+    const target: object = proto && w === (w as { window?: unknown }).window ? proto : w;
     try {
-      const proto = Object.getPrototypeOf(w) as object | null;
-      if (proto && w === (w as { window?: unknown }).window) target = proto;
-    } catch {
-    }
-    try {
-      Object.defineProperty(target, name, { value: shim, configurable: true, writable: true });
+      Object.defineProperty(target, name, { value: shim, configurable: true });
     } catch {
       try {
         Object.defineProperty(w, name, { value: shim, configurable: true });
