@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { senderVirtualOrigin, virtualOriginHeaders, virtualRefererFallback } from "../origin";
+import { applyHopFetchMetadata, senderVirtualOrigin, virtualOriginHeaders, virtualRefererFallback } from "../origin";
 import { b64uEncode, buildNavHandleUrl, encodeDest, setRouteKey, setRouteKeys, setScheme } from "../codec";
 
 describe("virtualOriginHeaders (issue #23: upstream Origin / Sec-Fetch-Site)", () => {
@@ -172,5 +172,45 @@ describe("virtualOriginHeaders engine-route initiator (#714)", () => {
     expect(
       virtualOriginHeaders(ENGINE + "/j/garbage", "https://accounts.google.com/v3/signin/_/x", "POST", "cors", ENGINE),
     ).toEqual({ origin: "https://accounts.google.com", secFetchSite: "same-origin" });
+  });
+});
+
+describe("redirect hop fetch metadata (matches Chromium)", () => {
+  const PAGE = "https://a.example/app";
+  const hop = (h: Record<string, string>, next: string, method: string, mode: string) => {
+    const headers = new Headers(h);
+    applyHopFetchMetadata(headers, PAGE, next, method, mode);
+    return Object.fromEntries(headers);
+  };
+
+  it("sends no Origin on a same-origin CORS GET", () => {
+    expect(virtualOriginHeaders(PAGE, "https://a.example/api", "GET", "cors")).toEqual({
+      secFetchSite: "same-origin",
+    });
+  });
+  it("a same-origin fetch redirected cross-site becomes cross-site and gains Origin", () => {
+    expect(hop({ "sec-fetch-site": "same-origin" }, "https://b.example/x", "GET", "cors")).toEqual({
+      "sec-fetch-site": "cross-site",
+      origin: "https://a.example",
+    });
+  });
+  it("a user-typed navigation keeps none across a cross-site hop", () => {
+    expect(hop({ "sec-fetch-site": "none" }, "https://b.example/x", "GET", "navigate")).toEqual({
+      "sec-fetch-site": "none",
+    });
+  });
+  it("a POST turned GET on the same origin drops Origin", () => {
+    expect(hop({ "sec-fetch-site": "same-origin", origin: "https://a.example" }, "https://a.example/done", "GET", "cors")).toEqual({
+      "sec-fetch-site": "same-origin",
+    });
+  });
+  it("never improves the site once it is cross-site", () => {
+    expect(hop({ "sec-fetch-site": "cross-site" }, "https://a.example/back", "GET", "navigate")["sec-fetch-site"]).toBe("cross-site");
+  });
+  it("a 307 POST keeps Origin across a cross-origin hop", () => {
+    expect(hop({ "sec-fetch-site": "same-origin", origin: "https://a.example" }, "https://b.example/x", "POST", "cors")).toEqual({
+      "sec-fetch-site": "cross-site",
+      origin: "https://a.example",
+    });
   });
 });

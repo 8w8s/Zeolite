@@ -85,7 +85,8 @@ export function virtualOriginHeaders(
   }
   const out: VirtualOriginHeaders = {};
 
-  const sendOrigin = (method !== "GET" && method !== "HEAD") || mode === "cors";
+  // Chrome omits Origin on a same-origin CORS GET; only a cross-origin one carries it.
+  const sendOrigin = (method !== "GET" && method !== "HEAD") || (mode === "cors" && voOrigin !== ti.origin);
   if (sendOrigin) out.origin = voOrigin;
   out.secFetchSite =
     voOrigin === ti.origin
@@ -96,6 +97,31 @@ export function virtualOriginHeaders(
   return out;
 }
 
+
+const SITE_RANK: Record<string, number> = { "same-origin": 0, "same-site": 1, "cross-site": 2 };
+
+/**
+ * A redirect hop re-derives the request metadata the way Chrome does: Sec-Fetch-Site
+ * only ever gets worse along the chain (a user-typed `none` stays `none`), and Origin
+ * follows the hop's own method and origin (a POST turned GET drops it, a CORS request
+ * that leaves the initiator's origin gains it).
+ */
+export function applyHopFetchMetadata(
+  headers: Headers,
+  initiator: string | null | undefined,
+  next: string,
+  method: string,
+  mode: string,
+): void {
+  if (!initiator) return;
+  const vo = virtualOriginHeaders(initiator, next, method, mode);
+  const cur = headers.get("sec-fetch-site");
+  if (vo.secFetchSite && cur && cur !== "none" && SITE_RANK[vo.secFetchSite] > (SITE_RANK[cur] ?? 0)) {
+    headers.set("sec-fetch-site", vo.secFetchSite);
+  }
+  if (vo.origin) headers.set("origin", vo.origin);
+  else headers.delete("origin");
+}
 
 /**
  * Referer for a request to `target` started by the page at `initiator`.

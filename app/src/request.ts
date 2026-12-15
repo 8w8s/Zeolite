@@ -48,7 +48,7 @@ import { normalizeWispUrl, primaryWispOverrideValue, setPrimaryWispOverride, set
 import { configureTransportNegotiation } from "./wisp-auth";
 import { raceBoot } from "./lifecycle";
 
-import {DEFAULT_LANGUAGES, PROXY_INJECTED_HEADERS, acceptLanguageValue, applyAcceptedChUa, applyChUa, applyGlifFlowHeader, navigationAccept, noteUpstreamAcceptCh, refererValue, secFetchHeaders, virtualOriginHeaders, virtualRefererFallback} from "./origin";
+import {DEFAULT_LANGUAGES, PROXY_INJECTED_HEADERS, acceptLanguageValue, applyHopFetchMetadata, applyAcceptedChUa, applyChUa, applyGlifFlowHeader, navigationAccept, noteUpstreamAcceptCh, refererValue, secFetchHeaders, virtualOriginHeaders, virtualRefererFallback} from "./origin";
 import { acceptEncodingValue } from "./transport-body";
 import {
   capContexts,
@@ -5252,6 +5252,7 @@ export function handleFetch(e: FetchEvent): void {
               break;
             }
 
+            applyHopFetchMetadata(sendHeaders, initiator, next, hopMethod, e.request.mode);
             const hopCookie = credsEligible(next) ? cookieHeaderFor(next, reqCtx) : "";
             if (hopCookie) sendHeaders.set("cookie", hopCookie);
             else sendHeaders.delete("cookie");
