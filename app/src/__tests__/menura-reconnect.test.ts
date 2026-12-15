@@ -8,6 +8,7 @@ import {
   transportNegotiation,
 } from "../wisp-auth";
 import { setPrimaryWispOverride, setTransportProfile } from "../config";
+import { setTransport } from "../transport";
 
 const URL_ = "ws://127.0.0.1:6002/wisp/";
 
@@ -56,6 +57,29 @@ describe("menura relay reconnect", () => {
 
     new g.WebSocket(URL_, ["wisp"]);
     made[1]!.fire("message", { data: info([0x48, 0x49]).buffer });
+    expect(nativeEarlyActive()).toBe(true);
+    expect(transportNegotiation().extensions).toEqual([0x48, 0x49]);
+  });
+
+  it("re-saving the same profile keeps what the live relay socket negotiated", () => {
+    const g = { WebSocket: FakeWs as unknown as typeof WebSocket };
+    installWispAuthSocket(g);
+    new g.WebSocket(URL_, ["wisp"]);
+    made[0]!.fire("message", { data: info([0x48, 0x49]).buffer });
+    configureTransportNegotiation("menura");
+    expect(nativeEarlyActive()).toBe(true);
+    expect(transportNegotiation().extensions).toEqual([0x48, 0x49]);
+    configureTransportNegotiation("wisp");
+    expect(nativeEarlyActive()).toBe(false);
+    expect(transportNegotiation().extensions).toEqual([]);
+  });
+
+  it("a rejected relay URL leaves the live relay negotiation alone", () => {
+    const g = { WebSocket: FakeWs as unknown as typeof WebSocket };
+    installWispAuthSocket(g);
+    new g.WebSocket(URL_, ["wisp"]);
+    made[0]!.fire("message", { data: info([0x48, 0x49]).buffer });
+    expect(setTransport("menura", "http://not-a-wisp-url/")).toBe(false);
     expect(nativeEarlyActive()).toBe(true);
     expect(transportNegotiation().extensions).toEqual([0x48, 0x49]);
   });

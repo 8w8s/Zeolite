@@ -97,6 +97,8 @@ export function clearWispAuth(): void {
 }
 
 export function configureTransportNegotiation(profile: "wisp" | "menura"): void {
+  // Re-saving the same profile must not wipe what the live relay socket already told us.
+  if (menuraProfile === (profile === "menura")) return;
   menuraProfile = profile === "menura";
   lastRelayExts = [];
   earlySockets.clear();
