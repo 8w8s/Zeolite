@@ -68,7 +68,7 @@ describe("location mirror", () => {
     applyLocMirror(r.w);
     const d = Object.getOwnPropertyDescriptor(r.LP, "href")!;
     expect(d.set).toBe(before);
-    expect(d.get!.name).toBe("get");
+    expect(d.get!.name).toBe("get href");
   });
 
   it("does not lie about another location object", () => {
