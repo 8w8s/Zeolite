@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { b64uEncode, encodeDest, encodeDestLegacy, setRouteKey, setScheme } from "../codec";
-import { refererValue } from "../origin";
+import { refererForPolicy, refererValue } from "../origin";
 import { forwardedHeaders } from "../request";
 
 const ENGINE = "https://content.example.com";
@@ -103,3 +103,48 @@ describe("a split route referrer keeps its visible tail (#signin referer parity)
   });
 });
 
+
+describe("refererForPolicy honors the request's own Referrer-Policy", () => {
+  const PAGE = "https://page.example/a?b=1";
+  const same = "https://page.example/api";
+  const cross = "https://cdn.example/x.js";
+  const down = "http://cdn.example/x.js";
+  const f = (policy: string, target: string) => refererForPolicy(policy, PAGE, target, PAGE);
+
+  it("empty and default policy match refererValue", () => {
+    expect(refererForPolicy("", PAGE, cross, PAGE)).toBe("https://page.example/");
+    expect(refererForPolicy(undefined, PAGE, same, PAGE)).toBe(PAGE);
+    expect(f("strict-origin-when-cross-origin", down)).toBeNull();
+  });
+
+  it("no-referrer sends nothing", () => {
+    expect(f("no-referrer", same)).toBeNull();
+  });
+
+  it("unsafe-url sends the full URL everywhere", () => {
+    expect(f("unsafe-url", cross)).toBe(PAGE);
+    expect(f("unsafe-url", down)).toBe(PAGE);
+  });
+
+  it("same-origin sends nothing cross-origin", () => {
+    expect(f("same-origin", same)).toBe(PAGE);
+    expect(f("same-origin", cross)).toBeNull();
+  });
+
+  it("origin always sends the bare origin, strict-origin drops it on downgrade", () => {
+    expect(f("origin", same)).toBe("https://page.example/");
+    expect(f("origin", down)).toBe("https://page.example/");
+    expect(f("strict-origin", cross)).toBe("https://page.example/");
+    expect(f("strict-origin", down)).toBeNull();
+  });
+
+  it("origin-when-cross-origin keeps the full URL same-origin only", () => {
+    expect(f("origin-when-cross-origin", same)).toBe(PAGE);
+    expect(f("origin-when-cross-origin", cross)).toBe("https://page.example/");
+  });
+
+  it("no-referrer-when-downgrade sends the full URL unless downgrading", () => {
+    expect(f("no-referrer-when-downgrade", cross)).toBe(PAGE);
+    expect(f("no-referrer-when-downgrade", down)).toBeNull();
+  });
+});
