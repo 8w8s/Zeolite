@@ -47,6 +47,22 @@ describe("fingerprint native-code shield (#716)", () => {
       .toBe("function get userAgent() { [native code] }");
   });
 
+  it("wrappers have the shape of natives: name, no prototype, not constructible", () => {
+    const ctx = evalScript(fingerprintScript({ ...DEFAULT_PROFILE, utcOffsetMin: 60, timezoneName: "Europe/Paris" }));
+    const shape = (expr: string) =>
+      JSON.parse(
+        str(
+          ctx,
+          `(function(f){var c;try{new f();c=true}catch(e){c=false}return JSON.stringify({name:f.name,proto:Object.prototype.hasOwnProperty.call(f,'prototype'),ctor:c,len:f.length})})(${expr})`,
+        ),
+      );
+    expect(shape("Object.getOwnPropertyDescriptor(Navigator.prototype, 'userAgent').get")).toEqual({ name: "get userAgent", proto: false, ctor: false, len: 0 });
+    expect(shape("WebGLRenderingContext.prototype.getParameter")).toEqual({ name: "getParameter", proto: false, ctor: false, len: 1 });
+    expect(shape("Date.prototype.getTimezoneOffset")).toEqual({ name: "getTimezoneOffset", proto: false, ctor: false, len: 0 });
+    expect(shape("Function.prototype.toString")).toEqual({ name: "toString", proto: false, ctor: false, len: 0 });
+    expect(str(ctx, "Intl.DateTimeFormat.name")).toBe("DateTimeFormat");
+  });
+
   it("unpatched functions keep their real source", () => {
     const ctx = evalScript(fingerprintScript(DEFAULT_PROFILE));
     expect(str(ctx, "(function zlReal() { return 1; }).toString()")).toContain("return 1");
