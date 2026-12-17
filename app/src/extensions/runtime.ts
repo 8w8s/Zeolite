@@ -11,7 +11,7 @@ import { WEBREQ } from "./webrequest";
 import type { WrKind } from "./webrequest";
 import { MENUS } from "./contextmenus";
 import { ACTION } from "./action";
-import type { ActionKind, ActionClickedListener } from "./action";
+import type { ActionKind } from "./action";
 import { DOWNLOADS } from "./downloads";
 import type { DownloadCreatedListener, DownloadErasedListener } from "./downloads";
 import { NOTIFY } from "./notifications";

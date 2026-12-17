@@ -73,11 +73,6 @@ export class ExtensionPort {
   }
 }
 
-interface PortPair {
-  a: ExtensionPort;
-  b: ExtensionPort;
-}
-
 export class ExtensionMessenger {
   private readonly listeners = new Map<ExtensionId, Set<MessageListener>>();
   private readonly connectListeners = new Map<ExtensionId, Set<ConnectListener>>();

@@ -31,7 +31,7 @@ export class ZeoliteEngine {
 
     setScheme(this.config.pathPrefix);
 
-    const reg = await navigator.serviceWorker.register(swScriptUrl(typeof location === "undefined" ? "" : location.search), { scope: "/", type: "module" });
+    await navigator.serviceWorker.register(swScriptUrl(typeof location === "undefined" ? "" : location.search), { scope: "/", type: "module" });
     await navigator.serviceWorker.ready;
 
     let tries = 0;
