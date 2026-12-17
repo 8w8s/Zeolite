@@ -5,7 +5,7 @@ import { raceBoot } from "./lifecycle";
 import { navGetSync } from "./navstore";
 import { netLogPush } from "./netlog";
 import { classifyRtype, reqDest } from "./request";
-import { embedderGateActive, embedderRegistered, embedderRestoreDone, ensureSplitConfigSeeded, ensureSplitConfigSeededDeep, getEmbedderOrigin, realmOriginFor, setEmbedderOrigin, VCTX } from "./swstate";
+import { embedderGateActive, embedderRegistered, embedderRestoreDone, ensureSplitConfigSeededDeep, getEmbedderOrigin, realmOriginFor, setEmbedderOrigin, VCTX } from "./swstate";
 import { contextOf, unambiguousWindowContext } from "./vctx";
 
 declare const self: ServiceWorkerGlobalScope;

@@ -1573,7 +1573,7 @@ export async function jarLoad(): Promise<void> {
 
     const oldOrigins = new Map(originById);
     const migrated = new Map<string, string>();
-    for (const [id, o] of oldOrigins) {
+    for (const o of oldOrigins.values()) {
       try {
         migrated.set(originJarId(o), new URL(o).origin);
       } catch {

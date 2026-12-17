@@ -62,7 +62,6 @@ interface ManifestCommand {
 export class CommandRegistry {
   private readonly exts = new Map<ExtensionId, ExtCommands>();
   private readonly inflight = new Set<Promise<void>>();
-  private hydrated = false;
 
   private ext(id: ExtensionId): ExtCommands {
     let s = this.exts.get(id);
@@ -203,7 +202,6 @@ export class CommandRegistry {
 
   resetForTests(): void {
     this.exts.clear();
-    this.hydrated = false;
   }
 }
 

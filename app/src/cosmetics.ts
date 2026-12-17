@@ -1,5 +1,4 @@
 import { getDomain } from "tldts";
-import type { FiltersEngine } from "@ghostery/adblocker";
 import { DIAG } from "./diag";
 import {
   allowlistedHostFor,

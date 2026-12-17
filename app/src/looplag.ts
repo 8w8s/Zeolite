@@ -4,7 +4,6 @@ const CAP = 512;
 let timer: ReturnType<typeof setInterval> | null = null;
 let last = 0;
 let ring: number[] = [];
-let ewma = 0;
 
 export function lagStatsFrom(samples: number[]): { n: number; p50: number; p95: number; p99: number; max: number; ewma: number } {
   const xs = [...samples].filter((x) => x >= 0).sort((a, b) => a - b);
@@ -28,7 +27,6 @@ export function startLoopLag() {
   if (timer) return;
   ring = [];
   last = 0;
-  ewma = 0;
   timer = setInterval(tick, PERIOD);
 }
 

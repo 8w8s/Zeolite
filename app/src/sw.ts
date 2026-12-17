@@ -14,7 +14,7 @@ import { bootExtensionSubsystem, installLifecycle, raceBoot, wireDispatchers } f
 import { bindInstalledModules } from "./modules/bind";
 
 import { ensureSplitConfigSeeded, getFpScript, getRouteKey, getTopSite, isImageLazy, setEngineDegraded, setTopSite, siteProfileFor, ZEOLITE_VERSION } from "./swstate";
-import { currentPrefix, decodePath, encodeDest, isEnginePath } from "./codec";
+import { decodePath, encodeDest, isEnginePath } from "./codec";
 import { ALARMS, MGMT, TABS, SCRIPTING, DOWNLOADS, NOTIFY, ACTION, DEVTOOLS, PERMS, bootEnabled, extensions, wakeExtension } from "./extensions";
 
 import { messageListener } from "./control";
