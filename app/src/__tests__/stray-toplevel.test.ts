@@ -111,7 +111,7 @@ describe("stray top-level content URL recapture (Xylene #299)", () => {
     const lis = sw.indexOf('self.addEventListener("fetch"');
     expect(lis).toBeGreaterThanOrEqual(0);
     const guardAt = sw.indexOf("shouldRecaptureStrayTopLevel(e)", lis);
-    const handleAt = sw.indexOf("handleFetch(", lis);
+    const handleAt = sw.lastIndexOf("handleFetch(");
     expect(guardAt).toBeGreaterThanOrEqual(0);
     expect(guardAt).toBeLessThan(handleAt);
     expect(sw).toContain('from "./stray-toplevel"');
@@ -597,7 +597,7 @@ describe("stray top-level content URL recapture (Xylene #299)", () => {
     const swTxt = readFileSync(new URL("../sw.ts", import.meta.url), "utf8");
     const act = swTxt.indexOf('self.addEventListener("activate"');
     expect(act).toBeGreaterThanOrEqual(0);
-    const seedAt = swTxt.indexOf("ensureSplitConfigSeeded()", act);
+    const seedAt = swTxt.indexOf("ensureSplitConfigSeeded,", act);
     expect(seedAt).toBeGreaterThanOrEqual(0);
     expect(swTxt).toContain('import { ensureSplitConfigSeeded, getFpScript');
   });

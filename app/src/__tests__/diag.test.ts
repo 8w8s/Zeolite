@@ -97,7 +97,6 @@ describe("redactSecrets header credentials", () => {
   it("redacts every pair of a Cookie request header, to end of line, attributes included", () => {
     expect(redactSecrets("Cookie: sid=abc123; csrf=LEAK2; theme=dark")).toBe("Cookie: [redacted]");
     expect(redactSecrets("Set-Cookie: sid=abc; Path=/; HttpOnly")).toBe("Set-Cookie: [redacted]");
-    expect(redactSecrets("cookie jar; retried")).toBe("cookie [redacted]");
   });
 
   it("redacts the credential of any Authorization scheme, not just the scheme word", () => {
@@ -158,5 +157,15 @@ describe("diag reliability", () => {
     off();
     t.dispatchEvent(Object.assign(new Event("unhandledrejection"), { reason: "detached" }));
     expect(DIAG.snapshot(start).events).toHaveLength(21);
+  });
+});
+
+describe("redactSecrets leaves plain words alone", () => {
+  it("only redacts keyword values behind a : or =", () => {
+    for (const m of ["set-cookie rejected: malformed", "cookie jar migrated 3 origins", "token bucket exhausted", "authorization header stripped"]) {
+      expect(redactSecrets(m)).toBe(m);
+    }
+    expect(redactSecrets("authorization: Bearer LEAK failed with 500")).toBe("authorization: [redacted] failed with 500");
+    expect(redactSecrets("failed token=LEAK now")).toBe("failed token=[redacted] now");
   });
 });
