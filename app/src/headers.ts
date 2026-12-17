@@ -111,8 +111,10 @@ export function resolveCharset(contentType: string, head: Uint8Array | null, htm
   }
   if (fromHeader) return fromHeader;
   if (head) {
-    const s = latin1(head, 1024);
+    let s = latin1(head, 1024);
     if (html) {
+      // The prescan skips comments, so a commented-out old <meta charset> must not win.
+      s = s.replace(/<!--[\s\S]*?(?:-->|$)/g, "");
       const m = /<meta[^>]*charset\s*=\s*["']?\s*([A-Za-z0-9:_-]+)/i.exec(s);
       if (m) return m[1];
     } else {
