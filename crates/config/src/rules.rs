@@ -30,7 +30,8 @@ fn kdl_value_data(v: &KdlValue) -> KdlData {
     }
 }
 
-fn map_insert(map: &mut Vec<(String, KdlData)>, key: String, value: KdlData) {
+/// Insert with TS object-assignment semantics: an existing key
+fn map_insert<T>(map: &mut Vec<(String, T)>, key: String, value: T) {
     if let Some(slot) = map.iter_mut().find(|(k, _)| *k == key) {
         slot.1 = value;
     } else {
@@ -96,13 +97,7 @@ fn types_of(node: &KdlNode) -> Option<Vec<String>> {
     })
 }
 
-fn header_insert(headers: &mut Vec<(String, String)>, name: String, value: String) {
-    if let Some(slot) = headers.iter_mut().find(|(k, _)| *k == name) {
-        slot.1 = value;
-    } else {
-        headers.push((name, value));
-    }
-}
+
 
 pub fn parse_rules(doc: &[KdlNode]) -> RulesData {
     let mut data = RulesData::default();
@@ -140,7 +135,7 @@ pub fn parse_rules(doc: &[KdlNode]) -> RulesData {
                     if let (Some(KdlValue::Str(n)), Some(KdlValue::Str(v))) =
                         (c.args.first(), c.args.get(1))
                     {
-                        header_insert(&mut headers, n.clone(), v.clone());
+                        map_insert(&mut headers, n.clone(), v.clone());
                     }
                 }
                 data.modify.push(ModifyEntry {

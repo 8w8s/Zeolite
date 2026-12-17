@@ -2,6 +2,7 @@ import { engineBindingError, resolveProfile, type FingerprintProfile } from "./f
 import { parseKdl, type KdlNode } from "./kdl";
 import { memoClear } from "./memo";
 import { activeSeam } from "./seam";
+import { hostOf, undotHost } from "./origin";
 
 export interface LocationPolicy { mode: "legacy" | "hybrid" | "off"; maxBytes: number }
 
@@ -176,17 +177,7 @@ export function rulesFromNodes(nodes: KdlNode[]): SiteRules {
   return rules;
 }
 
-function hostOf(target: string): string | null {
-  try {
-    return new URL(target).hostname.toLowerCase();
-  } catch {
-    return null;
-  }
-}
 
-function undotHost(h: string): string {
-  return h.endsWith(".") ? h.slice(0, -1) : h;
-}
 
 export function ruleFor(rules: SiteRules, target: string): SiteRule {
   const hostRaw = hostOf(target);

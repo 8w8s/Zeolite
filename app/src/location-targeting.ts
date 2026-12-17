@@ -2,6 +2,7 @@ import { DIAG } from "./diag";
 import { experimentalEnabled } from "./experimental-flags";
 import { locationPolicy, type LocationPolicy, type SiteRule } from "./siteconfig";
 import { locationTargetingEnabled, ZEOLITE_VERSION } from "./swstate";
+import { hostOf } from "./origin";
 
 export interface LocationTargetEvidence {
   origin: string;
@@ -19,14 +20,6 @@ export const LOCATION_TARGET_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const evidence = new Map<string, LocationTargetEvidence>();
 let dropped = 0;
-
-function hostOf(target: string): string | null {
-  try {
-    return new URL(target).hostname.toLowerCase();
-  } catch {
-    return null;
-  }
-}
 
 function entry(origin: string): LocationTargetEvidence {
   let e = evidence.get(origin);

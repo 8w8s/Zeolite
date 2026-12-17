@@ -1,6 +1,7 @@
 import type { ExtensionId } from "./types";
 import { openDb, idbGet, idbGetAllKeys, idbPut, idbDelete, STORE_DNR, STORE_FILES } from "./idb";
 import { hostPatternsMatch } from "./permissions";
+import { hostOf } from "../origin";
 
 export const MAX_NUMBER_OF_DYNAMIC_AND_SESSION_RULES = 5000;
 export const GUARANTEED_MINIMUM_STATIC_RULES = 5000;
@@ -275,13 +276,8 @@ export function validateRule(v: unknown): NormRule {
   };
 }
 
-function hostOf(url: string): string | null {
-  try {
-    return new URL(url).hostname.toLowerCase();
-  } catch {
-    return null;
-  }
-}
+/* ---- matching ---- */
+
 
 function domainMatches(host: string, domain: string): boolean {
   return host === domain || host.endsWith("." + domain);

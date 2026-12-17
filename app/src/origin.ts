@@ -37,6 +37,18 @@ function registrableDomain(host: string): string {
   return last2;
 }
 
+export function undotHost(h: string): string {
+  return h.endsWith(".") ? h.slice(0, -1) : h;
+}
+
+export function hostOf(dest: string): string | null {
+  try {
+    return new URL(dest).hostname || null;
+  } catch {
+    return null;
+  }
+}
+
 function sameSite(a: string, b: string): boolean {
   const ra = registrableDomain(a);
   return ra !== "" && ra === registrableDomain(b);
@@ -347,18 +359,12 @@ export function applyChUa(headers: Headers, userAgent: string, preserveNativeHig
 
 const acceptChHosts = new Map<string, Set<string>>();
 
-function hostOfUrl(dest: string): string | null {
-  try {
-    return new URL(dest).hostname || null;
-  } catch {
-    return null;
-  }
-}
+
 
 export function noteUpstreamAcceptCh(dest: string, headers: Headers): void {
   const acceptCh = headers.get("accept-ch");
   if (!acceptCh) return;
-  const host = hostOfUrl(dest);
+  const host = hostOf(dest);
   if (!host) return;
   let hints = acceptChHosts.get(host);
   if (!hints) {
@@ -372,7 +378,7 @@ export function noteUpstreamAcceptCh(dest: string, headers: Headers): void {
 }
 
 export function acceptChHintsFor(dest: string): string[] {
-  const host = hostOfUrl(dest);
+  const host = hostOf(dest);
   if (!host) return [];
   for (const [site, hints] of acceptChHosts) {
     if (host === site || host.endsWith("." + site)) return [...hints];

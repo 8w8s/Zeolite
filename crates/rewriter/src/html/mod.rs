@@ -453,6 +453,34 @@ impl Rewriter {
         self.enc_route(url, false, false)
     }
 
+    /// JS string-literal routing (#112): like enc(), but a keyed
+    /// route for a directory-shaped destination (path ending in "/")
+    /// branch on the tail of such base strings (reCAPTCHA's
+    /// enterprise loader appends "api2/" unless its api base ends
+    /// with "enterprise/"), and a fully opaque token breaks every
+    /// tail check. The split form still routes: recoverPath
+    /// (app/src/codec.ts) decodes token(parent) + "/seg/..." back
+    /// to parent + "/seg/...". Keyed codec only: recoverPath refuses
+    /// decoding.
+    /// #745: pick the literal-pass arm. In whole-token mode
+    /// (literal_split=false, siteconfig js-literal-split "off") the
+    /// *_bases variants keep origin-only URL literals verbatim, so a
+    /// collapsing onto the engine origin (x.com jetfuel base). Split
+    /// mode keeps the #112/#732 behavior unchanged.
+    fn antiframe_apply(&self, js: &str) -> String {
+        if self.cfg.frame_globals {
+            if self.antiframe_computed {
+                crate::js::antiframe_frame(&crate::js::antiframe_computed(js))
+            } else {
+                crate::js::antiframe_frame(js)
+            }
+        } else if self.antiframe_computed {
+            crate::js::antiframe(&crate::js::antiframe_computed(js))
+        } else {
+            crate::js::antiframe(js)
+        }
+    }
+
     fn literal_pass(&self, js: &str) -> String {
         let enc = |u: &str| self.enc_literal(u);
         if self.literal_unescape {
@@ -817,18 +845,8 @@ impl Rewriter {
         } else {
             self.turbopack_base_body(&rewritten)
         };
-        let neutral = if self.cfg.frame_globals {
-            if self.antiframe_computed {
-                crate::js::antiframe_frame(&crate::js::antiframe_computed(&rewritten))
-            } else {
-                crate::js::antiframe_frame(&rewritten)
-            }
-        } else if self.antiframe_computed {
-            crate::js::antiframe(&crate::js::antiframe_computed(&rewritten))
-        } else {
-            crate::js::antiframe(&rewritten)
-        };
-        // import.meta.url reads see the module's virtual URL.
+        let neutral = self.antiframe_apply(&rewritten);
+        // #525: import.meta.url reads see the module's virtual URL.
         let with_meta = self.meta_body(&neutral);
         self.location_body(&with_meta)
     }
@@ -1165,19 +1183,7 @@ impl Rewriter {
                             } else {
                                 self.turbopack_base_body(&rewritten)
                             };
-                            let neutral = if self.cfg.frame_globals {
-                                if self.antiframe_computed {
-                                    crate::js::antiframe_frame(&crate::js::antiframe_computed(
-                                        &rewritten,
-                                    ))
-                                } else {
-                                    crate::js::antiframe_frame(&rewritten)
-                                }
-                            } else if self.antiframe_computed {
-                                crate::js::antiframe(&crate::js::antiframe_computed(&rewritten))
-                            } else {
-                                crate::js::antiframe(&rewritten)
-                            };
+                            let neutral = self.antiframe_apply(&rewritten);
                             if self.tracing() && neutral != rewritten {
                                 self.trace_rec("antiframe", "neutralized");
                             }

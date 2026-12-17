@@ -40,6 +40,18 @@ pub(crate) fn decode_tail(codec: &Codec, rest: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
+pub(crate) fn utf8_len(b: u8) -> usize {
+    if b < 0x80 {
+        1
+    } else if b >> 5 == 0b110 {
+        2
+    } else if b >> 4 == 0b1110 {
+        3
+    } else {
+        4
+    }
+}
+
 const B64URL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
 pub fn b64u_encode(data: &[u8]) -> String {

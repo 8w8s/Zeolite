@@ -509,35 +509,19 @@ fn scan_sink(bytes: &[u8], i: &mut usize, out: &mut String, tlen: usize) {
             return;
         }
     }
-    if bytes[j..].starts_with(b".replace") {
-        if sink_call_follows(bytes, j + 8) {
-            out.push_str("self.zl_antiframe?.replace?.");
-            *i += tlen + 8;
-        } else {
-            out.push_str("self.location");
-            *i += tlen;
+    for (meth, wlen) in [(".replace", 8usize), (".reload", 7), (".assign", 7)] {
+        if bytes[j..].starts_with(meth.as_bytes()) {
+            if sink_call_follows(bytes, j + wlen) {
+                out.push_str("self.zl_antiframe?.");
+                out.push_str(&meth[1..]);
+                out.push_str("?.");
+                *i += tlen + wlen;
+            } else {
+                out.push_str("self.location");
+                *i += tlen;
+            }
+            return;
         }
-        return;
-    }
-    if bytes[j..].starts_with(b".reload") {
-        if sink_call_follows(bytes, j + 7) {
-            out.push_str("self.zl_antiframe?.reload?.");
-            *i += tlen + 7;
-        } else {
-            out.push_str("self.location");
-            *i += tlen;
-        }
-        return;
-    }
-    if bytes[j..].starts_with(b".assign") {
-        if sink_call_follows(bytes, j + 7) {
-            out.push_str("self.zl_antiframe?.assign?.");
-            *i += tlen + 7;
-        } else {
-            out.push_str("self.location");
-            *i += tlen;
-        }
-        return;
     }
     out.push_str("self.location");
     *i += tlen;
