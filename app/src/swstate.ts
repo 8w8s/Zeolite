@@ -1,5 +1,6 @@
 import { VCTX_CAP, type VirtualContext } from "./vctx";
 import { documentCookieRead } from "./cookies";
+import { DIAG } from "./diag";
 import {
   engineBindingError,
   fingerprintScript,
@@ -139,10 +140,6 @@ export function getEmbedderOrigin(): string {
   return embedderOriginState;
 }
 
-export function embedderGateActive(): boolean {
-  return embedderOriginState !== "" || embedderRestorePending;
-}
-
 export function setEmbedderOrigin(o: string): void {
   embedderOriginState = o;
   settleEmbedderWaiters();
@@ -195,7 +192,7 @@ export function ensureSplitConfigSeeded(budgetMs: number = SPLIT_CONFIG_BUDGET_M
       const cfg = (await resp.json()) as { splitShellOrigin?: unknown };
       const o = typeof cfg?.splitShellOrigin === "string" ? cfg.splitShellOrigin : "";
 
-      if (!/^https:\/\/[^/]+$/.test(o) || o === self.location.origin) {
+      if (!/^https://[^/]+$/.test(o) || o === self.location.origin) {
         splitConfigOutcome = "standalone";
         return;
       }
@@ -281,7 +278,7 @@ function isLoopbackHost(h: string): boolean {
   return (
     h === "localhost" ||
     h.endsWith(".localhost") ||
-    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h) ||
+    /^127.d{1,3}.d{1,3}.d{1,3}$/.test(h) ||
     h === "::1" ||
     h === "[::1]"
   );
@@ -459,6 +456,18 @@ const DOC_COOKIE_PORTS_PER_CLIENT = 16;
 export function pushDocCookieView(clientId: string): void {
   const list = clientId ? docCookiePorts.get(clientId) : undefined;
   if (!list) return;
+  const top = list[list.length - 1];
+  if (top) {
+    const view = documentCookieRead(top.page, clientId);
+    let host = "?";
+    try {
+      host = new URL(top.page).host;
+    } catch {
+      host = "?";
+    }
+    const names = view ? view.split("; ").map((p) => p.slice(0, p.indexOf("="))).join(",") : "-";
+    DIAG.emit({ category: "COOKIE", severity: "info", cause: "proxy", message: "doc-cookie view host=" + host + " names=" + names, url: top.page });
+  }
   for (let i = list.length - 1; i >= 0; i--) {
     try {
       list[i].port.postMessage({ ok: true, cookie: documentCookieRead(list[i].page, clientId) });
@@ -531,7 +540,7 @@ export function getTopSite(): string | null {
   return topSiteUrl;
 }
 export function setTopSite(url: string | null): void {
-  topSiteUrl = url !== null && /^https?:\/\//i.test(url) ? url : null;
+  topSiteUrl = url !== null && /^https?:///i.test(url) ? url : null;
 }
 
 let topChromeCode: string | null = null;
