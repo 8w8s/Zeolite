@@ -1,4 +1,10 @@
+import { markNative } from "./native";
+
 const KEY = Symbol.for("__zlLocation");
+const KEY_TOP = Symbol.for("__zlTop");
+const KEY_PAR = Symbol.for("__zlParent");
+const KEY_EVAL = Symbol.for("__zlEval");
+const HIDDEN_SYMS = new Set<unknown>([KEY, KEY_TOP, KEY_PAR, KEY_EVAL]);
 
 export function applyLocMap(w: Record<string, unknown>): void {
   const O = w.Object as unknown as (ObjectConstructor & Record<string, unknown>) | undefined;
@@ -9,8 +15,9 @@ export function applyLocMap(w: Record<string, unknown>): void {
   const zl = (): { href: string } | undefined =>
     w.__zl as { href: string } | undefined;
 
+  const has = (sym: symbol): boolean => Object.prototype.hasOwnProperty.call(OP, sym);
   try {
-    O.defineProperty(OP, KEY, {
+    if (!has(KEY)) O.defineProperty(OP, KEY, {
       get(this: unknown): unknown {
         if (this === w || this === doc) {
           return zl() ?? (this as { location?: unknown }).location;
@@ -31,61 +38,95 @@ export function applyLocMap(w: Record<string, unknown>): void {
   } catch {
   }
 
+  const wrapParent = (): unknown => {
+    try {
+      const p = w.parent as Record<string, unknown> | undefined;
+      if (p && (p as object) !== (w as object) && "__zl" in p) return p;
+    } catch {
+    }
+    return w;
+  };
+  const wrapTop = (): unknown => {
+    let cur = w;
+    for (;;) {
+      try {
+        const p = cur.parent as Record<string, unknown> | undefined;
+        if (!p || (p as object) === (cur as object) || !("__zl" in p)) break;
+        cur = p;
+      } catch {
+        break;
+      }
+    }
+    return cur;
+  };
+
+  const symProps: Array<[symbol, string, () => unknown]> = [
+    [KEY_TOP, "top", wrapTop],
+    [KEY_PAR, "parent", wrapParent],
+    [KEY_EVAL, "eval", () => w.__zlIEval ?? w.eval],
+  ];
+  try {
+    for (const [sym, prop, getWin] of symProps) {
+      if (!has(sym)) {
+        O.defineProperty(OP, sym, {
+          get(this: unknown): unknown {
+            return this === w ? getWin() : (this as Record<string, unknown>)[prop];
+          },
+          set(this: unknown, v: unknown): void {
+            (this as Record<string, unknown>)[prop] = v;
+          },
+          configurable: false,
+          enumerable: false,
+        });
+      }
+    }
+    O.defineProperty(w, "__zlP", {
+      value: (k: unknown): unknown =>
+        k === "location" ? KEY : k === "top" ? KEY_TOP : k === "parent" ? KEY_PAR : k === "eval" ? KEY_EVAL : k,
+      configurable: true,
+      enumerable: false,
+    });
+  } catch {
+  }
+
   const isZlMark = (v: unknown): boolean =>
     typeof v !== "string" || (!v.startsWith("__zl") && !v.startsWith("__ZL"));
-  const hide = (v: unknown): boolean => v !== KEY && isZlMark(v);
-  const onOP = (t: unknown): boolean => t === OP;
-  const onWin = (t: unknown): boolean => t === w;
-  const filtered = (t: unknown): boolean => onOP(t) || onWin(t);
-  const wrapNames = (holder: Record<string, unknown>, name: string): void => {
+  const hide = (v: unknown): boolean => !HIDDEN_SYMS.has(v) && isZlMark(v);
+  const filtered = (t: unknown): boolean => t === OP || t === w;
+  const wrapList = (holder: Record<string, unknown> | undefined, name: string): void => {
     try {
-      const native = holder[name] as ((t: unknown) => unknown) | undefined;
+      const native = holder?.[name] as ((t: unknown) => unknown) | undefined;
       if (typeof native !== "function") return;
-      const p = new Proxy(native, {
+      const p = markNative(new Proxy(native, {
         apply(t, _th, args) {
           const out = Reflect.apply(t, undefined, args);
           return filtered(args[0]) && Array.isArray(out) ? out.filter(hide) : out;
         },
-      });
-      O.defineProperty(holder, name, { value: p, writable: true, configurable: true });
+      }), name);
+      O.defineProperty(holder!, name, { value: p, writable: true, configurable: true });
     } catch {
-
     }
   };
-  wrapNames(O as unknown as Record<string, unknown>, "getOwnPropertyNames");
-  wrapNames(O as unknown as Record<string, unknown>, "getOwnPropertySymbols");
+  wrapList(O as unknown as Record<string, unknown>, "getOwnPropertyNames");
+  wrapList(O as unknown as Record<string, unknown>, "getOwnPropertySymbols");
+  wrapList(w.Reflect as unknown as Record<string, unknown> | undefined, "ownKeys");
   try {
-    const R = w.Reflect as unknown as Record<string, unknown> | undefined;
-    const ownKeys = R?.ownKeys as ((t: unknown) => unknown) | undefined;
-    if (R && typeof ownKeys === "function") {
-      const p = new Proxy(ownKeys, {
-        apply(t, _th, args) {
-          const out = Reflect.apply(t, undefined, args);
-          return filtered(args[0]) && Array.isArray(out)
-            ? (out as unknown[]).filter(hide)
-            : out;
-        },
-      });
-      R.ownKeys = p;
-    }
     const gopd = (O as Record<string, unknown>).getOwnPropertyDescriptors as
       | ((t: unknown) => Record<string | symbol, unknown>)
       | undefined;
     if (typeof gopd === "function") {
-      const p = new Proxy(gopd, {
+      const p = markNative(new Proxy(gopd, {
         apply(t, _th, args) {
           const out = Reflect.apply(t, undefined, args);
           if (out && typeof out === "object" && filtered(args[0])) {
-            delete out[KEY];
-            if (onWin(args[0])) {
-              for (const k of Object.keys(out)) {
-                if (!isZlMark(k)) delete out[k];
-              }
+            for (const s of HIDDEN_SYMS) delete out[s as symbol];
+            if (args[0] === w) {
+              for (const k of Object.keys(out)) if (!isZlMark(k)) delete out[k];
             }
           }
           return out;
         },
-      });
+      }), "getOwnPropertyDescriptors");
       O.defineProperty(O, "getOwnPropertyDescriptors", { value: p, writable: true, configurable: true });
     }
   } catch {

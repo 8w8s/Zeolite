@@ -938,11 +938,15 @@ describe("#714 gsign-b6: sentinel-realm TrustedScript lanes", () => {
     expect(minted[0][0]).toBe("location.origin");
   });
 
-  it("sentinel-realm TT lane stays off when the eval Proxy is off", () => {
+  it("sentinel-realm TT lane stays off when evalProxy and evalRewrite are off, and arms when evalRewrite is on", () => {
     const { w } = makeTTWin();
     const natCP = (w.trustedTypes as { createPolicy: unknown }).createPolicy;
-    applyEvalShim(w, "virtual", "off", "off", () => Promise.resolve(), "on", "on", "on");
+    applyEvalShim(w, "virtual", "off", "off", () => Promise.resolve(), "on", "off", "on");
     expect((w.trustedTypes as { createPolicy: unknown }).createPolicy).toBe(natCP);
+    const { w: w2 } = makeTTWin();
+    const natCP2 = (w2.trustedTypes as { createPolicy: unknown }).createPolicy;
+    applyEvalShim(w2, "virtual", "off", "off", () => Promise.resolve(), "on", "on", "on");
+    expect((w2.trustedTypes as { createPolicy: unknown }).createPolicy).not.toBe(natCP2);
   });
 
   function makeTSWin(opts?: { rejectPolicy?: boolean }) {

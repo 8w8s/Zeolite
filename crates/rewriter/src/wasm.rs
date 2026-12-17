@@ -193,6 +193,11 @@ pub fn rewrite_globals_sentinel_export(js: String) -> String {
     crate::js::globals::rewrite_globals_sentinel(&js)
 }
 
+#[wasm_bindgen(js_name = "rewriteGlobalsDynamic")]
+pub fn rewrite_globals_dynamic_export(js: String, frame: bool, sentinel: bool) -> String {
+    crate::js::globals::rewrite_globals_dynamic(&js, frame, sentinel)
+}
+
 #[wasm_bindgen(js_name = "rewriteCss")]
 pub fn rewrite_css(
     css: String,

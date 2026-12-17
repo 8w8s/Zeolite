@@ -37,10 +37,8 @@ describe("location rewrite policy (#456)", () => {
     expect(locationPolicy(ruleFor(rules, "https://www.play2048.co/game"))).toEqual({ mode: "hybrid", maxBytes: 4 * 1024 * 1024 });
     expect(locationPolicy(ruleFor(rules, "https://example.com/")).mode).toBe("legacy");
 
-    // pin 387 operator run 2026-12-16 18:19Z: Location members are LegacyUnforgeable,
-    // so the virtual arm never installed; the shipped rule reports one native host.
-    expect(ruleFor(rules, "https://accounts.google.com/").locationOrigin).toBe("native");
-    expect(ruleFor(rules, "https://www.accounts.google.com/signin").locationOrigin).toBe("native");
+    expect(ruleFor(rules, "https://accounts.google.com/").locationOrigin).toBe("virtual");
+    expect(ruleFor(rules, "https://www.accounts.google.com/signin").locationOrigin).toBe("virtual");
     expect(ruleFor(rules, "https://play2048.co/").locationOrigin).toBeUndefined();
     expect(ruleFor(rules, "https://example.com/").locationOrigin).toBeUndefined();
 

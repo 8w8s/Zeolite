@@ -1,4 +1,4 @@
-import init, { rewriteGlobals, rewriteGlobalsFrame, rewriteGlobalsSentinel } from "./rewriter_wasm/rewriter_wasm.js";
+import init, { rewriteGlobals, rewriteGlobalsDynamic, rewriteGlobalsFrame, rewriteGlobalsSentinel } from "./rewriter_wasm/rewriter_wasm.js";
 
 init().then(
   () => {
@@ -6,8 +6,8 @@ init().then(
     const g = globalThis as unknown as Record<string, unknown>;
     const realmFrame = (): boolean => {
       try {
-        const t = g.top;
-        return t !== undefined && g !== t;
+        const p = g.parent as Record<string, unknown> | undefined;
+        return !!p && (p as object) !== (g as object) && "__zl" in p;
       } catch {
         return false;
       }
@@ -20,29 +20,18 @@ init().then(
       }
     };
     const rg = (js: unknown, frame?: boolean, sentinel?: boolean): unknown => {
-      let src: string;
-      if (typeof js === "string") {
-        src = js;
-      } else {
-        let isScript = false;
-        try {
-          const tt = g.trustedTypes as
-            | { isScript?: (v: unknown) => boolean }
-            | undefined;
-          isScript = typeof tt?.isScript === "function" && tt.isScript(js);
-        } catch {
-        }
-        if (!isScript) return js;
-        try {
-          src = String(js);
-        } catch {
-          return js;
-        }
-      }
+      if (typeof js !== "string") return js;
+      const src = js;
+      if (src.indexOf("__zlP((") !== -1) return js;
       try {
-        return sentinel ?? realmSentinel()
+        const isSent = sentinel ?? realmSentinel();
+        const isFrm = frame ?? realmFrame();
+        if (typeof rewriteGlobalsDynamic === "function") {
+          return rewriteGlobalsDynamic(src, isFrm, isSent);
+        }
+        return isSent
           ? rewriteGlobalsSentinel(src)
-          : frame ?? realmFrame()
+          : isFrm
             ? rewriteGlobalsFrame(src)
             : rewriteGlobals(src);
       } catch {
