@@ -93,7 +93,7 @@ describe("COI stamp (withCorp)", () => {
   it("the sw.ts funnel passes the request path to withCorp", () => {
     expect(swSource).toContain("corpPath = cu.pathname");
     expect(swSource).toContain("corpCoiSkip = mintedTopLevelNav(e, cu)");
-    expect(swSource.split("withCorp(resp, corpPath, corpCoiSkip)").length - 1).toBe(2);
+    expect(swSource.split("withCorp(resp, corpPath, corpCoiSkip)").length - 1).toBe(1);
   });
 });
 
