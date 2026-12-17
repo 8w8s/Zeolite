@@ -58,10 +58,6 @@ const IGNORED_KEYWORDS = new Set([
   "'report-sample'",
 ]);
 
-const NON_NETWORK_SCHEMES = new Set([
-  "data", "blob", "filesystem", "mediastream",
-]);
-
 type TokenVerdict =
   | { ok: true; src?: CspSource }
   | { ok: false; ignore: true }

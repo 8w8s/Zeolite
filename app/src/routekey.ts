@@ -24,16 +24,6 @@ function getBytes(db: IDBDatabase, id: string): Promise<unknown> {
   });
 }
 
-function putBytes(db: IDBDatabase, id: string, value: unknown): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).put(value, id);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error ?? new Error("zl-route put failed"));
-    tx.onabort = () => reject(tx.error ?? new Error("zl-route put aborted"));
-  });
-}
-
 async function getBytesRetry(db: IDBDatabase, id: string): Promise<unknown> {
   try {
     return await getBytes(db, id);

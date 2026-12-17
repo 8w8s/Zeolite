@@ -75,7 +75,7 @@ import { locationTargetSnapshot, recordSpa404Report } from "./location-targeting
 import { setTracing, tracingSnapshot } from "./tracing";
 import { transitStats } from "./transit";
 import { relayAvailable, relayRegister } from "./relayfetch";
-import { altConfigured, altRegister, currentEngine, engineReady, setPrimaryWisp, setTransport, setEpoxyUserAgent, setEpoxyIdentityVoice, epoxyIdentityVoiceOf, epoxyVoiceDefaultForUserAgent, wispTransport } from "./transport";
+import { altConfigured, altRegister, currentEngine, engineReady, setTransport, setEpoxyUserAgent, setEpoxyIdentityVoice, epoxyIdentityVoiceOf, epoxyVoiceDefaultForUserAgent, wispTransport } from "./transport";
 import { loadInflight } from "./loadstate";
 import { activeStreams } from "./streams-alive";
 import { contextOf } from "./vctx";
