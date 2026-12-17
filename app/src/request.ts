@@ -48,7 +48,7 @@ import { normalizeWispUrl, primaryWispOverrideValue, setPrimaryWispOverride, set
 import { configureTransportNegotiation } from "./wisp-auth";
 import { raceBoot } from "./lifecycle";
 
-import {DEFAULT_LANGUAGES, PROXY_INJECTED_HEADERS, acceptLanguageValue, applyAcceptedChUa, applyChUa, applyGlifFlowHeader, navigationAccept, noteUpstreamAcceptCh, refererValue, secFetchHeaders, virtualOriginHeaders, virtualRefererFallback} from "./origin";
+import {DEFAULT_LANGUAGES, PROXY_INJECTED_HEADERS, acceptLanguageValue, applyAcceptedChUa, applyChUa, applyGlifFlowHeader, navigationAccept, noteUpstreamAcceptCh, refererForPolicy, refererValue, secFetchHeaders, virtualOriginHeaders, virtualRefererFallback} from "./origin";
 import { acceptEncodingValue } from "./transport-body";
 import { primePhysicalFullVersion } from "./chentropy";
 import {
@@ -5242,7 +5242,7 @@ export function handleFetch(e: FetchEvent): void {
 
             if (new URL(next).origin !== new URL(hopUrl).origin) {
               sendHeaders.delete("authorization");
-              stripCrossOriginHopHeaders(sendHeaders, injectedKeys, next);
+              stripCrossOriginHopHeaders(sendHeaders, injectedKeys, next, e.request.referrerPolicy);
             }
             const stillStream = hopBody != null && typeof (hopBody as ReadableStream).getReader === "function";
             if (resp.status === 307 || resp.status === 308) {
@@ -7774,10 +7774,11 @@ export function stripCrossOriginHopHeaders(
   sendHeaders: Headers,
   injectedKeys: Iterable<string>,
   nextUrl: string,
+  policy?: string,
 ): void {
   const ref = sendHeaders.get("referer");
   if (ref) {
-    const kept = refererValue(ref, nextUrl, ref);
+    const kept = refererForPolicy(policy, ref, nextUrl, ref);
     if (kept) sendHeaders.set("referer", kept);
     else sendHeaders.delete("referer");
   }
@@ -7877,7 +7878,7 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
     const r = referrerTarget(req.referrer);
     if (r) {
       const sameOriginValue = r.query ? r.target : mergeRouteSearch(r.target, r.search);
-      const referer = refererValue(initiator, target, sameOriginValue);
+      const referer = refererForPolicy(req.referrerPolicy, initiator, target, sameOriginValue);
       if (referer) out.set("referer", referer);
     }
     else {

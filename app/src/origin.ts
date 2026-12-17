@@ -154,6 +154,49 @@ export function senderVirtualOrigin(
   return du.origin;
 }
 
+/**
+ * Referer under the request's own policy. The browser sees every proxied request as same-origin
+ * to the engine, so it trims nothing for `same-origin`, `origin-when-cross-origin`,
+ * `no-referrer-when-downgrade` or `unsafe-url`; the real target decides here.
+ */
+export function refererForPolicy(
+  policy: string | null | undefined,
+  initiator: string | null | undefined,
+  target: string,
+  full: string,
+  engineOrigin: string = engineOriginOf(),
+): string | null {
+  if (!policy || policy === "strict-origin-when-cross-origin") return refererValue(initiator, target, full, engineOrigin);
+  if (policy === "no-referrer") return null;
+  if (policy === "unsafe-url") return full;
+  let ii: URL;
+  let ti: URL;
+  try {
+    ii = new URL(initiator ?? "");
+    ti = new URL(target);
+  } catch {
+    return full;
+  }
+  if ((ii.protocol !== "https:" && ii.protocol !== "http:") || (ti.protocol !== "https:" && ti.protocol !== "http:")) return full;
+  if (engineOrigin !== "" && ii.origin === engineOrigin) return full;
+  const same = ii.origin === ti.origin;
+  const downgrade = ii.protocol === "https:" && ti.protocol === "http:";
+  switch (policy) {
+    case "same-origin":
+      return same ? full : null;
+    case "origin":
+      return ii.origin + "/";
+    case "strict-origin":
+      return downgrade ? null : ii.origin + "/";
+    case "origin-when-cross-origin":
+      return same ? full : ii.origin + "/";
+    case "no-referrer-when-downgrade":
+      return downgrade ? null : full;
+    default:
+      return refererValue(initiator, target, full, engineOrigin);
+  }
+}
+
 export function virtualRefererFallback(initiator: string | null | undefined): string | null {
   if (!initiator) return null;
   let ii: URL;
