@@ -6,7 +6,7 @@ import { buildApi } from "../runtime";
 import { ExtensionMessenger } from "../messaging";
 import { ExtensionStorageArea } from "../storage";
 import { buildInventory } from "../inventory";
-import { FIREFOX_API, FIREFOX_MEMBER_GAP_REASONS, firefoxGapReport } from "../firefox-inventory";
+import { FIREFOX_API, FIREFOX_MEMBER_GAP_REASONS, FIREFOX_PARTIAL_MEMBERS, firefoxGapReport } from "../firefox-inventory";
 import { renderGapsDoc } from "../gaps-doc";
 
 const DOC_URL = new URL("../../../../docs/firefox-api-gaps.md", import.meta.url);
@@ -89,5 +89,20 @@ describe("firefox-api-gaps.md staleness (#516)", () => {
       update: () => {},
     };
     expect(() => firefoxGapReport({ menus: menusAll })).toThrow(/stale member gap reason/);
+  });
+
+  it("partial members stay mounted Firefox members with a residual (#516)", async () => {
+    for (const key of Object.keys(FIREFOX_PARTIAL_MEMBERS)) {
+      const dot = key.lastIndexOf(".");
+      expect(FIREFOX_API[key.slice(0, dot)]?.[key.slice(dot + 1)], key + " is a Firefox member").toBeDefined();
+      expect(FIREFOX_PARTIAL_MEMBERS[key].length, key + " carries a residual").toBeGreaterThan(0);
+    }
+    expect(() => firefoxGapReport({})).toThrow(/partial member is not mounted/);
+    const browser = await mountedBrowser();
+    const report = firefoxGapReport(browser);
+    expect(report.partialMembers.length).toBe(Object.keys(FIREFOX_PARTIAL_MEMBERS).length);
+    expect(report.partialMembers.map((p) => p.namespace + "." + p.member)).toEqual(
+      Object.keys(FIREFOX_PARTIAL_MEMBERS).sort(),
+    );
   });
 });

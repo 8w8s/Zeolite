@@ -27,6 +27,7 @@ export function renderGapsDoc(report: FirefoxGapReport, mounted: InventoryNamesp
   lines.push(`- Mounted namespaces: **${mounted.length}** (${memberCount} members), the union of the action-family fixtures`);
   lines.push(`- Firefox namespaces not mounted: **${report.absentNamespaces.length}**, each with its honest reason`);
   lines.push(`- Mounted namespaces with member-level gaps: **${report.missingMembers.length}**`);
+  lines.push(`- Mounted members whose semantics are partial: **${report.partialMembers.length}**, listed below`);
   lines.push(`- Engine extras (mounted members Firefox does not have): **${report.engineExtras.length}**, each justified in COMPAT`);
   lines.push("");
   lines.push("The wave issues #517-#524 diff against this baseline; a namespace that gains an implementation removes its reason from `FIREFOX_UNMOUNTED_REASONS` and this document regenerates with it gone.");
@@ -53,6 +54,16 @@ export function renderGapsDoc(report: FirefoxGapReport, mounted: InventoryNamesp
         );
       }
     }
+  }
+  lines.push("");
+  lines.push("## Mounted members with partial semantics");
+  lines.push("");
+  lines.push("Mounted, covered by tests, and deliberately not conformant in full. Each row names the residual, so the mounted counts above are not read as conformance.");
+  lines.push("");
+  lines.push("| Namespace | Member | Residual |");
+  lines.push("| --- | --- | --- |");
+  for (const p of report.partialMembers) {
+    lines.push("| `" + esc(p.namespace) + "` | `" + esc(p.member) + "` | " + esc(p.reason) + " |");
   }
   lines.push("");
   lines.push("## Engine extras (mounted members Firefox does not have)");
