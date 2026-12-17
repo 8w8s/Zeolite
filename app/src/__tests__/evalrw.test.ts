@@ -3,13 +3,17 @@ import { describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   init: vi.fn(() => Promise.resolve()),
   rewriteGlobals: vi.fn((js: string) => "top:" + js),
+  rewriteGlobalsDynamic: vi.fn((js: string, frame: boolean) => (frame ? "frame:" : "top:") + js),
   rewriteGlobalsFrame: vi.fn((js: string) => "frame:" + js),
+  rewriteGlobalsSentinel: vi.fn((js: string) => "sent:" + js),
 }));
 
 vi.mock("../rewriter_wasm/rewriter_wasm.js", () => ({
   default: mocks.init,
   rewriteGlobals: mocks.rewriteGlobals,
+  rewriteGlobalsDynamic: mocks.rewriteGlobalsDynamic,
   rewriteGlobalsFrame: mocks.rewriteGlobalsFrame,
+  rewriteGlobalsSentinel: mocks.rewriteGlobalsSentinel,
 }));
 
 describe("evalrw renamer publish (#726)", () => {
@@ -26,7 +30,7 @@ describe("evalrw renamer publish (#726)", () => {
     expect(rg("prog", false)).toBe("top:prog");
     expect(rg("prog", true)).toBe("frame:prog");
 
-    mocks.rewriteGlobals.mockImplementationOnce(() => {
+    mocks.rewriteGlobalsDynamic.mockImplementationOnce(() => {
       throw new Error("wasm");
     });
     expect(rg("prog")).toBe("prog");

@@ -73,7 +73,7 @@ describe("shipped siteconfig.kdl", () => {
     const rules = rulesFromNodes(parseKdl(kdl));
     const r = rules["accounts.google.com"];
     expect(r?.evalShim).toBe("off");
-    expect(r?.evalShimProxy).toBe("on");
+    expect(r?.evalShimProxy).toBe("off");
     expect(r?.evalShimRenamer).toBe("on");
     expect(r?.evalRewrite).toBe("on");
   });

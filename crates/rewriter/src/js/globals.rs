@@ -26,6 +26,11 @@ const DOC_DOMAIN: &str = "__zl.hostname";
 const VLOC_ORIGIN: &str = "__zl.origin";
 const ZLPL_BRACKET: &str = "[Symbol.for(\"__zlLocation\")]";
 const ZLPL_KEY: &str = "Symbol.for(\"__zlLocation\")";
+const ZLTOP_BRACKET: &str = "[Symbol.for(\"__zlTop\")]";
+const ZLPAR_BRACKET: &str = "[Symbol.for(\"__zlParent\")]";
+const ZLEVAL_BRACKET: &str = "[Symbol.for(\"__zlEval\")]";
+const ZLP_OPEN: &str = "__zlP((";
+const ZLP_CLOSE: &str = "))";
 const ANC_LOC_OPEN: &str = "__zlAncLoc(";
 
 const ANTFRAME_SINK: &str = "self.zl_antiframe";
@@ -68,6 +73,11 @@ pub fn rewrite_globals_frame(js: &str) -> String {
 
 pub fn rewrite_globals_sentinel(js: &str) -> String {
     rewrite_with_reason_frame(js, MAX_BYTES, true, true).0
+}
+
+pub fn rewrite_globals_dynamic(js: &str, frame: bool, sentinel: bool) -> String {
+    let out = rewrite_with_reason_inner(js, MAX_BYTES, frame, sentinel, true).0;
+    rewrite_eval_calls(&out)
 }
 
 pub fn rewrite_eval_calls(js: &str) -> String {
@@ -180,24 +190,35 @@ pub(crate) fn rewrite_with_reason_frame(
     frame: bool,
     sentinel: bool,
 ) -> (String, &'static str) {
+    rewrite_with_reason_inner(js, cap, frame, sentinel, false)
+}
+
+fn rewrite_with_reason_inner(
+    js: &str,
+    cap: usize,
+    frame: bool,
+    sentinel: bool,
+    dynamic: bool,
+) -> (String, &'static str) {
     // (document.URL) and the bracket form (document["URL"]);
 
     if js.len() > cap.min(MAX_BYTES) {
         return (js.to_string(), "size-cap");
     }
-    if !(js.contains("location")
-        || js.contains("documentURI")
-        || js.contains("baseURI")
-        || js.contains("origin")
-        || js.contains("domain")
-        || (js.contains("document") && js.contains("URL"))
+    if !dynamic
+        && !(js.contains("location")
+            || js.contains("documentURI")
+            || js.contains("baseURI")
+            || js.contains("origin")
+            || js.contains("domain")
+            || (js.contains("document") && js.contains("URL"))
 
-        // sentinel path: bare reads stay native
-        || ((!frame || sentinel) && (js.contains("top") || js.contains("parent"))))
+            // sentinel path: bare reads stay native
+            || ((!frame || sentinel) && (js.contains("top") || js.contains("parent"))))
     {
         return (js.to_string(), "no-candidate");
     }
-    let Some(edits) = collect(js, frame, sentinel) else {
+    let Some(edits) = collect(js, frame, sentinel, dynamic) else {
         FAILED.fetch_add(1, Ordering::Relaxed);
         return (js.to_string(), "parse-failure");
     };
@@ -217,7 +238,12 @@ pub(crate) fn rewrite_with_reason_frame(
     (out, "rewritten")
 }
 
-fn collect(js: &str, frame: bool, sentinel: bool) -> Option<Vec<(usize, usize, &'static str)>> {
+fn collect(
+    js: &str,
+    frame: bool,
+    sentinel: bool,
+    dynamic: bool,
+) -> Option<Vec<(usize, usize, &'static str)>> {
     let allocator = Allocator::default();
     let module = SourceType::default().with_module(true);
     let ret = Parser::new(&allocator, js, module).parse();
@@ -246,13 +272,15 @@ fn collect(js: &str, frame: bool, sentinel: bool) -> Option<Vec<(usize, usize, &
         sem: &semantic,
         frame,
         sentinel,
+        dynamic,
         aliases,
         native_targets: HashSet::new(),
+        delete_targets: HashSet::new(),
         shorthand: HashSet::new(),
         edits: Vec::new(),
     };
     w.visit_program(&program);
-    w.edits.sort_by_key(|(s, _, _)| *s);
+    w.edits.sort_by_key(|(s, e, _)| (*s, *e));
     Some(w.edits)
 }
 
@@ -381,9 +409,11 @@ struct Walker<'a, 's> {
     sem: &'s Semantic<'a>,
     frame: bool,
     sentinel: bool,
+    dynamic: bool,
 
     aliases: HashSet<SymbolId>,
     native_targets: HashSet<Span>,
+    delete_targets: HashSet<Span>,
     shorthand: HashSet<Span>,
     edits: Vec<(usize, usize, &'static str)>,
 }
@@ -396,8 +426,9 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
 
     fn visit_unary_expression(&mut self, it: &UnaryExpression<'a>) {
         if it.operator.as_str() == "delete" {
-            self.native_targets
-                .insert(it.argument.get_inner_expression().span());
+            let sp = it.argument.get_inner_expression().span();
+            self.native_targets.insert(sp);
+            self.delete_targets.insert(sp);
         }
         walk::walk_unary_expression(self, it);
     }
@@ -617,6 +648,21 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                     }
                 }
             }
+            AstKind::StaticMemberExpression(m)
+                if self.dynamic
+                    && matches!(m.property.name.as_str(), "eval" | "top" | "parent")
+                    && !m.optional
+                    && !self.native_targets.contains(&m.span)
+                    && !self.edit_covered(m.span) =>
+            {
+                let oe = m.object.span();
+                let repl = match m.property.name.as_str() {
+                    "eval" => ZLEVAL_BRACKET,
+                    "top" => ZLTOP_BRACKET,
+                    _ => ZLPAR_BRACKET,
+                };
+                self.edits.push((oe.end as usize, m.span.end as usize, repl));
+            }
             AstKind::ComputedMemberExpression(m) => {
                 if let Some(key) = fold_computed_key(&m.expression) {
                     match key.as_str() {
@@ -784,6 +830,25 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                         }
                         _ => {}
                     }
+                } else if self.dynamic
+                    && !self.delete_targets.contains(&m.span)
+                    && !self.edit_covered(m.span)
+                    && !matches!(
+                        &m.expression,
+                        Expression::NumericLiteral(_)
+                            | Expression::BooleanLiteral(_)
+                            | Expression::NullLiteral(_)
+                            | Expression::BigIntLiteral(_)
+                    )
+                    && !matches!(
+                        &m.expression,
+                        Expression::CallExpression(c)
+                            if matches!(&c.callee, Expression::Identifier(f) if f.name == "__zlP")
+                    )
+                {
+                    let es = m.expression.span();
+                    self.edits.push((es.start as usize, es.start as usize, ZLP_OPEN));
+                    self.edits.push((es.end as usize, es.end as usize, ZLP_CLOSE));
                 }
             }
             _ => {}
@@ -1865,6 +1930,19 @@ mod origin_tests {
         assert_eq!(
             rewrite_eval_calls(&out),
             out.replace("eval(x)", "eval(__zlRG(x))")
+        );
+    }
+
+    #[test]
+    fn dynamic_mode_wraps_computed_keys_and_static_eval_ancestors() {
+        let out = rewrite_globals_dynamic(
+            "var a=o[k];var b=o[0];delete o[k];var c=p.eval(x);var d=eval(y);",
+            false,
+            false,
+        );
+        assert_eq!(
+            out,
+            "var a=o[__zlP((k))];var b=o[0];delete o[k];var c=p[Symbol.for(\"__zlEval\")](x);var d=eval(__zlRG(y));"
         );
     }
 }

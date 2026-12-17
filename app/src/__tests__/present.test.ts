@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nativeFn, nativeGetter, nativeSetter, nativeValue } from "../bootstrap/native";
+import { installToString, nativeFn, nativeGetter, nativeSetter, nativeValue, unrewriteSource } from "../bootstrap/native";
 import { presentSurface, snapshotSurface } from "../bootstrap/present";
 
 const isNative = (f: unknown): boolean => String(f).includes("[native code]");
@@ -76,5 +76,19 @@ describe("native presentation", () => {
     expect(p.get!.name).toBe("get parent");
     expect(isNative(p.get)).toBe(true);
     expect(p.get!.call(w)).toBe(w);
+  });
+
+  it("restores exact native function names and strips rewrite wrappers in toString", () => {
+    const f = nativeFn(() => 1, "fetch", 1);
+    const g = nativeGetter("URL", () => "https://accounts.google.com")!;
+    function FakeFn() {}
+    FakeFn.prototype.toString = Function.prototype.toString;
+    installToString({ Function: FakeFn });
+    expect(FakeFn.prototype.toString.call(f)).toBe("function fetch() { [native code] }");
+    expect(FakeFn.prototype.toString.call(g)).toBe("function get URL() { [native code] }");
+    expect(FakeFn.prototype.toString.call(FakeFn.prototype.toString)).toBe("function toString() { [native code] }");
+    expect(
+      unrewriteSource('function x(o,k){return o[__zlP((k))]&&o[Symbol.for("__zlEval")](__zlRG(k))}'),
+    ).toBe("function x(o,k){return o[k]&&o.eval(k)}");
   });
 });

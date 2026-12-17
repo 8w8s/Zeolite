@@ -1,6 +1,26 @@
 import { NativeURL } from "./anchorshim";
-import { nativeGetter, nativeMethod } from "./native";
+import { installIEval, installRuntimeEvalHooks } from "./evalshim";
+import { applyLocMap } from "./locmap";
+import { installToString, nativeGetter, nativeMethod } from "./native";
+import { applyVloc } from "./vloc";
 type AnyRecord = Record<string, any>;
+
+function hookSubcontext(parent: AnyRecord, child: AnyRecord): void {
+  try {
+    if ("__zlP" in child || typeof child.location?.href !== "string") return;
+    if (typeof parent.__zlVO === "string" && !("__zlVO" in child)) {
+      Object.defineProperty(child, "__zlVO", { value: parent.__zlVO, configurable: true, enumerable: false });
+    }
+    if (!("__zl" in child)) applyVloc(child);
+    applyLocMap(child);
+    Object.defineProperty(child, "__zlRG", { configurable: true, enumerable: false, get: () => parent.__zlRG });
+    const rg = () => parent.__zlRG;
+    installRuntimeEvalHooks(child, true, rg);
+    installIEval(child, true, rg);
+    installToString(child);
+  } catch {
+  }
+}
 
 const childProxies = new WeakMap<object, AnyRecord>();
 const SLOT = "__zlCP";
@@ -268,6 +288,7 @@ function applyChildWindowShim(w: AnyRecord, real: string, rawIdentity = false): 
   const wrap = (child: unknown): unknown => {
     const c = child as AnyRecord | null;
     if (!c || typeof c !== "object") return child;
+    hookSubcontext(w, c);
     if (rawIdentity) {
 
       patchRawChildPm(c, real);
@@ -297,6 +318,17 @@ function applyChildWindowShim(w: AnyRecord, real: string, rawIdentity = false): 
     try {
       Object.defineProperty(proto, "contentWindow", { get, configurable: true });
     } catch {
+    }
+    const cd = Object.getOwnPropertyDescriptor(proto, "contentDocument");
+    if (cd?.configurable && typeof cd.get === "function" && !(cd.get as AnyRecord).__zlCD) {
+      const origDoc = cd.get as (this: AnyRecord) => unknown;
+      const runDoc = function (this: AnyRecord): unknown {
+        try { const cw = orig.call(this); if (cw && typeof cw === "object") hookSubcontext(w, cw as AnyRecord); } catch {}
+        return origDoc.call(this);
+      };
+      const getDoc = nativeGetter("contentDocument", runDoc) ?? runDoc;
+      (getDoc as AnyRecord).__zlCD = 1;
+      try { Object.defineProperty(proto, "contentDocument", { get: getDoc, configurable: true }); } catch {}
     }
   };
   shadow("HTMLIFrameElement");

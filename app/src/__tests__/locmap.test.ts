@@ -98,4 +98,19 @@ describe("locmap alias dispatch (#726 residual wave)", () => {
     expect(run("({})[Symbol.for('__zlLocation')]")).toBe(undefined);
   });
 
+  it("maps location/top/parent/eval via __zlP and stays idempotent on repeat calls", () => {
+    const zl = { href: "https://accounts.google.com/v3/signin" };
+    const { g, run } = realm({ __zl: zl });
+    applyLocMap(g);
+    expect(() => applyLocMap(g)).not.toThrow();
+    expect(run("__zlP('location') === Symbol.for('__zlLocation')")).toBe(true);
+    expect(run("__zlP('top') === Symbol.for('__zlTop')")).toBe(true);
+    expect(run("__zlP('parent') === Symbol.for('__zlParent')")).toBe(true);
+    expect(run("__zlP('eval') === Symbol.for('__zlEval')")).toBe(true);
+    expect(run("__zlP('other')")).toBe("other");
+    expect(run("globalThis[__zlP('top')] === globalThis")).toBe(true);
+    expect(run("globalThis[__zlP('parent')] === globalThis")).toBe(true);
+    expect(run("Object.getOwnPropertySymbols(Object.prototype).length")).toBe(0);
+  });
+
 });
