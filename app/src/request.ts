@@ -77,6 +77,11 @@ const SRI = newSriRegistry();
 const CSPREG = newCspRegistry();
 
 const MAPS = newImportmapRegistry();
+
+function setCookiesOf(h: Headers): string[] {
+  const gsc = (h as Headers & { getSetCookie?: () => string[] }).getSetCookie;
+  return typeof gsc === "function" ? gsc.call(h) : [];
+}
 import { classifyServeFailure, literalPassDemotion, noteDemotionServed, recordBodyPassFailure, recordJsServeOutcome, recordServeFailure } from "./adaptive-evidence";
 import { spoolBody, spoolFromReader, SpoolHandle, SpoolUnavailableError } from "./bodyspool";
 
@@ -1067,7 +1072,10 @@ export function surfaceNotModified(h: Headers): Response {
   return new Response(null, { status: 200, headers: out });
 }
 
-const replayBodyCap = (): number => replayBodyCapBytes();
+
+
+
+
 
 const RELAY_RE_REGISTER_MS = 3_000;
 
@@ -1111,8 +1119,8 @@ export async function replayableInit(
   };
   const clRaw = init.headers?.get("content-length") ?? "";
   if (/^\d+$/.test(clRaw)) {
-    if (Number(clRaw) > replayBodyCap()) {
-
+    if (Number(clRaw) > replayBodyCapBytes()) {
+      
       const spool = await trySpool(hopSpoolable || relaySpoolable);
       if (spool) {
 
@@ -1139,8 +1147,8 @@ export async function replayableInit(
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > replayBodyCap()) {
-
+    if (total > replayBodyCapBytes()) {
+      
       if (hopSpoolable || relaySpoolable) {
         try {
           const spool = await spoolFromReader(reader, { prefix: [...parts, value] });
@@ -1440,8 +1448,7 @@ guestWireFetch(async (r) => {
   );
 
   const jh = jarHeaders(resp);
-  const gsc = (jh as Headers & { getSetCookie?: () => string[] }).getSetCookie;
-  const setCookies = typeof gsc === "function" ? gsc.call(jh) : [];
+  const setCookies = setCookiesOf(jh);
   for (const c of setCookies) applySetCookie(r.url, new Headers([["set-cookie", c]]));
   const outHeaders: Record<string, string> = {};
   resp.headers.forEach((v, k) => {
@@ -4435,8 +4442,7 @@ export function handleFetch(e: FetchEvent): void {
             d.respHeaders = flatRed(resp.headers);
 
             const jh = jarHeaders(resp);
-            const getSetCookie = (jh as Headers & { getSetCookie?: () => string[] }).getSetCookie;
-            const setCookies = typeof getSetCookie === "function" ? getSetCookie.call(jh) : [];
+            const setCookies = setCookiesOf(jh);
             if (setCookies.length) d.cookies = setCookies.map((c) => c.split("=", 1)[0]);
           }
           return d;
@@ -6503,6 +6509,23 @@ export function derefSelfRoute(target: string, engineOrigin: string): string {
   return du.origin + du.pathname + (u.search || du.search);
 }
 
+
+function isEngineOriginValue(v: string, engineOrigin: string): boolean {
+  return v === engineOrigin || v === engineOrigin + ":443" || v === engineOrigin + ":80";
+}
+
+function isEngineHostValue(v: string, engineOrigin: string, withHostPorts = true): boolean {
+  if (isEngineOriginValue(v, engineOrigin)) return true;
+  let eo: URL;
+  try {
+    eo = new URL(engineOrigin);
+  } catch {
+    return false;
+  }
+  if (v === eo.hostname || v === eo.host) return true;
+  return withHostPorts && (v === eo.host + ":443" || v === eo.host + ":80");
+}
+
 export function virtualRecaptchaCo(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
   let u: URL;
   try {
@@ -6521,8 +6544,8 @@ export function virtualRecaptchaCo(target: string, referrer: string, engineOrigi
   } catch {
     return target;
   }
-
-  if (dec !== engineOrigin && dec !== engineOrigin + ":443" && dec !== engineOrigin + ":80")
+  
+  if (!isEngineOriginValue(dec, engineOrigin))
     return target;
   const home = referrerOrigin(referrer, initiator);
   if (!home) return target;
@@ -6555,13 +6578,13 @@ export function virtualOgsOrigin(target: string, referrer: string, engineOrigin:
   } catch {
     return target;
   }
-
-  if (dec !== engineOrigin && dec !== engineOrigin + ":443" && dec !== engineOrigin + ":80")
+  
+  if (!isEngineOriginValue(dec, engineOrigin))
     return target;
 
   let parent: string | null = referrerOrigin(referrer, initiator);
-
-  if (parent === engineOrigin || parent === engineOrigin + ":443" || parent === engineOrigin + ":80")
+  
+  if (parent && isEngineOriginValue(parent, engineOrigin))
     parent = null;
 
   if (!parent) {
@@ -6607,8 +6630,8 @@ export function virtualTelegramOrigin(target: string, referrer: string, engineOr
   } catch {
     return target;
   }
-
-  if (dec !== engineOrigin && dec !== engineOrigin + ":443" && dec !== engineOrigin + ":80")
+  
+  if (!isEngineOriginValue(dec, engineOrigin))
     return target;
 
   const parent = referrerOrigin(referrer, initiator);
@@ -6634,8 +6657,8 @@ export function virtualPersonaIframeOrigin(target: string, referrer: string, eng
   } catch {
     return target;
   }
-
-  if (dec !== engineOrigin && dec !== engineOrigin + ":443" && dec !== engineOrigin + ":80")
+  
+  if (!isEngineOriginValue(dec, engineOrigin))
     return target;
 
   const parent = referrerOrigin(referrer, initiator);
@@ -6654,7 +6677,7 @@ export function virtualNavQueryEngineOrigins(target: string, referrer: string, e
   if (!u.search) return target;
 
   const home = referrerOrigin(referrer, initiator);
-  if (!home || home === engineOrigin || home === engineOrigin + ":443" || home === engineOrigin + ":80")
+  if (!home || isEngineOriginValue(home, engineOrigin))
     return target;
 
   const heads = [engineOrigin, engineOrigin + ":443", engineOrigin + ":80"];
@@ -6701,7 +6724,7 @@ export function virtualGsiOrigin(target: string, referrer: string, engineOrigin:
     } catch {
       return full;
     }
-    if (value !== engineOrigin && value !== engineOrigin + ":443" && value !== engineOrigin + ":80")
+    if (!isEngineOriginValue(value, engineOrigin))
       return full;
     if (parent === undefined) parent = referrerOrigin(referrer, initiator);
     if (!parent) return full;
@@ -6729,7 +6752,7 @@ export function virtualGoogleFrameOrigin(target: string, referrer: string, engin
     } catch {
       return full;
     }
-    if (value !== engineOrigin && value !== engineOrigin + ":443" && value !== engineOrigin + ":80")
+    if (!isEngineOriginValue(value, engineOrigin))
       return full;
     if (parent === undefined) parent = referrerOrigin(referrer, initiator);
     if (!parent) return full;
@@ -6764,27 +6787,14 @@ export function virtualHcaptchaHost(target: string, referrer: string, engineOrig
   } catch {
     return target;
   }
-
-  let engineHost = "";
-  let engineHostname = "";
+  
   try {
-    const eo = new URL(engineOrigin);
-    engineHost = eo.host;
-    engineHostname = eo.hostname;
+    new URL(engineOrigin);
   } catch {
     return target;
   }
-  if (
-    dec !== engineHostname &&
-    dec !== engineHost &&
-    dec !== engineOrigin &&
-    dec !== engineOrigin + ":443" &&
-    dec !== engineOrigin + ":80" &&
-    dec !== engineHost + ":443" &&
-    dec !== engineHost + ":80"
-  )
-    return target;
-
+  if (!isEngineHostValue(dec, engineOrigin)) return target;
+  
   const parent = referrerOrigin(referrer, initiator);
   if (!parent) return target;
   let vu: URL;
@@ -6807,12 +6817,8 @@ export function virtualTwitchParent(target: string, referrer: string, engineOrig
   const player = u.host === "player.twitch.tv" && u.pathname === "/";
   const embed = u.host === "embed.twitch.tv" && u.pathname.startsWith("/embed/");
   if (!player && !embed) return target;
-  let engineHost = "";
-  let engineHostname = "";
   try {
-    const eo = new URL(engineOrigin);
-    engineHost = eo.host;
-    engineHostname = eo.hostname;
+    new URL(engineOrigin);
   } catch {
     return target;
   }
@@ -6824,16 +6830,7 @@ export function virtualTwitchParent(target: string, referrer: string, engineOrig
     } catch {
       return full;
     }
-    if (
-      value !== engineHostname &&
-      value !== engineHost &&
-      value !== engineOrigin &&
-      value !== engineOrigin + ":443" &&
-      value !== engineOrigin + ":80" &&
-      value !== engineHost + ":443" &&
-      value !== engineHost + ":80"
-    )
-      return full;
+    if (!isEngineHostValue(value, engineOrigin)) return full;
     if (home === undefined) home = referrerOrigin(referrer, initiator);
     if (!home) return full;
     let vu: URL;
@@ -6857,12 +6854,8 @@ export function virtualNeverminedParentOrigin(target: string, referrer: string, 
   if (!/^https?:$/.test(u.protocol)) return target;
   if (u.host !== "embed.nevermined.app") return target;
   if (!/^\/(?:checkout\/(?:order|plan)\/|cards\/(?:setup|enroll|delegate)(?:[/?]|$))/.test(u.pathname)) return target;
-  let engineHost = "";
-  let engineHostname = "";
   try {
-    const eo = new URL(engineOrigin);
-    engineHost = eo.host;
-    engineHostname = eo.hostname;
+    new URL(engineOrigin);
   } catch {
     return target;
   }
@@ -6874,16 +6867,7 @@ export function virtualNeverminedParentOrigin(target: string, referrer: string, 
     } catch {
       return full;
     }
-    if (
-      value !== engineHostname &&
-      value !== engineHost &&
-      value !== engineOrigin &&
-      value !== engineOrigin + ":443" &&
-      value !== engineOrigin + ":80" &&
-      value !== engineHost + ":443" &&
-      value !== engineHost + ":80"
-    )
-      return full;
+    if (!isEngineHostValue(value, engineOrigin)) return full;
     if (home === undefined) home = referrerOrigin(referrer, initiator);
     if (!home) return full;
     return sep + "parentOrigin=" + encodeURIComponent(home);
@@ -6900,12 +6884,8 @@ export function virtualYouTubeEmbedDomain(target: string, referrer: string, engi
   }
   if (!/^https?:$/.test(u.protocol)) return target;
   if (!(u.host === "www.youtube.com" && u.pathname === "/live_chat")) return target;
-  let engineHost = "";
-  let engineHostname = "";
   try {
-    const eo = new URL(engineOrigin);
-    engineHost = eo.host;
-    engineHostname = eo.hostname;
+    new URL(engineOrigin);
   } catch {
     return target;
   }
@@ -6917,16 +6897,7 @@ export function virtualYouTubeEmbedDomain(target: string, referrer: string, engi
     } catch {
       return full;
     }
-    if (
-      value !== engineHostname &&
-      value !== engineHost &&
-      value !== engineOrigin &&
-      value !== engineOrigin + ":443" &&
-      value !== engineOrigin + ":80" &&
-      value !== engineHost + ":443" &&
-      value !== engineHost + ":80"
-    )
-      return full;
+    if (!isEngineHostValue(value, engineOrigin)) return full;
     if (home === undefined) home = referrerOrigin(referrer, initiator);
     if (!home) return full;
     let vu: URL;
@@ -7328,8 +7299,8 @@ export function virtualCaptchafoxSite(target: string, referrer: string, engineOr
     return target;
   }
   if (!/^https?:$/.test(du.protocol)) return target;
-
-  if (du.origin !== engineOrigin && du.origin !== engineOrigin + ":443" && du.origin !== engineOrigin + ":80")
+  
+  if (!isEngineOriginValue(du.origin, engineOrigin))
     return target;
 
   const page = referrerPageUrl(referrer, initiator);
@@ -7350,12 +7321,8 @@ export function isCaptchafoxChallengeUrl(target: string): boolean {
 }
 
 export function virtualCaptchafoxChallengeBody(body: string, referrer: string, engineOrigin: string, initiator?: string): string {
-  let engineHost = "";
-  let engineHostname = "";
   try {
-    const eo = new URL(engineOrigin);
-    engineHost = eo.host;
-    engineHostname = eo.hostname;
+    new URL(engineOrigin);
   } catch {
     return body;
   }
@@ -7368,9 +7335,7 @@ export function virtualCaptchafoxChallengeBody(body: string, referrer: string, e
   } catch {
     return body;
   }
-  const isEngine = (v: string): boolean =>
-    v === engineHostname || v === engineHost || v === engineOrigin ||
-    v === engineOrigin + ":443" || v === engineOrigin + ":80";
+  const isEngine = (v: string): boolean => isEngineHostValue(v, engineOrigin, false);
   if (body.replace(/^\s+/, "").startsWith("{")) {
     let obj: unknown;
     try {
@@ -7427,8 +7392,8 @@ export function virtualVkWidgetUrl(target: string, referrer: string, engineOrigi
       return target;
     }
     if (!/^https?:$/.test(du.protocol)) return target;
-
-    if (du.origin !== engineOrigin && du.origin !== engineOrigin + ":443" && du.origin !== engineOrigin + ":80")
+    
+    if (!isEngineOriginValue(du.origin, engineOrigin))
       return target;
 
     const page = referrerPageUrl(referrer, initiator);
@@ -7445,21 +7410,13 @@ export function virtualVkWidgetUrl(target: string, referrer: string, engineOrigi
     } catch {
       return target;
     }
-
-    let engineHost = "";
-    let engineHostname = "";
+    
     try {
-      const eo = new URL(engineOrigin);
-      engineHost = eo.host;
-      engineHostname = eo.hostname;
+      new URL(engineOrigin);
     } catch {
       return target;
     }
-    if (
-      dec !== engineHostname && dec !== engineHost && dec !== engineOrigin &&
-      dec !== engineOrigin + ":443" && dec !== engineOrigin + ":80"
-    )
-      return target;
+    if (!isEngineHostValue(dec, engineOrigin, false)) return target;
     const parent = referrerPageUrl(referrer, initiator);
     if (!parent) return target;
     let vu: URL;
@@ -7489,12 +7446,8 @@ export function virtualYandexCaptchaUrl(target: string, referrer: string, engine
     !u.pathname.startsWith("/challenge-")
   )
     return target;
-  let engineHost = "";
-  let engineHostname = "";
   try {
-    const eo = new URL(engineOrigin);
-    engineHost = eo.host;
-    engineHostname = eo.hostname;
+    new URL(engineOrigin);
   } catch {
     return target;
   }
@@ -7509,16 +7462,7 @@ export function virtualYandexCaptchaUrl(target: string, referrer: string, engine
     } catch {
       hdec = "";
     }
-    if (
-      hdec &&
-      (hdec === engineHostname ||
-        hdec === engineHost ||
-        hdec === engineOrigin ||
-        hdec === engineOrigin + ":443" ||
-        hdec === engineOrigin + ":80" ||
-        hdec === engineHost + ":443" ||
-        hdec === engineHost + ":80")
-    ) {
+    if (hdec && isEngineHostValue(hdec, engineOrigin)) {
       const parent = referrerOrigin(referrer, initiator);
       if (parent) {
         try {
@@ -7549,7 +7493,7 @@ export function virtualYandexCaptchaUrl(target: string, referrer: string, engine
     if (
       au &&
       /^https?:$/.test(au.protocol) &&
-      (au.origin === engineOrigin || au.origin === engineOrigin + ":443" || au.origin === engineOrigin + ":80")
+      isEngineOriginValue(au.origin, engineOrigin)
     ) {
       const page = referrerPageUrl(referrer, initiator);
       if (page) {
@@ -7629,6 +7573,27 @@ export function isCaptchaVerifyUrl(target: string): boolean {
   return h === "hcaptcha.com" && p.startsWith("/checkcaptcha");
 }
 
+
+function decodeReferrerDest(refU: URL, withSearch = false): string | null {
+  let ref = decodePath(refU.pathname);
+  if (!ref && refU.pathname.startsWith(NAVH + "/")) {
+    const nd =
+      decodeNavHandlePath(refU.pathname.slice(NAVH.length + 1)) ??
+      decodeNavHandlePath(refU.pathname.slice(NAVH.length + 1), { expired: true });
+    if (nd) ref = withSearch ? nd + (refU.search || "") : nd;
+  }
+  if (!ref && queryHandleToken(refU.search) !== null) {
+    ref =
+      decodeQueryHandle(refU)?.destination ??
+      decodeQueryHandle(refU, { expired: true })?.destination ??
+      null;
+  }
+  if (!ref) {
+    ref = decodeLegacyRoute(refU.pathname);
+  }
+  return ref;
+}
+
 function referrerOrigin(referrer: string, initiator?: string): string | null {
 
   if (initiator) {
@@ -7639,26 +7604,7 @@ function referrerOrigin(referrer: string, initiator?: string): string | null {
   }
   if (!referrer) return null;
   try {
-    const refU = new URL(referrer, "https://zl.invalid/");
-    let ref = decodePath(refU.pathname);
-    if (!ref && refU.pathname.startsWith(NAVH + "/")) {
-
-      ref =
-        decodeNavHandlePath(refU.pathname.slice(NAVH.length + 1)) ??
-        decodeNavHandlePath(refU.pathname.slice(NAVH.length + 1), {expired: true});
-    }
-
-    if (!ref && queryHandleToken(refU.search) !== null) {
-
-      ref =
-        decodeQueryHandle(refU)?.destination ??
-        decodeQueryHandle(refU, {expired: true})?.destination ??
-        null;
-    }
-
-    if (!ref) {
-      ref = decodeLegacyRoute(refU.pathname);
-    }
+    const ref = decodeReferrerDest(new URL(referrer, "https://zl.invalid/"));
     return ref ? new URL(ref).origin : null;
   } catch {
     return null;
@@ -7674,26 +7620,7 @@ function referrerPageUrl(referrer: string, initiator?: string): string | null {
   }
   if (!referrer) return null;
   try {
-    const refU = new URL(referrer, "https://zl.invalid/");
-    let ref = decodePath(refU.pathname);
-    if (!ref && refU.pathname.startsWith(NAVH + "/")) {
-
-      const nd =
-        decodeNavHandlePath(refU.pathname.slice(NAVH.length + 1)) ??
-        decodeNavHandlePath(refU.pathname.slice(NAVH.length + 1), {expired: true});
-      if (nd) ref = nd + (refU.search || "");
-    }
-    if (!ref && queryHandleToken(refU.search) !== null) {
-
-      ref =
-        decodeQueryHandle(refU)?.destination ??
-        decodeQueryHandle(refU, {expired: true})?.destination ??
-        null;
-    }
-    if (!ref) {
-      ref = decodeLegacyRoute(refU.pathname);
-    }
-    return ref ?? null;
+    return decodeReferrerDest(new URL(referrer, "https://zl.invalid/"), true);
   } catch {
     return null;
   }

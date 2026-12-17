@@ -65,11 +65,7 @@ fn is_loopback_host(host: &str) -> bool {
     host == "localhost"
         || host.ends_with(".localhost")
         || host == "[::1]"
-        || (host.bytes().filter(|b| *b == b'.').count() == 3
-            && host
-                .split('.')
-                .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
-            && host.split('.').next().is_some_and(|first| first == "127"))
+        || (looks_like_ip(host) && host.split('.').next() == Some("127"))
 }
 
 fn is_secure_origin(origin: &Origin) -> bool {

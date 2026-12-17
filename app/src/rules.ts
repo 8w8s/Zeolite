@@ -1,6 +1,7 @@
 import { parseKdl, type KdlNode } from "./kdl";
 import { activeSeam } from "./seam";
 import { ghosteryBlock, type GhosteryRedirect } from "./ghostery";
+import { hostOf, undotHost } from "./origin";
 
 export type { GhosteryRedirect };
 
@@ -94,18 +95,6 @@ export function compileRules(data: RulesData | null | undefined): CompiledRules 
         types: m.types?.length ? new Set(m.types) : null,
       })),
   };
-}
-
-function hostOf(url: string): string | null {
-  try {
-    return new URL(url).hostname.toLowerCase();
-  } catch {
-    return null;
-  }
-}
-
-function undotHost(h: string): string {
-  return h.endsWith(".") ? h.slice(0, -1) : h;
 }
 
 function matchesHost(entry: CompiledHost, host: string): boolean {

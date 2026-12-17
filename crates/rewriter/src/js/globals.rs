@@ -8,9 +8,9 @@ use oxc_ast::ast::{
 };
 use oxc_ast::ast_kind::AstKind;
 use oxc_ast_visit::{walk, Visit};
-use oxc_parser::{ParseOptions, Parser};
+use oxc_parser::ParseOptions;
 use oxc_semantic::{ReferenceFlags, Semantic, SemanticBuilder, SymbolId};
-use oxc_span::{GetSpan, SourceType, Span};
+use oxc_span::{GetSpan, Span};
 
 pub const VLOC: &str = "__zl";
 
@@ -85,19 +85,8 @@ pub fn rewrite_eval_calls(js: &str) -> String {
         return js.to_string();
     }
     let allocator = Allocator::default();
-    let module = SourceType::default().with_module(true);
-    let ret = Parser::new(&allocator, js, module).parse();
-    let program = if ret.diagnostics.is_empty() {
-        ret.program
-    } else {
-        let script = Parser::new(&allocator, js, SourceType::cjs())
-            .with_options(lenient_options())
-            .parse();
-        if script.diagnostics.is_empty() {
-            script.program
-        } else {
-            return js.to_string();
-        }
+    let Some(program) = crate::js::parse_module_or_script(&allocator, js) else {
+        return js.to_string();
     };
     let semantic = SemanticBuilder::new().build(&program).semantic;
     let mut edits: Vec<(usize, usize, &'static str)> = Vec::new();
@@ -245,19 +234,8 @@ fn collect(
     dynamic: bool,
 ) -> Option<Vec<(usize, usize, &'static str)>> {
     let allocator = Allocator::default();
-    let module = SourceType::default().with_module(true);
-    let ret = Parser::new(&allocator, js, module).parse();
-    let program = if ret.diagnostics.is_empty() {
-        ret.program
-    } else {
-        let script = Parser::new(&allocator, js, SourceType::cjs())
-            .with_options(lenient_options())
-            .parse();
-        if script.diagnostics.is_empty() {
-            script.program
-        } else {
-            return None;
-        }
+    let Some(program) = crate::js::parse_module_or_script(&allocator, js) else {
+        return None;
     };
     let built = SemanticBuilder::new().build(&program);
     let semantic = built.semantic;
@@ -290,9 +268,7 @@ impl Walker<'_, '_> {
     }
 
     fn native_span_contains(&self, s: Span) -> bool {
-        self.native_targets
-            .iter()
-            .any(|t| t.start <= s.start && s.end <= t.end)
+        self.native_target_covering(s).is_some()
     }
 
     fn edit_covered(&self, s: Span) -> bool {
@@ -493,9 +469,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                 if let Expression::Identifier(obj) = &m.object {
                     if RECEIVERS.contains(&obj.name.as_str())
                         && self.receiver_renames(&obj.name)
-                        && obj.reference_id.get().is_some_and(|rid| {
-                            self.sem.scoping().get_reference(rid).symbol_id().is_none()
-                        })
+                        && self.unshadowed_global(obj)
                         && !self.native_targets.contains(&m.span)
                     {
                         self.edits
@@ -557,9 +531,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
             {
                 if let Expression::Identifier(obj) = &m.object {
                     if matches!(obj.name.as_str(), "window" | "self" | "globalThis")
-                        && obj.reference_id.get().is_some_and(|rid| {
-                            self.sem.scoping().get_reference(rid).symbol_id().is_none()
-                        })
+                        && self.unshadowed_global(obj)
                         && !self.native_span_contains(m.span)
                     {
                         self.edits
@@ -578,9 +550,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
             {
                 if let Expression::Identifier(obj) = &m.object {
                     if WINDOW_CLASS.contains(&obj.name.as_str())
-                        && obj.reference_id.get().is_some_and(|rid| {
-                            self.sem.scoping().get_reference(rid).symbol_id().is_none()
-                        })
+                        && self.unshadowed_global(obj)
                     {
                         self.edits
                             .push((m.span.start as usize, m.span.end as usize, "self"));
@@ -593,9 +563,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
             {
                 if let Expression::Identifier(obj) = &m.object {
                     if obj.name.as_str() == "document"
-                        && obj.reference_id.get().is_some_and(|rid| {
-                            self.sem.scoping().get_reference(rid).symbol_id().is_none()
-                        })
+                        && self.unshadowed_global(obj)
                     {
                         self.edits
                             .push((m.span.start as usize, m.span.end as usize, DOC_URL));
@@ -608,9 +576,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
             {
                 if let Expression::Identifier(obj) = &m.object {
                     if obj.name.as_str() == "document"
-                        && obj.reference_id.get().is_some_and(|rid| {
-                            self.sem.scoping().get_reference(rid).symbol_id().is_none()
-                        })
+                        && self.unshadowed_global(obj)
                     {
                         self.edits
                             .push((m.span.start as usize, m.span.end as usize, DOC_BASE));
@@ -623,9 +589,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
             {
                 if let Expression::Identifier(obj) = &m.object {
                     if obj.name.as_str() == "document"
-                        && obj.reference_id.get().is_some_and(|rid| {
-                            self.sem.scoping().get_reference(rid).symbol_id().is_none()
-                        })
+                        && self.unshadowed_global(obj)
                     {
                         self.edits
                             .push((m.span.start as usize, m.span.end as usize, DOC_DOMAIN));
@@ -639,9 +603,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
             {
                 if let Expression::Identifier(obj) = &m.object {
                     if matches!(obj.name.as_str(), "window" | "self" | "globalThis")
-                        && obj.reference_id.get().is_some_and(|rid| {
-                            self.sem.scoping().get_reference(rid).symbol_id().is_none()
-                        })
+                        && self.unshadowed_global(obj)
                     {
                         self.edits
                             .push((m.span.start as usize, m.span.end as usize, VLOC_ORIGIN));
@@ -670,9 +632,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                             if let Expression::Identifier(obj) = &m.object {
                                 if RECEIVERS.contains(&obj.name.as_str())
                                     && self.receiver_renames(&obj.name)
-                                    && obj.reference_id.get().is_some_and(|rid| {
-                                        self.sem.scoping().get_reference(rid).symbol_id().is_none()
-                                    })
+                                    && self.unshadowed_global(obj)
                                     && !self.native_targets.contains(&m.span)
                                 {
                                     self.edits.push((
@@ -731,9 +691,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                         "URL" | "documentURI" => {
                             if let Expression::Identifier(obj) = &m.object {
                                 if obj.name.as_str() == "document"
-                                    && obj.reference_id.get().is_some_and(|rid| {
-                                        self.sem.scoping().get_reference(rid).symbol_id().is_none()
-                                    })
+                                    && self.unshadowed_global(obj)
                                     && !self.native_targets.contains(&m.span)
                                 {
                                     self.edits.push((
@@ -747,9 +705,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                         "baseURI" => {
                             if let Expression::Identifier(obj) = &m.object {
                                 if obj.name.as_str() == "document"
-                                    && obj.reference_id.get().is_some_and(|rid| {
-                                        self.sem.scoping().get_reference(rid).symbol_id().is_none()
-                                    })
+                                    && self.unshadowed_global(obj)
                                     && !self.native_targets.contains(&m.span)
                                 {
                                     self.edits.push((
@@ -763,9 +719,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                         "origin" => {
                             if let Expression::Identifier(obj) = &m.object {
                                 if matches!(obj.name.as_str(), "window" | "self" | "globalThis")
-                                    && obj.reference_id.get().is_some_and(|rid| {
-                                        self.sem.scoping().get_reference(rid).symbol_id().is_none()
-                                    })
+                                    && self.unshadowed_global(obj)
                                     && !self.native_targets.contains(&m.span)
                                 {
                                     self.edits.push((
@@ -781,9 +735,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                                 if matches!(
                                     obj.name.as_str(),
                                     "window" | "self" | "globalThis" | "document"
-                                ) && obj.reference_id.get().is_some_and(|rid| {
-                                    self.sem.scoping().get_reference(rid).symbol_id().is_none()
-                                }) && !self.native_targets.contains(&m.span)
+                                ) && self.unshadowed_global(obj) && !self.native_targets.contains(&m.span)
                                 {
                                     self.edits.push((
                                         m.span.start as usize,
@@ -796,9 +748,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                         "top" | "parent" if self.sentinel => {
                             if let Expression::Identifier(obj) = &m.object {
                                 if matches!(obj.name.as_str(), "window" | "self" | "globalThis")
-                                    && obj.reference_id.get().is_some_and(|rid| {
-                                        self.sem.scoping().get_reference(rid).symbol_id().is_none()
-                                    })
+                                    && self.unshadowed_global(obj)
                                     && !self.native_targets.contains(&m.span)
                                     && !self.native_span_contains(m.span)
                                 {
@@ -813,9 +763,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                         "top" | "parent" if !self.frame && !self.sentinel => {
                             if let Expression::Identifier(obj) = &m.object {
                                 if matches!(obj.name.as_str(), "window" | "self" | "globalThis")
-                                    && obj.reference_id.get().is_some_and(|rid| {
-                                        self.sem.scoping().get_reference(rid).symbol_id().is_none()
-                                    })
+                                    && self.unshadowed_global(obj)
                                     && !self.native_targets.contains(&m.span)
                                     && !self.native_span_contains(m.span)
                                     && !self.edit_covered(m.span)

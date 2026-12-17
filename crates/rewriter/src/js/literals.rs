@@ -184,7 +184,7 @@ fn rewrite_literals(
             last_sig = b'x';
             continue;
         }
-        let ch_len = utf8_len(c);
+        let ch_len = crate::encode::utf8_len(c);
         out.push_str(&js[i..(i + ch_len).min(js.len())]);
         i += ch_len;
         match c {
@@ -559,17 +559,6 @@ fn find_substitution_end(s: &str, start: usize, nest: usize) -> Option<usize> {
         }
     }
     None
-}
-fn utf8_len(b: u8) -> usize {
-    if b < 0x80 {
-        1
-    } else if b >> 5 == 0b110 {
-        2
-    } else if b >> 4 == 0b1110 {
-        3
-    } else {
-        4
-    }
 }
 #[cfg(test)]
 mod tests {

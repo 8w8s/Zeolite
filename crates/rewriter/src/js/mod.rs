@@ -11,3 +11,23 @@ pub use literals::{
     rewrite_script_unescaped_bases,
 };
 pub use meta::rewrite_import_meta_url;
+
+pub(crate) fn parse_module_or_script<'a>(
+    allocator: &'a oxc_allocator::Allocator,
+    js: &'a str,
+) -> Option<oxc_ast::ast::Program<'a>> {
+    let ret = oxc_parser::Parser::new(allocator, js, oxc_span::SourceType::default().with_module(true)).parse();
+    if !ret.diagnostics.is_empty() {
+        // Script-only syntax fails the module parse; retry as
+        // lenient script before giving up.
+        let script = oxc_parser::Parser::new(allocator, js, oxc_span::SourceType::cjs())
+            .with_options(crate::js::globals::lenient_options())
+            .parse();
+        return if script.diagnostics.is_empty() {
+            Some(script.program)
+        } else {
+            None
+        };
+    }
+    Some(ret.program)
+}

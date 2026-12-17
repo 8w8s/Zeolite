@@ -1,6 +1,7 @@
 import { parseKdl, type KdlNode } from "./kdl";
 import { DIAG } from "./diag";
 import type { ResourceType } from "./rules";
+import { undotHost } from "./origin";
 
 export interface PolicyRule {
   id: string;
@@ -123,9 +124,7 @@ export function compilePolicy(source: string): CompiledPolicy {
   return { rules };
 }
 
-function undotHost(h: string): string {
-  return h.endsWith(".") ? h.slice(0, -1) : h;
-}
+
 
 export function policyMatch(p: CompiledPolicy, url: string, rtype: ResourceType): PolicyRule | null {
   let host: string;

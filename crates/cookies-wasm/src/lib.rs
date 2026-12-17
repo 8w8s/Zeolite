@@ -83,8 +83,7 @@ fn cookie_from_json(v: &Value) -> Option<Cookie> {
         _ => return None,
     };
 
-    let ctl = |s: &str| s.bytes().any(|b| b < 0x20 || b == 0x7f);
-    if ctl(name) || ctl(value) || ctl(domain) || ctl(path) {
+    if has_control_char(name) || has_control_char(value) || has_control_char(domain) || has_control_char(path) {
         return None;
     }
     Some(Cookie {
@@ -101,6 +100,11 @@ fn cookie_from_json(v: &Value) -> Option<Cookie> {
     })
 }
 
+fn has_control_char(s: &str) -> bool {
+    s.bytes().any(|b| b < 0x20 || b == 0x7f)
+}
+
+/// name so the TS arm can shape its SetCookieResult.
 fn header_name(header: &str) -> String {
     let first = header.split(';').next().unwrap_or("");
     let pair = first.trim();
@@ -108,7 +112,7 @@ fn header_name(header: &str) -> String {
         return String::new();
     };
     let name = pair[..eq].trim();
-    if name.is_empty() || name.bytes().any(|b| b < 0x20 || b == 0x7f) {
+    if name.is_empty() || has_control_char(name) {
         return String::new();
     }
     name.to_string()

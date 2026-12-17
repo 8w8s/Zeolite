@@ -239,7 +239,7 @@ fn scan(
             }
         }
         // Copy one char (UTF-8 safe).
-        let ch_len = utf8_len(bytes[i]);
+        let ch_len = crate::encode::utf8_len(bytes[i]);
         out.push_str(&data[i..(i + ch_len).min(data.len())]);
         i += ch_len;
     }
@@ -361,7 +361,7 @@ fn image_set_end(s: &str, open_end: usize) -> Option<usize> {
                     return Some(j + 1);
                 }
             }
-            j += utf8_len(b[j]);
+            j += crate::encode::utf8_len(b[j]);
         }
     }
     None
@@ -429,7 +429,7 @@ fn push_image_set(out: &mut String, s: &str, open_end: usize, enc: &dyn Fn(&str)
         } else if depth == 1 && !b[i].is_ascii_whitespace() && b[i] != b',' && candidate {
             candidate = false;
         }
-        let len = utf8_len(b[i]);
+        let len = crate::encode::utf8_len(b[i]);
         out.push_str(&s[i..i + len]);
         i += len;
     }
@@ -587,17 +587,6 @@ fn css_unescape(s: &str) -> String {
     out
 }
 
-fn utf8_len(b: u8) -> usize {
-    if b < 0x80 {
-        1
-    } else if b >> 5 == 0b110 {
-        2
-    } else if b >> 4 == 0b1110 {
-        3
-    } else {
-        4
-    }
-}
 
 #[cfg(test)]
 mod tests {

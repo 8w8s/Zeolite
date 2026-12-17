@@ -9,6 +9,7 @@ import {
 } from "./fingerprint";
 import { ruleFor, ruleProfile, siteRules } from "./siteconfig";
 import { httpsUpgraded } from "./config";
+import { hostOf } from "./origin";
 import { currentEngine } from "./transport";
 import { loadEmbedderOrigin, saveEmbedderOrigin } from "./embedderstore";
 
@@ -255,14 +256,6 @@ export function setReplayCapMb(mb: number): void {
 }
 
 const httpExempt = new Set<string>();
-
-function hostOf(dest: string): string | null {
-  try {
-    return new URL(dest).hostname || null;
-  } catch {
-    return null;
-  }
-}
 
 export function httpExemptAdd(dest: string): void {
   const h = hostOf(dest);

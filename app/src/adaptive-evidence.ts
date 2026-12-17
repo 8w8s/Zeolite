@@ -1,4 +1,5 @@
 import { ZEOLITE_VERSION } from "./swstate";
+import { hostOf } from "./origin";
 
 export interface AdaptiveOriginEvidence {
   origin: string;
@@ -68,14 +69,6 @@ function versionGate(): void {
     versionResets++;
   }
   stampedVersion = v;
-}
-
-function hostOf(target: string): string | null {
-  try {
-    return new URL(target).hostname.toLowerCase();
-  } catch {
-    return null;
-  }
 }
 
 function entry(origin: string): AdaptiveOriginEvidence {

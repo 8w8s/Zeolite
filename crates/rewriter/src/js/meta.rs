@@ -7,8 +7,7 @@ use oxc_allocator::Allocator;
 use oxc_ast::ast::Expression;
 use oxc_ast::ast_kind::AstKind;
 use oxc_ast_visit::{walk, Visit};
-use oxc_parser::Parser;
-use oxc_span::{GetSpan, SourceType, Span};
+use oxc_span::{GetSpan, Span};
 
 pub const MAX_BYTES: usize = crate::js::globals::MAX_BYTES;
 
@@ -91,19 +90,8 @@ fn is_absolute_http(u: &str) -> bool {
 
 fn collect(js: &str) -> Option<Vec<(usize, usize)>> {
     let allocator = Allocator::default();
-    let module = SourceType::default().with_module(true);
-    let ret = Parser::new(&allocator, js, module).parse();
-    let program = if ret.diagnostics.is_empty() {
-        ret.program
-    } else {
-        let script = Parser::new(&allocator, js, SourceType::cjs())
-            .with_options(crate::js::globals::lenient_options())
-            .parse();
-        if script.diagnostics.is_empty() {
-            script.program
-        } else {
-            return None;
-        }
+    let Some(program) = crate::js::parse_module_or_script(&allocator, js) else {
+        return None;
     };
     let mut w = Walker {
         native_targets: HashSet::new(),

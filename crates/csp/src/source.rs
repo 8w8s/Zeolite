@@ -141,7 +141,7 @@ fn is_scheme_source(tok: &str) -> bool {
     }
 }
 
-fn valid_scheme_body(body: &str) -> bool {
+pub(crate) fn valid_scheme_body(body: &str) -> bool {
     let mut chars = body.chars();
     match chars.next() {
         Some(c) if c.is_ascii_alphabetic() => {}

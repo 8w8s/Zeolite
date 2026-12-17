@@ -10,7 +10,7 @@ impl Url {
     pub fn parse(raw: &str) -> Option<Url> {
         let colon = raw.find(':')?;
         let scheme_raw = &raw[..colon];
-        if !valid_scheme(scheme_raw) {
+        if !crate::source::valid_scheme_body(scheme_raw) {
             return None;
         }
         let scheme = scheme_raw.to_ascii_lowercase();
@@ -90,13 +90,4 @@ impl Url {
     pub fn is_network(&self) -> bool {
         self.scheme == "http" || self.scheme == "https"
     }
-}
-
-fn valid_scheme(s: &str) -> bool {
-    let mut chars = s.chars();
-    match chars.next() {
-        Some(c) if c.is_ascii_alphabetic() => {}
-        _ => return false,
-    }
-    chars.all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '.' || c == '-')
 }

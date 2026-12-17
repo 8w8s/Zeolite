@@ -148,7 +148,6 @@ export interface ControlMessage {
     | "zl:getVirtualOrigin"
     | "zl:embedderOrigin"
     | "zl:getEmbedder"
-    | "zl:downloads"    | "zl:getEmbedder"
     | "zl:learnEmbedder"
     | "zl:downloads"
     | "zl:cancelDownload"
