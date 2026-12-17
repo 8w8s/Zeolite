@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { DIAG } from "../diag";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { encodeDest } from "../codec";
 import {
@@ -617,5 +618,18 @@ describe("engine-host Domain normalization (#812)", () => {
     const r = documentCookieWrite("https://x.example/", "c=v; Domain=engine.onrender.test; Path=/");
     expect(r.stored).toBe(false);
     expect(r.rejected).toBe("domain");
+  });
+});
+
+describe("set-cookie diag logging", () => {
+  it("emits one COOKIE info row per header with attrs and outcome", () => {
+    applySetCookie("https://a.example/", resp(["sid=1; Domain=a.example; Path=/; Secure; HttpOnly; SameSite=Lax", "bad=2; Domain=b.example"]));
+    documentCookieWrite("https://a.example/", "t=9; Path=/");
+    const msgs = DIAG.snapshot(0).events
+      .filter((e) => e.category === "COOKIE" && e.severity === "info" && e.message.indexOf("->") >= 0)
+      .map((e) => e.message);
+    expect(msgs.some((m) => m.indexOf("set-cookie sid d=a.example p=/ sec http ss=lax -> stored net") === 0)).toBe(true);
+    expect(msgs.some((m) => m.indexOf("set-cookie bad d=b.example") === 0 && m.indexOf("rejected:domain") >= 0)).toBe(true);
+    expect(msgs.some((m) => m.indexOf("set-cookie t d=- p=/ ss=- -> stored doc") === 0)).toBe(true);
   });
 });
