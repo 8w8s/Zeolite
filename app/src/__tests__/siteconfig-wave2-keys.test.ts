@@ -101,4 +101,34 @@ describe("siteconfig wave2 keys", () => {
     vi.doUnmock("../seam");
     vi.unstubAllGlobals();
   });
+  it("keeps every TS-parsed key the seam wasm omits (raw-frame-identity, script-text)", async () => {
+    vi.resetModules();
+    vi.doMock("../seam", () => ({
+      activeSeam: () => ({
+        parseSiteconfigKdl: () => JSON.stringify({ "accounts.google.com": { locationOrigin: "virtual", evalShim: "off" } }),
+      }),
+    }));
+    const kdl = 'site "accounts.google.com" {\n  location-origin "virtual"\n  eval-shim "off"\n  raw-frame-identity "on"\n  script-text "on"\n}';
+    vi.stubGlobal("fetch", async () => ({ ok: true, status: 200, text: async () => kdl }));
+    const mod = await import("../siteconfig");
+    const r = await mod.siteRules();
+    const g = r["accounts.google.com"];
+    expect(g.rawFrame).toBe("on");
+    expect(g.scriptText).toBe("on");
+    expect(g.evalShim).toBe("off");
+    vi.doUnmock("../seam");
+    vi.unstubAllGlobals();
+  });
+
+  it("the seam wasm value wins when both parsers have the key", async () => {
+    vi.resetModules();
+    vi.doMock("../seam", () => ({
+      activeSeam: () => ({ parseSiteconfigKdl: () => JSON.stringify({ "a.test": { evalShim: "on" } }) }),
+    }));
+    vi.stubGlobal("fetch", async () => ({ ok: true, status: 200, text: async () => 'site "a.test" {\n  eval-shim "off"\n}' }));
+    const mod = await import("../siteconfig");
+    expect((await mod.siteRules())["a.test"].evalShim).toBe("on");
+    vi.doUnmock("../seam");
+    vi.unstubAllGlobals();
+  });
 });

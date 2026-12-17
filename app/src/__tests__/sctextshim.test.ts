@@ -53,6 +53,41 @@ describe("applySCTextShim (the #708 script-text lane)", () => {
     expect(w.__zlSCTShim).toBeUndefined();
   });
 
+  it("arms under its own script-text key with the eval-shim key off", () => {
+    const { w, FakeScript, rename } = makeWin();
+    applySCTextShim(w, "virtual", "off", "on");
+    expect(w.__zlSCTShim).toBe(true);
+    const s = new FakeScript() as unknown as AnyRecord;
+    s.textContent = "location.href;";
+    expect(s.stored).toBe("__zl.href;");
+    expect(rename).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays off for script-text off on a native origin", () => {
+    const { w } = makeWin();
+    applySCTextShim(w, "native", undefined, "on");
+    applySCTextShim(w, "virtual", undefined, "off");
+    expect(w.__zlSCTShim).toBeUndefined();
+  });
+
+  it("covers script innerText and leaves other elements alone", () => {
+    const { w, FakeNode, FakeScript } = makeWin();
+    class FakeEl extends FakeNode {}
+    Object.defineProperty(FakeEl.prototype, "innerText", descriptor());
+    class FakeScriptEl extends FakeScript {}
+    Object.setPrototypeOf(FakeScriptEl.prototype, FakeEl.prototype);
+    w.HTMLElement = FakeEl;
+    w.HTMLScriptElement = FakeScriptEl;
+    applySCTextShim(w, "virtual", undefined, "on");
+    const s = new FakeScriptEl() as unknown as AnyRecord;
+    s.innerText = "location.href";
+    expect(s.stored).toBe("__zl.href");
+    expect(s.innerText).toBe("location.href");
+    const d = new FakeEl() as unknown as AnyRecord;
+    d.innerText = "location.href";
+    expect(d.stored).toBe("location.href");
+  });
+
   it("renames script text on set, returns the original on read", () => {
     const { w, FakeScript, rename } = makeWin();
     applySCTextShim(w, "virtual", "on");
@@ -180,5 +215,64 @@ describe("applySCTextShim (the #708 script-text lane)", () => {
     n.textContent = "location.href";
     expect(n.stored).toBe("location.href");
     expect(rename).toHaveBeenCalledTimes(1);
+  });
+  it("rewrites a TrustedScript and hands the setter a TrustedScript back", () => {
+    const { w, FakeScript } = makeWin();
+    class TS {
+      constructor(public v: string) {}
+      toString() {
+        return this.v;
+      }
+    }
+    const created: string[] = [];
+    w.trustedTypes = {
+      isScript: (v: unknown) => v instanceof TS,
+      createPolicy: () => ({
+        createScript: (x: string) => {
+          created.push(x);
+          return new TS(x);
+        },
+      }),
+    };
+    applySCTextShim(w, "virtual", "off", "on");
+    const s = new FakeScript() as unknown as AnyRecord;
+    s.textContent = new TS("location.href");
+    expect(s.stored).toBe("__zl.href");
+    expect(created).toEqual(["location.href".replace("location", "__zl")]);
+    expect(s.textContent).toBe("location.href");
+  });
+
+  it("passes a TrustedScript through untouched when no policy can be minted", () => {
+    const { w, FakeScript } = makeWin();
+    class TS {
+      toString() {
+        return "location.href";
+      }
+    }
+    const ts = new TS();
+    w.trustedTypes = {
+      isScript: (v: unknown) => v instanceof TS,
+      createPolicy: () => {
+        throw new TypeError("blocked by CSP");
+      },
+    };
+    applySCTextShim(w, "virtual", "off", "on");
+    const s = new FakeScript() as unknown as AnyRecord;
+    s.textContent = ts;
+    expect(s.stored).toBe("location.href");
+  });
+
+  it("traps innerText on the script prototype itself, not only HTMLElement", () => {
+    const { w, FakeScript } = makeWin();
+    class FakeEl {
+      stored = "";
+    }
+    Object.defineProperty(FakeEl.prototype, "innerText", descriptor());
+    Object.defineProperty(FakeScript.prototype, "innerText", descriptor());
+    w.HTMLElement = FakeEl;
+    applySCTextShim(w, "virtual", "off", "on");
+    const s = new FakeScript() as unknown as AnyRecord;
+    s.innerText = "location.href";
+    expect(s.stored).toBe("__zl.href");
   });
 });

@@ -513,13 +513,20 @@ prepareStackTrace surgery, a larger tell than the leak, so it
 stays.
 
 Runtime script-text virtualization (the #708 lane, 3.4.25): on
-the same gated pair, a program arriving as the TEXT of a
+the same gated pair, or on its own under the script-text key (which
+is how accounts.google.com arms it while eval-shim stays off, since
+the page-wide eval Proxy is what broke the identifier UI), a program arriving as the TEXT of a
 page-created script element (s = createElement("script");
 s.textContent = payload; appendChild) no longer executes with
 native location reads - the textContent and text accessors of
 script elements pipe string sources through __zlRG (the same
 renamer, the same frame flag) before the native accessor stores
-them, and the getters return the ORIGINAL bytes, so a read-back
+them (innerText too, on both HTMLElement and the script prototype,
+because Chromium defines it on the script element itself), and a
+TrustedScript is unwrapped, renamed and re-minted through a private
+policy of ours; if the page CSP does not allow that policy name the
+text passes through unrewritten rather than breaking the page. The
+getters return the ORIGINAL bytes, so a read-back
 probe sees the text it wrote. Chromium carries the accessor on
 HTMLScriptElement.prototype (a Node.prototype-only trap is
 shadowed), and a build without the own descriptor falls back to

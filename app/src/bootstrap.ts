@@ -22,7 +22,7 @@ import { applyLazy } from "./bootstrap/lazy";
 
 const w = window as unknown as Record<string, unknown>;
 const loc = w.location as Location;
-const ZL = (w.__ZL as { site?: string; vpath?: string; locationOrigin?: "virtual"; evalShim?: "on"; evalProxy?: "on"; queryRoutes?: "on"; evalShimRenamer?: "on"; evalRewrite?: "on"; evalSentinel?: "on"; ancPath?: string; rawFrame?: "on" } | undefined) ?? {};
+const ZL = (w.__ZL as { site?: string; vpath?: string; locationOrigin?: "virtual"; evalShim?: "on"; evalProxy?: "on"; queryRoutes?: "on"; evalShimRenamer?: "on"; evalRewrite?: "on"; evalSentinel?: "on"; ancPath?: string; rawFrame?: "on"; scriptText?: "on" } | undefined) ?? {};
 
 hideInitMark(w);
 const site = ZL.site || fnv1a(pageOrigin(document.baseURI) || "unknown");
@@ -81,6 +81,6 @@ runShim("locmap", applyLocMap, w);
 
 runShim("evalshim", applyEvalShim, w, ZL.locationOrigin, ZL.evalShim, ZL.evalProxy, undefined, ZL.evalShimRenamer, ZL.evalRewrite, ZL.evalSentinel, ZL.ancPath);
 
-runShim("sctext", applySCTextShim, w, ZL.locationOrigin, ZL.evalShim);
+runShim("sctext", applySCTextShim, w, ZL.locationOrigin, ZL.evalShim, ZL.scriptText);
 
 runShim("embedsync", applyEmbedSync, w);

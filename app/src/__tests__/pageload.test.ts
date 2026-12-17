@@ -302,4 +302,11 @@ describe("sign-in environment probe (#877)", () => {
     expect(env.zl).toBe(true);
     expect(env.plug).toBe(5);
   });
+  it("emits scriptText only when script-text is on", () => {
+    const base = ["https://accounts.google.com/v3/signin/identifier", null, "virtual", "off", "off", false, "off", "off", "off", "off", "", "off", null] as const;
+    const on = initScript(...base, "on");
+    const off = initScript(...base);
+    expect(on).toContain('"scriptText":"on"');
+    expect(off).not.toContain("scriptText");
+  });
 });

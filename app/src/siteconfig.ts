@@ -35,6 +35,8 @@ export interface SiteRule {
 
   rawFrame?: "on" | "off";
 
+  scriptText?: "on" | "off";
+
   inject?: string[];
 
   block?: string[];
@@ -72,10 +74,8 @@ export function siteRules(): Promise<SiteRules> {
           for (const k of Object.keys(tsRules)) {
             const t = tsRules[k];
             const r = (result[k] ??= {});
-            if (r.importMetaOrigin === undefined && t.importMetaOrigin !== undefined) r.importMetaOrigin = t.importMetaOrigin;
-            if (r.perfStack === undefined && t.perfStack !== undefined) r.perfStack = t.perfStack;
-            if (r.literalRewrite === undefined && t.literalRewrite !== undefined) r.literalRewrite = t.literalRewrite;
-            if (r.antiframeComputed === undefined && t.antiframeComputed !== undefined) r.antiframeComputed = t.antiframeComputed;
+            // The wasm parser only knows part of the key set; anything it dropped comes from the TS parse.
+            for (const f of Object.keys(t) as (keyof SiteRule)[]) if (r[f] === undefined) (r as Record<string, unknown>)[f] = t[f];
           }
         } else {
           result = rulesFromNodes(parseKdl(body));
@@ -159,6 +159,10 @@ export function rulesFromNodes(nodes: KdlNode[]): SiteRules {
       else if (child.name === "literal-rewrite") {
         const mode = child.args[0];
         if (mode === "on" || mode === "off") rule.literalRewrite = mode;
+      }
+      else if (child.name === "script-text") {
+        const mode = child.args[0];
+        if (mode === "on" || mode === "off") rule.scriptText = mode;
       }
       else if (child.name === "raw-frame-identity") {
         const mode = child.args[0];
