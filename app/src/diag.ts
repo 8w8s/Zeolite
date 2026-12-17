@@ -101,7 +101,6 @@ export interface DiagSnapshot {
 }
 
 const EVENT_LIMIT = 512;
-const TRACE_LIMIT = 256;
 
 const events: DiagEvent[] = [];
 
@@ -112,7 +111,6 @@ let demotedInfo = 0;
 let winStart = 0;
 let winCount = 0;
 
-const traceIndex = new Map<string, number>();
 const traceClients = new Map<string, string>();
 export function traceClient(id?: string): string | undefined { return id ? traceClients.get(id) : undefined; }
 
@@ -143,13 +141,10 @@ export function redactSecrets(s: string): string {
   return s
     .replace(/([a-z][a-z0-9+.-]*:\/\/)[^/\s@]+@/gi, "$1[redacted]@")
     .replace(/([?&#](?:code|state|nonce|code_verifier|id_token|access_token|refresh_token|session_token|credential|g-recaptcha-response|h-captcha-response|cf-turnstile-response)=)[^&#\s]*/gi, "$1[redacted]")
-    .replace(/(authorization["'\s:=]+)(?:bearer|basic)\s+\S+/gi, "$1[redacted]")
-
-    .replace(/(authorization["'\s:=]+)\S+(?:\s+\S+)?/gi, "$1[redacted]")
-
-    .replace(/(cookie["'\s:=]+)[^\r\n]*/gi, "$1[redacted]")
+    .replace(/(authorization["'\s]*[:=]["'\s:=]*)\S+(?:\s+\S+)?/gi, "$1[redacted]")
+    .replace(/(cookie["'\s]*[:=]["'\s:=]*)[^\r\n]*/gi, "$1[redacted]")
     .replace(/((?:bearer|basic)\s+)[A-Za-z0-9._~+/=-]+/gi, "$1[redacted]")
-    .replace(/((?:token|password|secret|api[_-]?key)["'\s:=]+)([^&\s;]+)/gi, "$1[redacted]");
+    .replace(/((?:token|password|secret|api[_-]?key)["'\s]*[:=]["'\s:=]*)([^&\s;]+)/gi, "$1[redacted]");
 }
 
 const pullOpt = (v: string | undefined): string | undefined =>
@@ -215,13 +210,6 @@ class Diag {
       if (ev.severity !== "info") {
         kept.push(ev);
         if (kept.length > KEPT_LIMIT) kept.shift();
-      }
-      if (ev.traceId) {
-        traceIndex.set(ev.traceId, ev.seq);
-        if (traceIndex.size > TRACE_LIMIT) {
-          const first = traceIndex.keys().next();
-          if (!first.done) traceIndex.delete(first.value);
-        }
       }
     } catch {
     }

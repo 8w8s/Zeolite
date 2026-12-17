@@ -16,6 +16,10 @@ fn is_sep(ch: char) -> bool {
     ch == '"' || ch == '\'' || js_ws(ch) || ch == ':' || ch == '='
 }
 
+fn has_assign(s: &str) -> bool {
+    s.contains([':', '='])
+}
+
 fn char_len(b: u8) -> usize {
     if b < 0x80 {
         1
@@ -36,7 +40,6 @@ fn char_at(s: &str, k: usize) -> (char, usize) {
 pub fn redact_secrets(input: &str) -> String {
     let s = redact_url_userinfo(input);
     let s = redact_query_secrets(&s);
-    let s = redact_authorization(&s);
     let s = redact_authorization_any_scheme(&s);
 
     let s = keyword_value_pass(&s, &["cookie"], |ch| ch != '\n' && ch != '\r');
@@ -146,65 +149,6 @@ fn redact_query_secrets(s: &str) -> String {
     out
 }
 
-fn redact_authorization(s: &str) -> String {
-    let lower = s.to_ascii_lowercase();
-    let lbytes = lower.as_bytes();
-    let bytes = s.as_bytes();
-    let mut out = String::with_capacity(s.len() + 16);
-    let mut i = 0;
-    while i < bytes.len() {
-        if lbytes[i..].starts_with(b"authorization") {
-            let mut j = i + 13;
-            while j < bytes.len() {
-                let (ch, l) = char_at(s, j);
-                if !is_sep(ch) {
-                    break;
-                }
-                j += l;
-            }
-            if j > i + 13 {
-                let scheme_len = if lbytes[j..].starts_with(b"bearer") {
-                    Some(6)
-                } else if lbytes[j..].starts_with(b"basic") {
-                    Some(5)
-                } else {
-                    None
-                };
-                if let Some(sl) = scheme_len {
-                    let mut k = j + sl;
-                    while k < bytes.len() {
-                        let (ch, l) = char_at(s, k);
-                        if !js_ws(ch) {
-                            break;
-                        }
-                        k += l;
-                    }
-                    if k > j + sl {
-                        let tok_start = k;
-                        while k < bytes.len() {
-                            let (ch, l) = char_at(s, k);
-                            if js_ws(ch) {
-                                break;
-                            }
-                            k += l;
-                        }
-                        if k > tok_start {
-                            out.push_str(&s[i..j]);
-                            out.push_str("[redacted]");
-                            i = k;
-                            continue;
-                        }
-                    }
-                }
-            }
-        }
-        let l = char_len(bytes[i]);
-        out.push_str(&s[i..i + l]);
-        i += l;
-    }
-    out
-}
-
 fn redact_authorization_any_scheme(s: &str) -> String {
     let lower = s.to_ascii_lowercase();
     let lbytes = lower.as_bytes();
@@ -221,7 +165,7 @@ fn redact_authorization_any_scheme(s: &str) -> String {
                 }
                 j += l;
             }
-            if j > i + 13 {
+            if has_assign(&s[i + 13..j]) {
                 let mut k = j;
                 while k < bytes.len() {
                     let (ch, l) = char_at(s, k);
@@ -288,7 +232,7 @@ fn keyword_value_pass(s: &str, keywords: &[&str], is_value: impl Fn(char) -> boo
                 }
                 j += l;
             }
-            if j > i + kw.len() {
+            if has_assign(&s[i + kw.len()..j]) {
                 let vstart = j;
                 while j < bytes.len() {
                     let (ch, l) = char_at(s, j);
