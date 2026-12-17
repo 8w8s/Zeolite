@@ -587,7 +587,6 @@ fn css_unescape(s: &str) -> String {
     out
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
