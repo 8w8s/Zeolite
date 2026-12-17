@@ -90,9 +90,7 @@ fn is_absolute_http(u: &str) -> bool {
 
 fn collect(js: &str) -> Option<Vec<(usize, usize)>> {
     let allocator = Allocator::default();
-    let Some(program) = crate::js::parse_module_or_script(&allocator, js) else {
-        return None;
-    };
+    let program = crate::js::parse_module_or_script(&allocator, js)?;
     let mut w = Walker {
         native_targets: HashSet::new(),
         edits: Vec::new(),

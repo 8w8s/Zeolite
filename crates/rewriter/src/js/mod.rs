@@ -16,7 +16,12 @@ pub(crate) fn parse_module_or_script<'a>(
     allocator: &'a oxc_allocator::Allocator,
     js: &'a str,
 ) -> Option<oxc_ast::ast::Program<'a>> {
-    let ret = oxc_parser::Parser::new(allocator, js, oxc_span::SourceType::default().with_module(true)).parse();
+    let ret = oxc_parser::Parser::new(
+        allocator,
+        js,
+        oxc_span::SourceType::default().with_module(true),
+    )
+    .parse();
     if !ret.diagnostics.is_empty() {
         // Script-only syntax fails the module parse; retry as
         // lenient script before giving up.

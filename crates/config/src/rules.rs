@@ -97,8 +97,6 @@ fn types_of(node: &KdlNode) -> Option<Vec<String>> {
     })
 }
 
-
-
 pub fn parse_rules(doc: &[KdlNode]) -> RulesData {
     let mut data = RulesData::default();
     for node in doc {
