@@ -1,5 +1,6 @@
 import { VCTX_CAP, type VirtualContext } from "./vctx";
 import { documentCookieRead } from "./cookies";
+import { DIAG } from "./diag";
 import {
   engineBindingError,
   fingerprintScript,
@@ -459,6 +460,18 @@ const DOC_COOKIE_PORTS_PER_CLIENT = 16;
 export function pushDocCookieView(clientId: string): void {
   const list = clientId ? docCookiePorts.get(clientId) : undefined;
   if (!list) return;
+  const top = list[list.length - 1];
+  if (top) {
+    const view = documentCookieRead(top.page, clientId);
+    let host = "?";
+    try {
+      host = new URL(top.page).host;
+    } catch {
+      host = "?";
+    }
+    const names = view ? view.split("; ").map((p) => p.slice(0, p.indexOf("="))).join(",") : "-";
+    DIAG.emit({ category: "COOKIE", severity: "info", cause: "proxy", message: "doc-cookie view host=" + host + " names=" + names, url: top.page });
+  }
   for (let i = list.length - 1; i >= 0; i--) {
     try {
       list[i].port.postMessage({ ok: true, cookie: documentCookieRead(list[i].page, clientId) });

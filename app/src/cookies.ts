@@ -1033,6 +1033,24 @@ export function jarHeaders(resp: Response): Headers {
   return h;
 }
 
+function cookieAttrBits(header: string): string {
+  const d = /;\s*domain=([^;]+)/i.exec(header);
+  const p = /;\s*path=([^;]+)/i.exec(header);
+  const ss = /;\s*samesite=([^;]+)/i.exec(header);
+  return (
+    "d=" + (d ? d[1].trim().toLowerCase() : "-") +
+    " p=" + (p ? p[1].trim() : "-") +
+    (/(?:^|;\s*)secure\b/i.test(header) ? " sec" : "") +
+    (/(?:^|;\s*)httponly\b/i.test(header) ? " http" : "") +
+    " ss=" + (ss ? ss[1].trim().toLowerCase() : "-")
+  );
+}
+
+function logSetCookie(url: string, header: string, r: SetCookieResult, via: string): void {
+  const word = r.rejected ? "rejected:" + r.rejected : r.deleted ? "deleted" : r.stored ? "stored" : "noop";
+  DIAG.emit({ category: "COOKIE", severity: "info", cause: "proxy", message: "set-cookie " + r.name + " " + cookieAttrBits(header) + " -> " + word + " " + via, url });
+}
+
 export function applySetCookie(responseUrl: string, headers: Headers, clientId?: string): SetCookieResult[] {
 
   const rawSetCookies = (headers as Headers & { rawSetCookies?: string[] }).rawSetCookies;
@@ -1049,7 +1067,11 @@ export function applySetCookie(responseUrl: string, headers: Headers, clientId?:
       return responseUrl;
     }
   })();
-  return onJarChain(originKey, () => list.map((h) => admitCookie(responseUrl, h, false, namespaceForClient(clientId))));
+  return onJarChain(originKey, () => {
+    const out = list.map((h) => admitCookie(responseUrl, h, false, namespaceForClient(clientId)));
+    for (let i = 0; i < list.length; i++) logSetCookie(responseUrl, list[i], out[i], "net");
+    return out;
+  });
 }
 
 export function cookieHeaderFor(requestUrl: string, ctx?: CookieRequestContext): string | null {
@@ -1224,7 +1246,12 @@ export function documentCookieWrite(pageUrl: string, cookie: string, clientId?: 
       return pageUrl;
     }
   })();
-  return onJarChain(pageOriginKey, () => admitCookie(pageUrl, normalizeEngineScopedDomain(pageUrl, cookie).replace(/;\s*httponly\b/gi, ""), true, namespaceForClient(clientId)));
+  return onJarChain(pageOriginKey, () => {
+    const h = normalizeEngineScopedDomain(pageUrl, cookie).replace(/;\s*httponly\b/gi, "");
+    const r = admitCookie(pageUrl, h, true, namespaceForClient(clientId));
+    logSetCookie(pageUrl, h, r, "doc");
+    return r;
+  });
 }
 
 export function jarRemoveIdentities(
