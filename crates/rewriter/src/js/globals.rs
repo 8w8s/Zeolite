@@ -234,9 +234,7 @@ fn collect(
     dynamic: bool,
 ) -> Option<Vec<(usize, usize, &'static str)>> {
     let allocator = Allocator::default();
-    let Some(program) = crate::js::parse_module_or_script(&allocator, js) else {
-        return None;
-    };
+    let program = crate::js::parse_module_or_script(&allocator, js)?;
     let built = SemanticBuilder::new().build(&program);
     let semantic = built.semantic;
 
@@ -549,9 +547,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                     && !self.edit_covered(m.span) =>
             {
                 if let Expression::Identifier(obj) = &m.object {
-                    if WINDOW_CLASS.contains(&obj.name.as_str())
-                        && self.unshadowed_global(obj)
-                    {
+                    if WINDOW_CLASS.contains(&obj.name.as_str()) && self.unshadowed_global(obj) {
                         self.edits
                             .push((m.span.start as usize, m.span.end as usize, "self"));
                     }
@@ -562,9 +558,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                     && !self.native_targets.contains(&m.span) =>
             {
                 if let Expression::Identifier(obj) = &m.object {
-                    if obj.name.as_str() == "document"
-                        && self.unshadowed_global(obj)
-                    {
+                    if obj.name.as_str() == "document" && self.unshadowed_global(obj) {
                         self.edits
                             .push((m.span.start as usize, m.span.end as usize, DOC_URL));
                     }
@@ -575,9 +569,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                     && !self.native_targets.contains(&m.span) =>
             {
                 if let Expression::Identifier(obj) = &m.object {
-                    if obj.name.as_str() == "document"
-                        && self.unshadowed_global(obj)
-                    {
+                    if obj.name.as_str() == "document" && self.unshadowed_global(obj) {
                         self.edits
                             .push((m.span.start as usize, m.span.end as usize, DOC_BASE));
                     }
@@ -588,9 +580,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                     && !self.native_targets.contains(&m.span) =>
             {
                 if let Expression::Identifier(obj) = &m.object {
-                    if obj.name.as_str() == "document"
-                        && self.unshadowed_global(obj)
-                    {
+                    if obj.name.as_str() == "document" && self.unshadowed_global(obj) {
                         self.edits
                             .push((m.span.start as usize, m.span.end as usize, DOC_DOMAIN));
                     }
@@ -623,7 +613,8 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                     "top" => ZLTOP_BRACKET,
                     _ => ZLPAR_BRACKET,
                 };
-                self.edits.push((oe.end as usize, m.span.end as usize, repl));
+                self.edits
+                    .push((oe.end as usize, m.span.end as usize, repl));
             }
             AstKind::ComputedMemberExpression(m) => {
                 if let Some(key) = fold_computed_key(&m.expression) {
@@ -735,7 +726,8 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                                 if matches!(
                                     obj.name.as_str(),
                                     "window" | "self" | "globalThis" | "document"
-                                ) && self.unshadowed_global(obj) && !self.native_targets.contains(&m.span)
+                                ) && self.unshadowed_global(obj)
+                                    && !self.native_targets.contains(&m.span)
                                 {
                                     self.edits.push((
                                         m.span.start as usize,
@@ -795,8 +787,10 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                     )
                 {
                     let es = m.expression.span();
-                    self.edits.push((es.start as usize, es.start as usize, ZLP_OPEN));
-                    self.edits.push((es.end as usize, es.end as usize, ZLP_CLOSE));
+                    self.edits
+                        .push((es.start as usize, es.start as usize, ZLP_OPEN));
+                    self.edits
+                        .push((es.end as usize, es.end as usize, ZLP_CLOSE));
                 }
             }
             _ => {}

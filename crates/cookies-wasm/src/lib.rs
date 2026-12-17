@@ -83,7 +83,11 @@ fn cookie_from_json(v: &Value) -> Option<Cookie> {
         _ => return None,
     };
 
-    if has_control_char(name) || has_control_char(value) || has_control_char(domain) || has_control_char(path) {
+    if has_control_char(name)
+        || has_control_char(value)
+        || has_control_char(domain)
+        || has_control_char(path)
+    {
         return None;
     }
     Some(Cookie {
