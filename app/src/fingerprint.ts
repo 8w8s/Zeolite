@@ -313,14 +313,25 @@ const PATCH_PRELUDE = `(function(){
 "use strict";
 var zlRTS = Function.prototype.toString;
 var zlSeen = new WeakMap();
-Function.prototype.toString = function () {
-  var s = zlSeen.get(this);
-  return s === undefined ? zlRTS.call(this) : s;
-};
+/* Shorthand methods and accessors have no own prototype, cannot be
+   constructed and take their name from the key, exactly like natives;
+   a plain function expression fails all three probes. */
+Function.prototype.toString = { toString() { var s = zlSeen.get(this); return s === undefined ? zlRTS.call(this) : s; } }.toString;
 zlSeen.set(Function.prototype.toString, "function toString() { [native code] }");
 function zlNat(fn, name) {
-  zlSeen.set(fn, "function " + name + "() { [native code] }");
-  return fn;
+  var m = fn;
+  if (zlRTS.call(fn).slice(0, 5) === "class") {
+    Object.defineProperty(fn, "name", { value: name, configurable: true });
+  } else {
+    var isGet = name.slice(0, 4) === "get ";
+    var key = isGet ? name.slice(4) : name;
+    m = isGet
+      ? Object.getOwnPropertyDescriptor({ get [key]() { return fn.call(this); } }, key).get
+      : { [key]() { return fn.apply(this, arguments); } }[key];
+    Object.defineProperty(m, "length", { value: fn.length, configurable: true });
+  }
+  zlSeen.set(m, "function " + name + "() { [native code] }");
+  return m;
 }
 function prop(obj, name, get) {
   try { Object.defineProperty(obj, name, { get: zlNat(get, "get " + name), configurable: true }); } catch (e) {}
