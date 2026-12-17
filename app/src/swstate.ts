@@ -140,6 +140,10 @@ export function getEmbedderOrigin(): string {
   return embedderOriginState;
 }
 
+export function embedderGateActive(): boolean {
+  return embedderOriginState !== "" || embedderRestorePending;
+}
+
 export function setEmbedderOrigin(o: string): void {
   embedderOriginState = o;
   settleEmbedderWaiters();
@@ -192,7 +196,7 @@ export function ensureSplitConfigSeeded(budgetMs: number = SPLIT_CONFIG_BUDGET_M
       const cfg = (await resp.json()) as { splitShellOrigin?: unknown };
       const o = typeof cfg?.splitShellOrigin === "string" ? cfg.splitShellOrigin : "";
 
-      if (!/^https://[^/]+$/.test(o) || o === self.location.origin) {
+      if (!/^https:\/\/[^/]+$/.test(o) || o === self.location.origin) {
         splitConfigOutcome = "standalone";
         return;
       }
@@ -278,7 +282,7 @@ function isLoopbackHost(h: string): boolean {
   return (
     h === "localhost" ||
     h.endsWith(".localhost") ||
-    /^127.d{1,3}.d{1,3}.d{1,3}$/.test(h) ||
+    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h) ||
     h === "::1" ||
     h === "[::1]"
   );
@@ -540,7 +544,7 @@ export function getTopSite(): string | null {
   return topSiteUrl;
 }
 export function setTopSite(url: string | null): void {
-  topSiteUrl = url !== null && /^https?:///i.test(url) ? url : null;
+  topSiteUrl = url !== null && /^https?:\/\//i.test(url) ? url : null;
 }
 
 let topChromeCode: string | null = null;
