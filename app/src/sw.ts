@@ -93,19 +93,11 @@ const initReady = (async () => {
 
   stampNetGeneration();
 
-  try {
-    await jarLoad();
-  } catch {
-  }
-
-  try {
-    await DL.load();
-  } catch {
-  }
-
-  try {
-    await DOWNLOADS.load();
-  } catch {
+  for (const load of [jarLoad, () => DL.load(), () => DOWNLOADS.load()]) {
+    try {
+      await load();
+    } catch {
+    }
   }
 
   DL.setResumeFetch((url, init) => wispTransport.fetch(url, { method: "GET", headers: init.headers }));
@@ -136,41 +128,34 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(
     (async () => {
 
-      try {
-        await self.clients.claim();
-      } catch {
-      }
-
-      try {
-        await broadcastEngineUpdate();
-      } catch {
-
-      }
-
-      try {
-        await wispTransport.ready();
-      } catch {
-      }
-
-      try {
-        await navHydrate();
-      } catch {
-      }
-
-      try {
-        await syncCacheGeneration();
-      } catch {
-      }
-
-      try {
-        await ensureSplitConfigSeeded();
-      } catch {
+      for (const step of [
+        () => self.clients.claim(),
+        broadcastEngineUpdate,
+        () => wispTransport.ready(),
+        navHydrate,
+        syncCacheGeneration,
+        ensureSplitConfigSeeded,
+      ]) {
+        try {
+          await step();
+        } catch {
+        }
       }
     })(),
   );
 });
 
 startUpdateChecks();
+
+function proxyEvent(e: FetchEvent, over: Record<string, unknown>): FetchEvent {
+  return new Proxy(e, {
+    get(t, p) {
+      if (typeof p === "string" && p in over) return over[p];
+      const v = t[p as keyof FetchEvent] as unknown;
+      return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
+    },
+  });
+}
 
 self.addEventListener("fetch", (e) => {
   let corpPath = "";
@@ -184,7 +169,6 @@ self.addEventListener("fetch", (e) => {
   }
 
 
-  const routeFetch = handleFetch;
   const ts = getTopSite();
   if (ts !== null && e.request.mode === "navigate" && e.request.method === "GET" && e.request.destination === "document") {
     try {
@@ -209,13 +193,7 @@ self.addEventListener("fetch", (e) => {
           integrity: e.request.integrity,
           keepalive: e.request.keepalive,
         } as RequestInit);
-        routeFetch(new Proxy(e, {
-          get(t, p) {
-            if (p === "request") return navReq;
-            const v = t[p as keyof FetchEvent] as unknown;
-            return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
-          },
-        }) as FetchEvent);
+        handleFetch(proxyEvent(e, { request: navReq }));
         return;
       }
       if (tu.origin === self.location.origin && isEnginePath(tu.pathname)) {
@@ -237,6 +215,21 @@ self.addEventListener("fetch", (e) => {
     return;
   }
 
+  const withCorpOrLog = (r: Response | Promise<Response>) =>
+    Promise.resolve(r).then(
+      (resp) => withCorp(resp, corpPath, corpCoiSkip),
+      (err: unknown) => {
+        DIAG.emit({
+          category: "RUNTIME",
+          severity: "error",
+          cause: "failure",
+          message: "respondWith rejection escaped the request engine",
+          technicalReason: String(err),
+        });
+        throw err;
+      },
+    );
+
   if (mayRecaptureStrayTopLevelDeep(e)) {
     e.respondWith(
       new Promise<Response>((resolve) => {
@@ -245,65 +238,13 @@ self.addEventListener("fetch", (e) => {
             resolve(recaptureStrayTopLevel(e));
             return;
           }
-          handleFetch(
-            new Proxy(e, {
-              get(target, prop) {
-                if (prop === "respondWith") {
-                  return (r: Response | Promise<Response>) => {
-                    resolve(
-                      Promise.resolve(r).then((resp: Response) => withCorp(resp, corpPath, corpCoiSkip), (err: unknown) => {
-
-                        DIAG.emit({
-                          category: "RUNTIME",
-                          severity: "error",
-                          cause: "failure",
-                          message: "respondWith rejection escaped the request engine",
-                          technicalReason: String(err),
-                        });
-                        throw err;
-                      }),
-                    );
-                  };
-                }
-                const v = target[prop as keyof FetchEvent] as unknown;
-                return typeof v === "function"
-                  ? (v as (...args: unknown[]) => unknown).bind(target)
-                  : v;
-              },
-            }) as FetchEvent,
-          );
+          handleFetch(proxyEvent(e, { respondWith: (r: Response | Promise<Response>) => resolve(withCorpOrLog(r)) }));
         });
       }),
     );
     return;
   }
-  handleFetch(
-    new Proxy(e, {
-      get(target, prop) {
-        if (prop === "respondWith") {
-          return (r: Response | Promise<Response>) => {
-            void target.respondWith(
-              Promise.resolve(r).then((resp: Response) => withCorp(resp, corpPath, corpCoiSkip), (err: unknown) => {
-
-                DIAG.emit({
-                  category: "RUNTIME",
-                  severity: "error",
-                  cause: "failure",
-                  message: "respondWith rejection escaped the request engine",
-                  technicalReason: String(err),
-                });
-                throw err;
-              }),
-            );
-          };
-        }
-        const v = target[prop as keyof FetchEvent] as unknown;
-        return typeof v === "function"
-          ? (v as (...args: unknown[]) => unknown).bind(target)
-          : v;
-      },
-    }) as FetchEvent,
-  );
+  handleFetch(proxyEvent(e, { respondWith: (r: Response | Promise<Response>) => void e.respondWith(withCorpOrLog(r)) }));
 });
 
 // in ./extensions/control.ts. This listener only wires them up.

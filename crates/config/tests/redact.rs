@@ -134,3 +134,19 @@ fn authorization_schemes_beyond_bearer_and_basic_redact_the_credential() {
         "Authorization: [redacted] next"
     );
 }
+
+#[test]
+fn plain_words_are_not_credentials() {
+    for note in [
+        "set-cookie rejected: malformed",
+        "cookie jar migrated 3 origins",
+        "token bucket exhausted for relay",
+        "authorization header stripped",
+    ] {
+        assert_eq!(redact_secrets(note), note);
+    }
+    assert_eq!(
+        redact_secrets("authorization: Bearer LEAK failed with 500"),
+        "authorization: [redacted] failed with 500"
+    );
+}
