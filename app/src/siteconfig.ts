@@ -70,12 +70,11 @@ export function siteRules(): Promise<SiteRules> {
 
           const tsRules = rulesFromNodes(parseKdl(body));
           for (const k of Object.keys(tsRules)) {
-            const t = tsRules[k];
-            const r = (result[k] ??= {});
-            if (r.importMetaOrigin === undefined && t.importMetaOrigin !== undefined) r.importMetaOrigin = t.importMetaOrigin;
-            if (r.perfStack === undefined && t.perfStack !== undefined) r.perfStack = t.perfStack;
-            if (r.literalRewrite === undefined && t.literalRewrite !== undefined) r.literalRewrite = t.literalRewrite;
-            if (r.antiframeComputed === undefined && t.antiframeComputed !== undefined) r.antiframeComputed = t.antiframeComputed;
+            const t = tsRules[k] as Record<string, unknown>;
+            const r = (result[k] ??= {}) as Record<string, unknown>;
+            for (const prop of Object.keys(t)) {
+              if (r[prop] === undefined && t[prop] !== undefined) r[prop] = t[prop];
+            }
           }
         } else {
           result = rulesFromNodes(parseKdl(body));

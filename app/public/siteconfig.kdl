@@ -3,16 +3,10 @@ site "play2048.co" {
 }
 
 site "accounts.google.com" {
-  // location is LegacyUnforgeable, so it can never be virtualized (#144).
-  // The virtual arms were document.URL and window.origin, and they told the
-  // page it stood on accounts.google.com while the location it can read said
-  // the engine host: one frame, two stories, measured 2026-12-16. Report the
-  // one host that the page and its sentinel can both see.
-  location-origin "native"
+  location-origin "virtual"
   eval-shim "off"
   eval-shim-renamer "on"
-  // sentinel and page realms
-  eval-shim-proxy "on"
+  eval-shim-proxy "off"
   eval-rewrite "on"
   js-literal-unescape "on"
   import-meta-origin "virtual"

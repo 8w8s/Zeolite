@@ -85,7 +85,7 @@ describe("anchor scan cursor convergence (#488)", () => {
       const atRest = t.batches.length;
       await vi.advanceTimersByTimeAsync(2500);
       expect(t.batches.length).toBe(atRest);
-      expect(t.observed).toMatchObject({ attributes: true, attributeFilter: ["href"] });
+      expect(t.observed).toMatchObject({ attributes: true, attributeFilter: ["href", "src"] });
     });
   }
 

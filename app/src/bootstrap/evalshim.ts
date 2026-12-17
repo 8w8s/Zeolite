@@ -1,4 +1,5 @@
 import { NativeURL } from "./anchorshim";
+import { markNative } from "./native";
 import { applyPerfStackShim } from "./perfstack";
 
 function installAncestorStandIn(w: Record<string, unknown>, ancPath?: string): void {
@@ -277,6 +278,201 @@ function installSentinelNative(w: Record<string, unknown>): void {
 const RENAME_TOKENS =
   /\b(?:location|window|self|globalThis|document|top|parent|URL|documentURI|baseURI)\b/;
 
+const rewrittenTT = new WeakSet<object>();
+
+export function installIEval(
+  w: Record<string, unknown>,
+  frame: boolean,
+  rgOf: () => unknown = () => w.__zlRG,
+): ((...a: unknown[]) => unknown) | null {
+  const nat = w.eval as ((...a: unknown[]) => unknown) | undefined;
+  if (typeof nat !== "function") return null;
+  let remintCP: ((name: string, rules: unknown) => { createScript?: (s: unknown) => unknown } | undefined) | undefined;
+  try {
+    const tt0 = (w as { trustedTypes?: { createPolicy?: unknown } }).trustedTypes;
+    if (typeof tt0?.createPolicy === "function") remintCP = tt0.createPolicy.bind(tt0) as typeof remintCP;
+  } catch {
+  }
+  let remintPolicy: { createScript: (s: unknown) => unknown } | null | undefined;
+  let remintSeq = 0;
+
+  const tryEval = (target: typeof nat, args: unknown[], first: unknown): unknown => {
+    try {
+      return Reflect.apply(target, w, [first, ...args.slice(1)]);
+    } catch (e) {
+      if (e instanceof SyntaxError) return Reflect.apply(target, w, args);
+      throw e;
+    }
+  };
+  const wrapped = markNative(new Proxy(nat, {
+    apply(target: typeof nat, _thisArg: unknown, args: unknown[]) {
+      const rg = rgOf() as ((js: string, frame?: boolean, sentinel?: boolean) => string) | undefined;
+      const s = args[0];
+      if (typeof s !== "string") {
+        if (s && typeof s === "object" && rewrittenTT.has(s as object)) return Reflect.apply(target, w, args);
+        try {
+          const tt = (w as { trustedTypes?: { isScript?: (v: unknown) => boolean } }).trustedTypes;
+          if (tt?.isScript?.(s) && typeof rg === "function" && remintCP) {
+            const src = String(s);
+            if (src.indexOf("__zlP((") >= 0) return Reflect.apply(target, w, args);
+            const renamed = rg(src, frame, w.__zlAnc !== undefined);
+            if (renamed === src) return Reflect.apply(target, w, args);
+            if (remintPolicy === undefined) {
+              try {
+                const p = remintCP("__zl_rg_" + ++remintSeq, { createScript: (x: unknown) => x });
+                remintPolicy = typeof p?.createScript === "function" ? (p as { createScript: (s: unknown) => unknown }) : null;
+              } catch {
+                remintPolicy = null;
+              }
+            }
+            if (remintPolicy) return tryEval(target, args, remintPolicy.createScript(renamed));
+          }
+        } catch {
+        }
+        return Reflect.apply(target, w, args);
+      }
+      if (typeof rg !== "function") return Reflect.apply(target, w, args);
+      let renamed: string;
+      try {
+        renamed = rg(s, frame, w.__zlAnc !== undefined);
+      } catch {
+        return Reflect.apply(target, w, args);
+      }
+      return tryEval(target, args, renamed);
+    },
+  }), "eval");
+  try {
+    Object.defineProperty(w, "__zlIEval", { value: wrapped, configurable: true, enumerable: false });
+  } catch {
+  }
+  return wrapped;
+}
+
+export function installRuntimeEvalHooks(
+  w: Record<string, unknown>,
+  frame: boolean,
+  rgOf: () => unknown = () => w.__zlRG,
+): void {
+  try {
+    const tt = (w as { trustedTypes?: Record<string, unknown> }).trustedTypes;
+    if (tt && typeof tt.createPolicy === "function") {
+      const natCP = tt.createPolicy.bind(tt);
+      const wrappedCP = markNative(new Proxy(tt.createPolicy, {
+        apply(_target: unknown, _thisArg: unknown, args: unknown[]) {
+          const policy = Reflect.apply(natCP, tt, args) as Record<string, unknown> | undefined;
+          if (!policy || typeof policy.createScript !== "function") return policy;
+          const natCS = (policy.createScript as (...a: unknown[]) => unknown).bind(policy);
+          const wrappedCS = markNative(new Proxy(policy.createScript, {
+            apply(_t: unknown, _ia: unknown, csArgs: unknown[]) {
+              const rg = rgOf() as ((js: string, frame?: boolean) => string) | undefined;
+              const src = csArgs[0];
+              if (typeof src !== "string" || typeof rg !== "function" || src.indexOf("__zlP((") !== -1) {
+                return Reflect.apply(natCS, policy, csArgs);
+              }
+              let renamed: string;
+              try {
+                renamed = rg(src, frame);
+              } catch {
+                return Reflect.apply(natCS, policy, csArgs);
+              }
+              try {
+                const res = Reflect.apply(natCS, policy, [renamed, ...csArgs.slice(1)]);
+                if (res && typeof res === "object") rewrittenTT.add(res as object);
+                return res;
+              } catch (e) {
+                if (e instanceof SyntaxError) return Reflect.apply(natCS, policy, csArgs);
+                throw e;
+              }
+            },
+          }), "createScript");
+          // Trusted Types methods are native brand-checked: bind every function
+          // value to the real policy and keep identity stable.
+          const boundByProp = new Map<string | symbol, unknown>();
+          return new Proxy(policy, {
+            get(pt: Record<string, unknown>, prop: string | symbol) {
+              if (prop === "createScript") return wrappedCS;
+              const cached = boundByProp.get(prop);
+              if (cached !== undefined) return cached;
+              const v = Reflect.get(pt, prop, pt);
+              if (typeof v !== "function") return v;
+              const bound = (v as (...a: unknown[]) => unknown).bind(pt);
+              boundByProp.set(prop, bound);
+              return bound;
+            },
+          });
+        },
+      }), "createPolicy");
+      Object.defineProperty(tt, "createPolicy", { value: wrappedCP, configurable: true });
+    }
+  } catch {
+  }
+
+  try {
+    const natF = w.Function as ((...a: unknown[]) => unknown) | undefined;
+    if (typeof natF === "function") {
+      const renameFArgs = (args: unknown[]): unknown[] => {
+        const rg = rgOf() as ((js: string, frame?: boolean) => string) | undefined;
+        if (typeof rg !== "function") return args;
+        for (let i = 0; i + 1 < args.length; i++) {
+          if (typeof args[i] !== "string" || RENAME_TOKENS.test(args[i] as string)) {
+            return args;
+          }
+        }
+        const body = args[args.length - 1];
+        if (typeof body !== "string") return args;
+        let renamed: string;
+        try {
+          renamed = rg(body, frame);
+        } catch {
+          return args;
+        }
+        return args.slice(0, -1).concat(renamed);
+      };
+      const wrappedF = markNative(new Proxy(natF, {
+        apply(target: typeof natF, _thisArg: unknown, args: unknown[]) {
+          const ra = renameFArgs(args);
+          if (ra === args) return Reflect.apply(target, w, args);
+          try {
+            return Reflect.apply(target, w, ra);
+          } catch (e) {
+            if (e instanceof SyntaxError) return Reflect.apply(target, w, args);
+            throw e;
+          }
+        },
+        construct(target: typeof natF, args: unknown[]) {
+          const ra = renameFArgs(args);
+          if (ra === args) return Reflect.construct(target, args);
+          try {
+            return Reflect.construct(target, ra);
+          } catch (e) {
+            if (e instanceof SyntaxError) return Reflect.construct(target, args);
+            throw e;
+          }
+        },
+      }), "Function");
+      const natDesc = Object.getOwnPropertyDescriptor(w, "Function");
+      Object.defineProperty(w, "Function", {
+        value: wrappedF,
+        writable: true,
+        configurable: true,
+        enumerable: natDesc?.enumerable ?? false,
+      });
+      try {
+        if (natF.prototype) {
+          Object.defineProperty(natF.prototype, "constructor", {
+            value: wrappedF,
+            writable: true,
+            configurable: true,
+            enumerable: false,
+          });
+        }
+      } catch {
+      }
+    }
+  } catch {
+  }
+}
+
 export function applyEvalShim(
   w: Record<string, unknown>,
   originMode?: "virtual" | "native",
@@ -372,207 +568,22 @@ export function applyEvalShim(
 
   let frame = false;
   try {
+    const p = (w as { parent?: Record<string, unknown> }).parent;
     const t = (w as { top?: unknown }).top;
-    frame = t !== undefined && w !== t;
+    frame = p !== undefined ? (p as object) !== (w as object) && "__zl" in p : t !== undefined && w !== t;
   } catch {
   }
 
-  let remintCP: ((name: string, rules: unknown) => { createScript?: (s: unknown) => unknown } | undefined) | undefined;
-  try {
-    const tt0 = (w as { trustedTypes?: { createPolicy?: unknown } }).trustedTypes;
-    if (tt0 && typeof tt0.createPolicy === "function") {
-      remintCP = tt0.createPolicy.bind(tt0) as typeof remintCP;
-    }
-  } catch {
-  }
-  let remintPolicy: { createScript: (s: unknown) => unknown } | null | undefined;
-
-  let remintSeq = 0;
-  try {
-    const tt = (w as { trustedTypes?: Record<string, unknown> }).trustedTypes;
-
-    if ((pageShim || evalProxy === "on") && tt && typeof tt.createPolicy === "function") {
-      const natCP = tt.createPolicy.bind(tt);
-      const wrappedCP = new Proxy(tt.createPolicy, {
-        apply(_target: unknown, _thisArg: unknown, args: unknown[]) {
-          const policy = Reflect.apply(natCP, tt, args) as Record<string, unknown> | undefined;
-          if (!policy || typeof policy.createScript !== "function") return policy;
-          const natCS = (policy.createScript as (...a: unknown[]) => unknown).bind(policy);
-          const wrappedCS = new Proxy(policy.createScript, {
-            apply(_t: unknown, _ia: unknown, csArgs: unknown[]) {
-              const rg = w.__zlRG as ((js: string, frame?: boolean) => string) | undefined;
-              const src = csArgs[0];
-              if (typeof src !== "string" || typeof rg !== "function") {
-                return Reflect.apply(natCS, policy, csArgs);
-              }
-              let renamed: string;
-              try {
-                renamed = rg(src, frame);
-              } catch {
-                return Reflect.apply(natCS, policy, csArgs);
-              }
-              try {
-                return Reflect.apply(natCS, policy, [renamed, ...csArgs.slice(1)]);
-              } catch (e) {
-                if (e instanceof SyntaxError) return Reflect.apply(natCS, policy, csArgs);
-                throw e;
-              }
-            },
-          });
-          // Trusted Types methods are native brand-checked: calling an unbound
-          // `createScriptURL`/`createHTML` with the proxy as receiver throws
-          // "Illegal invocation" (gstatic AccountsSignInUi does exactly that),
-          // so bind every function value to the real policy and keep identity stable.
-          const boundByProp = new Map<string | symbol, unknown>();
-          return new Proxy(policy, {
-            get(pt: Record<string, unknown>, prop: string | symbol) {
-              if (prop === "createScript") return wrappedCS;
-              const cached = boundByProp.get(prop);
-              if (cached !== undefined) return cached;
-              const v = Reflect.get(pt, prop, pt);
-              if (typeof v !== "function") return v;
-              const bound = (v as (...a: unknown[]) => unknown).bind(pt);
-              boundByProp.set(prop, bound);
-              return bound;
-            },
-          });
-        },
-      });
-
-      Object.defineProperty(tt, "createPolicy", { value: wrappedCP, configurable: true });
-    }
-  } catch {
-
-  }
-
-  try {
-    const natF = w.Function as ((...a: unknown[]) => unknown) | undefined;
-    if ((pageShim || evalProxy === "on") && typeof natF === "function") {
-      const renameFArgs = (args: unknown[]): unknown[] => {
-        const rg = w.__zlRG as ((js: string, frame?: boolean) => string) | undefined;
-        if (typeof rg !== "function") return args;
-        for (let i = 0; i + 1 < args.length; i++) {
-          if (typeof args[i] !== "string" || RENAME_TOKENS.test(args[i] as string)) {
-            return args;
-          }
-        }
-        const body = args[args.length - 1];
-        if (typeof body !== "string") return args;
-        let renamed: string;
-        try {
-          renamed = rg(body, frame);
-        } catch {
-          return args;
-        }
-        return args.slice(0, -1).concat(renamed);
-      };
-      const wrappedF = new Proxy(natF, {
-        apply(target: typeof natF, _thisArg: unknown, args: unknown[]) {
-          const ra = renameFArgs(args);
-          if (ra === args) return Reflect.apply(target, w, args);
-          try {
-            return Reflect.apply(target, w, ra);
-          } catch (e) {
-            if (e instanceof SyntaxError) return Reflect.apply(target, w, args);
-            throw e;
-          }
-        },
-        construct(target: typeof natF, args: unknown[]) {
-          const ra = renameFArgs(args);
-          if (ra === args) return Reflect.construct(target, args);
-          try {
-            return Reflect.construct(target, ra);
-          } catch (e) {
-            if (e instanceof SyntaxError) return Reflect.construct(target, args);
-            throw e;
-          }
-        },
-      });
-      const natDesc = Object.getOwnPropertyDescriptor(w, "Function");
-      Object.defineProperty(w, "Function", {
-        value: wrappedF,
-        writable: true,
-        configurable: true,
-        enumerable: natDesc?.enumerable ?? false,
-      });
-    }
-  } catch {
-
-  }
+  const wrapRuntime = pageShim || evalProxy === "on" || evalRewrite === "on";
+  if (wrapRuntime) installRuntimeEvalHooks(w, frame);
 
   if (evalProxy === "on" || evalSentinel === "on") installAncestorStandIn(w, ancPath);
   if (evalSentinel === "on") {
     installSentinelLocation(w);
     installSentinelNative(w);
   }
-  if (evalProxy !== "on") return;
-  const wrapped = new Proxy(nat, {
-    apply(target: typeof nat, _thisArg: unknown, args: unknown[]) {
-      const rg = w.__zlRG as
-        | ((js: string, frame?: boolean, sentinel?: boolean) => string)
-        | undefined;
-      const s = args[0];
-      if (typeof s !== "string") {
-
-        try {
-          const tt = (w as { trustedTypes?: { isScript?: (v: unknown) => boolean } }).trustedTypes;
-          if (
-            tt &&
-            typeof tt.isScript === "function" &&
-            tt.isScript(s) &&
-            typeof rg === "function" &&
-            typeof remintCP === "function"
-          ) {
-            const src = String(s);
-            const renamed = rg(src, frame, w.__zlAnc !== undefined);
-            if (remintPolicy === undefined) {
-              try {
-
-                const p = remintCP("__zl_rg_" + ++remintSeq, {
-                  createScript: (x: unknown) => x,
-                });
-                remintPolicy =
-                  p && typeof p.createScript === "function"
-                    ? (p as { createScript: (s: unknown) => unknown })
-                    : null;
-              } catch {
-                remintPolicy = null;
-              }
-            }
-            if (remintPolicy) {
-              const minted = remintPolicy.createScript(renamed);
-              try {
-                return Reflect.apply(target, w, [minted, ...args.slice(1)]);
-              } catch (e) {
-                if (e instanceof SyntaxError) return Reflect.apply(target, w, args);
-                throw e;
-              }
-            }
-          }
-        } catch {}
-        return Reflect.apply(target, w, args);
-      }
-      if (typeof rg !== "function") {
-        return Reflect.apply(target, w, args);
-      }
-
-      if (!RENAME_TOKENS.test(s)) return Reflect.apply(target, w, args);
-      let renamed: string;
-      try {
-
-        renamed = rg(s, frame, w.__zlAnc !== undefined);
-      } catch {
-        return Reflect.apply(target, w, args);
-      }
-      try {
-        return Reflect.apply(target, w, [renamed, ...args.slice(1)]);
-      } catch (e) {
-
-        if (e instanceof SyntaxError) return Reflect.apply(target, w, args);
-        throw e;
-      }
-    },
-  });
+  const wrapped = installIEval(w, frame);
+  if (!wrapped || evalProxy !== "on") return;
 
   try {
     Object.defineProperty(w, "__zlEvalShim", { value: true, configurable: true });
