@@ -67,14 +67,12 @@ export function setPrimaryWisp(url: string): boolean {
 }
 
 export function setTransport(profile: TransportProfile, url: string): boolean {
+  // Validate before touching state: a rejected URL must not clear the live relay's negotiation.
+  if (url !== "" && normalizeWispUrl(url) === null) return false;
   const before = transportProfile();
   setTransportProfile(profile);
   configureTransportNegotiation(transportProfile());
-  if (!setPrimaryWisp(url)) {
-    setTransportProfile(before);
-    configureTransportNegotiation(before);
-    return false;
-  }
+  setPrimaryWisp(url);
   if (before !== transportProfile()) {
     curlReady = null;
     zlCurlReset();
