@@ -5,16 +5,6 @@ const frame = document.getElementById("zl-frame") as HTMLIFrameElement;
 
 const target = new URLSearchParams(location.search).get("url");
 
-const TOP_LEVEL_HOSTS = ["accounts.google.com"];
-function wantsTopLevel(u: string): boolean {
-  try {
-    const h = new URL(u).hostname.toLowerCase();
-    return TOP_LEVEL_HOSTS.some((x) => h === x || h.endsWith("." + x));
-  } catch {
-    return false;
-  }
-}
-
 const BOOT_KEY = "zl:boot-reload";
 
 if (!target) {
@@ -66,10 +56,6 @@ if (!target) {
 
     try {
       const route = await engine.navigateOpaque(target);
-      if (wantsTopLevel(target)) {
-        location.assign(route);
-        return;
-      }
       frame.src = route;
     } catch (err) {
       frame.style.display = "none";

@@ -54,19 +54,21 @@ function scan(): void {
     const batch = new Set<string>();
     const rows: Array<[AnyRecord, string, string]> = [];
     let more = false;
-    for (const n of doc.querySelectorAll("a[href],area[href]") as Iterable<AnyRecord>) {
-      const g = nativeGetAttr ?? n.getAttribute;
-      let a: string;
-      try { a = g.call(n, "href"); } catch { continue; }
-      if (!a || elMemo.get(n)?.attr === a) continue;
-      if (batch.size >= BATCH_MAX) { more = true; break; }
-      let abs = a;
-      try { abs = new NativeURL(a, w!.location.href).href; } catch {  }
-      for (const r of new Set([a, abs])) {
-        if (!routeShaped(r)) continue;
-        const hit = memo.get(r);
-        if (hit !== undefined) elMemo.set(n, { attr: a, dest: hit });
-        else if (!inflight.has(r)) { batch.add(r); rows.push([n, a, r]); }
+    for (const [sel, attrName] of [["a[href],area[href]", "href"], ["script[src],iframe[src]", "src"]] as const) {
+      for (const n of doc.querySelectorAll(sel) as Iterable<AnyRecord>) {
+        const g = nativeGetAttr ?? n.getAttribute;
+        let a: string;
+        try { a = g.call(n, attrName); } catch { continue; }
+        if (!a || elMemo.get(n)?.attr === a) continue;
+        if (batch.size >= BATCH_MAX) { more = true; break; }
+        let abs = a;
+        try { abs = new NativeURL(a, w!.location.href).href; } catch {  }
+        for (const r of new Set([a, abs])) {
+          if (!routeShaped(r)) continue;
+          const hit = memo.get(r);
+          if (hit !== undefined) elMemo.set(n, { attr: a, dest: hit });
+          else if (!inflight.has(r)) { batch.add(r); rows.push([n, a, r]); }
+        }
       }
     }
 
@@ -149,7 +151,7 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
     try {
       new MO(scheduleScan).observe(doc.documentElement, {
         childList: true,
-        subtree: true, attributes: true, attributeFilter: ["href"],
+        subtree: true, attributes: true, attributeFilter: ["href", "src"],
       });
     } catch {
 
@@ -163,12 +165,34 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
   nativeGetAttr = O;
   proto.getAttribute = function (this: AnyRecord, n: string) {
     const v = O.call(this, n);
-    if (String(n).toLowerCase() === "href" && /^(a|area)$/i.test(this.tagName) && v !== null) {
+    const low = String(n).toLowerCase();
+    if (((low === "href" && /^(a|area)$/i.test(this.tagName)) || (low === "src" && /^(script|iframe)$/i.test(this.tagName))) && v !== null) {
       const e = elMemo.get(this);
       return (e && e.attr === v ? e.dest : memo.get(v)) || v;
     }
     return v;
   };
+
+  for (const C of [(w as AnyRecord).HTMLScriptElement, (w as AnyRecord).HTMLIFrameElement]) {
+    const sp = C?.prototype;
+    const sd = sp && Object.getOwnPropertyDescriptor(sp, "src");
+    if (!sd?.get || !sd.configurable) continue;
+    const natGet = sd.get as (this: AnyRecord) => string;
+    Object.defineProperty(sp, "src", {
+      ...sd,
+      get(this: AnyRecord): string {
+        const raw = natGet.call(this);
+        if (!raw) return raw;
+        const d = elMemo.get(this)?.dest || anchorVirtual(raw);
+        if (d) return d;
+        const vo = (w as AnyRecord).__zlVO;
+        const orig = (w as AnyRecord).location?.origin;
+        return typeof vo === "string" && vo && orig && raw.startsWith(orig + "/") && !routeShaped(raw)
+          ? vo + raw.slice(orig.length)
+          : raw;
+      },
+    });
+  }
 
   for (const C of [(w as AnyRecord).HTMLAnchorElement, (w as AnyRecord).HTMLAreaElement]) {
     const hp = C && C.prototype;

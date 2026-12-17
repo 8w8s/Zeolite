@@ -1,4 +1,4 @@
-import { nativeFn, nativeGetter, nativeSetter, nativeValue } from "./native";
+import { installToString, nativeFn, nativeGetter, nativeSetter, nativeValue } from "./native";
 
 type Obj = Record<string, any>;
 type Kind = "m" | "g" | "v";
@@ -34,26 +34,30 @@ function rows(w: Obj): Row[] {
     const c = w[n];
     return c && (c as any).prototype;
   };
-  add(w, ["postMessage"], "m");
-  add(w, ["parent", "origin", "cookieStore"], "g");
+  add(w, ["postMessage", "fetch", "addEventListener", "removeEventListener"], "m");
+  add(w, ["parent", "origin", "cookieStore", "localStorage", "sessionStorage", "indexedDB", "caches", "frameElement"], "g");
   add(w, ["name", "onmessage", "onstorage"], "g");
-  add(w, ["BroadcastChannel", "WebSocket"], "v");
+  add(w, ["BroadcastChannel", "WebSocket", "Function", "URL"], "v");
   add(proto("Window"), ["addEventListener", "removeEventListener"], "m");
+  add(proto("Node"), ["baseURI"], "g");
   add(proto("Element"), ["getAttribute"], "m");
   add(proto("HTMLAnchorElement"), anchor, "g");
   add(proto("HTMLAreaElement"), anchor, "g");
   add(proto("HTMLAnchorElement"), ["toString"], "m");
   add(proto("HTMLAreaElement"), ["toString"], "m");
   add(proto("SVGAElement"), ["href"], "g");
-  add(proto("HTMLIFrameElement"), ["srcdoc", "contentWindow", "contentDocument"], "g");
+  add(proto("HTMLIFrameElement"), ["src", "srcdoc", "contentWindow", "contentDocument"], "g");
   add(proto("HTMLMetaElement"), ["content"], "g");
-  add(proto("HTMLScriptElement"), ["integrity"], "g");
+  add(proto("HTMLScriptElement"), ["src", "integrity"], "g");
   add(proto("HTMLFormElement"), ["submit", "requestSubmit"], "m");
   add(proto("Document"), ["URL", "documentURI", "baseURI", "referrer", "domain"], "g");
   add(proto("Location"), ["reload"], "m");
   add(proto("Navigator"), ["webdriver"], "g");
   add(proto("XMLHttpRequest"), ["open", "setRequestHeader", "send", "abort"], "m");
-  add(w.document, ["cookie"], "g");
+  add(w.document, ["cookie", "referrer"], "g");
+  add(w.trustedTypes, ["createPolicy"], "m");
+  add(w.__zl, [...anchor, "href", "ancestorOrigins"], "g");
+  add(w.__zl, ["assign", "replace", "reload", "toString"], "m");
   return r;
 }
 
@@ -98,4 +102,5 @@ export function presentSurface(w: Obj): void {
     } catch {
     }
   }
+  installToString(w);
 }

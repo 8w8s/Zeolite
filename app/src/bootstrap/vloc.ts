@@ -687,6 +687,11 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
   };
 
   try {
+    const bd = Object.getOwnPropertyDescriptor(zl, "baseURI");
+    if (bd) Object.defineProperty(zl, "baseURI", { ...bd, enumerable: false });
+  } catch {
+  }
+  try {
     const LP = (w as { Location?: { prototype?: object } }).Location?.prototype;
     if (LP) Object.setPrototypeOf(zl, LP);
   } catch {
@@ -711,20 +716,25 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
       wproto = null;
     }
     const over = (proto: object | null, key: string, get: () => string): void => {
-      if (!proto) return;
-      try {
-        const d = Object.getOwnPropertyDescriptor(proto, key);
-        if (!d || typeof d.get !== "function") return;
-        const orig = d.get;
-        Object.defineProperty(proto, key, {
-          configurable: true,
-          enumerable: d.enumerable,
-          get(this: unknown): string {
-            const nat = String(orig.call(this));
-            return nat.indexOf(origin) === 0 ? get() : nat;
-          },
-        });
-      } catch {
+      for (let p = proto, i = 0; p && i < 4; i++) {
+        try {
+          const d = Object.getOwnPropertyDescriptor(p, key);
+          if (d && typeof d.get === "function") {
+            const orig = d.get;
+            Object.defineProperty(p, key, {
+              configurable: true,
+              enumerable: d.enumerable,
+              get(this: unknown): string {
+                const nat = String(orig.call(this));
+                return nat.indexOf(origin) === 0 ? get() : nat;
+              },
+            });
+            return;
+          }
+          p = Object.getPrototypeOf(p) as object | null;
+        } catch {
+          return;
+        }
       }
     };
     over(dproto, "URL", () => vOrigin() + cur);

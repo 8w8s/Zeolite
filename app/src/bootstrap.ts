@@ -11,7 +11,6 @@ import { applyPostMessage } from "./bootstrap/postmsg";
 import { applyEruda } from "./bootstrap/eruda";
 import { applyVirtualOrigin } from "./bootstrap/vorigin";
 import { applyVloc, applyAncLoc, installReloadGuard } from "./bootstrap/vloc";
-import { applyLocMirror } from "./bootstrap/locmirror";
 import { applyDocView } from "./bootstrap/docview";
 import { applyLocMap } from "./bootstrap/locmap";
 import { applyEvalShim } from "./bootstrap/evalshim";
@@ -55,7 +54,6 @@ runShim("vorigin", applyVirtualOrigin, w);
 runShim("vloc", applyVloc, w, ZL.vpath, ZL.locationOrigin, ZL.queryRoutes === "on");
 runShim("docview", applyDocView, w);
 runShim("ancloc", applyAncLoc, w);
-runShim("locmirror", applyLocMirror, w);
 
 runShim("chrome", () => {
   if (ZL.locationOrigin === "virtual") {
@@ -88,4 +86,43 @@ runShim("evalshim", applyEvalShim, w, ZL.locationOrigin, ZL.evalShim, ZL.evalPro
 runShim("sctext", applySCTextShim, w, ZL.locationOrigin, ZL.evalShim);
 
 runShim("embedsync", applyEmbedSync, w);
+if (ZL.locationOrigin === "virtual") {
+  runShim("virtual", () => {
+    const fd = Object.getOwnPropertyDescriptor(w, "frameElement");
+    if (fd?.configurable && typeof fd.get === "function") {
+      const nat = fd.get;
+      Object.defineProperty(w, "frameElement", {
+        configurable: true,
+        enumerable: fd.enumerable,
+        get(this: unknown): Element | null {
+          const el = nat.call(this) as Element | null;
+          if (!el) return null;
+          try {
+            const emb = el.ownerDocument?.defaultView as Record<string, unknown> | null;
+            if (!emb || !("__zl" in emb)) return null;
+            if (typeof w.__zlVO === "string" && typeof emb.__zlVO === "string" && w.__zlVO !== emb.__zlVO) return null;
+            return el;
+          } catch {
+            return null;
+          }
+        },
+      });
+    }
+    const sw = (navigator as { serviceWorker?: ServiceWorkerContainer }).serviceWorker;
+    const hold = (ctl: ServiceWorker | null | undefined): void => {
+      if (ctl) try { Object.defineProperty(w, "__zlSwCtl", { value: ctl, configurable: true, enumerable: false }); } catch {}
+    };
+    if (sw) {
+      hold(sw.controller);
+      try { sw.addEventListener("controllerchange", () => hold(sw.controller)); } catch {}
+    }
+    const NP = (w as { Navigator?: { prototype?: Record<string, unknown> } }).Navigator?.prototype;
+    if (NP && "serviceWorker" in NP) delete NP.serviceWorker;
+    const cs = document.currentScript;
+    for (const s of Array.from(document.scripts)) {
+      if (s === cs) { s.remove(); break; }
+      if (/^window\.__ZL=|zl:(?:spa404|blockedNotice|dlIntent|envProbe)|data-zl-cosmetic-dyn/.test(s.textContent || "")) s.remove();
+    }
+  });
+}
 presentSurface(w as Record<string, any>);
