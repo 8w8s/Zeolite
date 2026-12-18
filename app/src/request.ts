@@ -5954,6 +5954,9 @@ export function handleFetch(e: FetchEvent): void {
               boundedBodyWithMidbodyRetry(resp, refetchFinalHop, traceId, target));
             curStage = "REWRITE_STARTED";
             DIAG.stage(traceId, "REWRITE_STARTED", { url: target, message: "html rewrite stream wired" });
+            if (e.request.mode === "navigate" && signInDiagHost(target)) {
+              DIAG.emit({ traceId, requestId: traceId, category: "NAVIGATION", severity: "warning", cause: "proxy", stage: "RESPONSE_RECEIVED", message: "doc nav served (rewrite stream) status=" + resp.status + " ms=" + (Date.now() - t0) + " transport=" + dec.mode, url: target });
+            }
             let docBody: ReadableStream<Uint8Array>;
             if (bbD.over) {
               netLogAnnotateRewrite(traceId, "doc-body-cap");

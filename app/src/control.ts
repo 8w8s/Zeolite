@@ -1255,9 +1255,32 @@ case "zl:tracing":
     case "zl:getVirtualOrigin": {
 
       const src = e.source as { id?: string } | null;
-      reply({ ok: true, vo: senderOrigin(e) ?? realmOriginFor(src?.id) });
+      let vo = senderOrigin(e);
+      if (!vo && src?.id) {
+        const cur = contextOf(VCTX, src.id)?.currentUrl ?? null;
+        if (cur) {
+          try { vo = new URL(cur).origin; } catch { }
+        }
+      }
+      if (!vo && src?.id && (e.source as Client | null)?.url) {
+        try {
+          const cu = new URL((e.source as Client).url, self.location.origin);
+          const rec = await navGet(src.id, cu);
+          const committed = rec ? decodeCommittedHandle(cu, rec.token) : null;
+          if (committed) vo = new URL(committed.destination).origin;
+        } catch { }
+      }
+      vo = vo ?? realmOriginFor(src?.id);
+      DIAG.emit({
+        clientId: src?.id ?? undefined,
+        category: "NAVIGATION",
+        severity: vo ? "info" : "warning",
+        stage: "SCRIPT_EXECUTION",
+        message: "virtual-origin reply vo=" + (vo ?? "null") + " src=" + String((e.source as Client | null)?.url ?? "").slice(0, 120),
+      });
+      reply({ ok: true, vo });
       break;
-    }
+}
     case "zl:embedderOrigin": {
 
       const o = typeof msg.origin === "string" ? msg.origin : "";
