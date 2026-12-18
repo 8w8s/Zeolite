@@ -36,6 +36,7 @@ const wsState = vi.hoisted(() => ({
   opens: [] as Array<{ port: unknown; url: string; protocols: unknown[]; headers: unknown }>,
   relayOpens: [] as Array<{ port: unknown; url: string; protocols: unknown[] }>,
   closeAllCount: 0,
+  relayCloseAllCount: 0,
 }));
 vi.mock("../ws-runtime", () => ({
   wsBridge: {
@@ -50,7 +51,9 @@ vi.mock("../ws-runtime", () => ({
     open: (port: unknown, url: string, protocols: unknown[]) => {
       wsState.relayOpens.push({ port, url, protocols });
     },
-    closeAll: () => {},
+    closeAll: () => {
+      wsState.relayCloseAllCount++;
+    },
   },
 }));
 
@@ -384,6 +387,35 @@ describe("C. zl:teardown", () => {
     expect(wsState.closeAllCount).toBe(1);
     expect(dropped.sort()).toEqual(["zeolite-page-v1", "zeolite-route-v1"]);
     expect(ev.posted).toContainEqual({ ok: true });
+  });
+
+  it("closes the relay bridge as well, not only the direct one (#25)", async () => {
+    wsState.relayCloseAllCount = 0;
+    const ev = hostEvent({ type: "zl:teardown" });
+    await handleControlEvent(ev.ev, mkDeps());
+    for (const w of ev.waits) await w;
+    expect(wsState.relayCloseAllCount).toBe(1);
+  });
+});
+
+describe("D4. rail watch diagnostics (#871)", () => {
+  it("records the probe the page sent instead of refusing it as host-only (#25)", async () => {
+    const ev = pageEvent("https://rail.example", {
+      type: "zl:railProbe", act: "start", key: "col", items: 3, visible: 0, height: 640, tries: 1,
+    });
+    await handleControlEvent(ev.ev, mkDeps());
+    expect(ev.posted).not.toContainEqual({ ok: false, error: "host-only control message" });
+    const msgs = DIAG.eventsSince(0).map((d) => d.message);
+    expect(msgs.some((m) => m.startsWith("rail watch start: col"))).toBe(true);
+  });
+
+  it("replies to the probe so the page channel closes at once (#25)", async () => {
+    const ev = pageEvent("https://rail2.example", {
+      type: "zl:railProbe", act: "tick", key: "side", items: 1, visible: 1, height: 500, tries: 2,
+    });
+    await handleControlEvent(ev.ev, mkDeps());
+    expect(ev.posted).toHaveLength(1);
+    expect((ev.posted[0] as { ok: boolean }).ok).toBe(true);
   });
 });
 

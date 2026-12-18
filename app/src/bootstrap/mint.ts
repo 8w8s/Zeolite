@@ -79,16 +79,46 @@ export function applyReemit(
   const OF = w.fetch as typeof fetch | undefined;
   if (typeof OF === "function") {
     w.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.href : null;
+      // a Request carries its own url, method, headers and body
+      const req =
+        typeof Request === "function" && input instanceof Request ? (input as Request) : null;
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.href
+            : req
+              ? req.url
+              : null;
       if (url === null) return OF(input, init);
       const rel = relRoute(url);
       const d = rel ? null : crossDest(url);
       if ((rel || d) && init?.integrity) init = { ...init, integrity: undefined };
-      if (rel) return OF(rel, init);
+      if (rel) return OF(rel as RequestInfo, init);
       if (!d) return OF(input, init);
-      return mintRoute(d).then((route) =>
-        OF((route ?? url) as RequestInfo, route ? mark(init, "fetch") : init),
-      );
+      return mintRoute(d).then((route) => {
+        if (!route) return OF(input, init);
+        if (!req) return OF(route as RequestInfo, mark(init, "fetch"));
+        let target: string;
+        try {
+          // the route is page-relative; a Request needs the absolute form
+          target = new NativeURL(route, loc.href).href;
+        } catch {
+          return OF(input, init);
+        }
+        let copy: Request;
+        try {
+          copy = new Request(target, req as unknown as RequestInit);
+        } catch {
+          return OF(input, init);
+        }
+        try {
+          copy.headers.set("x-zl-i", "fetch");
+        } catch {
+
+        }
+        return OF(copy as RequestInfo, init);
+      });
     };
   }
 

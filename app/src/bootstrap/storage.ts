@@ -32,7 +32,15 @@ function siteKeys(store: Storage): string[] {
  return ks;
 }
 
-const HIDE = new Set(["zl:reload-guard", "zl:page-reload", "__zl-name"]);
+const HIDE = new Set([
+ "zl:reload-guard",
+ "zl:reload-guard-v2",
+ "zl:page-reload",
+ "zl:navreplace",
+ "zl:railfix",
+ "zlUpd",
+ "__zl-name",
+]);
 function pageKeys(store: Storage): string[] {
  return siteKeys(store).filter((k) => !HIDE.has(k.slice(P.length)));
 }
@@ -46,7 +54,8 @@ function pageKeys(store: Storage): string[] {
  setItem: (k: string, v: string) => LS.setItem(pre(k), v),
  removeItem: (k: string) => LS.removeItem(pre(k)),
  clear: () => {
- siteKeys(LS).forEach((k) => LS.removeItem(k));
+  // engine guards and window.name survive a page clear()
+  pageKeys(LS).forEach((k) => LS.removeItem(k));
  },
  key: (i: number) => {
  const k = pageKeys(LS)[i];
@@ -61,14 +70,17 @@ function pageKeys(store: Storage): string[] {
  get: (t, p) =>
   typeof p === "symbol" || p in t
    ? (t as Record<string | symbol, unknown>)[p]
-   : LS.getItem(pre(p)) ?? undefined,
+   : HIDE.has(String(p))
+    ? undefined
+    : LS.getItem(pre(p)) ?? undefined,
  set: (t, p, v) => {
-  if (typeof p !== "symbol" && !(p in t)) LS.setItem(pre(p), String(v));
-  else (t as Record<string | symbol, unknown>)[p] = v;
+  if (typeof p !== "symbol" && !(p in t)) {
+   if (!HIDE.has(String(p))) LS.setItem(pre(p), String(v));
+  } else (t as Record<string | symbol, unknown>)[p] = v;
   return true;
  },
  deleteProperty: (t, p) => {
-  if (typeof p !== "symbol" && !(p in t)) LS.removeItem(pre(p));
+  if (typeof p !== "symbol" && !(p in t) && !HIDE.has(String(p))) LS.removeItem(pre(p));
   return true;
  },
  has: (t, p) =>

@@ -193,7 +193,10 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
     } catch {
     }
     const proto = Object.getPrototypeOf(w) as object | null;
-    const target: object = proto && w === (w as { window?: unknown }).window ? proto : w;
+    // chaining matters: an earlier shim may own the property outright, and a
+    // prototype install would never be reached from the instance.
+    const own = Object.prototype.hasOwnProperty.call(w, name);
+    const target: object = !own && proto && w === (w as { window?: unknown }).window ? proto : w;
     try {
       Object.defineProperty(target, name, { value: shim, configurable: true });
     } catch {
@@ -207,16 +210,29 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
   installListenerShim("removeEventListener", remWrap, 2);
 
   let onmsg: ((ev: unknown) => unknown) | null = null;
+  let dispatchOn = false;
+  const dispatch = function (ev: unknown): unknown {
+    if (!onmsg) return undefined;
+    return (onmsg as (e: unknown) => unknown).call(w, relabel(ev));
+  };
+  const armDispatch = (): void => {
+    if (dispatchOn) return;
+    dispatchOn = true;
+    try {
+      // a handler only runs from a registered listener, so give onmessage one
+      nativeAdd("message", dispatch, false);
+    } catch {
+      dispatchOn = false;
+    }
+  };
   try {
     Object.defineProperty(w, "onmessage", {
       configurable: true,
       enumerable: true,
       get: () => onmsg,
       set: (fn: unknown) => {
-        onmsg =
-          typeof fn === "function"
-            ? (ev: unknown) => (fn as (e: unknown) => unknown).call(w, relabel(ev))
-            : null;
+        onmsg = typeof fn === "function" ? (fn as (e: unknown) => unknown) : null;
+        if (onmsg) armDispatch();
       },
     });
   } catch {

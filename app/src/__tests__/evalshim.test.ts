@@ -222,7 +222,7 @@ describe("applyEvalShim TrustedScript seam (#726 run 19)", () => {
     w.__zlRG = rg;
     const p = (w.trustedTypes as { createPolicy: (n: string, o: unknown) => { createScript: (s: string) => unknown } }).createPolicy("test", {});
     p.createScript("top.location");
-    expect(rg.mock.calls[0]).toEqual(["top.location", true]);
+    expect(rg.mock.calls[0]).toEqual(["top.location", true, false]);
   });
 
   it("fails closed before the renamer lands (original bytes minted)", () => {
@@ -355,7 +355,7 @@ describe("applyEvalShim Function seam and renamer preload (#726 run 20)", () => 
     w.__zlRG = rg;
     const F = w.Function as (...a: unknown[]) => unknown;
     F("location.origin");
-    expect(rg.mock.calls[0]).toEqual(["location.origin", true]);
+    expect(rg.mock.calls[0]).toEqual(["location.origin", true, false]);
   });
 
   it("fails closed before the renamer lands and when the renamer throws", () => {

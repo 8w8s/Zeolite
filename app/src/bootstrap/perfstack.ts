@@ -6,6 +6,7 @@ function makeRelabel(w: Record<string, unknown>): {
   entry: Relabel;
   frame: (u: string) => string;
   text: (s: string) => string;
+  stack: (s: string) => string;
 } {
   const engineOrigin = (): string => {
     try {
@@ -62,10 +63,44 @@ function makeRelabel(w: Record<string, unknown>): {
     if (eo === "" || vo === null || s.indexOf(eo) < 0) return s;
     return s.split(eo).join(vo);
   };
+  const frameOf = (u: string): string => core(u) ?? swap(u.slice(engineOrigin().length));
+
+  const stackText = (rendered: string): string => {
+    const eo = engineOrigin();
+    if (eo === "" || rendered.indexOf(eo) < 0) return rendered;
+    const out: string[] = [];
+    for (const line of rendered.split("\n")) {
+      const at = line.indexOf(eo);
+      if (at < 0) {
+        out.push(line);
+        continue;
+      }
+      let end = at;
+      while (end < line.length && !/\s/.test(line[end])) end++;
+      let token = line.slice(at, end);
+      let suffix = "";
+      if (token.endsWith(")")) {
+        suffix = ")";
+        token = token.slice(0, -1);
+      }
+      let pos = "";
+      const pm = /(:\d+){1,2}$/.exec(token);
+      if (pm) {
+        pos = pm[0];
+        token = token.slice(0, token.length - pos.length);
+      }
+      const mapped = frameOf(token);
+      // engine-internal frames are dropped, never printed as a route
+      if (mapped === null) continue;
+      out.push(line.slice(0, at) + mapped + pos + suffix + line.slice(end));
+    }
+    return out.join("\n");
+  };
   return {
     entry: core,
-    frame: (u: string): string => core(u) ?? swap(u.slice(engineOrigin().length)),
+    frame: frameOf,
     text,
+    stack: stackText,
   };
 }
 
@@ -119,7 +154,7 @@ export function applyPerfStackShim(w: Record<string, unknown>): void {
   } catch {
     return;
   }
-  const { entry: relabel, frame, text: scrubText } = makeRelabel(w);
+  const { entry: relabel, frame, text: scrubText, stack: scrubStack } = makeRelabel(w);
 
   const perf = w.performance as Record<string, unknown> | undefined;
   if (perf) {
@@ -199,9 +234,11 @@ export function applyPerfStackShim(w: Record<string, unknown>): void {
           }) as CallSiteLike;
         });
         const frames = changed ? mapped : sites;
+        // native formatting reads CallSite internals, so frames are
+        // relabelled after rendering, not through the proxies.
         const rendered =
           typeof natPrep === "function" ? natPrep(err, frames) : defaultStack(err, frames);
-        return scrubText(rendered);
+        return scrubText(scrubStack(rendered));
       };
     } catch {
     }

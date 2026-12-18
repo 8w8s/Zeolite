@@ -160,7 +160,7 @@ describe("re-emission seams (#54 residual 2)", () => {
     expect(e.calls[0].input).toBe(url);
   });
 
-  it("leaves relative, engine-origin, opaque and Request inputs native", async () => {
+  it("leaves relative, engine-origin and opaque inputs native, and re-targets a Request", async () => {
     stubMint("/j/f2");
     const e = fakeWindow();
     applyReemit(e.w);
@@ -169,11 +169,15 @@ describe("re-emission seams (#54 residual 2)", () => {
     await e.w.fetch("data:text/plain,hi");
     const req = new Request("https://cross.example/one-shot");
     await e.w.fetch(req);
-    expect(e.calls.map((c) => c.input)).toEqual([
+    const minted = e.calls[3]!.input as Request;
+    expect(minted).not.toBe(req);
+    expect(minted.url).toBe("https://engine.host/j/f2");
+    expect(minted.method).toBe("GET");
+    expect(minted.headers.get("x-zl-i")).toBe("fetch");
+    expect(e.calls.slice(0, 3).map((c) => c.input)).toEqual([
       "/local",
       "https://engine.host/j/x",
       "data:text/plain,hi",
-      req,
     ]);
   });
 

@@ -79,12 +79,14 @@ export const tapChannel = (t: Worker | MessagePort): void => {
 export const zlBwUrl = (origin: string, site: string, base: string): string =>
  origin + "/zl-bw/?c=" + encodeURIComponent(JSON.stringify({ s: site, b: base }));
 
-export const zlBlobWrapSource = (kind: "classic" | "module", preludeUrl: string, text: string): string =>
- kind === "module"
+/* the wrapped blob is a second URL for the same source; every kind frees it
+   once it has loaded, not only modules */
+const ZL_BLOB_REVOKE = "\n;try{URL.revokeObjectURL(self.location.href)}catch{}";
 
-  ? "import " + JSON.stringify(preludeUrl) + ";\n" + text +
-    "\n;try{URL.revokeObjectURL(self.location.href)}catch{}"
-  : "importScripts(" + JSON.stringify(preludeUrl) + ");\n" + text;
+export const zlBlobWrapSource = (kind: "classic" | "module", preludeUrl: string, text: string): string =>
+ (kind === "module"
+  ? "import " + JSON.stringify(preludeUrl) + ";\n" + text
+  : "importScripts(" + JSON.stringify(preludeUrl) + ");\n" + text) + ZL_BLOB_REVOKE;
 
 export const zlSyncBlobText = (u: string): string | null => {
  try {
@@ -159,9 +161,7 @@ export const zlBwPreludeClearForTests = (): void => {
 };
 
 export const zlBlobWrapInlineSource = (kind: "classic" | "module", preludeText: string, text: string): string =>
- kind === "module"
-  ? preludeText + "\n" + text + "\n;try{URL.revokeObjectURL(self.location.href)}catch{}"
-  : preludeText + "\n" + text;
+ (kind === "module" ? preludeText + "\n" + text : preludeText + "\n" + text) + ZL_BLOB_REVOKE;
 
 const zlVbaseOf = (w: Record<string, unknown>, pageUrl: string): string => {
  const vo = w.__zlVO;

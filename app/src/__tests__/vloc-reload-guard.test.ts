@@ -91,6 +91,22 @@ describe("installReloadGuard", () => {
     expect(w.__zlSelfReload).toBeUndefined();
   });
 
+  it("ignores a boot record when refusing page reloads (#14)", () => {
+    const { w, calls, store, fire } = fakeWindow();
+    installReloadGuard(w);
+    store.set("zl:reload-guard-v2", JSON.stringify({ v: "https://e.test/a", t: Date.now(), n: 0, s: "boot" }));
+    fire();
+    expect(calls.length).toBe(1);
+  });
+
+  it("refuses a reload another guard already recorded (#14)", () => {
+    const { w, calls, store, fire } = fakeWindow();
+    installReloadGuard(w);
+    store.set("zl:reload-guard-v2", JSON.stringify({ v: "https://e.test/a", t: Date.now(), n: 1, s: "self" }));
+    fire();
+    expect(calls.length).toBe(0);
+  });
+
   it("does not wrap the prototype twice", () => {
     const { w, calls, fire } = fakeWindow();
     installReloadGuard(w);
