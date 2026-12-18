@@ -839,17 +839,7 @@ function recoverPathFrom(path: string, i: number, seg: string): string | null {
     for (let b = 0; b < 8; b++) gate += String.fromCharCode((ct[b] ?? 0) ^ ks0[b]);
     if (!gate.startsWith("http://") && !gate.startsWith("https://")) continue;
 
-    const d = new Uint8Array(ct.length);
-    const blocks: (Uint8Array | undefined)[] = [];
-    for (let k = 0; k < ct.length; k++) {
-      const bi = k >> 3;
-      let ks = blocks[bi];
-      if (!ks) {
-        ks = keystreamBlock(key, iv, bi);
-        blocks[bi] = ks;
-      }
-      d[k] = ct[k] ^ ks[k & 7];
-    }
+    const d = xorKeyed(key, iv, ct);
     for (let L = 23; L <= maxL; L++) {
       if (L % 4 === 1) continue; // never a full b64u token boundary
       const cand = d.slice(0, ((3 * L) >> 2) - 17);

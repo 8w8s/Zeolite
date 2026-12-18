@@ -139,6 +139,7 @@ export function installReloadGuard(w: Record<string, unknown>): boolean {
     Location?: { prototype?: object };
     location?: { href?: string };
     sessionStorage?: Storage;
+    __zl?: { pathname: string; search: string; hash: string };
     __zlSelfReload?: unknown;
     __zlReloadGuarded?: unknown;
   };
@@ -167,7 +168,8 @@ export function installReloadGuard(w: Record<string, unknown>): boolean {
           orig.call(this);
           return;
         }
-        const url = String(win.location?.href ?? "");
+        const z = win.__zl;
+        const url = z ? z.pathname + z.search + z.hash : String(win.location?.href ?? "");
         const verdict = reloadGuardVerdict(guardedBy(read()), url, Date.now());
         write(verdict.next);
         if (!verdict.allow) {
@@ -585,7 +587,13 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
   }
 
   const store = w.sessionStorage as Storage | undefined;
-  writeReloadGuard(store, { v: cur, t: Date.now(), n: 0 }, "boot");
+  const bootAt = Date.now();
+  const prev = readReloadGuard(store);
+  // A fresh page record is the next document's loop counter. A boot record
+  // would replace it with an entry that guardedBy intentionally ignores.
+  if (prev === null || bootAt - prev.t >= RELOAD_GUARD_WINDOW_MS) {
+    writeReloadGuard(store, { v: cur, t: bootAt, n: 0 }, "boot");
+  }
 
   const zl = {
     get href(): string {

@@ -27,8 +27,9 @@ export function applyCookieStore(
   let seq = 0;
   let onchg: ChangeHandler | null = null;
   const subs = new Set<ChangeHandler>();
-  const waiting = new Map<number, (r: { items?: FacadeRecord[] }) => void>();
-  let armed = ctl;
+  const waiting = new Map<number, (r: { items?: FacadeRecord[]; ok?: boolean; error?: string }) => void>();
+  const LOST = { ok: false, error: "cookie store port lost" };
+  let armed: ServiceWorker | undefined = ctl;
   let ch = new MessageChannel();
   const fire = (next: string): void => {
     const prev = cur;
@@ -65,15 +66,21 @@ export function applyCookieStore(
       }
     }
   };
-  armed.postMessage({ type: "zl:docCookie" }, [ch.port2]);
+  armed?.postMessage({ type: "zl:docCookie" }, [ch.port2]);
   };
   wire();
 
   const send = (cs: Record<string, unknown>): Promise<{ ok?: boolean; error?: string; items?: FacadeRecord[] }> =>
     new Promise((res) => {
       const now = swc();
-      if (now && now !== armed) {
+      if (now !== armed) {
+        for (const pending of waiting.values()) pending(LOST);
+        waiting.clear();
         armed = now;
+        if (!armed) {
+          res(LOST);
+          return;
+        }
         ch = new MessageChannel();
         wire();
       }
@@ -83,7 +90,7 @@ export function applyCookieStore(
         ch.port1.postMessage({ cs: { ...cs, rid } });
       } catch {
         waiting.delete(rid);
-        res({ ok: false, error: "cookie store port lost" });
+        res(LOST);
       }
     });
 
@@ -103,14 +110,16 @@ export function applyCookieStore(
     typeof a === "string" ? a : a && typeof a === "object" && "name" in a ? String((a as { name: unknown }).name) : undefined;
   return {
     async get(name: unknown): Promise<FacadeRecord | null> {
-      const items = (await send({ op: "getAll" })).items ?? [];
+      const r = await send({ op: "getAll" });
+      expectOk(r);
       const n = nameOf(name);
-      return items.find((i) => i.name === n) ?? null;
+      return (r.items ?? []).find((i) => i.name === n) ?? null;
     },
     async getAll(name?: unknown): Promise<FacadeRecord[]> {
+      const r = await send({ op: "getAll" });
+      expectOk(r);
       const n = name === undefined ? undefined : nameOf(name);
-      const items = (await send({ op: "getAll" })).items ?? [];
-      return items.filter((i) => n === undefined || i.name === n).map(norm);
+      return (r.items ?? []).filter((i) => n === undefined || i.name === n).map(norm);
     },
     async set(a: unknown, b?: unknown): Promise<void> {
       const init =

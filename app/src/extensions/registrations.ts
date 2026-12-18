@@ -1,5 +1,5 @@
 import type { ContentScriptSpec, ExtensionId } from "./types";
-import { parseHostPattern, type HostPattern } from "./permissions";
+import { parseHostPattern, WILDCARD_SCHEMES, type HostPattern } from "./permissions";
 import { openDb, idbPut, idbDelete, STORE_CSREG } from "./idb";
 
 export type RegistrationOrigin = "contentScripts" | "scripting" | "userScripts";
@@ -71,8 +71,6 @@ function mustBeStrArray(v: unknown, what: string): string[] {
   }
   return arr;
 }
-
-const WILDCARD_SCHEMES = new Set(["http:", "https:", "ws:", "wss:"]);
 
 function schemeCovers(grant: HostPattern, req: HostPattern): boolean {
   if (req.scheme === "*") return grant.scheme === "*";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPostMessage, childProxyOf, mintChildProxy } from "../bootstrap/postmsg";
+import { applyPostMessage, childProxyByFrame, childProxyOf, mintChildProxy } from "../bootstrap/postmsg";
 
 function fakeWindow(origin = "https://engine.example") {
   const calls: { m: unknown; t?: unknown; tr?: unknown; n: number }[] = [];
@@ -204,6 +204,29 @@ describe("applyPostMessage (#131 sender-side identity repair)", () => {
     expect(stash[0]![0]).toEqual({ setup: 1 });
     expect(stash[0]![1]).toBe("https://engine.example");
     expect(stash[0]![2]).toEqual([port]);
+  });
+
+  it("keeps the parent proxy identity for inbound source relabel", () => {
+    const parent = fakeWindow();
+    parent.w.parent = parent.w;
+    applyPostMessage(parent.w);
+    const child = fakeWindow();
+    child.w.parent = parent.w;
+    applyPostMessage(child.w);
+
+    expect(childProxyByFrame(child.w, "https://engine.example", parent.w)).toBe(child.w.parent);
+  });
+
+  it("does not register a parent proxy when the shadow cannot install", () => {
+    const parent = fakeWindow();
+    parent.w.parent = parent.w;
+    applyPostMessage(parent.w);
+    const child = fakeWindow();
+    Object.defineProperty(child.w, "parent", { value: parent.w, configurable: false });
+    applyPostMessage(child.w);
+
+    expect(child.w.parent).toBe(parent.w);
+    expect(childProxyByFrame(child.w, "https://engine.example", parent.w)).toBeUndefined();
   });
 
   it("normalizes the legacy bare port call on the parent path", () => {

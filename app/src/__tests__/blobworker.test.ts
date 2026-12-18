@@ -72,10 +72,7 @@ describe("blob worker wrapper helpers (#537)", () => {
     );
   });
   it("zlBlobWrapInlineSource inlines the prelude text, no network call (#745 pin 289)", () => {
-    expect(zlBlobWrapInlineSource("classic", "PRELUDE", "SRC")).toBe(
-      "PRELUDE\nSRC" + '\n;try{URL.revokeObjectURL(self.location.href)}catch{}',
-    );
-    expect(zlBlobWrapInlineSource("module", "PRELUDE", "SRC")).toBe(
+    expect(zlBlobWrapInlineSource("PRELUDE", "SRC")).toBe(
       "PRELUDE\nSRC" + '\n;try{URL.revokeObjectURL(self.location.href)}catch{}',
     );
   });
