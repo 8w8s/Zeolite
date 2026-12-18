@@ -102,6 +102,10 @@ pub fn rewrite_eval_calls(js: &str) -> String {
     let mut out = String::with_capacity(js.len() + edits.len() * (RG.len() + 3));
     let mut pos = 0usize;
     for (start, end, repl) in &edits {
+        // overlapping or reversed edits would slice backwards: drop the inner one
+        if *start < pos || *end > js.len() || *start > *end {
+            continue;
+        }
         out.push_str(&js[pos..*start]);
         out.push_str(repl);
         pos = *end;
@@ -219,6 +223,10 @@ pub(crate) fn rewrite_with_reason_inner(
     let mut out = String::with_capacity(js.len() + edits.len() * (VLOC.len() + 5));
     let mut pos = 0usize;
     for (start, end, repl) in &edits {
+        // overlapping or reversed edits would slice backwards: drop the inner one
+        if *start < pos || *end > js.len() || *start > *end {
+            continue;
+        }
         out.push_str(&js[pos..*start]);
         out.push_str(repl);
         pos = *end;

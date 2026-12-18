@@ -356,6 +356,14 @@ fn looks_like_url(s: &str) -> bool {
     }) {
         return false;
     }
+    // a bare "//div/span" is an XPath, not a protocol-relative host
+    if let Some(a) = authority.filter(|_| t.starts_with("//")) {
+        let host = a.split(['/', '?', '#']).next().unwrap_or("");
+        let bare = host.split(':').next().unwrap_or("");
+        if !host.contains(':') && !bare.contains('.') && !bare.eq_ignore_ascii_case("localhost") {
+            return false;
+        }
+    }
     let lower = t.to_ascii_lowercase();
     if lower.starts_with("http://www.w3.org/") || lower.starts_with("https://www.w3.org/") {
         return false;
@@ -587,6 +595,14 @@ fn find_substitution_end(s: &str, start: usize, nest: usize) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn xpath_like_strings_are_not_protocol_relative_urls() {
+        let out = rewrite_script(r#"x("//div/span")"#, &|u| format!("[{}]", u));
+        assert_eq!(out, r#"x("//div/span")"#);
+        let kept = rewrite_script(r#"f("//cdn.example.com/a.js")"#, &|u| format!("[{}]", u));
+        assert_eq!(kept, r#"f("[//cdn.example.com/a.js]")"#);
+    }
 
     #[test]
     fn slash_after_await_and_header_parens_is_regex_not_division() {
