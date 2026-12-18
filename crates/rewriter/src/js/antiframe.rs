@@ -9,6 +9,12 @@ pub fn antiframe_frame(js: &str) -> String {
 }
 
 fn antiframe_opts(js: &str, frame: bool) -> String {
+    // Inside a real subframe, self === top / window.top must stay intact so
+    // embedded widgets (e.g. ogs.google.com) know they are framed and do not
+    // self-destruct; globals.rs handles ancestor location access for frames.
+    if frame {
+        return js.to_string();
+    }
     let mut s = replace_bound(js, "window.self", "self");
     // protect the location read from the window.top fold below
     s = replace_bound(&s, "window.top.location", "top.location");
@@ -30,9 +36,6 @@ fn antiframe_opts(js: &str, frame: bool) -> String {
                 s = replace_bound_fold(&s, &format!("{a}{op}{b}"), &format!("self{op}self"));
             }
         }
-    }
-    if frame {
-        return s;
     }
     antiframe_scan(&s)
 }
@@ -816,5 +819,12 @@ mod tests {
         assert_eq!(antiframe_computed(src), src);
         let plain = "var a=1,b='stop',c='topo';";
         assert_eq!(antiframe_computed(plain), plain);
+    }
+
+    #[test]
+    fn frame_mode_preserves_self_eq_top_widget_guards() {
+        let src = "if(self===top&&window.location.pathname.match(/widget/))document.body.remove()";
+        assert_eq!(super::antiframe_frame(src), src);
+        assert_eq!(super::antiframe_frame("window.top!==window"), "window.top!==window");
     }
 }

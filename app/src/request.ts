@@ -3790,13 +3790,27 @@ export function handleFetch(e: FetchEvent): void {
         (e.request.destination === "iframe" || e.request.destination === "frame")
       ) {
         try {
-          if (e.request.referrer) {
-            const wins = await raceBoot(self.clients.matchAll({ type: "window" }), "initiator frame parent scan", PRE_DEADLINE_BOUND_MS);
-            const parent = wins?.find((c) => c.url === e.request.referrer);
-            if (parent) {
-              const pctx = contextOf(VCTX, parent.id) ?? (await rehydrateClientContext(parent.id));
-              if (pctx) initiator = pctx.currentUrl;
+          const wins = await raceBoot(self.clients.matchAll({ type: "window" }), "initiator frame parent scan", PRE_DEADLINE_BOUND_MS);
+          let parent = e.request.referrer ? wins?.find((c) => c.url === e.request.referrer) : undefined;
+          if (!parent && (!e.request.referrer || e.request.referrer === self.location.origin + "/")) {
+            const byId = new Map((wins ?? []).map((c) => [c.id, c]));
+            for (const [cid] of VCTX) {
+              if (cid === e.resultingClientId) continue;
+              const c = byId.get(cid);
+              if (!c) continue;
+              try {
+                const cu = new URL(c.url);
+                if (cu.origin === self.location.origin && !cu.searchParams.has("url")) {
+                  parent = c;
+                  break;
+                }
+              } catch {
+              }
             }
+          }
+          if (parent) {
+            const pctx = contextOf(VCTX, parent.id) ?? (await rehydrateClientContext(parent.id));
+            if (pctx) initiator = pctx.currentUrl;
           }
         } catch {
         }
@@ -6792,7 +6806,9 @@ export function virtualGoogleFrameOrigin(target: string, referrer: string, engin
   if (!/^https?:$/.test(u.protocol)) return target;
   const payframe = u.host === "pay.google.com" && u.pathname.startsWith("/gp/p/ui/payframe");
   const iframerpc = u.host === "accounts.google.com" && u.pathname === "/o/oauth2/iframerpc";
-  if ((!payframe && !iframerpc) || !u.search) return target;
+  const rotate = u.host === "accounts.google.com" && u.pathname === "/RotateCookiesPage";
+  const ogsWidget = u.host === "ogs.google.com" && /\/widget\//.test(u.pathname);
+  if ((!payframe && !iframerpc && !rotate && !ogsWidget) || !u.search) return target;
   let parent: string | null | undefined;
   const fixed = u.search.replace(/([?&])(origin|parent)=([^&]*)/g, (full, sep: string, key: string, raw: string) => {
     let value: string;

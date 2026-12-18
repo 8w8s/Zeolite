@@ -108,6 +108,19 @@ describe("virtualGoogleFrameOrigin (#653/#654)", () => {
     expect(virtualGoogleFrameOrigin(both, ref, ENGINE)).toBe(fixed);
   });
 
+  it("repairs RotateCookiesPage and ogs.google.com widget origin= naming the engine", () => {
+    setRouteKey(KEY);
+    const ref = ENGINE + encodeDest(PAGE);
+    const rot = "https://accounts.google.com/RotateCookiesPage?og_pid=538&rot=3&origin=" + encodeURIComponent(ENGINE) + "&exp_id=0";
+    expect(virtualGoogleFrameOrigin(rot, ref, ENGINE)).toBe(
+      "https://accounts.google.com/RotateCookiesPage?og_pid=538&rot=3&origin=" + encodeURIComponent("https://shop.example") + "&exp_id=0",
+    );
+    const ogs = "https://ogs.google.com/u/0/widget/app?eom=1&origin=" + encodeURIComponent(ENGINE) + "&cn=app";
+    expect(virtualGoogleFrameOrigin(ogs, ref, ENGINE)).toBe(
+      "https://ogs.google.com/u/0/widget/app?eom=1&origin=" + encodeURIComponent("https://shop.example") + "&cn=app",
+    );
+  });
+
   it("does not alter other hosts, other paths, or fragment values", () => {
     const ref = PAGE;
     for (const url of [
