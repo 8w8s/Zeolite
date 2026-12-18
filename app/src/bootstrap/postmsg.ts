@@ -378,11 +378,14 @@ export function applySenderShim(w: AnyRecord, rawIdentity = false): void {
   }
   if (typeof np !== "function") return;
   const target = pw;
+  // Build the parent proxy in this child's own realm (never shared via
+  // target.__zlCP), otherwise Chromium stamps MessageEvent.source with the
+  // first sibling iframe's realm for every later sibling's parent.postMessage.
+  const parentPx = proxyOf(target, senderPm(target, np, real));
   try {
     Object.defineProperty(w, "parent", {
 
-      get: nativeGetter("parent", () => mintChildProxy(real, target) ?? target) ??
-        (() => mintChildProxy(real, target) ?? target),
+      get: nativeGetter("parent", () => parentPx) ?? (() => parentPx),
       configurable: true,
       enumerable: true,
     });

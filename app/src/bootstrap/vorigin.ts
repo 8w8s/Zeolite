@@ -110,6 +110,7 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
     const own = (w as Record<string, unknown>).__zlVO;
     let svo: unknown;
     let href: string | undefined;
+    let verbatim = false;
     if (src && typeof src === "object" && (src as object) !== (w as object)) {
       try {
         svo = (src as Record<string, unknown>).__zlVO;
@@ -122,8 +123,13 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
         href = undefined;
       }
       if ((typeof svo !== "string" || !svo) && href) {
-
         svo = frameVOs.get(href);
+        let bootstrapped = false;
+        try {
+          bootstrapped = "__zl" in (src as Record<string, unknown>) || "__ZL" in (src as Record<string, unknown>);
+        } catch {
+        }
+        if (!bootstrapped) verbatim = true;
       }
     } else if (src && (src as object) === (w as object)) {
 
@@ -137,6 +143,7 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
       }
       if (n === 1) {
         svo = cand;
+        verbatim = true;
         for (const [k, v] of frameVOs) {
           if (v === cand) {
             href = k;
@@ -157,7 +164,7 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
     }
     if (typeof svo === "string" && svo && svo !== own) {
 
-      const label = (href && frameVORoutes.get(href)) || svo;
+      const label = (verbatim && href && frameVORoutes.get(href)) || svo;
       try {
         Object.defineProperty(e, "origin", { get: () => label, configurable: true });
       } catch {
