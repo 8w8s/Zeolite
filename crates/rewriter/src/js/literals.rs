@@ -383,6 +383,11 @@ fn looks_like_url(s: &str) -> bool {
     if lower == "http://" || lower == "https://" || lower == "ws://" || lower == "wss://" {
         return false;
     }
+    // trailing-dot host without path/query/hash is a subdomain concatenation prefix
+    // (e.g. "https://apis.".concat(rootDomain), "https://assets.create.".concat(domain))
+    if authority.is_some_and(|a| !a.contains(['/', '?', '#']) && a.ends_with('.')) {
+        return false;
+    }
     if lower.starts_with("http://")
         || lower.starts_with("https://")
         || lower.starts_with("ws://")
@@ -694,6 +699,20 @@ mod tests {
         let js = r#"var base = "http://"; var u = base + "www.startpage.com/sp/afs/i.js";"#;
         let out = rewrite_script(js, &|u| format!("[{}]", u));
         assert!(out.contains(r#""http://""#), "{}", out);
+    }
+
+    #[test]
+    fn subdomain_prefix_literals_stay_verbatim() {
+        let js = r#"var a = "https://apis.".concat(d); var b = "https://assets.create." + d; var c = "//cdn." + d; var ok = "https://apis.roblox.com/v1/x";"#;
+        let out = rewrite_script(js, &|u| format!("[{}]", u));
+        assert!(out.contains(r#""https://apis.""#), "{}", out);
+        assert!(out.contains(r#""https://assets.create.""#), "{}", out);
+        assert!(out.contains(r#""//cdn.""#), "{}", out);
+        assert!(
+            out.contains(r#""[https://apis.roblox.com/v1/x]""#),
+            "{}",
+            out
+        );
     }
 
     #[test]
