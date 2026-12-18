@@ -75,13 +75,13 @@ impl StreamBudget {
         let n = n as u64;
         let q = self.queued.fetch_add(n, Ordering::Relaxed) + n;
         if q > STREAM_QUEUE_BYTES {
-            self.queued.fetch_sub(n, Ordering::Relaxed);
+            sub_clamped(&self.queued, n);
             return false;
         }
         let c = self.conn.fetch_add(n, Ordering::Relaxed) + n;
         if c > SERVER_QUEUE_BYTES {
-            self.conn.fetch_sub(n, Ordering::Relaxed);
-            self.queued.fetch_sub(n, Ordering::Relaxed);
+            sub_clamped(&self.conn, n);
+            sub_clamped(&self.queued, n);
             return false;
         }
         true
@@ -89,9 +89,10 @@ impl StreamBudget {
 
     fn discharge(&self, n: usize) {
         let n = n as u64;
-
-        sub_clamped(&self.queued, n);
-        sub_clamped(&self.conn, n);
+        // only the bytes this stream actually held leave the shared counter,
+        // so a settle() race cannot subtract another stream's budget.
+        let taken = sub_clamped(&self.queued, n);
+        sub_clamped(&self.conn, taken);
         self.consumed.fetch_add(1, Ordering::Relaxed);
     }
 
@@ -114,15 +115,15 @@ impl StreamBudget {
     }
 }
 
-fn sub_clamped(v: &AtomicU64, n: u64) {
+fn sub_clamped(v: &AtomicU64, n: u64) -> u64 {
     let mut cur = v.load(Ordering::Relaxed);
     loop {
         if cur == 0 {
-            return;
+            return 0;
         }
-        let next = cur - n.min(cur);
-        match v.compare_exchange_weak(cur, next, Ordering::Relaxed, Ordering::Relaxed) {
-            Ok(_) => return,
+        let take = n.min(cur);
+        match v.compare_exchange_weak(cur, cur - take, Ordering::Relaxed, Ordering::Relaxed) {
+            Ok(_) => return take,
             Err(actual) => cur = actual,
         }
     }
@@ -226,21 +227,40 @@ async fn race_connect(
     addrs: Vec<SocketAddr>,
     connect_timeout: Duration,
 ) -> Result<TcpStream, ConnectFailure> {
+    // attempt i starts at stagger*i, or as soon as an earlier attempt fails.
+    let failed = Arc::new(Notify::new());
     let mut attempts: Vec<ConnectAttempt> = addrs
         .into_iter()
         .enumerate()
         .map(|(i, addr)| {
+            let failed = failed.clone();
             Box::pin(async move {
                 if i > 0 {
-                    tokio::time::sleep(CONNECT_STAGGER * i as u32).await;
+                    tokio::select! {
+                        _ = tokio::time::sleep(CONNECT_STAGGER) => {}
+                        _ = failed.notified() => {}
+                    }
                 }
                 match tokio::time::timeout(connect_timeout, TcpStream::connect(addr)).await {
                     Ok(Ok(s)) => {
                         let _ = s.set_nodelay(true);
                         Ok(s)
                     }
-                    Ok(Err(_)) => Err(ConnectFailure::Refused),
-                    Err(_) => Err(ConnectFailure::Timeout),
+                    Ok(Err(e)) => {
+                        let why = if e.kind() == std::io::ErrorKind::ConnectionRefused {
+                            ConnectFailure::Refused
+                        } else {
+                            // ENETUNREACH/EHOSTUNREACH and friends are not
+                            // "refused": the destination was never reached.
+                            ConnectFailure::Network
+                        };
+                        failed.notify_one();
+                        Err(why)
+                    }
+                    Err(_) => {
+                        failed.notify_one();
+                        Err(ConnectFailure::Timeout)
+                    }
                 }
             })
                 as std::pin::Pin<
@@ -249,17 +269,21 @@ async fn race_connect(
         })
         .collect();
     let mut refused = false;
+    let mut network = false;
     while !attempts.is_empty() {
         let (res, _idx, rest) = futures::future::select_all(attempts).await;
         attempts = rest;
         match res {
             Ok(s) => return Ok(s),
             Err(ConnectFailure::Refused) => refused = true,
+            Err(ConnectFailure::Network) => network = true,
             Err(_) => {}
         }
     }
     Err(if refused {
         ConnectFailure::Refused
+    } else if network {
+        ConnectFailure::Network
     } else {
         ConnectFailure::Timeout
     })
@@ -625,9 +649,19 @@ fn kdl_auth_field(node: &KdlNode, key: &str) -> Option<String> {
 pub struct AuthPenalty {
     fails: u32,
     blocked_until: Option<Instant>,
+    last: Instant,
 }
 
 const AUTH_FAIL_THRESHOLD: u32 = 10;
+
+const AUTH_PENALTY_CAP: usize = 8192;
+
+const AUTH_PENALTY_IDLE: Duration = Duration::from_secs(900);
+
+fn prune_auth_penalty(m: &mut std::collections::HashMap<std::net::IpAddr, AuthPenalty>) {
+    let now = Instant::now();
+    m.retain(|_, p| now.saturating_duration_since(p.last) < AUTH_PENALTY_IDLE);
+}
 
 pub struct Shared {
     pub cfg: Arc<Config>,
@@ -701,15 +735,21 @@ impl Shared {
 
     pub fn auth_fail(&self, ip: &std::net::IpAddr) {
         if let Ok(mut m) = self.auth_penalty.lock() {
+            if m.len() >= AUTH_PENALTY_CAP {
+                prune_auth_penalty(&mut m);
+            }
+            let now = Instant::now();
             let p = m.entry(*ip).or_insert(AuthPenalty {
                 fails: 0,
                 blocked_until: None,
+                last: now,
             });
             p.fails += 1;
+            p.last = now;
             if p.fails >= AUTH_FAIL_THRESHOLD {
                 let steps = (p.fails - AUTH_FAIL_THRESHOLD).min(5);
                 let block = Duration::from_secs(30) * (1u32 << steps);
-                p.blocked_until = Some(Instant::now() + block.min(Duration::from_secs(600)));
+                p.blocked_until = Some(now + block.min(Duration::from_secs(600)));
             }
         }
     }
@@ -853,8 +893,24 @@ fn b64url_decode(s: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-async fn zl_navset(RawQuery(q): RawQuery) -> Response {
-    let q = q.unwrap_or_default();
+fn navset_handle(h: &str) -> bool {
+    !h.is_empty()
+        && h.len() <= 4096
+        && h.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+fn navset_tail_ok(t: &str) -> bool {
+    t.starts_with('/')
+        && !t.starts_with("//")
+        // browsers read "/\\host" as protocol-relative: open redirect
+        && !t.starts_with("/\\")
+        && t.len() <= 8192
+        // 0x21..=0x7e: no controls, no DEL, no non-ASCII
+        && t.bytes().all(|b| (0x21..=0x7e).contains(&b))
+}
+
+fn navset_parts(q: &str) -> Option<(&str, String)> {
     let mut h = "";
     let mut u = "";
     for part in q.split('&') {
@@ -864,27 +920,28 @@ async fn zl_navset(RawQuery(q): RawQuery) -> Response {
             u = v;
         }
     }
-    let h_ok = !h.is_empty()
-        && h.len() <= 4096
-        && h.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    if !navset_handle(h) {
+        return None;
+    }
     let tail = b64url_decode(u)
         .and_then(|b| String::from_utf8(b).ok())
-        .filter(|t| {
-            t.starts_with('/')
-                && !t.starts_with("//")
-                && t.len() <= 8192
-                && t.is_ascii()
-                && !t.bytes().any(|b| b == b'\r' || b == b'\n')
-        });
-    let (Some(tail), true) = (tail, h_ok) else {
+        .filter(|t| navset_tail_ok(t))?;
+    Some((h, tail))
+}
+
+async fn zl_navset(RawQuery(q): RawQuery) -> Response {
+    let q = q.unwrap_or_default();
+    let Some((_handle, tail)) = navset_parts(&q) else {
+        return (StatusCode::NOT_FOUND, "bad navset").into_response();
+    };
+    let Ok(location) = axum::http::HeaderValue::from_str(&tail) else {
         return (StatusCode::NOT_FOUND, "bad navset").into_response();
     };
     axum::response::Response::builder()
         .status(StatusCode::FOUND)
-        .header(axum::http::header::LOCATION, tail)
+        .header(axum::http::header::LOCATION, location)
         .body(axum::body::Body::empty())
-        .expect("navset response build")
+        .unwrap_or_else(|_| (StatusCode::NOT_FOUND, "bad navset").into_response())
 }
 
 pub fn build_app(shared: Arc<Shared>) -> Router {
@@ -982,7 +1039,9 @@ pub async fn wisp_handler(
         peer.ip()
     };
 
-    let peer_ip = peer.ip();
+    // behind a reverse proxy the resolved client wins; XFF is only trusted
+    // for trusted_proxy_hops, so this is still an address the client cannot pick.
+    let client_ip = ip;
     if sh.cfg.max_connections_per_ip > 0 {
         let n = sh
             .per_ip
@@ -1021,7 +1080,7 @@ pub async fn wisp_handler(
                 return;
             }
             let _guard = ConnGuard(sh.clone(), Some(ip));
-            wisp_session(socket, v2, sh, peer_ip).await;
+            wisp_session(socket, v2, sh, client_ip).await;
             tracing::info!("wisp connection closed");
         })
 }
@@ -1566,16 +1625,25 @@ fn upstream_write_timeout() -> Duration {
     }
 }
 
+enum Drain {
+    Credited,
+    InputClosed,
+    WriteFailed,
+}
+
+#[allow(clippy::too_many_arguments)] // reads and writes need their halves
 async fn drain_until_credited(
     w: &Window,
     budget: &StreamBudget,
     input_rx: &mut mpsc::Receiver<Vec<u8>>,
     wr: &mut tokio::net::tcp::OwnedWriteHalf,
+    ws_tx: &WsTx,
+    stream_id: u32,
     la: &Mutex<Instant>,
-) -> bool {
+) -> Drain {
     while w.get() == 0 {
-        let ok = tokio::select! {
-            _ = w.notified.notified() => true,
+        tokio::select! {
+            _ = w.notified.notified() => {}
             m = input_rx.recv() => match m {
                 Some(bytes) => {
                     match tokio::time::timeout(upstream_write_timeout(), wr.write_all(&bytes))
@@ -1586,19 +1654,28 @@ async fn drain_until_credited(
                             if let Ok(mut t) = la.lock() {
                                 *t = Instant::now();
                             }
-                            true
+                            // an upload consumed here still owes the client
+                            // credit: without this both sides wait forever.
+                            if budget.grant_due() {
+                                let _ = send_packet(
+                                    ws_tx,
+                                    &Packet::Continue {
+                                        stream_id,
+                                        buffer_remaining:
+                                            wisp_core::handshake::INITIAL_BUFFER_SIZE,
+                                    },
+                                )
+                                .await;
+                            }
                         }
-                        _ => false,
+                        _ => return Drain::WriteFailed,
                     }
                 }
-                None => false,
+                None => return Drain::InputClosed,
             },
-        };
-        if !ok {
-            return false;
         }
     }
-    true
+    Drain::Credited
 }
 
 async fn connect_with_drain<T, F>(
@@ -1658,8 +1735,16 @@ async fn tcp_relay_loop(
     let mut clean = true;
     loop {
         if client_flow {
-            if !drain_until_credited(w, budget, &mut input_rx, &mut wr, la).await {
-                break;
+            match drain_until_credited(w, budget, &mut input_rx, &mut wr, ws_tx, stream_id, la)
+                .await
+            {
+                Drain::Credited => {}
+                Drain::InputClosed => break,
+                Drain::WriteFailed => {
+                    // upstream write died, not a clean EOF
+                    clean = false;
+                    break;
+                }
             }
 
             // consumed while the window was starved.
@@ -1805,9 +1890,13 @@ async fn spawn_tcp_relay(
                 // Flush what arrived during the connect, in order.
                 let mut flush_failed = false;
                 for chunk in &prebuffer {
-                    if wr.write_all(chunk).await.is_err() {
-                        flush_failed = true;
-                        break;
+                    match tokio::time::timeout(upstream_write_timeout(), wr.write_all(chunk)).await
+                    {
+                        Ok(Ok(())) => {}
+                        _ => {
+                            flush_failed = true;
+                            break;
+                        }
                     }
                     task_budget.discharge(chunk.len());
                 }
@@ -1905,6 +1994,8 @@ async fn udp_relay_loop(
                     }
                     match sock.send(&dgram).await {
                         Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => {
+                            // the datagram never left: release its budget
+                            budget.discharge(dgram.len());
                             continue;
                         }
                         Err(_) => break,
@@ -2966,6 +3057,56 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn udp_relay_releases_budget_on_econnrefused() {
+        // dropped datagrams must not hold queue budget until Throttled
+        let probe = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let closed = probe.local_addr().unwrap();
+        drop(probe);
+        let sock = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        sock.connect(closed).await.unwrap();
+        let (ws_tx, _ws_rx) = mpsc::channel::<Message>(16);
+        let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(8);
+        let conn = Arc::new(AtomicU64::new(0));
+        let budget = Arc::new(StreamBudget::new(conn.clone()));
+        for _ in 0..4 {
+            assert!(budget.charge(3));
+        }
+        assert_eq!(budget.queued.load(Ordering::Relaxed), 12);
+        let b = budget.clone();
+        let relay = tokio::spawn(async move {
+            udp_relay_loop(
+                sock,
+                ws_tx,
+                input_rx,
+                7,
+                Arc::new(AtomicU64::new(0)),
+                Arc::new(AtomicU64::new(0)),
+                &b,
+                Arc::new(Mutex::new(Instant::now())),
+                4096,
+                16 * 1024 * 1024,
+                50_000,
+            )
+            .await
+        });
+        for _ in 0..4 {
+            input_tx.send(vec![1, 2, 3]).await.unwrap();
+        }
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert_eq!(
+            budget.queued.load(Ordering::Relaxed),
+            0,
+            "ECONNREFUSED leaked stream budget"
+        );
+        assert_eq!(
+            conn.load(Ordering::Relaxed),
+            0,
+            "ECONNREFUSED leaked server budget"
+        );
+        relay.abort();
+    }
+
+    #[tokio::test]
     async fn udp_relay_enforces_budget_in_recv_arm() {
         // Echoes every datagram twice.
         let echo = UdpSocket::bind("127.0.0.1:0").await.unwrap();
@@ -3679,5 +3820,188 @@ mod tests {
                 );
             }
         }
+    }
+
+    fn b64u(bytes: &[u8]) -> String {
+        const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        let mut out = String::new();
+        for c in bytes.chunks(3) {
+            let b = [c[0], *c.get(1).unwrap_or(&0), *c.get(2).unwrap_or(&0)];
+            let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
+            out.push(T[((n >> 18) & 63) as usize] as char);
+            out.push(T[((n >> 12) & 63) as usize] as char);
+            if c.len() > 1 {
+                out.push(T[((n >> 6) & 63) as usize] as char);
+            }
+            if c.len() > 2 {
+                out.push(T[(n & 63) as usize] as char);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn navset_rejects_controls_and_backslash_targets() {
+        // "\x00" and every other control byte must never reach Location
+        assert!(navset_parts("h=abc&u=LwA").is_none(), "NUL byte accepted");
+        assert!(
+            navset_parts(&format!("h=abc&u={}", b64u(b"/\x7f"))).is_none(),
+            "DEL accepted"
+        );
+        // browsers read "/\host" as protocol-relative: open redirect
+        assert!(
+            navset_parts(&format!("h=abc&u={}", b64u(b"/\\evil.example"))).is_none(),
+            "backslash redirect accepted"
+        );
+        assert!(
+            navset_parts(&format!("h=abc&u={}", b64u(b"//evil.example"))).is_none(),
+            "protocol-relative target accepted"
+        );
+        assert!(navset_parts("h=&u=Lw").is_none(), "empty handle accepted");
+        assert!(navset_parts("h=a/b&u=Lw").is_none(), "bad handle accepted");
+        let q = format!("h=abc&u={}", b64u(b"/path?q=1"));
+        let ok = navset_parts(&q);
+        assert_eq!(ok.map(|(_, t)| t), Some("/path?q=1".to_string()));
+    }
+
+    #[test]
+    fn budget_settle_race_keeps_other_streams_intact() {
+        let conn = Arc::new(AtomicU64::new(0));
+        let a = StreamBudget::new(conn.clone());
+        let b = StreamBudget::new(conn.clone());
+        assert!(a.charge(4096));
+        assert!(b.charge(4096));
+        assert_eq!(conn.load(Ordering::Relaxed), 8192);
+        // a finishes and its post-settle discharge races with b still queued
+        a.settle();
+        a.discharge(4096);
+        assert_eq!(
+            conn.load(Ordering::Relaxed),
+            4096,
+            "settle race subtracted another stream's budget"
+        );
+        // rollback must clamp, never wrap the shared counter
+        assert!(!b.charge(STREAM_QUEUE_BYTES as usize));
+        assert_eq!(b.queued.load(Ordering::Relaxed), 4096);
+        assert_eq!(conn.load(Ordering::Relaxed), 4096);
+    }
+
+    #[test]
+    fn auth_penalty_prunes_idle_entries() {
+        let mut m: std::collections::HashMap<std::net::IpAddr, AuthPenalty> = Default::default();
+        let now = Instant::now();
+        let stale: std::net::IpAddr = "9.9.9.9".parse().unwrap();
+        m.insert(
+            stale,
+            AuthPenalty {
+                fails: 4,
+                blocked_until: None,
+                last: now.checked_sub(Duration::from_secs(3600)).unwrap(),
+            },
+        );
+        let fresh: std::net::IpAddr = "8.8.4.4".parse().unwrap();
+        m.insert(
+            fresh,
+            AuthPenalty {
+                fails: 1,
+                blocked_until: None,
+                last: now,
+            },
+        );
+        prune_auth_penalty(&mut m);
+        assert!(!m.contains_key(&stale), "idle entry kept forever");
+        assert!(m.contains_key(&fresh), "live entry pruned");
+    }
+
+    #[tokio::test]
+    async fn tcp_relay_credits_upload_with_server_window_closed() {
+        // every new v2 stream starts with a zero window; uploads still owe
+        // the client credit or both sides wait for each other forever.
+        let lst = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = lst.local_addr().unwrap();
+        let sink = tokio::spawn(async move {
+            if let Ok((mut s, _)) = lst.accept().await {
+                let mut buf = vec![0u8; 8192];
+                while let Ok(n) = s.read(&mut buf).await {
+                    if n == 0 {
+                        break;
+                    }
+                }
+            }
+        });
+        let sock = TcpStream::connect(addr).await.unwrap();
+        let (ws_tx, mut ws_rx) = mpsc::channel::<Message>(256);
+        let window = Arc::new(Window::default());
+        let la = Arc::new(Mutex::new(Instant::now()));
+        let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(1024);
+        let budget = Arc::new(StreamBudget::new(Arc::new(AtomicU64::new(0))));
+        let stream_id = 9u32;
+        let w = window.clone();
+        let b = budget.clone();
+        let relay = tokio::spawn(async move {
+            let (rd, wr) = sock.into_split();
+            tcp_relay_loop(rd, wr, input_rx, &ws_tx, stream_id, &w, &b, true, &la).await;
+        });
+        for _ in 0..(wisp_core::handshake::INITIAL_BUFFER_SIZE / 2) + 8 {
+            input_tx.send(vec![3u8; 64]).await.unwrap();
+        }
+        let msg = tokio::time::timeout(Duration::from_secs(5), ws_rx.recv())
+            .await
+            .expect("drain loop never credited the upload: deadlock")
+            .expect("ws channel closed");
+        let Message::Binary(bin) = msg else {
+            panic!("expected binary, got {msg:?}");
+        };
+        let mut buf = BytesMut::from(&bin[..]);
+        let frame = Frame::decode(&mut buf).unwrap().unwrap();
+        assert!(matches!(
+            frame.parse_packet().unwrap(),
+            Packet::Continue { .. }
+        ));
+        relay.abort();
+        sink.abort();
+    }
+
+    #[tokio::test]
+    async fn tcp_relay_reports_write_failure_as_network_error() {
+        // a dead upstream write is not a clean EOF
+        let lst = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = lst.local_addr().unwrap();
+        let sock = TcpStream::connect(addr).await.unwrap();
+        let (peer, _) = lst.accept().await.unwrap();
+        drop(peer);
+        let (ws_tx, mut ws_rx) = mpsc::channel::<Message>(256);
+        let window = Arc::new(Window::default());
+        let la = Arc::new(Mutex::new(Instant::now()));
+        let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(8);
+        let budget = Arc::new(StreamBudget::new(Arc::new(AtomicU64::new(0))));
+        let stream_id = 11u32;
+        let w = window.clone();
+        let b = budget.clone();
+        let relay = tokio::spawn(async move {
+            let (rd, wr) = sock.into_split();
+            tcp_relay_loop(rd, wr, input_rx, &ws_tx, stream_id, &w, &b, true, &la).await;
+        });
+        let mut close_reason = None;
+        for _ in 0..40 {
+            let _ = input_tx.send(vec![1u8; 4096]).await;
+            if let Ok(Some(Message::Binary(bin))) =
+                tokio::time::timeout(Duration::from_millis(100), ws_rx.recv()).await
+            {
+                let mut buf = BytesMut::from(&bin[..]);
+                if let Ok(Some(frame)) = Frame::decode(&mut buf) {
+                    if let Ok(Packet::Close { reason, .. }) = frame.parse_packet() {
+                        close_reason = Some(reason);
+                        break;
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            close_reason,
+            Some(CloseReason::NetworkError),
+            "write failure reported as clean EOF"
+        );
+        relay.abort();
     }
 }
