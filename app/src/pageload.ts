@@ -68,7 +68,7 @@ export const ENV_PROBE_JS =
   "tzo:String(new Date().getTimezoneOffset())," +
   "plug:Number((n.plugins&&n.plugins.length)||0),mime:Number((n.mimeTypes&&n.mimeTypes.length)||0)," +
   "pdf:n.pdfViewerEnabled===true,ck:n.cookieEnabled===true,coi:w.crossOriginIsolated===true," +
-  "chrome:typeof w.chrome==='object'&&w.chrome!==null,zl:typeof w.__ZL==='object'&&w.__ZL!==null," +
+  "chrome:typeof w.chrome==='object'&&w.chrome!==null,zl:typeof w.__ZL==='object'&&w.__ZL!==null,vo:String(w.__zlVO||'')," +
   "org:String(l.origin||''),host:String(l.host||''),ref:String(d.referrer||'')};" +
   "try{var tz=new Intl.DateTimeFormat().resolvedOptions().timeZone;if(tz)q.tzn=String(tz);}catch(e){}" +
   "try{var u=n.userAgentData;if(u&&u.brands){q.br=u.brands.map(function(b){return b.brand+'/'+b.version;}).join(',');q.uap=String(u.platform||'');q.mob=u.mobile===true;}}catch(e){}" +
