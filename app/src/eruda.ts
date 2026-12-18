@@ -15,7 +15,14 @@ function loadErudaSource(): Promise<string | null> {
   erudaSource ??= fetch(new URL("/eruda.js", self.location.href))
     .then((r) => (r.ok ? r.text() : null))
     .then((t) => (t && t.length <= ERUDA_CODE_CAP ? t : null))
-    .catch(() => null);
+    .catch(() => null)
+    .then((t) => {
+      /* a missing artifact (half published build, dead fetch) must not poison
+         the loader for the whole worker lifetime: forget the miss and let the
+         next call retry */
+      if (t === null) erudaSource = null;
+      return t;
+    });
   return erudaSource;
 }
 

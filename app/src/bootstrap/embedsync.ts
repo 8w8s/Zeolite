@@ -14,13 +14,27 @@ const pendingByPid = new Map<string, Popup>();
 const lastOpen = new WeakMap<object, { pid: string; name: string }>();
 const ops = new WeakMap<object, (op: string, pid: string, name: string, data?: Record<string, unknown>) => void>();
 let pidSeq = 0;
-function originOk(t: unknown): boolean {
-  if (typeof t !== "string" || t === "") return false;
+/* Native postMessage parses targetOrigin and passes the parse result along: a
+   value with a path travels as its origin, an origin-less one serializes to
+   "null" (which no document matches), and only an unparseable value throws.
+   The host compares shipped origins, so normalize here and never forward raw
+   input that a path or a userinfo section could skew. */
+function targetOriginOf(t: unknown): string {
+  if (typeof t !== "string") return "*";
+  if (t === "*" || t === "/") return "*";
+  let origin: string | null;
   try {
-    return new NativeURL(t).origin !== "null";
+    origin = new NativeURL(t).origin;
   } catch {
-    return false;
+    origin = null;
   }
+  if (origin === null) {
+    const DE = (globalThis as Record<string, unknown>).DOMException;
+    if (typeof DE === "function")
+      throw new (DE as new (m: string, n: string) => Error)("Invalid targetOrigin '" + t + "'", "SyntaxError");
+    throw new Error("Invalid targetOrigin '" + t + "'");
+  }
+  return origin;
 }
 /* A soft navigation through the Navigation API ("navigation.navigate" plus a
    "navigate" event the page intercepts) rewrites the document URL without
@@ -205,14 +219,7 @@ export function popupFacade(w: object): object | null {
         else send("popupClose");
       },
       postMessage(msg: unknown, targetOrigin?: unknown) {
-        const t = typeof targetOrigin === "string" ? targetOrigin : "*";
-        if (t !== "*" && !originOk(t)) {
-          const DE = (globalThis as Record<string, unknown>).DOMException;
-          if (typeof DE === "function")
-            throw new (DE as new (m: string, n: string) => Error)("Invalid targetOrigin '" + String(targetOrigin) + "'", "SyntaxError");
-          throw new Error("Invalid targetOrigin '" + String(targetOrigin) + "'");
-        }
-        send("popupMessage", { msg, targetOrigin: t });
+        send("popupMessage", { msg, targetOrigin: targetOriginOf(targetOrigin) });
       },
     };
     pidOf.set(f, pid);

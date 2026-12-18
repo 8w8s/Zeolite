@@ -169,6 +169,18 @@ jobs:
             echo "$HITS" | head -9 | while IFS= read -r l; do echo "::error::SWIMPORT $l"; done
             exit 1
           fi
+      - name: Tree hygiene (no tracked symlinks)
+        # a symlink lands in the index as a 120000 blob pointing at an absolute
+        # path on one machine, so a fresh clone gets a dangling node_modules and
+        # npm has to fight it. The ignore rule needs the bare name: the old
+        # app/node_modules/ form never matched the symlink.
+        run: |
+          BAD=$(git ls-files -s | awk '$1 == "120000" { print $4 }')
+          if [ -n "$BAD" ]; then
+            echo "$BAD" | head -9 | while IFS= read -r l; do echo "::error::TREE tracked symlink $l"; done
+            exit 1
+          fi
+          echo "tree: no tracked symlinks"
       - name: typecheck + build
         env:
           VITE_ZEOLITE_BUILD_ID: ${{ github.run_id }}

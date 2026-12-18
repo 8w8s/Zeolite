@@ -5,7 +5,11 @@
    the controller are believed, same as findload. */
 export function erudaHandler(w: Record<string, unknown>, ctl: unknown): (ev: MessageEvent) => void {
   return (ev: MessageEvent) => {
-    if (ev.source !== ctl) return;
+    // resolve the live controller: a swap must not mute the listener
+    const nav = w.navigator as { serviceWorker?: { controller?: unknown } } | undefined;
+    const sw = nav && nav.serviceWorker;
+    const active = (w as { __zlSwCtl?: unknown }).__zlSwCtl || (sw && sw.controller) || ctl;
+    if (!active || ev.source !== active) return;
     const m = ev.data as { type?: string; code?: string } | null;
     if (!m || m.type !== "zl:erudaCtl") return;
     const reply = (r: Record<string, unknown>): void => {

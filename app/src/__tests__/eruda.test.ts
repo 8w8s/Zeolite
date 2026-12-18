@@ -154,6 +154,17 @@ describe("engine half: zl:eruda relay", () => {
     expect(await erudaToggle("", "", 200)).toEqual({ ok: false, error: "eruda.js unavailable on the engine origin" });
   });
 
+  it("retries the bundle fetch after a miss instead of caching it for the worker lifetime", async () => {
+    const pane = fakePane(() => ({ ok: true, state: "loaded" }));
+    setSelf({ matchAll: vi.fn(async () => [pane] as unknown as Client[]) });
+    // the worker comes up against a half published build
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("nope", { status: 404 })));
+    expect(await erudaToggle("", "", 200)).toEqual({ ok: false, error: "eruda.js unavailable on the engine origin" });
+    // the artifact lands later: the same worker has to heal, not stay broken
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(ERUDA_SRC, { status: 200 })));
+    expect((await erudaToggle("", "", 500)).state).toBe("loaded");
+  });
+
   it("falls back to the single live proxied page when no target is given", async () => {
     const pane = fakePane(() => ({ ok: true, state: "loaded" }));
     setSelf({ matchAll: vi.fn(async () => [pane] as unknown as Client[]) });

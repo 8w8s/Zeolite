@@ -163,17 +163,42 @@ describe("popup facade (#553)", () => {
     expect(f.closed).toBe(true);
   });
 
+  it("postMessage ships the parsed origin, not the raw targetOrigin", async () => {
+    const { w, parent } = await settledWin();
+    const f = w.open("https://real.site/x", "norm");
+    f.postMessage({ hi: 1 }, "https://real.site/deep/path?q=1");
+    f.postMessage({ hi: 2 }, "https://user:pw@real.site/x");
+    f.postMessage({ hi: 3 }, "data:,x");
+    f.postMessage({ hi: 4 }, "/");
+    f.postMessage({ hi: 5 });
+    const shipped = opsCalls(parent)
+      .filter((m) => m.lb === "popupMessage")
+      .map((m) => m.data.targetOrigin);
+    expect(shipped).toEqual(["https://real.site", "https://real.site", "null", "*", "*"]);
+  });
+
   it("postMessage rejects an invalid targetOrigin with SyntaxError", async () => {
     const { w } = await settledWin();
     const f = w.open("https://real.site/x");
-    let err: any;
-    try {
-      f.postMessage("x", "not a url");
-    } catch (e) {
-      err = e;
+    const bad = ["not a url", "", "/relative", "https//"];
+    for (const t of bad) {
+      let err: any;
+      try {
+        f.postMessage("x", t);
+      } catch (e) {
+        err = e;
+      }
+      expect(err, t).toBeTruthy();
+      expect(err.name, t).toBe("SyntaxError");
     }
-    expect(err).toBeTruthy();
-    expect(err.name).toBe("SyntaxError");
+    let ok = false;
+    try {
+      f.postMessage("x", "https://ok.example");
+      ok = true;
+    } catch {
+      ok = false;
+    }
+    expect(ok).toBe(true);
   });
 
   it("a queued pre-settle open canceled by close() never ships", async () => {
