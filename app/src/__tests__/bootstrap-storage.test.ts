@@ -177,8 +177,12 @@ describe("engine key de-tell (#812)", () => {
     expect("__zl-name" in scoped).toBe(false);
     expect(Object.getOwnPropertyDescriptor(scoped, "zl:reload-guard")).toBeUndefined();
 
+    // the value is reachable by key (the engine shares this surface) but
+    // never enumerable, and a page clear() cannot delete a guard
     expect(scoped.getItem("zl:reload-guard")).toBe("1");
     scoped.clear();
-    expect(scoped.getItem("zl:reload-guard")).toBe(null);
+    expect(scoped.getItem("zl:reload-guard")).toBe("1");
+    expect(scoped.getItem("__zl-name")).toBe("x");
+    expect(scoped.getItem("theme")).toBe(null);
   });
 });

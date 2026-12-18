@@ -558,7 +558,12 @@ export function applyNavGuard(
               RW_PRELUDE_DONE.add(w);
               pre = RW_PRELUDE;
             }
-            return orig.call(this, pre + rwChunk(args.join("")));
+            const body = rwChunk(args.join(""));
+            if (!pre) return orig.call(this, body);
+            /* a written doctype must stay first or the page lands in quirks */
+            const dt = /^\s*<!doctype[^>]*>/i.exec(body);
+            const at = dt ? dt[0].length : 0;
+            return orig.call(this, body.slice(0, at) + pre + body.slice(at));
           };
           proto.write = wrap(proto.write);
           if (typeof proto.writeln === "function") proto.writeln = wrap(proto.writeln);
@@ -727,18 +732,28 @@ export function applyNavGuard(
   }
 
   const D = w.document as Document | undefined;
-  if (D) safe(() => Object.defineProperty(D, "referrer", {
-    configurable: true,
-    get: () => {
-      try {
-        if (w.parent !== w) {
-          const pvo = (w.parent as unknown as AnyRecord).__zlVO;
-          if (typeof pvo === "string" && pvo) return pvo + "/";
-        }
-      } catch {  }
-      return "";
-    },
-  }));
+  /* #272: never shadow the realm getter. vloc owns referrer on
+     Document.prototype; only install a fallback when nothing owns it yet,
+     and fall back to the instance on realms without a Document binding. */
+  if (D) {
+    const dproto = Object.getPrototypeOf(D) as object | null;
+    const taken =
+      (dproto !== null && Object.prototype.hasOwnProperty.call(dproto, "referrer")) ||
+      Object.prototype.hasOwnProperty.call(D, "referrer");
+    if (!taken) {
+      const getReferrer = (): string => {
+        try {
+          if (w.parent !== w) {
+            const pvo = (w.parent as unknown as AnyRecord).__zlVO;
+            if (typeof pvo === "string" && pvo) return pvo + "/";
+          }
+        } catch {  }
+        return "";
+      };
+      const target = ((w.Document as { prototype?: object } | undefined)?.prototype ?? D) as object;
+      safe(() => Object.defineProperty(target, "referrer", { configurable: true, get: getReferrer }));
+    }
+  }
 
   const MO = w.MutationObserver as
     | (new (cb: (muts: Array<{ type: string; addedNodes: ArrayLike<AnyRecord> }>) => void) => {

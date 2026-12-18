@@ -83,6 +83,19 @@ const disp = (e: Event) => {
     fire(e);
   });
 };
+      let done = false;
+      /* terminal transition: state, exactly one close event, then the port goes */
+      const finish = (code: number, clean: boolean) => {
+        if (done) return;
+        done = true;
+        wsState = 3;
+        disp(new CloseEvent("close", { code, wasClean: clean }));
+        q = q.then(() => {
+          try {
+            ch.port1.close();
+          } catch {  }
+        });
+      };
       ch.port1.onmessage = (ev) => {
 
         const m = ev.data as {
@@ -113,25 +126,23 @@ const disp = (e: Event) => {
           if (typeof m.bytes === "number" && Number.isSafeInteger(m.bytes) && m.bytes >= 0)
             bufferedBytes = Math.max(0, bufferedBytes - m.bytes);
         } else if (m.ev === "error") {
-
-          wsState = 3;
+          /* the bridge reports a failed open without a close, so the page
+             still owes listeners an error and then a 1006 close */
+          if (done) return;
           disp(new Event("error"));
+          finish(1006, false);
         } else if (m.ev === "close") {
-          wsState = 3;
-          disp(new CloseEvent("close", { code: m.code, wasClean: m.clean }));
+          finish(m.code ?? 1006, m.clean === true);
         } else if ((m as { ok?: unknown }).ok === false) {
-
-          wsState = 3;
+          if (done) return;
           disp(new Event("error"));
-          disp(new CloseEvent("close", { code: 1006, wasClean: false }));
+          finish(1006, false);
         }
       };
       const ctl = swc();
       if (!ctl) {
-
-        wsState = 3;
         disp(new Event("error"));
-        disp(new CloseEvent("close", { code: 1006, wasClean: false }));
+        finish(1006, false);
       } else {
         ctl.postMessage(
           {

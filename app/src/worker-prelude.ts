@@ -139,18 +139,17 @@ export function installWorkerPrelude(route: string): void {
             const bw = engineOrigin + "/zl-bw/?c=" + encodeURIComponent(JSON.stringify({ s: site, b: workerUrl }));
 
             const pt = readBlob(bw);
+            /* the source frees its own blob URL once it runs: revoking here
+               would race the worker's first fetch */
+            const rev = "\n;try{URL.revokeObjectURL(self.location.href)}catch{}";
             const src =
-              pt !== null && pt.indexOf("__zlPreludeInit") >= 0
-                ? mod
-                  ? pt + "\n" + text + "\n;try{URL.revokeObjectURL(self.location.href)}catch{}"
-                  : pt + "\n" + text
+              (pt !== null && pt.indexOf("__zlPreludeInit") >= 0
+                ? pt + "\n" + text
                 : mod
-                  ? "import " + JSON.stringify(bw) + ";\n" + text +
-                    "\n;try{URL.revokeObjectURL(self.location.href)}catch{}"
-                  : "importScripts(" + JSON.stringify(bw) + ");\n" + text;
+                  ? "import " + JSON.stringify(bw) + ";\n" + text
+                  : "importScripts(" + JSON.stringify(bw) + ");\n" + text) + rev;
             const wu = G.URL!.createObjectURL(new G.Blob!([src], { type: "text/javascript" }));
             const wk = new OW(wu, o);
-            if (!mod) try { G.URL!.revokeObjectURL(wu); } catch {  }
             return wk;
           } catch {  }
         }

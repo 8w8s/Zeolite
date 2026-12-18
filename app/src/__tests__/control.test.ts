@@ -18,6 +18,11 @@ vi.mock("../ws-runtime", () => ({
     },
     closeAll: () => {},
   },
+  /* teardown sweeps the relay bridge too (#25) */
+  wsRelayBridge: {
+    open: () => {},
+    closeAll: () => {},
+  },
 }));
 
 const cacheClears = vi.hoisted(() => ({ count: 0 }));

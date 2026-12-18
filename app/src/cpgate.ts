@@ -39,6 +39,11 @@ export const PAGE_MESSAGES: ReadonlySet<string> = new Set([
      holds it to allowEnvProbe per client (four rows), so a page cannot
      flood the diagnostic ring. */
   "zl:envProbe",
+
+  /* #871/#25: the rail watcher runs in the proxied document, so the probe it
+     posts was being refused as host-only before it ever reached control.ts.
+     The handler still holds it to allowRailNote per client. */
+  "zl:railProbe",
 ]);
 
 export function senderIsProxiedPath(pathname: string, search?: string): boolean {

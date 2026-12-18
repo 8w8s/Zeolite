@@ -28,8 +28,8 @@ export function applyCookieStore(
   let onchg: ChangeHandler | null = null;
   const subs = new Set<ChangeHandler>();
   const waiting = new Map<number, (r: { items?: FacadeRecord[] }) => void>();
-  const ch = new MessageChannel();
-  ctl.postMessage({ type: 'zl:docCookie' }, [ch.port2]);
+  let armed = ctl;
+  let ch = new MessageChannel();
   const fire = (next: string): void => {
     const prev = cur;
     cur = next;
@@ -52,6 +52,8 @@ export function applyCookieStore(
     if (onchg) onchg(ev);
     for (const h of [...subs]) h(ev);
   };
+  /* the port dies with the worker, so re-arm before every send */
+  const wire = (): void => {
   ch.port1.onmessage = (ev) => {
     const d = ev.data as { cookie?: string; items?: FacadeRecord[]; rid?: number; ok?: boolean; error?: string };
     if (typeof d.cookie === "string") fire(d.cookie);
@@ -63,12 +65,26 @@ export function applyCookieStore(
       }
     }
   };
+  armed.postMessage({ type: "zl:docCookie" }, [ch.port2]);
+  };
+  wire();
 
   const send = (cs: Record<string, unknown>): Promise<{ ok?: boolean; error?: string; items?: FacadeRecord[] }> =>
     new Promise((res) => {
+      const now = swc();
+      if (now && now !== armed) {
+        armed = now;
+        ch = new MessageChannel();
+        wire();
+      }
       const rid = ++seq;
       waiting.set(rid, res);
-      ch.port1.postMessage({ cs: { ...cs, rid } });
+      try {
+        ch.port1.postMessage({ cs: { ...cs, rid } });
+      } catch {
+        waiting.delete(rid);
+        res({ ok: false, error: "cookie store port lost" });
+      }
     });
 
   const expectOk = (r: { ok?: boolean; error?: string }): void => {
