@@ -49,7 +49,7 @@ pub fn plan_engine(raw: &str, doc_url: &str) -> EnginePlan {
     };
     let mut plan = EnginePlan {
         self_origin: url.origin(),
-        page_scheme: url.scheme.clone(),
+        page_scheme: url.scheme,
         ..EnginePlan::default()
     };
     if raw.trim().is_empty()
