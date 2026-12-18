@@ -57,6 +57,10 @@ export function applyLazy(w: Record<string, unknown>): void {
         push("update", ev, 4);
         ask("update");
       }
+      if (m.type === "zl:erudaCtl" && !done.has("eruda")) {
+        push("eruda", ev, 4);
+        ask("eruda");
+      }
     });
   }
   if (typeof addEvt === "function") {

@@ -27,12 +27,12 @@ describe("location rewrite policy (#456)", () => {
     expect(ruleFor(rules, "https://www.creepjs.org/").literalRewrite).toBe("off");
 
     expect(ruleFor(rules, "https://x.com/").literalSplit).toBe("off");
-    expect(ruleFor(rules, "https://x.com/").evalShim).toBeUndefined();
-
-  expect(ruleFor(rules, "https://x.com/").locationOrigin).toBe("native");
-  expect(ruleFor(rules, "https://jf.x.com/").locationOrigin).toBe("native");
-  expect(ruleFor(rules, "https://x.com/").perfStack).toBe("off");
-  expect(ruleFor(rules, "https://x.com/").antiframeComputed).toBe("off");
+    expect(ruleFor(rules, "https://x.com/").evalShim).toBe("off");
+    expect(ruleFor(rules, "https://x.com/").evalRewrite).toBe("on");
+    expect(ruleFor(rules, "https://x.com/").locationOrigin).toBe("virtual");
+    expect(ruleFor(rules, "https://jf.x.com/").locationOrigin).toBe("virtual");
+    expect(ruleFor(rules, "https://x.com/").perfStack).toBe("on");
+    expect(ruleFor(rules, "https://x.com/").importMetaOrigin).toBe("virtual");
     expect(locationPolicy(ruleFor(rules, "https://play2048.co/"))).toEqual({ mode: "hybrid", maxBytes: 4 * 1024 * 1024 });
     expect(locationPolicy(ruleFor(rules, "https://www.play2048.co/game"))).toEqual({ mode: "hybrid", maxBytes: 4 * 1024 * 1024 });
     expect(locationPolicy(ruleFor(rules, "https://example.com/")).mode).toBe("legacy");

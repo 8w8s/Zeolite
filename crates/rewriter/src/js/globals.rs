@@ -182,7 +182,7 @@ pub(crate) fn rewrite_with_reason_frame(
     rewrite_with_reason_inner(js, cap, frame, sentinel, false)
 }
 
-fn rewrite_with_reason_inner(
+pub(crate) fn rewrite_with_reason_inner(
     js: &str,
     cap: usize,
     frame: bool,

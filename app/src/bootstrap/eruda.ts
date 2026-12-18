@@ -3,19 +3,8 @@
    page shim rewrites URL assignments in proxied documents). This shim
    runs the code in the page realm and inits eruda. Only messages from
    the controller are believed, same as findload. */
-export function applyEruda(w: Record<string, unknown>): void {
-  const nav = w.navigator as
-    | {
-        serviceWorker?: {
-          controller?: unknown;
-          addEventListener: (t: string, f: (ev: MessageEvent) => void) => void;
-        };
-      }
-    | undefined;
-  const sw = nav && nav.serviceWorker;
-  const ctl = (w as { __zlSwCtl?: unknown }).__zlSwCtl || (sw && sw.controller);
-  if (!sw || !ctl) return;
-  sw.addEventListener("message", (ev: MessageEvent) => {
+export function erudaHandler(w: Record<string, unknown>, ctl: unknown): (ev: MessageEvent) => void {
+  return (ev: MessageEvent) => {
     if (ev.source !== ctl) return;
     const m = ev.data as { type?: string; code?: string } | null;
     if (!m || m.type !== "zl:erudaCtl") return;
@@ -113,5 +102,15 @@ export function applyEruda(w: Record<string, unknown>): void {
     } catch {
       finish({ ok: false, error: "could not append eruda script" });
     }
-  });
+  };
+}
+
+export function applyEruda(w: Record<string, unknown>): void {
+  const nav = w.navigator as
+    | { serviceWorker?: { controller?: unknown; addEventListener: (t: string, f: (ev: MessageEvent) => void) => void } }
+    | undefined;
+  const sw = nav && nav.serviceWorker;
+  const ctl = (w as { __zlSwCtl?: unknown }).__zlSwCtl || (sw && sw.controller);
+  if (!sw || !ctl) return;
+  sw.addEventListener("message", erudaHandler(w, ctl));
 }

@@ -8,7 +8,6 @@ import { applyReemit, routeAnchor } from "./bootstrap/mint";
 import { applyNavGuard, navqToken } from "./bootstrap/navguard";
 import { applyFindLoad } from "./bootstrap/findload";
 import { applyPostMessage } from "./bootstrap/postmsg";
-import { applyEruda } from "./bootstrap/eruda";
 import { applyVirtualOrigin } from "./bootstrap/vorigin";
 import { applyVloc, applyAncLoc, installReloadGuard } from "./bootstrap/vloc";
 import { applyDocView } from "./bootstrap/docview";
@@ -48,7 +47,6 @@ runShim("url", applyUrlShim, w);
 runShim("findload", applyFindLoad, w);
 
 runShim("postmsg", applyPostMessage, w, ZL.rawFrame === "on");
-runShim("eruda", applyEruda, w);
 runShim("vorigin", applyVirtualOrigin, w);
 
 runShim("vloc", applyVloc, w, ZL.vpath, ZL.locationOrigin, ZL.queryRoutes === "on");
@@ -56,7 +54,7 @@ runShim("docview", applyDocView, w);
 runShim("ancloc", applyAncLoc, w);
 
 runShim("chrome", () => {
-  if (ZL.locationOrigin === "virtual") {
+  if (ZL.locationOrigin === "virtual" && ZL.rawFrame === "on") {
   const ch = (w as { chrome?: Record<string, unknown> }).chrome;
   if (ch && typeof ch === "object") {
     for (const k of [
