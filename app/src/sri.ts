@@ -119,8 +119,14 @@ export interface SriScanner {
 
 const TAG_HOLD_MAX = 64 * 1024;
 
+const ATTR_RE = new Map<string, RegExp>();
+
 function attrOf(tag: string, name: string): string | null {
-  const re = new RegExp("(?:^|\\s)" + name + '\\s*=\\s*("([^"]*)"|\'([^\']*)\'|([^\\s>]+))', "i");
+  let re = ATTR_RE.get(name);
+  if (!re) {
+    re = new RegExp("(?:^|\\s)" + name + '\\s*=\\s*("([^"]*)"|\'([^\']*)\'|([^\\s>]+))', "i");
+    ATTR_RE.set(name, re);
+  }
   const m = tag.match(re);
   if (!m) return null;
   if (m[2] !== undefined) return m[2];

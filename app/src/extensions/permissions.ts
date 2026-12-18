@@ -17,7 +17,7 @@ function isKnownPermission(p: string): boolean {
   return KNOWN_PERMISSIONS.has(p);
 }
 
-function looksLikeHostPattern(p: string): boolean {
+export function looksLikeHostPattern(p: string): boolean {
   return p === "<all_urls>" || p.includes("://") || p.startsWith("*.");
 }
 

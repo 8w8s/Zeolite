@@ -483,7 +483,7 @@ function looksLikeIp(host: string): boolean {
   return /^\d+\.\d+\.\d+\.\d+$/.test(host);
 }
 
-function domainMatch(host: string, domain: string): boolean {
+export function domainMatch(host: string, domain: string): boolean {
   return host === domain || (host.endsWith("." + domain) && !looksLikeIp(host));
 }
 
@@ -514,7 +514,7 @@ function defaultPath(uriPath: string): string {
   return last <= 0 ? "/" : uriPath.slice(0, last);
 }
 
-function pathMatch(reqPath: string, cookiePath: string): boolean {
+export function pathMatch(reqPath: string, cookiePath: string): boolean {
   if (cookiePath === "/" || reqPath === cookiePath) return true;
   return reqPath.startsWith(cookiePath) && (cookiePath.endsWith("/") || reqPath[cookiePath.length] === "/");
 }

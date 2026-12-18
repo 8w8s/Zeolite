@@ -2,7 +2,7 @@ import { DIAG } from "../diag";
 import { ZEOLITE_VERSION } from "../swstate";
 import type { PluginHooks, RequestCtx, ResponseCtx } from "../plugins";
 import { REGISTRY } from "../plugins/registry";
-import { installedRecords, type ModuleRecord } from "./registry";
+import { engineVersionTriple, installedRecords, type ModuleRecord } from "./registry";
 import { engineAccepts } from "./schema";
 import { SIGNER_KEYS, verifyWithKeys } from "./verify";
 
@@ -17,11 +17,6 @@ function warnOnce(kind: string, detail: string, category: "UNSUPPORTED" | "RUNTI
   if (warned.has(kind)) return;
   warned.add(kind);
   DIAG.emit({ category, cause: kind === "module-hook-failed" ? "failure" : "unsupported", severity: "warning", message: detail });
-}
-
-function engineVersionTriple(): [number, number, number] {
-  const m = /(\d+)\.(\d+)\.(\d+)/.exec(ZEOLITE_VERSION);
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [0, 0, 0];
 }
 
 function wrapHooks(record: ModuleRecord, inner: PluginHooks): PluginHooks {

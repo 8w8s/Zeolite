@@ -1,5 +1,6 @@
-import type {
-  ActionSpec,
+import {
+  isObj,
+  type ActionSpec,
   BackgroundSpec,
   ContentScriptSpec,
   DnrManifestSpec,
@@ -10,6 +11,7 @@ import type {
   SidebarActionSpec,
 } from "./types";
 import { MAX_NUMBER_OF_STATIC_RULESETS } from "./dnr";
+import { looksLikeHostPattern } from "./permissions";
 
 export interface ManifestDiagnostics {
   errors: string[];
@@ -21,10 +23,6 @@ export type ParsedExtension = Omit<
   ExtensionRecord,
   "id" | "state" | "enabled" | "installTime" | "lastError"
 >;
-
-function isObj(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 function strArr(v: unknown): string[] {
   if (!Array.isArray(v)) return [];
@@ -43,10 +41,6 @@ function iconMap(v: unknown): Record<string, string> {
     if (typeof val === "string") out[k] = val;
   }
   return out;
-}
-
-export function looksLikeHostPattern(p: string): boolean {
-  return p === "<all_urls>" || p.includes("://") || p.startsWith("*.");
 }
 
 const KNOWN_FIELDS = new Set([
