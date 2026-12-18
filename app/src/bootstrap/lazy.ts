@@ -56,14 +56,13 @@ export function applyLazy(w: Record<string, unknown>): void {
         }
         return;
       }
-      if (m.type === "zl:engineUpdate" && !done.has("update")) {
-        push("update", ev, 4);
-        ask("update");
-      }
-      if (m.type === "zl:erudaCtl" && !done.has("eruda")) {
-        push("eruda", ev, 4);
-        ask("eruda");
-      }
+      const route = (name: string) => {
+        if (done.has(name)) try { reg()?.[name]?.([ev]); } catch {}
+        else { push(name, ev, 4); ask(name); }
+      };
+      if (m.type === "zl:engineUpdate") route("update");
+      else if (m.type === "zl:erudaCtl") route("eruda");
+      else if (m.type === "zl:findLoad" || m.type === "zl:domInspectCtl") route("findload");
     });
   }
   if (typeof addEvt === "function") {

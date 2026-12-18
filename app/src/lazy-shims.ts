@@ -1,15 +1,14 @@
 import { erudaHandler } from "./bootstrap/eruda";
+import { findLoadHandler } from "./bootstrap/findload";
 import { pageErrHandler } from "./bootstrap/pageerr";
 import { updateNoticeHandler } from "./bootstrap/update";
 
 const w = window as unknown as Record<string, unknown>;
+let updH: ((ev: MessageEvent) => void) | null = null;
 
 w.__zlLazyShims = {
   update: (replay?: unknown[]): void => {
-    const nav = (w as { navigator?: { serviceWorker?: { addEventListener?: (t: string, f: (ev: MessageEvent) => void) => void } } }).navigator;
-    const ns = nav && nav.serviceWorker;
-    const h = updateNoticeHandler(w);
-    if (ns && typeof ns.addEventListener === "function") ns.addEventListener("message", h);
+    const h = (updH ??= updateNoticeHandler(w));
     for (const ev of replay ?? []) {
       try {
         h(ev as MessageEvent);
@@ -32,17 +31,23 @@ w.__zlLazyShims = {
     }
   },
   eruda: (replay?: unknown[]): void => {
-    const nav = (w as { navigator?: { serviceWorker?: { controller?: unknown; addEventListener?: (t: string, f: (ev: MessageEvent) => void) => void } } }).navigator;
+    const nav = (w as { navigator?: { serviceWorker?: { controller?: unknown } } }).navigator;
     const ns = nav && nav.serviceWorker;
     const ctl = (w as { __zlSwCtl?: unknown }).__zlSwCtl || (ns && ns.controller);
-    if (!ns || !ctl) return;
+    if (!ctl) return;
     const h = erudaHandler(w, ctl);
-    if (typeof ns.addEventListener === "function") ns.addEventListener("message", h);
     for (const ev of replay ?? []) {
       try {
         h(ev as MessageEvent);
       } catch {
       }
+    }
+  },
+  findload: (replay?: unknown[]): void => {
+    const sw = (w.navigator as { serviceWorker?: { controller?: unknown } } | undefined)?.serviceWorker ?? {};
+    const h = findLoadHandler(w, sw);
+    for (const ev of replay ?? []) {
+      try { h(ev as MessageEvent); } catch {}
     }
   },
 };

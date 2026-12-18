@@ -91,4 +91,18 @@ describe("native presentation", () => {
       unrewriteSource('function x(o,k){return o[__zlP((k))]&&o[Symbol.for("__zlEval")](__zlRG(k))}'),
     ).toBe("function x(o,k){return o[k]&&o.eval(k)}");
   });
+
+  it("preserves Worker and SharedWorker constructor names", () => {
+    class Worker { constructor(public u: string) {} }
+    class SharedWorker { constructor(public u: string) {} }
+    const w: any = { Worker, SharedWorker };
+    snapshotSurface(w);
+    w.Worker = class X { constructor(public u: string) {} };
+    w.SharedWorker = class Y { constructor(public u: string) {} };
+    presentSurface(w);
+    expect(w.Worker.name).toBe("Worker");
+    expect(w.SharedWorker.name).toBe("SharedWorker");
+    expect(isNative(w.Worker)).toBe(true);
+    expect(isNative(w.SharedWorker)).toBe(true);
+  });
 });

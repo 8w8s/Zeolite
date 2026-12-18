@@ -109,6 +109,22 @@ describe("applyStorage scoped shims (#262 #263 #264)", () => {
     expect(cmpCalls).toEqual([[2, 10]]);
   });
 
+  it("omits the second argument on 1-arg indexedDB.open(name)", () => {
+    const w: Record<string, unknown> = {};
+    const calls: unknown[][] = [];
+    w.localStorage = fakeStorage();
+    w.sessionStorage = fakeStorage();
+    w.indexedDB = {
+      open(...args: unknown[]) { calls.push(args); return {} as IDBOpenDBRequest; },
+      deleteDatabase: () => ({} as IDBOpenDBRequest),
+    };
+    applyStorage(w, "p2");
+    const idb = w.indexedDB as Record<string, (...a: unknown[]) => unknown>;
+    idb.open("tweb");
+    idb.open("tweb", 5);
+    expect(calls).toEqual([["p2tweb"], ["p2tweb", 5]]);
+  });
+
   it("match with an explicit cacheName only searches that site cache (#264)", async () => {
     const w: Record<string, unknown> = {};
     w.localStorage = fakeStorage();
