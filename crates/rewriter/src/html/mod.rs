@@ -287,11 +287,12 @@ impl Rewriter {
 
     fn location_body(&self, js: &str) -> String {
         let (out, reason) = if self.cfg.rewrite_globals {
-            crate::js::globals::rewrite_with_reason_frame(
+            crate::js::globals::rewrite_with_reason_inner(
                 js,
                 self.cfg.location_max_bytes,
                 self.cfg.frame_globals,
                 false,
+                self.eval_rewrite,
             )
         } else {
             (js.to_owned(), "disabled")

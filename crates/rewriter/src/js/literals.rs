@@ -136,7 +136,11 @@ fn rewrite_literals(
                         None => out.push_str(&rewrite_quoted_body(inner, enc)),
                     }
                     out.push(q);
-                } else if !dyn_tmpl && unesc.is_none() && looks_like_rel_asset(inner) {
+                } else if !dyn_tmpl
+                    && unesc.is_none()
+                    && looks_like_rel_asset(inner)
+                    && !resolved_against_import_meta(&js[i + 1 + close + 1..])
+                {
                     out.push(q);
                     out.push_str(&enc(inner.trim()));
                     out.push(q);
@@ -405,6 +409,26 @@ fn is_origin_only_url(s: &str) -> bool {
     }
     let tail = &rest[authority.len()..];
     tail.is_empty() || tail == "/"
+}
+
+// `f("./x.js", import.meta.url)` or `f("./x.js", "https://...")`: the page
+// resolves the literal itself against an explicit base URL (also after a
+// cache-hit re-rewrite where import.meta.url was already expanded to a string),
+// so routing it again double-wraps it.
+fn resolved_against_import_meta(rest: &str) -> bool {
+    let r = rest.trim_start();
+    let Some(r) = r.strip_prefix(',') else {
+        return false;
+    };
+    let arg = r.trim_start();
+    if arg.starts_with("import.meta.url") {
+        return true;
+    }
+    let Some(q) = arg.as_bytes().first().copied() else {
+        return false;
+    };
+    matches!(q, b'"' | b'\'' | b'`')
+        && (arg[1..].starts_with("http://") || arg[1..].starts_with("https://"))
 }
 
 fn looks_like_rel_asset(s: &str) -> bool {
@@ -851,6 +875,17 @@ mod tests {
         assert!(out.contains(r#""[../nodes/0.A.js]""#), "{}", out);
         assert!(out.contains(r#""[./a.css]""#), "{}", out);
         assert!(out.contains(r#""[../b/x.mjs]""#), "{}", out);
+    }
+
+    #[test]
+    fn rel_asset_resolved_by_import_meta_stays_verbatim() {
+        // reddit SML loader: a routed literal lands in /js/concat?chunks= and 500s
+        let js = "SML.di(`./DgD.js`,import.meta.url,`DgD`);SML.di(`./Cache.js`,\"http://127.0.0.1:8080/js/concat\");new URL('./w.js', import.meta.url);f('./a.js')";
+        let out = rewrite_script(js, &|u| format!("[{}]", u));
+        assert!(out.contains("`./DgD.js`"), "{}", out);
+        assert!(out.contains("`./Cache.js`"), "{}", out);
+        assert!(out.contains("'./w.js'"), "{}", out);
+        assert!(out.contains("'[./a.js]'"), "{}", out);
     }
 
     #[test]

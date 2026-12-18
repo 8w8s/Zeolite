@@ -16,11 +16,15 @@ site "accounts.google.com" {
 
 site "x.com" {
   js-literal-split "off"
-  // virtual arms split the identity surface; report one native host
-  location-origin "native"
-  perf-stack "off"
-  // pane is honestly framed; report the real frame state
-  antiframe-computed "off"
+  // Castle device token and GSI read the page origin; since #893 every
+  // Location read is virtual, so report x.com instead of the engine host
+  location-origin "virtual"
+  eval-shim "off"
+  eval-shim-renamer "on"
+  eval-shim-proxy "off"
+  eval-rewrite "on"
+  import-meta-origin "virtual"
+  perf-stack "on"
   inject "/hooks/x-passkey.js"
 }
 
