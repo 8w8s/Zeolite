@@ -49,7 +49,7 @@ import {
   recordJsServeOutcome,
   recordServeFailure,
 } from "../adaptive-evidence";
-import { setAdaptiveTransit } from "../swstate";
+import { ZEOLITE_VERSION, setAdaptiveTransit } from "../swstate";
 
 describe("planJsServeOutcome (#487 phase 2)", () => {
   it("proves a body unchanged only when every pass ran and each was a no-op", () => {
@@ -107,6 +107,19 @@ describe("adaptive evidence store (#487 phase 3)", () => {
     expect(snap.origins).toBe(512);
     expect(snap.dropped).toBe(1);
     expect(snap.entries.find((e) => e.origin === "o0.example")).toBeUndefined();
+  });
+
+  it("keeps a hot origin when the cap has to drop one", () => {
+    const same = { specifierChanged: true, literalChanged: false, literalSkipped: false };
+    for (let i = 0; i < 512; i++) recordJsServeOutcome("https://o" + i + ".example/x.js", same);
+    for (let i = 0; i < 5; i++) recordJsServeOutcome("https://o0.example/x.js", same);
+    recordJsServeOutcome("https://late.example/x.js", same);
+    const snap = adaptiveEvidenceSnapshot();
+    expect(snap.origins).toBe(512);
+    expect(snap.dropped).toBe(1);
+    expect(snap.entries.find((e) => e.origin === "o0.example")!.observed).toBe(6);
+    expect(snap.entries.find((e) => e.origin === "o1.example")).toBeUndefined();
+    expect(snap.entries.find((e) => e.origin === "late.example")).toBeDefined();
   });
 
   it("TTL-stale evidence is pruned and never demotes", () => {
@@ -319,6 +332,13 @@ describe("failure-source classification and version invalidation (#539)", () => 
     adaptiveEvidenceReset();
     expect(adaptiveEvidenceSnapshot().origins).toBe(0);
     expect(literalPassDemotion("https://r.example/a.js")).toBe(false);
+  });
+
+  it("teardown reset also drops the test version override", () => {
+    adaptiveEvidenceVersionForTests("9.9.9");
+    recordBodyPassFailure("https://r2.example/a.js", "t0");
+    adaptiveEvidenceReset();
+    expect(adaptiveEvidenceSnapshot().version).toBe(ZEOLITE_VERSION);
   });
 });
 

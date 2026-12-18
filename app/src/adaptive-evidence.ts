@@ -75,7 +75,13 @@ function entry(origin: string): AdaptiveOriginEvidence {
   versionGate();
   let e = evidence.get(origin);
   const now = Date.now();
-  if (!e) {
+  if (e) {
+    /* recency refresh: the cap evicts the front of the map, so a hit has to
+       move the entry to the back or the coldest origin outlives the hottest
+       one (a site served every page load used to lose to one seen once) */
+    evidence.delete(origin);
+    evidence.set(origin, e);
+  } else {
     if (evidence.size >= MAX_ORIGINS) {
       const oldest = evidence.keys().next().value;
       if (oldest !== undefined) {
@@ -188,4 +194,5 @@ export function adaptiveEvidenceReset(): void {
   dropped = 0;
   versionResets = 0;
   stampedVersion = null;
+  versionSource = () => ZEOLITE_VERSION;
 }
