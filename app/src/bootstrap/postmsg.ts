@@ -8,8 +8,12 @@ type AnyRecord = Record<string, any>;
 function hookSubcontext(parent: AnyRecord, child: AnyRecord): void {
   try {
     if ("__zlP" in child || typeof child.location?.href !== "string") return;
-    if (typeof parent.__zlVO === "string" && !("__zlVO" in child)) {
-      Object.defineProperty(child, "__zlVO", { value: parent.__zlVO, configurable: true, enumerable: false });
+    if (!("__zlVO" in child)) {
+      Object.defineProperty(child, "__zlVO", {
+        get: () => parent.__zlVO,
+        configurable: true,
+        enumerable: false,
+      });
     }
     if (!("__zl" in child)) applyVloc(child);
     applyLocMap(child);

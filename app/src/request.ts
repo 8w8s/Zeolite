@@ -219,6 +219,15 @@ export function withBodyStallDeadline(
   return out;
 }
 
+function teeKeepRawHeaders(resp: Response, body: BodyInit | null): Response {
+  const out = new Response(body, { status: resp.status, statusText: resp.statusText, headers: resp.headers });
+  const raw = (resp as Response & { rawHeaders?: Array<[string, string]> }).rawHeaders;
+  if (Array.isArray(raw)) {
+    (out as Response & { rawHeaders?: Array<[string, string]> }).rawHeaders = raw;
+  }
+  return out;
+}
+
 const MIDBODY_RETRY_BACKOFF_MS = 500;
 const MIDBODY_RETRY_JITTER_MS = 500;
 
@@ -2489,6 +2498,40 @@ function prefetchSinkFor(e: FetchEvent, initiator?: string): PrefetchSink {
   }));
 }
 
+const HOT_ENGINE_ASSET_RE = /(?:^|\/zlsw)\/(?:evalrw\.js|rewriter_wasm\.js|rewriter_wasm_bg\.wasm)$/;
+const hotEngineAssets = new Map<string, Promise<{ buf: ArrayBuffer; ct: string } | null>>();
+
+function fetchEngineAsset(req: Request, pathname: string): Promise<Response> {
+  if (req.method !== "GET" || !HOT_ENGINE_ASSET_RE.test(pathname)) return fetch(req);
+  let p = hotEngineAssets.get(pathname);
+  if (!p) {
+    p = fetch(req)
+      .then(async (r) => {
+        if (!r.ok) {
+          hotEngineAssets.delete(pathname);
+          return null;
+        }
+        return {
+          buf: await r.arrayBuffer(),
+          ct: r.headers.get("content-type") || (pathname.endsWith(".wasm") ? "application/wasm" : "text/javascript"),
+        };
+      })
+      .catch(() => {
+        hotEngineAssets.delete(pathname);
+        return null;
+      });
+    hotEngineAssets.set(pathname, p);
+  }
+  return p.then((hit) =>
+    hit
+      ? new Response(hit.buf.slice(0), {
+          status: 200,
+          headers: { "content-type": hit.ct, "cache-control": "public, max-age=3600" },
+        })
+      : fetch(req),
+  );
+}
+
 export function handleFetch(e: FetchEvent): void {
   const url = new URL(e.request.url);
 
@@ -3389,7 +3432,7 @@ export function handleFetch(e: FetchEvent): void {
           url: dest0,
         });
       } else {
-        if (isEngineAsset(url.pathname)) return fetch(e.request); // engine asset: passthrough
+        if (isEngineAsset(url.pathname)) return fetchEngineAsset(e.request, url.pathname);
 
         if (
           navHandlesEnabled() &&
@@ -5487,7 +5530,7 @@ export function handleFetch(e: FetchEvent): void {
               if (/batchexecute/i.test(target) && resp.body && !resp.bodyUsed) {
                 try {
                   const [serveBranch, diagBranch] = resp.body.tee();
-                  resp = new Response(serveBranch, { status: resp.status, statusText: resp.statusText, headers: resp.headers });
+                  resp = teeKeepRawHeaders(resp, serveBranch);
                   const statusForDiag = resp.status;
                   void new Response(diagBranch).text().then((t: string) => {
                     const marks = ['"er"', '"error"', 'SignInError'].filter((m) => t.includes(m));
@@ -5550,7 +5593,7 @@ export function handleFetch(e: FetchEvent): void {
           if (resp.status >= 400 && resp.body) {
             try {
               const [pageBranch, diagBranch] = resp.body.tee();
-              resp = new Response(pageBranch, { status: resp.status, statusText: resp.statusText, headers: resp.headers });
+              resp = teeKeepRawHeaders(resp, pageBranch);
               const statusForDiag = resp.status;
               void captureErrorBodyPrefix(diagBranch).then((prefix) => {
                 if (!prefix) return;
@@ -5572,7 +5615,7 @@ export function handleFetch(e: FetchEvent): void {
             try {
               const sniffStatus = resp.status;
               const [pageBranch, diagBranch] = resp.body.tee();
-              resp = new Response(pageBranch, { status: sniffStatus, statusText: resp.statusText, headers: resp.headers });
+              resp = teeKeepRawHeaders(resp, pageBranch);
               void captureErrorBodyPrefix(diagBranch).then((prefix) => {
                 const refusals = parseWrbRefusals(prefix);
                 if (!refusals.length) return;

@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { navLoopResetForTests } from "../navloop";
 import { acceptEncodingValue } from "../transport-body";
+import { cookieHeaderFor, cookiesResetForTests, setJarProfile } from "../cookies";
 
 beforeEach(() => {
   navLoopResetForTests();
@@ -1406,6 +1407,31 @@ describe("challenge signal logging (#843)", () => {
       expect(rows.some((r) => r.severity === "warning" && /flags/.test(String(r.message)))).toBe(true);
     });
     spy.mockRestore();
+  });
+
+  it("preserves rawHeaders Set-Cookie on batchexecute responses across body.tee()", async () => {
+    cookiesResetForTests();
+    setJarProfile("default");
+    const upstream = new Response(')]}\'\n[["wrb.fr","B4hajb","[]"]]', {
+      headers: { "content-type": "application/json; charset=utf-8" },
+    });
+    (upstream as Response & { rawHeaders?: Array<[string, string]> }).rawHeaders = [
+      ["content-type", "application/json; charset=utf-8"],
+      ["set-cookie", "SID=sid-ok; Domain=.google.com; Path=/; Secure; HttpOnly"],
+      ["set-cookie", "__Host-1PLSID=lsid-ok; Path=/; Secure; HttpOnly"],
+    ];
+    transportMock.queue = [upstream];
+    const { ev, armed } = mkFetch(
+      "https://accounts.google.com/v3/signin/_/AccountsSignInUi/data/batchexecute?rpcids=B4hajb",
+      "sig-tee-ck",
+    );
+    handleFetch(ev);
+    const served = await armed[0]!;
+    expect(served.status).toBe(200);
+    expect(await served.text()).toContain("B4hajb");
+    const ck = cookieHeaderFor("https://accounts.google.com/CheckCookie?continue=https://www.google.com/");
+    expect(ck).toContain("SID=sid-ok");
+    expect(ck).toContain("__Host-1PLSID=lsid-ok");
   });
 
   it("names a BotGuard collector load so its absence is visible", async () => {
