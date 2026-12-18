@@ -123,7 +123,7 @@ let wasmCore: CookiesWasmCore | null = null;
 const jarChains = new Map<string, Promise<unknown>>();
 const JAR_CHAIN_GLOBAL = "\u0000jar";
 
-function onJarChain<T>(key: string, fn: () => T): T {
+export function onJarChain<T>(key: string, fn: () => T): T {
   const prev = jarChains.get(key) ?? Promise.resolve();
   let out!: T;
   let err: unknown;
@@ -134,9 +134,9 @@ function onJarChain<T>(key: string, fn: () => T): T {
     threw = true;
     err = e;
   }
-  jarChains.set(key, prev.then(() => undefined, () => undefined).then(() => {
-    if (threw) throw err;
-  }));
+  /* a sync throw already reached the caller; the stored chain must stay
+     settled or every later batch on this key inherits a rejection */
+  jarChains.set(key, prev.then(() => undefined, () => undefined));
   if (threw) throw err;
   return out;
 }

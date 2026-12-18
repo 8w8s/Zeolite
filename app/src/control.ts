@@ -841,8 +841,9 @@ export async function dispatchCore(msg: ControlMessage, ctx: CoreCtx): Promise<v
           ? sourceId
           : undefined;
 
+      // the recovered body and the fragment travel with the navset target
       const ns = msg.nav === true && queryRoutesEnabled()
-        ? buildNavSetUrl(msg.dest, undefined, mintRoot)
+        ? buildNavSetUrl(body + tail, undefined, mintRoot)
         : null;
 
       const route = ns !== null ? ns.url : encodeDest(body) + tail;
@@ -1122,7 +1123,10 @@ case "zl:tracing":
          because the export formatter writes message and url only, and this is
          the only place a starved (or invisibly rendered) secondary column is
          visible at all (#871). */
-      if (!sourceClientId || !allowRailNote(sourceClientId)) break;
+      if (!sourceClientId || !allowRailNote(sourceClientId)) {
+        reply({ ok: false, error: "rail probe refused" });
+        break;
+      }
       const rp = msg as {
         act?: unknown; key?: unknown; tries?: unknown; items?: unknown;
         visible?: unknown; height?: unknown; secondary?: unknown; flexy?: unknown;
@@ -1146,6 +1150,9 @@ case "zl:tracing":
           " tries=" + num(rp.tries) +
           (why ? " why=" + why : ""),
       });
+      /* the pane holds its MessageChannel open until a reply lands or the
+         timeout fires, so every probe answers, even the recorded ones */
+      reply({ ok: true });
       break;
     }
     case "zl:envProbe": {
@@ -1549,8 +1556,10 @@ case "zl:tracing":
     case "zl:teardown":
       e.waitUntil(
         (async () => {
-          // Close every bridged WebSocket first: no dangling streams.
+          // Close every bridged WebSocket first: no dangling streams. The
+          // relay bridge owns its own sockets, so it needs the same sweep.
           wsBridge.closeAll();
+          wsRelayBridge.closeAll();
           // 1.4 Boride: cookies do not survive an engine switch.
           jarClear();
           // learned transit evidence does not survive teardown.
