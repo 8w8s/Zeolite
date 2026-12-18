@@ -55,5 +55,37 @@ describe("fetch(new Request(...)) goes through the mint (#268)", () => {
     await f("https://target.example/other");
     expect(seen[0].url).toBe("/j/minted");
   });
+
+  it("preserves method and body on a same-origin relative Request from a /j/ route", async () => {
+    const seen: Array<{ url: string; method: string; body: string }> = [];
+    const w: Record<string, unknown> = {
+      location: {
+        href: "https://engine.example/j/tok123/app",
+        origin: "https://engine.example",
+        pathname: "/j/tok123/app",
+      },
+      fetch: async (input: unknown) => {
+        const r = input as Request;
+        seen.push({
+          url: r instanceof Request ? r.url : String(input),
+          method: r instanceof Request ? r.method : "GET",
+          body: r instanceof Request ? await r.text() : "",
+        });
+        return new Response("ok");
+      },
+    };
+    applyReemit(w, "/j/tok123/app");
+    const f = w.fetch as typeof fetch;
+    await f(
+      new Request("https://engine.example/_/BardChatUi/data/batchexecute?rpcids=ESY5D", {
+        method: "POST",
+        body: "f.req=1",
+      }),
+    );
+    expect(seen).toHaveLength(1);
+    expect(seen[0].url).toContain("/__zl_prel__/");
+    expect(seen[0].method).toBe("POST");
+    expect(seen[0].body).toBe("f.req=1");
+  });
 });
 
