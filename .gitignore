@@ -1,5 +1,5 @@
 /target
-app/node_modules/
+app/node_modules
 app/dist/
 app/src/rewriter_wasm/
 app/src/wisp_wasm/
