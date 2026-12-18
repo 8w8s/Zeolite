@@ -1046,12 +1046,20 @@ function cookieAttrBits(header: string): string {
   );
 }
 
-function logSetCookie(url: string, header: string, r: SetCookieResult, via: string): void {
-  const word = r.rejected ? "rejected:" + r.rejected : r.deleted ? "deleted" : r.stored ? "stored" : "noop";
-  DIAG.emit({ category: "COOKIE", severity: "info", cause: "proxy", message: "set-cookie " + r.name + " " + cookieAttrBits(header) + " -> " + word + " " + via, url });
+export function signInDiagHost(u: string): boolean {
+  try {
+    return /(^|\.)(google|youtube|googleusercontent|gstatic|ggpht|googleapis)\.com$/.test(new URL(u).hostname);
+  } catch {
+    return false;
+  }
 }
 
-export function applySetCookie(responseUrl: string, headers: Headers, clientId?: string): SetCookieResult[] {
+function logSetCookie(url: string, header: string, r: SetCookieResult, via: string, traceId?: string, clientId?: string): void {
+  const word = r.rejected ? "rejected:" + r.rejected : r.deleted ? "deleted" : r.stored ? "stored" : "noop";
+  DIAG.emit({ traceId, clientId, category: "COOKIE", severity: signInDiagHost(url) ? "warning" : "info", cause: "proxy", message: "set-cookie " + r.name + " " + cookieAttrBits(header) + " -> " + word + " " + via, url });
+}
+
+export function applySetCookie(responseUrl: string, headers: Headers, clientId?: string, traceId?: string): SetCookieResult[] {
 
   const rawSetCookies = (headers as Headers & { rawSetCookies?: string[] }).rawSetCookies;
   const getSetCookie = (headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
@@ -1069,7 +1077,7 @@ export function applySetCookie(responseUrl: string, headers: Headers, clientId?:
   })();
   return onJarChain(originKey, () => {
     const out = list.map((h) => admitCookie(responseUrl, h, false, namespaceForClient(clientId)));
-    for (let i = 0; i < list.length; i++) logSetCookie(responseUrl, list[i], out[i], "net");
+    for (let i = 0; i < list.length; i++) logSetCookie(responseUrl, list[i], out[i], "net", traceId, clientId);
     return out;
   });
 }
@@ -1232,7 +1240,7 @@ function normalizeEngineScopedDomain(pageUrl: string, cookie: string): string {
   return cookie.replace(/;\s*domain=[^\s;]+/i, "");
 }
 
-export function documentCookieWrite(pageUrl: string, cookie: string, clientId?: string): SetCookieResult {
+export function documentCookieWrite(pageUrl: string, cookie: string, clientId?: string, traceId?: string): SetCookieResult {
 
   if (namespaceForClient(clientId) === UNBOUND_GLOBAL_NAMESPACE) {
     const pair = cookie.replace(/;\s*httponly\b/gi, "").split(";")[0].trim();
@@ -1249,7 +1257,7 @@ export function documentCookieWrite(pageUrl: string, cookie: string, clientId?: 
   return onJarChain(pageOriginKey, () => {
     const h = normalizeEngineScopedDomain(pageUrl, cookie).replace(/;\s*httponly\b/gi, "");
     const r = admitCookie(pageUrl, h, true, namespaceForClient(clientId));
-    logSetCookie(pageUrl, h, r, "doc");
+    logSetCookie(pageUrl, h, r, "doc", traceId, clientId);
     return r;
   });
 }
