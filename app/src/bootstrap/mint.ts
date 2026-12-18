@@ -186,7 +186,7 @@ export function applyReemit(
 
         const rel = isAsync ? relRoute(s) : null;
         const result = rel
-          ? OOpen.call(this, a[0], rel, a[2], a[3], a[4])
+          ? OOpen.apply(this, [a[0], rel, ...a.slice(2)])
           : OOpen.apply(this, a);
         return result;
       }

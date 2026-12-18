@@ -140,6 +140,7 @@ fn rewrite_literals(
                     && unesc.is_none()
                     && looks_like_rel_asset(inner)
                     && !resolved_against_import_meta(&js[i + 1 + close + 1..])
+                    && !is_object_key(&js[i + 1 + close + 1..])
                 {
                     out.push(q);
                     out.push_str(&enc(inner.trim()));
@@ -437,6 +438,12 @@ fn resolved_against_import_meta(rest: &str) -> bool {
     };
     matches!(q, b'"' | b'\'' | b'`')
         && (arg[1..].starts_with("http://") || arg[1..].starts_with("https://"))
+}
+
+// `{"./mod_bg.js": imports}`: object property key (e.g. WebAssembly import
+// maps like Discord's libdiscore_wasm_bg.js), not a URL to fetch.
+fn is_object_key(rest: &str) -> bool {
+    rest.trim_start().starts_with(':')
 }
 
 fn looks_like_rel_asset(s: &str) -> bool {
@@ -902,6 +909,14 @@ mod tests {
         assert!(out.contains("`./Cache.js`"), "{}", out);
         assert!(out.contains("'./w.js'"), "{}", out);
         assert!(out.contains("'[./a.js]'"), "{}", out);
+    }
+
+    #[test]
+    fn rel_asset_object_keys_stay_verbatim() {
+        let js = r#"WebAssembly.instantiate(b,{"./libdiscore_wasm_bg.js":e});f("./a.js");"#;
+        let out = rewrite_script(js, &|u| format!("[{}]", u));
+        assert!(out.contains(r#""./libdiscore_wasm_bg.js":"#), "{}", out);
+        assert!(out.contains(r#""[./a.js]""#), "{}", out);
     }
 
     #[test]
