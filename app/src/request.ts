@@ -66,7 +66,7 @@ import {
 } from "./vctx";
 import { homeAnchorDest, homeReferer } from "./homeanchor";
 import { assetBaseCount, isFlagSurgeryPath, isRecoverableAssetDest, isRecoverableAssetPath, recordAssetBase, recoverFlatAsset, recordScriptUrl, recoverFlagSurgeryScript, type FlatFetch } from "./assetbases";
-import { anySessionProfileActive, applySetCookie, cookieHeaderFor, flushJarPersist, inheritJarClient, isPassChallenge, jarClientHasRoot, jarHeaders, jarProfilesReady, jarProfileState, markJarClientUnbound, pruneJarClients, type CookieRequestContext } from "./cookies";
+import { anySessionProfileActive, applySetCookie, cookieHeaderFor, flushJarPersist, inheritJarClient, isPassChallenge, jarClientHasRoot, jarHeaders, jarProfilesReady, jarProfileState, markJarClientUnbound, pruneJarClients, signInDiagHost, type CookieRequestContext } from "./cookies";
 
 import { bodyCaptureEnabled, coiEnabled, destUpgraded, getFpProfile, getFpWorkerScript, httpExemptAdd, httpExemptHas, isHttpsUpgrade, navHandlesEnabled, adaptiveTransitEnabled, pushDocCookieView, queryRoutesEnabled, reloadBypassArmed, recordRealmOrigin, getTopSite, setAdaptiveTransit, setCoi, setHttpsUpgrade, setNavHandles, setQueryRoutes, setReloadBypass, setRouteKey, siteDisabled, replayBodyCapBytes, siteProfileFor, spoolUploadsEnabled, setStrictOpacity, strictOpacityEnabled, VCTX, armVctxPending, awaitVctxPending, settleVctxPending, VCTX_PENDING_BUDGET_MS, ZEOLITE_BASE_VERSION, ZEOLITE_VERSION } from "./swstate";
 import { newSriRegistry, SRI_VERIFY_BYTE_CAP, sriBlockedResponse, sriClearClient, sriExpectation, sriNote, sriVerifyBytes } from "./sri";
@@ -1449,7 +1449,7 @@ guestWireFetch(async (r) => {
 
   const jh = jarHeaders(resp);
   const setCookies = setCookiesOf(jh);
-  for (const c of setCookies) applySetCookie(r.url, new Headers([["set-cookie", c]]));
+  for (const c of setCookies) applySetCookie(r.url, new Headers([["set-cookie", c]]), undefined, traceId);
   const outHeaders: Record<string, string> = {};
   resp.headers.forEach((v, k) => {
     if (k !== "set-cookie" && k !== "set-cookie2") outHeaders[k] = v;
@@ -1550,7 +1550,7 @@ async function cacheRefreshFetch(
     }
     const resp = await upstreamFetch(dest, { method: "GET", headers, signal: req.signal }, policy, rtype, traceId);
     if (eligible(dest)) {
-      const admitted = applySetCookie(dest, jarHeaders(resp), context.clientId);
+      const admitted = applySetCookie(dest, jarHeaders(resp), context.clientId, traceId);
       if (admitted.some(r => r.stored || r.deleted)) {
         void pushDocCookieView(context.clientId ?? "");
         await flushJarPersist();
@@ -5229,7 +5229,7 @@ export function handleFetch(e: FetchEvent): void {
 
           for (let hops = 0; REDIRECT_STATUSES.has(resp.status) && hops < MAX_REDIRECT_HOPS; hops++) {
 
-            const hopAdmitted = credsEligible(hopUrl) ? applySetCookie(hopUrl, jarHeaders(resp), cookieClientId) : [];
+            const hopAdmitted = credsEligible(hopUrl) ? applySetCookie(hopUrl, jarHeaders(resp), cookieClientId, traceId) : [];
             if (hopAdmitted.some((r) => r.stored || r.deleted)) {
               void pushDocCookieView(e.clientId);
 
@@ -5660,7 +5660,7 @@ export function handleFetch(e: FetchEvent): void {
             }
           }
 
-          const admitted = credsEligible(finalDest ?? hopUrl) ? applySetCookie(finalDest ?? hopUrl, jarHeaders(resp), cookieClientId) : [];
+          const admitted = credsEligible(finalDest ?? hopUrl) ? applySetCookie(finalDest ?? hopUrl, jarHeaders(resp), cookieClientId, traceId) : [];
 
           if (admitted.some((r) => r.stored || r.deleted)) {
             void pushDocCookieView(e.clientId);
@@ -6288,6 +6288,9 @@ export function handleFetch(e: FetchEvent): void {
 
             e.request.mode === "navigate" ? { url: url.href, clientId: e.clientId } : undefined,
           );
+          if (e.request.mode === "navigate" && signInDiagHost(target)) {
+            DIAG.emit({ traceId, requestId: traceId, category: "NAVIGATION", severity: "warning", cause: "proxy", stage: "RESPONSE_RECEIVED", message: "doc nav served status=" + resp.status + " ms=" + (Date.now() - t0) + " transport=" + decision.mode, url: target });
+          }
           if (dl) return dl;
           return new Response(resp.body, { status: resp.status, headers: outHeaders });
         } catch (err) {

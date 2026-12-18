@@ -1,5 +1,5 @@
 import { VCTX_CAP, type VirtualContext } from "./vctx";
-import { documentCookieRead } from "./cookies";
+import { documentCookieRead, signInDiagHost } from "./cookies";
 import { DIAG } from "./diag";
 import {
   engineBindingError,
@@ -470,7 +470,7 @@ export function pushDocCookieView(clientId: string): void {
       host = "?";
     }
     const names = view ? view.split("; ").map((p) => p.slice(0, p.indexOf("="))).join(",") : "-";
-    DIAG.emit({ category: "COOKIE", severity: "info", cause: "proxy", message: "doc-cookie view host=" + host + " names=" + names, url: top.page });
+    DIAG.emit({ clientId, category: "COOKIE", severity: signInDiagHost(top.page) ? "warning" : "info", cause: "proxy", message: "doc-cookie view host=" + host + " names=" + names, url: top.page });
   }
   for (let i = list.length - 1; i >= 0; i--) {
     try {
