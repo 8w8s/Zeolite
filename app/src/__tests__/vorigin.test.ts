@@ -65,6 +65,19 @@ describe("applyVirtualOrigin (#130)", () => {
     expect(Object.keys(w)).not.toContain("__zlVO"); // non-enumerable
   });
 
+  it("seeds __zlVO synchronously for /_/bscframe from parent and clears if SW answers null", async () => {
+    const { w } = fakeWindow();
+    (w.location as Record<string, unknown>).pathname = "/_/bscframe";
+    w.parent = { __zlVO: "https://accounts.google.com" };
+    const { calls } = stubController();
+    applyVirtualOrigin(w);
+    expect(w.__zlVO).toBe("https://accounts.google.com");
+    const port2 = (calls[0][1] as Array<{ postMessage: (m: unknown) => void }>)[0];
+    port2.postMessage({ vo: null });
+    await tick();
+    expect("__zlVO" in w).toBe(false);
+  });
+
   it("installs no marker for a null origin (fail closed)", async () => {
     const { w } = fakeWindow();
     const { calls } = stubController();

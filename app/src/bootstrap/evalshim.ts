@@ -388,7 +388,9 @@ export function installRuntimeEvalHooks(
               }
               try {
                 const res = Reflect.apply(natCS, policy, [renamed, ...csArgs.slice(1)]);
-                if (res && typeof res === "object") rewrittenTT.add(res as object);
+                if (res && typeof res === "object" && !(rg as { __zlStub?: boolean }).__zlStub) {
+                  rewrittenTT.add(res as object);
+                }
                 return res;
               } catch (e) {
                 if (e instanceof SyntaxError) return Reflect.apply(natCS, policy, csArgs);
@@ -535,62 +537,88 @@ export function applyEvalShim(
   } catch {
   }
 
-  if (evalRewrite === "on") {
-    const stub = (a: unknown): unknown => a;
-    try {
-      Object.defineProperty(w, "__zlRG", {
-        value: stub,
-        configurable: true,
-        enumerable: false,
-      });
-    } catch {
-      try {
-        w.__zlRG = stub;
-      } catch {
-      }
-    }
-  }
-
-  try {
-    const doc = w.document as
-      | {
-          head?: { appendChild?: (n: unknown) => void } | null;
-          createElement?: (
-            t: string,
-          ) => { setAttribute?: (k: string, v: string) => void } | null;
-        }
-      | undefined;
-    const head = doc?.head;
-    const mk = doc?.createElement;
-    if (
-      head &&
-      typeof head.appendChild === "function" &&
-      typeof mk === "function"
-    ) {
-      const link = mk.call(doc, "link");
-      if (link && typeof link.setAttribute === "function") {
-        link.setAttribute("rel", "preload");
-        link.setAttribute("as", "fetch");
-        link.setAttribute("crossorigin", "anonymous");
-        link.setAttribute("href", new URL("rewriter_wasm_bg.wasm", src).href);
-        head.appendChild(link);
-      }
-    }
-  } catch {
-
-  }
-  try {
-    load(new URL("evalrw.js", src).href).catch(() => {});
-  } catch {
-    return;
-  }
-
   let frame = false;
   try {
     const p = (w as { parent?: Record<string, unknown> }).parent;
     const t = (w as { top?: unknown }).top;
     frame = p !== undefined ? (p as object) !== (w as object) && "__zl" in p : t !== undefined && w !== t;
   } catch {
+  }
+
+  let inherited = false;
+  if (evalRewrite === "on") {
+    const parentRg = (): ((js: unknown, f?: boolean, s?: boolean) => unknown) | null => {
+      try {
+        const p = (w as { parent?: Record<string, unknown> }).parent;
+        const r = p && (p as object) !== (w as object) ? p.__zlRG : undefined;
+        if (typeof r === "function" && !(r as { __zlStub?: boolean }).__zlStub) {
+          return r as (js: unknown, f?: boolean, s?: boolean) => unknown;
+        }
+      } catch {
+      }
+      return null;
+    };
+    const prg = parentRg();
+    let fn: (a: unknown, f?: boolean, s?: boolean) => unknown;
+    if (prg) {
+      inherited = true;
+      fn = (a: unknown, f?: boolean, s?: boolean): unknown =>
+        prg(a, f ?? frame, s ?? (w.__zlAnc !== undefined));
+    } else {
+      const stub = (a: unknown, f?: boolean, s?: boolean): unknown => {
+        const live = parentRg();
+        return live ? live(a, f ?? frame, s ?? (w.__zlAnc !== undefined)) : a;
+      };
+      (stub as { __zlStub?: boolean }).__zlStub = true;
+      fn = stub;
+    }
+    try {
+      Object.defineProperty(w, "__zlRG", {
+        value: fn,
+        configurable: true,
+        enumerable: false,
+      });
+    } catch {
+      try {
+        w.__zlRG = fn;
+      } catch {
+      }
+    }
+  }
+
+  if (!inherited) {
+    try {
+      const doc = w.document as
+        | {
+            head?: { appendChild?: (n: unknown) => void } | null;
+            createElement?: (
+              t: string,
+            ) => { setAttribute?: (k: string, v: string) => void } | null;
+          }
+        | undefined;
+      const head = doc?.head;
+      const mk = doc?.createElement;
+      if (
+        head &&
+        typeof head.appendChild === "function" &&
+        typeof mk === "function"
+      ) {
+        const link = mk.call(doc, "link");
+        if (link && typeof link.setAttribute === "function") {
+          link.setAttribute("rel", "preload");
+          link.setAttribute("as", "fetch");
+          link.setAttribute("crossorigin", "anonymous");
+          link.setAttribute("href", new URL("rewriter_wasm_bg.wasm", src).href);
+          head.appendChild(link);
+        }
+      }
+    } catch {
+    }
+    try {
+      load(new URL("evalrw.js", src).href).catch(() => {});
+    } catch {
+      return;
+    }
   }
 
   const wrapRuntime = pageShim || evalProxy === "on" || evalRewrite === "on";

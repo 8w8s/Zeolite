@@ -826,6 +826,41 @@ describe("applyEvalShim eval-rewrite lane (#726/#708)", () => {
     expect(w.__zlAnc).toBeDefined();
     expect(w.eval).toBe(native);
   });
+
+  it("inherits parent's live __zlRG synchronously in child frames without reloading evalrw.js", () => {
+    const parentRg = vi.fn((js: string, f?: boolean, s?: boolean) => `rw(${f},${s}):${js}`);
+    const parent: Record<string, unknown> = {
+      __zl: { href: "https://accounts.google.com/" },
+      __zlRG: parentRg,
+      location: { href: "https://engine.host/v3/signin/identifier", origin: "https://engine.host", pathname: "/v3/signin/identifier", search: "", hash: "" },
+    };
+    const { w } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    w.parent = parent;
+    const load = vi.fn(() => Promise.resolve());
+    applyEvalShim(w, "virtual", "off", "off", load, "off", "on", "on");
+    expect(load).not.toHaveBeenCalled();
+    const out = (w.__zlRG as (js: string) => string)("location.origin");
+    expect(out).toBe("rw(true,true):location.origin");
+  });
+
+  it("does not mark TrustedScript as rewritten when createScript ran against the pre-load stub", () => {
+    const { w } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    const evalSeen: string[] = [];
+    w.eval = (v: unknown) => { evalSeen.push(String(v)); return String(v); };
+    w.trustedTypes = {
+      isScript: (v: unknown) => !!(v && typeof v === "object" && "__ts" in (v as object)),
+      createPolicy: (_n: string, rules: { createScript: (s: string) => string }) => ({
+        createScript: (s: string) => ({ __ts: true, toString: () => rules.createScript(s) }),
+      }),
+    };
+    applyEvalShim(w, "virtual", "off", "off", vi.fn(() => Promise.resolve()), "off", "on");
+    const pol = (w.trustedTypes as { createPolicy: (n: string, r: { createScript: (s: string) => string }) => { createScript: (s: string) => unknown } }).createPolicy("bg", { createScript: (s) => s });
+    const earlyTs = pol.createScript("location.origin");
+    // Now real __zlRG finishes loading (via defineProperty, just like evalrw.ts)
+    Object.defineProperty(w, "__zlRG", { value: (s: string) => s.replace("location", "__zl"), configurable: true });
+    (w.__zlIEval as (v: unknown) => unknown)(earlyTs);
+    expect(evalSeen).toEqual(["__zl.origin"]);
+  });
 });
 
 describe("sentinel-realm runtime eval virtualization (#726 armed Proxy)", () => {

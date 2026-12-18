@@ -1,3 +1,5 @@
+import { decodePath } from "../codec";
+import { NativeURL } from "./anchorshim";
 import { swc } from "./siteid";
 import { childProxyByFrame, onlyStashlessProxy, patchRawChildPm } from "./postmsg";
 
@@ -36,15 +38,34 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
   }
   if (!real) return;
 
+  const setVo = (v: string): void => {
+    try {
+      Object.defineProperty(w, "__zlVO", { value: v, configurable: true });
+    } catch {
+    }
+  };
+  try {
+    const pn = (w.location as Location | undefined)?.pathname ?? "";
+    let seed = "";
+    if (pn.startsWith("/j/")) {
+      const dec = decodePath(pn);
+      if (dec) {
+        const u = new NativeURL(dec);
+        if (/^https?:$/.test(u.protocol) && u.origin !== real) seed = u.origin;
+      }
+    } else if (pn === "/_/bscframe") {
+      const pvo = (w.parent as Record<string, unknown> | undefined)?.__zlVO;
+      if (typeof pvo === "string" && pvo) seed = pvo;
+    }
+    if (seed) setVo(seed);
+  } catch {
+  }
+
   const ch = new MessageChannel();
   ch.port1.onmessage = (ev) => {
     const vo = (ev.data as { vo?: unknown }).vo;
-    if (typeof vo !== "string" || !vo) return;
-    try {
-      Object.defineProperty(w, "__zlVO", { value: vo, configurable: true });
-    } catch {
-
-    }
+    if (typeof vo === "string" && vo) setVo(vo);
+    else { try { delete w.__zlVO; } catch {} }
   };
   try {
     ctl.postMessage({ type: "zl:getVirtualOrigin" }, [ch.port2]);
