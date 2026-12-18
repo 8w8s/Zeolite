@@ -756,10 +756,12 @@ export function buildApi(
     getRegisteredContentScripts: async (filter: Record<string, unknown> = {}) =>
       registeredScriptsFor(ext.id, filter),
     registerContentScripts: async (scripts: unknown) => {
-      for (const one of registrationList(scripts)) REGISTRATIONS.register(ext.id, one, "scripting");
+      for (const one of registrationList(scripts))
+        REGISTRATIONS.register(ext.id, one, "scripting", ext.hostPermissions);
     },
     updateContentScripts: async (scripts: unknown) => {
-      for (const one of registrationList(scripts)) REGISTRATIONS.update(ext.id, one);
+      for (const one of registrationList(scripts))
+        REGISTRATIONS.update(ext.id, one, ext.hostPermissions);
     },
     unregisterContentScripts: async (filter: Record<string, unknown> = {}) => {
       const ids = Array.isArray(filter?.ids) ? (filter.ids as unknown[]).map(String) : undefined;
