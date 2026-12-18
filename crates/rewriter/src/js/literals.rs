@@ -65,6 +65,7 @@ fn rewrite_literals(
 
     // already-broken script stay unrewritten; upgrade if it bites.
     let mut dead = [false; 3];
+    let skip_rel_assets = has_rel_module_keys(js);
     while i < b.len() {
         let c = b[i];
         // Comments: skip verbatim (never rewrite inside comments).
@@ -138,6 +139,7 @@ fn rewrite_literals(
                     out.push(q);
                 } else if !dyn_tmpl
                     && unesc.is_none()
+                    && !skip_rel_assets
                     && looks_like_rel_asset(inner)
                     && !resolved_against_import_meta(&js[i + 1 + close + 1..])
                     && !is_object_key(&js[i + 1 + close + 1..])
@@ -444,6 +446,27 @@ fn resolved_against_import_meta(rest: &str) -> bool {
 // maps like Discord's libdiscore_wasm_bg.js), not a URL to fetch.
 fn is_object_key(rest: &str) -> bool {
     rest.trim_start().starts_with(':')
+}
+
+fn has_rel_module_keys(js: &str) -> bool {
+    for ext in [".js\":", ".js':", ".mjs\":", ".mjs':"] {
+        let mut start = 0;
+        while let Some(pos) = js[start..].find(ext) {
+            let abs = start + pos;
+            let after = js[abs + ext.len()..].trim_start();
+            if after.starts_with("function") || after.starts_with('(') {
+                let q = ext.as_bytes()[ext.len() - 2];
+                if let Some(open) = js[..abs].rfind(|c: char| c as u8 == q) {
+                    let key = &js[open + 1..abs];
+                    if key.starts_with("./") || key.starts_with("../") {
+                        return true;
+                    }
+                }
+            }
+            start = abs + ext.len();
+        }
+    }
+    false
 }
 
 fn looks_like_rel_asset(s: &str) -> bool {
@@ -917,6 +940,13 @@ mod tests {
         let out = rewrite_script(js, &|u| format!("[{}]", u));
         assert!(out.contains(r#""./libdiscore_wasm_bg.js":"#), "{}", out);
         assert!(out.contains(r#""[./a.js]""#), "{}", out);
+    }
+
+    #[test]
+    fn webpack_rel_module_map_keeps_require_calls_verbatim() {
+        let js = r#"var m={"./src/a.js":function(e,t,n){return n("./src/b.js")},"./src/b.js":function(){}};"#;
+        let out = rewrite_script(js, &|u| format!("[{}]", u));
+        assert_eq!(out, js);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 
-pub const IMPORTMAP_CAP: usize = 256 * 1024;
+pub const IMPORTMAP_CAP: usize = 1024 * 1024;
 
 pub enum Json {
     Null,
@@ -385,7 +385,7 @@ fn rewrite_entry(
             None => (k, v),
         };
     }
-    (enc(&k), rewrite_value(v, enc))
+    (enc_split(&k).unwrap_or_else(|| enc(&k)), rewrite_value(v, enc))
 }
 
 fn rewrite_map(
@@ -562,7 +562,7 @@ mod tests {
             round("{\"imports\":{\"https://cdn.example/lib.js\":\"https://cdn.example/l.js\"}}");
         assert_eq!(
             out,
-            "{\"imports\":{\"R(https://cdn.example/lib.js)\":\"R(https://cdn.example/l.js)\"}}"
+            "{\"imports\":{\"S[https://cdn.example/lib.js]\":\"R(https://cdn.example/l.js)\"}}"
         );
     }
 

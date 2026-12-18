@@ -1,5 +1,5 @@
-export const IMPORTMAP_SCAN_TEXT_MAX = 256 * 1024;
-export const IMPORTMAP_BODY_CAP = 256 * 1024;
+export const IMPORTMAP_SCAN_TEXT_MAX = 1024 * 1024;
+export const IMPORTMAP_BODY_CAP = 1024 * 1024;
 export const IMPORTMAP_PAGES_CAP = 64;
 export const IMPORTMAP_ENTRIES_CAP = 256;
 
