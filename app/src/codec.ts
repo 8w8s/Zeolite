@@ -275,6 +275,17 @@ export function encodeDest(dest: string): string {
   return routeKey ? prefix + b64uEncode(keyedToken(routeKey, dest)) : encodeDestLegacy(dest);
 }
 
+export function encodeDestSplit(dest: string, engineOrigin = ""): string {
+  if (routeKey && !dest.includes("?") && !dest.includes("#")) {
+    const se = dest.indexOf("://");
+    const pe = se >= 0 ? dest.indexOf("/", se + 3) : -1;
+    if (pe > 0 && dest.length - pe <= 2000) {
+      return engineOrigin + prefix + b64uEncode(keyedToken(routeKey, dest.slice(0, pe))) + dest.slice(pe);
+    }
+  }
+  return encodeDest(dest);
+}
+
 export function encodeDestLegacy(dest: string): string {
   return prefix + b64uEncode(ENC.encode(dest));
 }

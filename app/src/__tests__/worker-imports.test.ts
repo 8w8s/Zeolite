@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from "vitest";
-import { decodePath, setScheme } from "../codec";
+import { decodePath, recoverPath, setRouteKey, setScheme } from "../codec";
 import {
   rewriteModuleWorkerImports,
   routeModuleSpecifier,
@@ -186,5 +186,17 @@ describe("rewriteModuleWorkerImports", () => {
     const out = rewriteModuleWorkerImports("/zl/", W, E, 'import "./a.js";');
     expect(out).toContain("/zl/");
     expect(decodePath(out.match(/"([^"]+)"/)![1])).toBe("https://api.site/a.js");
+  });
+
+  it("emits engine-origin split routes in keyed mode so importmap exact keys match", () => {
+    setRouteKey("AAAAAAAAAAAAAAAAAAAAAA");
+    try {
+      const out = routeModuleSpecifier(P, "https://dash.example/assets/app.js", E, "./chunk.js");
+      expect(out.startsWith(E + P)).toBe(true);
+      expect(out.endsWith("/assets/chunk.js")).toBe(true);
+      expect(recoverPath(out.slice(E.length))).toBe("https://dash.example/assets/chunk.js");
+    } finally {
+      setRouteKey(null);
+    }
   });
 });
