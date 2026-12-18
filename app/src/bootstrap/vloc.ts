@@ -79,6 +79,50 @@ export const RELOAD_GUARD_WINDOW_MS = 60_000;
 
 const RGK = "zl:reload-guard-v2";
 
+/* #14: one record for every reload guard on the page. The native
+   Location.prototype shim and the virtual location used to keep three separate
+   keys (zl:reload-guard, zl:page-reload, zl:reload-guard-v2) with three
+   windows, so a reload loop could hop from one guard to the next and never be
+   seen by either. The entry now carries who recorded it. */
+export type ReloadGuardSource = "boot" | "page" | "self";
+
+export interface ReloadGuardRecord extends ReloadGuardEntry {
+  s: ReloadGuardSource;
+}
+
+export function readReloadGuard(store: Storage | undefined): ReloadGuardRecord | null {
+  try {
+    const raw = store?.getItem(RGK) ?? "";
+    if (!raw) return null;
+    const o = JSON.parse(raw) as { v?: unknown; t?: unknown; n?: unknown; s?: unknown };
+    if (typeof o.v !== "string" || typeof o.t !== "number") return null;
+    const src = o.s === "boot" || o.s === "self" ? o.s : "page";
+    return { v: o.v, t: o.t, n: typeof o.n === "number" ? o.n : 0, s: src };
+  } catch {
+    return null;
+  }
+}
+
+export function writeReloadGuard(
+  store: Storage | undefined,
+  e: ReloadGuardEntry,
+  s: ReloadGuardSource,
+): void {
+  try {
+    store?.setItem(RGK, JSON.stringify({ v: e.v, t: e.t, n: e.n, s }));
+  } catch {  }
+}
+
+/* a boot record only arms the engine self-reload pause; it must never refuse
+   the first page reload, which happens seconds after load */
+function guardedBy(rec: ReloadGuardRecord | null): ReloadGuardEntry | null {
+  return rec !== null && rec.s !== "boot" ? rec : null;
+}
+
+/* an engine initiated repeat of the same URL is paused for a short window: it
+   fires right after a load, and a long block would hang a post update reload */
+export const RELOAD_GUARD_SELF_PAUSE_MS = 15_000;
+
 export function reloadGuardVerdict(
   prev: ReloadGuardEntry | null,
   url: string,
@@ -106,25 +150,8 @@ export function installReloadGuard(w: Record<string, unknown>): boolean {
     const orig =
       desc && typeof desc.value === "function" ? (desc.value as (this: unknown) => void) : null;
     if (!orig) return false;
-    const read = (): ReloadGuardEntry | null => {
-      try {
-        const raw = win.sessionStorage?.getItem(RGK) ?? "";
-        if (!raw) return null;
-        const o = JSON.parse(raw) as { v?: unknown; t?: unknown; n?: unknown };
-        return typeof o.v === "string" && typeof o.t === "number"
-          ? { v: o.v, t: o.t, n: typeof o.n === "number" ? o.n : 0 }
-          : null;
-      } catch {
-        return null;
-      }
-    };
-    const write = (e: ReloadGuardEntry): void => {
-      try {
-        win.sessionStorage?.setItem(RGK, JSON.stringify(e));
-      } catch {
-
-      }
-    };
+    const read = (): ReloadGuardRecord | null => readReloadGuard(win.sessionStorage);
+    const write = (e: ReloadGuardEntry): void => writeReloadGuard(win.sessionStorage, e, "page");
     const tell = tellPageReload;
     Object.defineProperty(proto, "reload", {
       configurable: true,
@@ -141,7 +168,7 @@ export function installReloadGuard(w: Record<string, unknown>): boolean {
           return;
         }
         const url = String(win.location?.href ?? "");
-        const verdict = reloadGuardVerdict(read(), url, Date.now());
+        const verdict = reloadGuardVerdict(guardedBy(read()), url, Date.now());
         write(verdict.next);
         if (!verdict.allow) {
           tell(url, verdict.next.n, false);
@@ -557,43 +584,8 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
     AE.call(w, "hashchange", sync);
   }
 
-  const RL_KEY = "zl:reload-guard";
-  const RL_WINDOW_MS = 15_000;
-  const readReloadGuard = (): { v: string; t: number } | null => {
-    try {
-      const raw = (w.sessionStorage as Storage | undefined)?.getItem(RL_KEY);
-      if (!raw) return null;
-      const o = JSON.parse(raw) as { v?: unknown; t?: unknown };
-      if (typeof o.v === "string" && typeof o.t === "number") return { v: o.v, t: o.t };
-    } catch {  }
-    return null;
-  };
-  const writeReloadGuard = (v: string, t: number): void => {
-    try {
-      (w.sessionStorage as Storage | undefined)?.setItem(RL_KEY, JSON.stringify({ v, t }));
-    } catch {  }
-  };
-
-  const PR_KEY = "zl:page-reload";
-  const PR_WINDOW_MS = 15_000;
-  const readPageReload = (): ReloadGuardEntry | null => {
-    try {
-      const raw = (w.sessionStorage as Storage | undefined)?.getItem(PR_KEY);
-      if (!raw) return null;
-      const o = JSON.parse(raw) as { v?: unknown; t?: unknown; n?: unknown };
-      if (typeof o.v === "string" && typeof o.t === "number") {
-        return { v: o.v, t: o.t, n: typeof o.n === "number" ? o.n : 0 };
-      }
-    } catch {  }
-    return null;
-  };
-  const writePageReload = (e: ReloadGuardEntry): void => {
-    try {
-      (w.sessionStorage as Storage | undefined)?.setItem(PR_KEY, JSON.stringify(e));
-    } catch {  }
-  };
-
-  writeReloadGuard(cur, Date.now());
+  const store = w.sessionStorage as Storage | undefined;
+  writeReloadGuard(store, { v: cur, t: Date.now(), n: 0 }, "boot");
 
   const zl = {
     get href(): string {
@@ -671,16 +663,17 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
     reload(): void {
       const self = (w as Record<string, unknown>).__zlSelfReload === true;
       const now = Date.now();
+      const src: ReloadGuardSource = self ? "self" : "page";
       if (self) {
         try { delete (w as Record<string, unknown>).__zlSelfReload; } catch {  }
-        const g = readReloadGuard();
-        if (g !== null && g.v === cur && now - g.t >= 0 && now - g.t < RL_WINDOW_MS) {
+        const g = readReloadGuard(store);
+        if (g !== null && g.v === cur && now - g.t >= 0 && now - g.t < RELOAD_GUARD_SELF_PAUSE_MS) {
           try { console.warn("[zl] engine self-reload of unchanged URL paused (#830)"); } catch {  }
           return;
         }
       }
-      const verdict = reloadGuardVerdict(readPageReload(), cur, now, PR_WINDOW_MS);
-      writePageReload({ ...verdict.next, t: now });
+      const verdict = reloadGuardVerdict(guardedBy(readReloadGuard(store)), cur, now);
+      writeReloadGuard(store, { ...verdict.next, t: now }, src);
       if (!self && !verdict.allow) {
         try {
           console.warn(
@@ -691,9 +684,9 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
         return;
       }
       tellPageReload(cur, verdict.next.n, true);
-      writeReloadGuard(cur, now);
       nat.reload();
     },
+
     toString(): string {
       return vOrigin() + cur;
     },

@@ -649,7 +649,7 @@ describe("applyVloc reload guard (#745 pin 286, #830 page-vs-self split)", () =>
   it("lets a page reload through once the repeat window has expired (#856)", () => {
     const { w, reloads, store } = makeWinSs(ENGINE + ENTRY);
     applyVloc(w, "/");
-    store.set("zl:page-reload", JSON.stringify({ v: "/", t: Date.now() - 16_000, n: 3 }));
+    store.set("zl:reload-guard-v2", JSON.stringify({ v: "/", t: Date.now() - 61_000, n: 3, s: "page" }));
     (zl(w) as unknown as { reload(): void }).reload();
     expect(reloads()).toBe(1);
   });
@@ -664,6 +664,31 @@ describe("applyVloc reload guard (#745 pin 286, #830 page-vs-self split)", () =>
     hist.pushState({}, "", ENGINE + "/other");
     l.reload();
     expect(reloads()).toBe(2);
+  });
+  it("keeps one reload record for every guard (#14)", () => {
+    const { w, reloads, store } = makeWinSs(ENGINE + ENTRY);
+    applyVloc(w, "/");
+    (zl(w) as unknown as { reload(): void }).reload();
+    expect(reloads()).toBe(1);
+    expect(store.has("zl:page-reload")).toBe(false);
+    expect(store.has("zl:reload-guard")).toBe(false);
+    const saved = JSON.parse(store.get("zl:reload-guard-v2") ?? "{}") as { v?: string; s?: string };
+    expect(saved.v).toBe("/");
+    expect(saved.s).toBe("page");
+  });
+  it("refuses a page reload that another guard already recorded (#14)", () => {
+    const { w, reloads, store } = makeWinSs(ENGINE + ENTRY);
+    applyVloc(w, "/");
+    store.set("zl:reload-guard-v2", JSON.stringify({ v: "/", t: Date.now(), n: 1, s: "self" }));
+    (zl(w) as unknown as { reload(): void }).reload();
+    expect(reloads()).toBe(0);
+  });
+  it("does not let the boot record refuse the first page reload (#14)", () => {
+    const { w, reloads, store } = makeWinSs(ENGINE + ENTRY);
+    applyVloc(w, "/");
+    store.set("zl:reload-guard-v2", JSON.stringify({ v: "/", t: Date.now(), n: 0, s: "boot" }));
+    (zl(w) as unknown as { reload(): void }).reload();
+    expect(reloads()).toBe(1);
   });
   it("pauses an engine self-reload of the same URL inside the window; the flag is one-shot (#830)", () => {
     const { w, reloads } = makeWinSs(ENGINE + ENTRY);
@@ -683,7 +708,7 @@ describe("applyVloc reload guard (#745 pin 286, #830 page-vs-self split)", () =>
   it("lets a flagged self-reload through once the window has expired (#830)", () => {
     const { w, reloads, store } = makeWinSs(ENGINE + ENTRY);
     applyVloc(w, "/");
-    store.set("zl:reload-guard", JSON.stringify({ v: "/", t: Date.now() - 16_000 }));
+    store.set("zl:reload-guard-v2", JSON.stringify({ v: "/", t: Date.now() - 16_000, n: 0, s: "page" }));
     (w as Record<string, unknown>).__zlSelfReload = true;
     (zl(w) as unknown as { reload(): void }).reload();
     expect(reloads()).toBe(1);
