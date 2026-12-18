@@ -8,6 +8,7 @@ import {
   decodePath,
   isEngineAsset,
   isEnginePath,
+  keyedBlockCalls,
   legacyRouteShaped,
   looksKeyedToken,
   recoverJoinedPath,
@@ -488,5 +489,22 @@ describe("recoverSchemeGlued (scheme-glued origin-joins, #755)", () => {
     expect(recoverSchemeGlued(new URL("https://discord.com/api/v9/experiments"))).toBeNull();
     expect(recoverSchemeGlued(new URL("https://https.example.com/"))).toBeNull();
     expect(recoverSchemeGlued(new URL("http://http/"))).toBeNull();
+  });
+});
+
+describe("keyed route token cost (#24)", () => {
+  it("derives one keystream block per eight dest bytes, on both sides", () => {
+    setRouteKeys([b64uEncode(new Uint8Array(16).fill(7))]);
+    const dest = "https://example.com/" + "a".repeat(12);
+    const bytes = new TextEncoder().encode(dest).length;
+
+    const beforeEncode = keyedBlockCalls();
+    const route = encodeDest(dest);
+    expect(keyedBlockCalls() - beforeEncode).toBe(Math.ceil(bytes / 8));
+
+    const beforeDecode = keyedBlockCalls();
+    expect(decodePath(route)).toBe(dest);
+    expect(keyedBlockCalls() - beforeDecode).toBe(Math.ceil(bytes / 8));
+    setRouteKeys([]);
   });
 });
