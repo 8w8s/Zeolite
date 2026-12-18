@@ -41,7 +41,13 @@ impl DestinationPolicy {
                 | "metadata"
                 | "metadata.google.internal"
         );
-        if local || h.ends_with(".local") || h.ends_with(".internal") || h.ends_with(".home.arpa") {
+        // RFC 6761: any name under .localhost resolves to loopback
+        if local
+            || h.ends_with(".localhost")
+            || h.ends_with(".local")
+            || h.ends_with(".internal")
+            || h.ends_with(".home.arpa")
+        {
             return Verdict::Block;
         }
         // Literal-IP destination: apply the IP policy directly.
@@ -116,6 +122,16 @@ fn embedded_v4(v6: &Ipv6Addr) -> Option<Ipv4Addr> {
             (s[2] & 0xff) as u8,
         ));
     }
+    // RFC 2765 IPv4-translated ::ffff:0:a.b.c.d (deprecated, still routable
+    // on some stacks): the v4 rules have to see the embedded address.
+    if s[0] == 0 && s[1] == 0 && s[2] == 0 && s[3] == 0 && s[4] == 0xffff && s[5] == 0 {
+        return Some(Ipv4Addr::new(
+            (s[6] >> 8) as u8,
+            (s[6] & 0xff) as u8,
+            (s[7] >> 8) as u8,
+            (s[7] & 0xff) as u8,
+        ));
+    }
     if s[0] == 0x0064 && s[1] == 0xff9b && s[2] == 0 && s[3] == 0 && s[4] == 0 && s[5] == 0 {
         return Some(Ipv4Addr::new(
             (s[6] >> 8) as u8,
@@ -137,6 +153,10 @@ mod tests {
         assert_eq!(p.check_hostname("localhost"), Verdict::Block);
         assert_eq!(p.check_hostname("metadata.google.internal"), Verdict::Block);
         assert_eq!(p.check_hostname("printer.local"), Verdict::Block);
+        // RFC 6761: everything under .localhost is loopback
+        assert_eq!(p.check_hostname("foo.localhost"), Verdict::Block);
+        assert_eq!(p.check_hostname("a.b.LOCALHOST."), Verdict::Block);
+        assert_eq!(p.check_hostname("notlocalhost"), Verdict::Allow);
         assert_eq!(p.check_hostname("example.com."), Verdict::Allow);
     }
 
@@ -184,22 +204,25 @@ mod tests {
             assert_eq!(p.check_ip(&ip), Verdict::Block, "should block {s}");
         }
         for s in [
-            "::ffff:127.0.0.1",       // mapped loopback
-            "::ffff:169.254.169.254", // mapped cloud metadata
-            "::ffff:10.0.0.1",        // mapped RFC1918
-            "::127.0.0.1",            // compatible-form loopback
-            "::0.0.0.2",              // compatible form, 0.0.0.0/8
-            "64:ff9b::7f00:1",        // NAT64 embedding 127.0.0.1
-            "64:ff9b::a00:1",         // NAT64 embedding 10.0.0.1
-            "64:ff9b:1::7f00:1",      // RFC 8215 local-use NAT64
-            "64:ff9b:1::808:808",     // RFC 6052 layout would embed 8.8.8.8: blocked outright
-            "64:ff9b:1::",            // the prefix itself
-            "2002:7f00:1::",          // 6to4 embedding 127.0.0.1
-            "2002:a00:1::",           // 6to4 embedding 10.0.0.1
-            "ff02::1",                // multicast
-            "fec0::1",                // site-local
-            "2001:db8::1",            // documentation
-            "2001::0.0.0.1",          // Teredo 2001::/32
+            "::ffff:127.0.0.1",         // mapped loopback
+            "::ffff:169.254.169.254",   // mapped cloud metadata
+            "::ffff:10.0.0.1",          // mapped RFC1918
+            "::ffff:0:127.0.0.1",       // RFC 2765 translated loopback
+            "::ffff:0:169.254.169.254", // RFC 2765 translated metadata
+            "::ffff:0:10.0.0.1",        // RFC 2765 translated RFC1918
+            "::127.0.0.1",              // compatible-form loopback
+            "::0.0.0.2",                // compatible form, 0.0.0.0/8
+            "64:ff9b::7f00:1",          // NAT64 embedding 127.0.0.1
+            "64:ff9b::a00:1",           // NAT64 embedding 10.0.0.1
+            "64:ff9b:1::7f00:1",        // RFC 8215 local-use NAT64
+            "64:ff9b:1::808:808",       // RFC 6052 layout would embed 8.8.8.8: blocked outright
+            "64:ff9b:1::",              // the prefix itself
+            "2002:7f00:1::",            // 6to4 embedding 127.0.0.1
+            "2002:a00:1::",             // 6to4 embedding 10.0.0.1
+            "ff02::1",                  // multicast
+            "fec0::1",                  // site-local
+            "2001:db8::1",              // documentation
+            "2001::0.0.0.1",            // Teredo 2001::/32
         ] {
             let ip: IpAddr = s.parse().unwrap();
             assert_eq!(p.check_ip(&ip), Verdict::Block, "should block {s}");
@@ -213,6 +236,7 @@ mod tests {
             "1.1.1.1",
             "8.8.8.8",
             "::ffff:8.8.8.8",   // mapped, embedded address is global
+            "::ffff:0:8.8.8.8", // translated, embedded address is global
             "64:ff9b::808:808", // NAT64 embedding 8.8.8.8
             "2002:808:808::",   // 6to4 embedding 8.8.8.8
             "2606:4700::1111",
