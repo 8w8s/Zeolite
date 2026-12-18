@@ -216,4 +216,17 @@ describe("libcurlRequest wave-4 wire shape", () => {
       ["x-same-domain", "1"],
     ]);
   });
+
+  it("strips unsupported zstd from accept-encoding before libcurl", async () => {
+    const seen: { headers: Array<[string, string]> | null } = { headers: null };
+    await libcurlRequest(
+      fakeClient(seen) as never,
+      new URL("https://www.instagram.com/"),
+      "GET",
+      null,
+      [["accept-encoding", "gzip, deflate, br, zstd"]],
+      undefined,
+    );
+    expect(seen.headers).toEqual([["accept-encoding", "gzip, deflate, br"]]);
+  });
 });

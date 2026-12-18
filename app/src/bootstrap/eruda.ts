@@ -114,7 +114,13 @@ export function applyEruda(w: Record<string, unknown>): void {
     | { serviceWorker?: { controller?: unknown; addEventListener: (t: string, f: (ev: MessageEvent) => void) => void } }
     | undefined;
   const sw = nav && nav.serviceWorker;
-  const ctl = (w as { __zlSwCtl?: unknown }).__zlSwCtl || (sw && sw.controller);
-  if (!sw || !ctl) return;
-  sw.addEventListener("message", erudaHandler(w, ctl));
+  if (!sw) return;
+  const live = (): unknown => (w as { __zlSwCtl?: unknown }).__zlSwCtl || (sw && sw.controller) || null;
+  if (!live()) return;
+  sw.addEventListener("message", (ev: MessageEvent) => {
+    // resolve the live controller: a swap must not mute the listener
+    const active = live();
+    if (!active) return;
+    erudaHandler(w, active)(ev);
+  });
 }

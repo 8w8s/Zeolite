@@ -140,6 +140,7 @@ fn rewrite_literals(
                     && unesc.is_none()
                     && looks_like_rel_asset(inner)
                     && !resolved_against_import_meta(&js[i + 1 + close + 1..])
+                    && !is_object_key(&js[i + 1 + close + 1..])
                 {
                     out.push(q);
                     out.push_str(&enc(inner.trim()));
@@ -356,6 +357,14 @@ fn looks_like_url(s: &str) -> bool {
     }) {
         return false;
     }
+    // a bare "//div/span" is an XPath, not a protocol-relative host
+    if let Some(a) = authority.filter(|_| t.starts_with("//")) {
+        let host = a.split(['/', '?', '#']).next().unwrap_or("");
+        let bare = host.split(':').next().unwrap_or("");
+        if !host.contains(':') && !bare.contains('.') && !bare.eq_ignore_ascii_case("localhost") {
+            return false;
+        }
+    }
     let lower = t.to_ascii_lowercase();
     if lower.starts_with("http://www.w3.org/") || lower.starts_with("https://www.w3.org/") {
         return false;
@@ -429,6 +438,12 @@ fn resolved_against_import_meta(rest: &str) -> bool {
     };
     matches!(q, b'"' | b'\'' | b'`')
         && (arg[1..].starts_with("http://") || arg[1..].starts_with("https://"))
+}
+
+// `{"./mod_bg.js": imports}`: object property key (e.g. WebAssembly import
+// maps like Discord's libdiscore_wasm_bg.js), not a URL to fetch.
+fn is_object_key(rest: &str) -> bool {
+    rest.trim_start().starts_with(':')
 }
 
 fn looks_like_rel_asset(s: &str) -> bool {
@@ -587,6 +602,14 @@ fn find_substitution_end(s: &str, start: usize, nest: usize) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn xpath_like_strings_are_not_protocol_relative_urls() {
+        let out = rewrite_script(r#"x("//div/span")"#, &|u| format!("[{}]", u));
+        assert_eq!(out, r#"x("//div/span")"#);
+        let kept = rewrite_script(r#"f("//cdn.example.com/a.js")"#, &|u| format!("[{}]", u));
+        assert_eq!(kept, r#"f("[//cdn.example.com/a.js]")"#);
+    }
 
     #[test]
     fn slash_after_await_and_header_parens_is_regex_not_division() {
@@ -886,6 +909,14 @@ mod tests {
         assert!(out.contains("`./Cache.js`"), "{}", out);
         assert!(out.contains("'./w.js'"), "{}", out);
         assert!(out.contains("'[./a.js]'"), "{}", out);
+    }
+
+    #[test]
+    fn rel_asset_object_keys_stay_verbatim() {
+        let js = r#"WebAssembly.instantiate(b,{"./libdiscore_wasm_bg.js":e});f("./a.js");"#;
+        let out = rewrite_script(js, &|u| format!("[{}]", u));
+        assert!(out.contains(r#""./libdiscore_wasm_bg.js":"#), "{}", out);
+        assert!(out.contains(r#""[./a.js]""#), "{}", out);
     }
 
     #[test]

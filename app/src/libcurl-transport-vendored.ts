@@ -856,6 +856,21 @@ function curlParams(
   return params;
 }
 
+// libcurl.js WASM decodes gzip/deflate/br only; advertising zstd causes
+// upstream CDNs (Meta, Cloudflare, Fastly) to reply with zstd and trigger
+// curl error 61 (CURLE_BAD_CONTENT_ENCODING).
+function libcurlSafeHeaders(headers: RawHeaders): RawHeaders {
+  return headers.map(([k, v]) => {
+    if (k.toLowerCase() !== "accept-encoding" || !/\bzstd\b/i.test(v)) return [k, v];
+    const filtered = v
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => s && !/^zstd\b/i.test(s))
+      .join(", ");
+    return [k, filtered || "gzip, deflate, br"];
+  });
+}
+
 export async function libcurlRequest(
   c: LibcurlClientLike,
   remote: URL,
@@ -870,7 +885,8 @@ export async function libcurlRequest(
     : undefined;
 
   const lenHeader = contentLengthHeader(method, headers, body, upload !== undefined);
-  const wireHeaders = orderWireHeaders(lenHeader !== null ? [...headers, lenHeader] : headers);
+  const safeHeaders = libcurlSafeHeaders(lenHeader !== null ? [...headers, lenHeader] : headers);
+  const wireHeaders = orderWireHeaders(safeHeaders);
   const pooled = (c as LibcurlClientLike & { session?: unknown }).session as
     | { close_now?: unknown; options?: Record<string, unknown>; constructor?: unknown }
     | undefined;
