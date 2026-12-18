@@ -1072,6 +1072,42 @@ describe("D15b. zl:pageError", () => {
   });
 });
 
+describe("E0. finder bundle loader", () => {
+  it("retries after a miss instead of claiming the bundle unavailable forever", async () => {
+    const dest = "https://t.example/page";
+    fetchState.status = 404;
+    try {
+      const dead = hostEvent({ type: "zl:find", cmd: "find", dest, pattern: "x" });
+      await handleControlEvent(dead.ev, mkDeps());
+      for (const w of dead.waits) await w;
+      expect(dead.posted).toEqual([{ ok: false, error: "finder bundle unavailable" }]);
+
+      // the artifact lands later: the same worker must serve the next find
+      fetchState.status = 200;
+      const targetPosted: Array<{ msg: unknown; transfer: unknown[] }> = [];
+      stubGlobals({
+        clients: {
+          get: async () => undefined,
+          matchAll: async () => [
+            {
+              id: "tc9",
+              url: ORIGIN + encodeDest(dest),
+              postMessage: (m: unknown, t?: unknown[]) => targetPosted.push({ msg: m, transfer: t ?? [] }),
+            },
+          ],
+        },
+      });
+      const ev = hostEvent({ type: "zl:find", cmd: "find", dest, pattern: "x" });
+      await handleControlEvent(ev.ev, mkDeps());
+      for (const w of ev.waits) await w;
+      expect(targetPosted).toHaveLength(1);
+      expect((targetPosted[0]!.msg as { type: string }).type).toBe("zl:findLoad");
+    } finally {
+      fetchState.status = 200;
+    }
+  });
+});
+
 describe("E. zl:find", () => {
   it.each([
     ["bogus cmd", { cmd: "bogus", dest: "https://t.example/", pattern: "x" }],
@@ -1168,6 +1204,7 @@ describe("E2. zl:find with an unavailable finder bundle", () => {
       fetchState.status = 200;
     }
   });
+
 });
 
 describe("F. seeded message-soup fuzz (seed 0x5ee17c)", () => {
