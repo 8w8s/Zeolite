@@ -99,9 +99,11 @@ async fn main() {
     let bind = cfg.bind.clone();
     let app = zeolite_server::build_app(zeolite_server::Shared::new(cfg));
 
-    // operator's explicit choice (ZL_BIND / --bind).
-    let addr = format!("{}:{}", bind, port);
-    let listener = tokio::net::TcpListener::bind(&addr).await.expect("bind");
+    // operator's explicit choice (ZL_BIND / --bind). The tuple form parses
+    // IPv6 without needing brackets.
+    let listener = tokio::net::TcpListener::bind((bind.as_str(), port))
+        .await
+        .expect("bind");
 
     // parses this line to learn the real port.
     let local = listener.local_addr().expect("local_addr");
@@ -184,5 +186,19 @@ mod log_writer_tests {
         let mut sorted = positions.clone();
         sorted.sort_unstable();
         assert_eq!(positions, sorted, "drain must be FIFO");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[tokio::test]
+    async fn binds_unbracketed_ipv6() {
+        // format!("{}:{}", "::1", 0) is not an address; the tuple form is.
+        match tokio::net::TcpListener::bind(("::1", 0)).await {
+            Ok(_) => {}
+            // sandboxes without an IPv6 loopback cannot prove this
+            Err(e) if e.kind() == std::io::ErrorKind::AddrNotAvailable => {}
+            Err(e) => panic!("bind failed: {e}"),
+        }
     }
 }
