@@ -841,8 +841,9 @@ export async function dispatchCore(msg: ControlMessage, ctx: CoreCtx): Promise<v
           ? sourceId
           : undefined;
 
+      // the recovered body and the fragment travel with the navset target
       const ns = msg.nav === true && queryRoutesEnabled()
-        ? buildNavSetUrl(msg.dest, undefined, mintRoot)
+        ? buildNavSetUrl(body + tail, undefined, mintRoot)
         : null;
 
       const route = ns !== null ? ns.url : encodeDest(body) + tail;

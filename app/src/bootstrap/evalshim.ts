@@ -1,5 +1,8 @@
 import { NativeURL } from "./anchorshim";
 import { markNative } from "./native";
+
+// captured before this module patches anything
+const NATIVE_FUNCTION = Function;
 import { applyPerfStackShim } from "./perfstack";
 
 function installAncestorStandIn(w: Record<string, unknown>, ancPath?: string): void {
@@ -296,13 +299,21 @@ export function installIEval(
   let remintPolicy: { createScript: (s: unknown) => unknown } | null | undefined;
   let remintSeq = 0;
 
-  const tryEval = (target: typeof nat, args: unknown[], first: unknown): unknown => {
+  const NativeFunction = NATIVE_FUNCTION as unknown as (new (src: string) => unknown) | undefined;
+  const compiles = (src: string): boolean => {
+    if (typeof NativeFunction !== "function") return true;
     try {
-      return Reflect.apply(target, w, [first, ...args.slice(1)]);
-    } catch (e) {
-      if (e instanceof SyntaxError) return Reflect.apply(target, w, args);
-      throw e;
+      // compile only, never run: a runtime SyntaxError thrown by the script
+      // is not a parse failure and must not re-run it unrewritten.
+      Reflect.construct(NativeFunction, [src]);
+      return true;
+    } catch {
+      return false;
     }
+  };
+  const tryEval = (target: typeof nat, args: unknown[], first: unknown, src: string): unknown => {
+    if (!compiles(src)) return Reflect.apply(target, w, args);
+    return Reflect.apply(target, w, [first, ...args.slice(1)]);
   };
   const wrapped = markNative(new Proxy(nat, {
     apply(target: typeof nat, _thisArg: unknown, args: unknown[]) {
@@ -325,7 +336,7 @@ export function installIEval(
                 remintPolicy = null;
               }
             }
-            if (remintPolicy) return tryEval(target, args, remintPolicy.createScript(renamed));
+            if (remintPolicy) return tryEval(target, args, remintPolicy.createScript(renamed), renamed);
           }
         } catch {
         }
@@ -338,7 +349,7 @@ export function installIEval(
       } catch {
         return Reflect.apply(target, w, args);
       }
-      return tryEval(target, args, renamed);
+      return tryEval(target, args, renamed, renamed);
     },
   }), "eval");
   try {
@@ -364,14 +375,14 @@ export function installRuntimeEvalHooks(
           const natCS = (policy.createScript as (...a: unknown[]) => unknown).bind(policy);
           const wrappedCS = markNative(new Proxy(policy.createScript, {
             apply(_t: unknown, _ia: unknown, csArgs: unknown[]) {
-              const rg = rgOf() as ((js: string, frame?: boolean) => string) | undefined;
+              const rg = rgOf() as ((js: string, frame?: boolean, sentinel?: boolean) => string) | undefined;
               const src = csArgs[0];
               if (typeof src !== "string" || typeof rg !== "function" || src.indexOf("__zlP((") !== -1) {
                 return Reflect.apply(natCS, policy, csArgs);
               }
               let renamed: string;
               try {
-                renamed = rg(src, frame);
+                renamed = rg(src, frame, w.__zlAnc !== undefined);
               } catch {
                 return Reflect.apply(natCS, policy, csArgs);
               }
@@ -411,7 +422,7 @@ export function installRuntimeEvalHooks(
     const natF = w.Function as ((...a: unknown[]) => unknown) | undefined;
     if (typeof natF === "function") {
       const renameFArgs = (args: unknown[]): unknown[] => {
-        const rg = rgOf() as ((js: string, frame?: boolean) => string) | undefined;
+        const rg = rgOf() as ((js: string, frame?: boolean, sentinel?: boolean) => string) | undefined;
         if (typeof rg !== "function") return args;
         for (let i = 0; i + 1 < args.length; i++) {
           if (typeof args[i] !== "string" || RENAME_TOKENS.test(args[i] as string)) {
@@ -422,7 +433,7 @@ export function installRuntimeEvalHooks(
         if (typeof body !== "string") return args;
         let renamed: string;
         try {
-          renamed = rg(body, frame);
+          renamed = rg(body, frame, w.__zlAnc !== undefined);
         } catch {
           return args;
         }

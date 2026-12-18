@@ -213,16 +213,19 @@ describe("applyNavGuard", () => {
     expect("webkitRTCPeerConnection" in e.w).toBe(false);
   });
 
-  it("overrides document.referrer to the empty string (#32/#35)", () => {
+  it("leaves document.referrer to the Document.prototype owner (#32/#35)", () => {
 
     const doc: Record<string, any> = {};
     Object.defineProperty(doc, "referrer", {
       configurable: true,
       get: () => "https://embedder.host/?url=" + encodeURIComponent(REAL),
     });
+    const before = Object.getOwnPropertyDescriptor(doc, "referrer");
     const w: Record<string, any> = { document: doc, open() { return 1; } };
     applyNavGuard(w, LOC, ENGINE);
-    expect(doc.referrer).toBe("");
+    // applyVloc owns the virtual value on the prototype; an instance shim
+    // would shadow it and make the frame report the embedder URL.
+    expect(Object.getOwnPropertyDescriptor(doc, "referrer")?.get).toBe(before?.get);
   });
 
   it("keeps a sealed document's referrer native (safe fallback)", () => {

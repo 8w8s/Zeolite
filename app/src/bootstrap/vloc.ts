@@ -260,6 +260,19 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
     }
   };
   const vOrigin = (): string => voUrl()?.origin ?? origin;
+  /* one owner for referrer: an unsolicited top-level navigation has none,
+     a proxied subframe names the parent's virtual origin. */
+  const vReferrer = (): string => {
+    try {
+      if (w.parent !== w) {
+        const pvo = (w.parent as unknown as { __zlVO?: unknown }).__zlVO;
+        if (typeof pvo === "string" && pvo) return pvo + "/";
+      }
+    } catch {
+
+    }
+    return vOrigin() + "/";
+  };
 
   const fromNative = (u: URL): string | null => {
     const pn = u.pathname;
@@ -740,7 +753,7 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
     over(dproto, "URL", () => vOrigin() + cur);
     over(dproto, "documentURI", () => vOrigin() + cur);
     over(dproto, "baseURI", () => vbaseOf());
-    over(dproto, "referrer", () => vOrigin() + "/");
+    over(dproto, "referrer", () => vReferrer());
     over(wproto, "origin", () => vOrigin());
     /* In Chromium window.origin is an own accessor on the global, which
        shadows Window.prototype, so the prototype patch above never fires. */

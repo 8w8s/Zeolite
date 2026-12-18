@@ -16,7 +16,10 @@ export function applyEruda(w: Record<string, unknown>): void {
   const ctl = (w as { __zlSwCtl?: unknown }).__zlSwCtl || (sw && sw.controller);
   if (!sw || !ctl) return;
   sw.addEventListener("message", (ev: MessageEvent) => {
-    if (ev.source !== ctl) return;
+    // resolve the live controller: a swap must not mute the listener
+    const active =
+      (w as { __zlSwCtl?: unknown }).__zlSwCtl || (sw && sw.controller) || null;
+    if (!active || ev.source !== active) return;
     const m = ev.data as { type?: string; code?: string } | null;
     if (!m || m.type !== "zl:erudaCtl") return;
     const reply = (r: Record<string, unknown>): void => {

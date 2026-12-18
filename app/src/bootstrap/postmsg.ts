@@ -225,13 +225,18 @@ export function patchRawChildPm(c: AnyRecord, real: string): void {
   const wrapped = function (...args: unknown[]): void {
     const a2 = args[1];
     const a3 = args[2];
-    const ro = rewriteOptions(a2, real);
+    const vo = c.__zlVO;
+    const ro = rewriteOptions(a2, real, vo);
+    if (ro === null) return;
     if (ro) {
       native.call(c, args[0], ro);
       return;
     }
     const origin = typeof a2 === "string" ? a2 : typeof a3 === "string" ? a3 : undefined;
-    if (foreignOrigin(origin, real)) {
+    const want = foreignOrigin(origin, real);
+    // a frame with its own virtual origin only accepts that origin
+    if (typeof vo === "string" && vo && want && want !== vo) return;
+    if (want) {
       const ports = typeof a2 === "string" ? a3 : a2;
       if (Array.isArray(ports)) native.call(c, args[0], real, ports);
       else native.call(c, args[0], real);

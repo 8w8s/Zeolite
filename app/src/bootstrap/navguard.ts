@@ -727,18 +727,28 @@ export function applyNavGuard(
   }
 
   const D = w.document as Document | undefined;
-  if (D) safe(() => Object.defineProperty(D, "referrer", {
-    configurable: true,
-    get: () => {
-      try {
-        if (w.parent !== w) {
-          const pvo = (w.parent as unknown as AnyRecord).__zlVO;
-          if (typeof pvo === "string" && pvo) return pvo + "/";
-        }
-      } catch {  }
-      return "";
-    },
-  }));
+  /* #272: never shadow the realm getter. vloc owns referrer on
+     Document.prototype; only install a fallback when nothing owns it yet,
+     and fall back to the instance on realms without a Document binding. */
+  if (D) {
+    const dproto = Object.getPrototypeOf(D) as object | null;
+    const taken =
+      (dproto !== null && Object.prototype.hasOwnProperty.call(dproto, "referrer")) ||
+      Object.prototype.hasOwnProperty.call(D, "referrer");
+    if (!taken) {
+      const getReferrer = (): string => {
+        try {
+          if (w.parent !== w) {
+            const pvo = (w.parent as unknown as AnyRecord).__zlVO;
+            if (typeof pvo === "string" && pvo) return pvo + "/";
+          }
+        } catch {  }
+        return "";
+      };
+      const target = ((w.Document as { prototype?: object } | undefined)?.prototype ?? D) as object;
+      safe(() => Object.defineProperty(target, "referrer", { configurable: true, get: getReferrer }));
+    }
+  }
 
   const MO = w.MutationObserver as
     | (new (cb: (muts: Array<{ type: string; addedNodes: ArrayLike<AnyRecord> }>) => void) => {

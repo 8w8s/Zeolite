@@ -42,7 +42,10 @@ export function applyLazy(w: Record<string, unknown>): void {
   };
   if (sw && ctl && typeof sw.addEventListener === "function") {
     sw.addEventListener("message", (ev: MessageEvent) => {
-      if (ev.source !== ctl) return;
+      // resolve the live controller: a swap must not mute the listener
+    const active =
+      (w as { __zlSwCtl?: unknown }).__zlSwCtl || (sw && sw.controller) || null;
+    if (!active || ev.source !== active) return;
       const m = ev.data as { type?: unknown; name?: unknown; code?: unknown } | null;
       if (!m || typeof m.type !== "string") return;
       if (m.type === "zl:lazy" && typeof m.name === "string" && typeof m.code === "string") {
