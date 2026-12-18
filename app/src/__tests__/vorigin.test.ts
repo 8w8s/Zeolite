@@ -461,6 +461,43 @@ describe("virtual origin listener shim presents as native", () => {
     vi.unstubAllGlobals();
   });
 
+  it("uses svo (not voRoute) for bootstrapped cross-origin frames even when voRoute is cached", async () => {
+    const { w, listeners } = fakeWindow("https://engine.example");
+    const swListeners: Listener[] = [];
+    const { calls } = stubController();
+    (navigator.serviceWorker as unknown as Record<string, unknown>).addEventListener = (_t: string, f: Listener) => {
+      swListeners.push(f);
+    };
+    applyVirtualOrigin(w);
+    const port = (calls[0][1] as MessagePort[])[0];
+    port.postMessage({ vo: "https://www.google.com" });
+    await tick();
+
+    const href = "https://engine.example/u/0/widget/app";
+    for (const f of swListeners) {
+      f({ data: { type: "zl:frameVO", keys: [href], vo: "https://ogs.google.com", voRoute: "https://engine.example/j/ENCODED" } });
+    }
+
+    const seen: string[] = [];
+    (w.addEventListener as (t: string, f: Listener) => void)("message", (ev) => {
+      seen.push(String((ev as { origin: string }).origin));
+    });
+
+    // Bootstrapped child (has __zl) gets clean virtual origin, not /j/ route.
+    const bootSender: Record<string, unknown> = { __zl: {}, location: { href } };
+    for (const l of listeners.get("message") ?? []) {
+      l({ origin: "https://engine.example", source: bootSender });
+    }
+    expect(seen[0]).toBe("https://ogs.google.com");
+
+    // Verbatim (unbootstrapped) challenge frame still gets voRoute (#451).
+    const rawSender: Record<string, unknown> = { location: { href } };
+    for (const l of listeners.get("message") ?? []) {
+      l({ origin: "https://engine.example", source: rawSender });
+    }
+    expect(seen[1]).toBe("https://engine.example/j/ENCODED");
+  });
+
   it("stringifies as native code with the native arity", () => {
     stubController();
     const proto: Record<string, unknown> = {
