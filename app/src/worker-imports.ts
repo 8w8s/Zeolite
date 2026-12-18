@@ -1,4 +1,4 @@
-import { encodeDest, isEnginePath, setScheme } from "./codec";
+import { encodeDestSplit, isEnginePath, setScheme } from "./codec";
 
 function passthrough(abs: URL, engineOrigin: string): boolean {
   if (abs.origin === engineOrigin) return true; // engine-local
@@ -35,7 +35,7 @@ function routeAbs(prefix: string, engineOrigin: string, abs: URL, verbatim: stri
   if (passthrough(abs, engineOrigin)) return verbatim;
   if (isEnginePath(abs.pathname)) return verbatim; // already a route: decode peels
   setScheme(prefix);
-  return encodeDest(abs.href);
+  return encodeDestSplit(abs.href, engineOrigin);
 }
 
 const KEYWORDS = [
@@ -192,6 +192,7 @@ export function rewriteModuleWorkerImports(
   if (!src.includes("import") && !src.includes("from")) return src;
   const n = src.length;
   let out = "";
+  let last = 0;
   let i = 0;
   let lastSig = 59;
   let lastWord = "";
@@ -204,28 +205,19 @@ export function rewriteModuleWorkerImports(
       const next = i + 1 < n ? src.charCodeAt(i + 1) : 0;
       if (next === 47 ) {
         const nl = src.indexOf("\n", i);
-        if (nl === -1) {
-          out += src.slice(i);
-          break;
-        }
-        out += src.slice(i, nl);
+        if (nl === -1) break;
         i = nl;
         continue;
       }
       if (next === 42 ) {
         const end = src.indexOf("*/", i + 2);
-        if (end === -1) {
-          out += src.slice(i);
-          break;
-        }
-        out += src.slice(i, end + 2);
+        if (end === -1) break;
         i = end + 2;
         continue;
       }
       if (regexAllowed(lastSig, lastWord)) {
         const end = findRegexEnd(src, i + 1);
         if (end !== -1) {
-          out += src.slice(i, end + 1);
           i = end + 1;
           lastSig = 120;
           lastWord = "";
@@ -233,7 +225,6 @@ export function rewriteModuleWorkerImports(
         }
 
       }
-      out += src[i];
       i++;
       lastSig = c;
       lastWord = "";
@@ -242,27 +233,21 @@ export function rewriteModuleWorkerImports(
     if (c === 96) {
       const end = findTemplateEnd(src, i + 1);
       if (end !== -1) {
-        out += src.slice(i, end + 1);
         i = end + 1;
         lastSig = 120;
         lastWord = "";
         continue;
       }
-
-      out += src.slice(i);
       break;
     }
     if (c === 34 || c === 39) {
       const end = findStringEnd(src, i + 1, c);
       if (end !== -1) {
-        out += src.slice(i, end + 1);
         i = end + 1;
         lastSig = 120;
         lastWord = "";
         continue;
       }
-
-      out += src[i];
       i++;
       lastSig = c;
       lastWord = "";
@@ -281,7 +266,8 @@ export function rewriteModuleWorkerImports(
             const spec = src.slice(q + 1, end);
             const routed = routeModuleSpecifier(prefix, workerUrl, engineOrigin, spec, bare);
             if (routed !== spec) {
-              out += src.slice(i, q) + src[q] + routed + src[q];
+              out += src.slice(last, q) + src[q] + routed + src[q];
+              last = end + 1;
               i = end + 1;
               lastSig = 120;
               lastWord = "";
@@ -290,14 +276,12 @@ export function rewriteModuleWorkerImports(
           }
         }
       }
-      out += run;
       wMember = lastSig === 46;
       lastSig = 120;
       lastWord = run.length <= 12 ? run : "";
       i = j;
       continue;
     }
-    out += src[i];
     i++;
     if (!WS.has(src[i - 1])) {
       if (c === 40 ) {
@@ -308,5 +292,5 @@ export function rewriteModuleWorkerImports(
       wMember = false;
     }
   }
-  return out;
+  return last === 0 ? src : out + src.slice(last);
 }

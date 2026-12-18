@@ -810,6 +810,7 @@ export function passthroughStream(
 }
 
 export async function scriptPinsOrigins(js: string): Promise<boolean> {
+  if (!js.includes("^https?:") && !js.includes("^https?\\:")) return false;
   const mod = await rewriter();
   if (typeof mod.hasOriginPinningRegex !== "function") return false;
   try {

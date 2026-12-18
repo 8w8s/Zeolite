@@ -267,7 +267,7 @@ export async function boundedBodyWithMidbodyRetry(
 }
 
 const LARGE_BODY_BYTES = 200 * 1024;
-const LARGE_BODY_CONCURRENCY = 2;
+const LARGE_BODY_CONCURRENCY = 6;
 const LARGE_BODY_WAIT_BUDGET_MS = 6_000;
 
 export function makeLargeBodyGate(
