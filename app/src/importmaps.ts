@@ -3,8 +3,15 @@ export const IMPORTMAP_BODY_CAP = 256 * 1024;
 export const IMPORTMAP_PAGES_CAP = 64;
 export const IMPORTMAP_ENTRIES_CAP = 256;
 
+const ATTR_RE = new Map<string, RegExp>();
+
 function attrValue(tag: string, name: string): string | null {
-  const m = tag.match(new RegExp("(?:^|\\s)" + name + "[\\s]*=[\\s]*([^\\s>]+)", "i"));
+  let re = ATTR_RE.get(name);
+  if (!re) {
+    re = new RegExp("(?:^|\\s)" + name + "[\\s]*=[\\s]*([^\\s>]+)", "i");
+    ATTR_RE.set(name, re);
+  }
+  const m = tag.match(re);
   if (!m) return null;
   let v = m[1];
   if (v.length > 1 && ((v[0] === '"' && v.endsWith('"')) || (v[0] === "'" && v.endsWith("'")))) {

@@ -25,7 +25,7 @@ function isKeyRevocation(r: ModuleRecord | KeyRevocation): r is KeyRevocation {
   return (r as KeyRevocation).keyRevoked === true;
 }
 
-function engineVersionTriple(): [number, number, number] {
+export function engineVersionTriple(): [number, number, number] {
   const m = /(\d+)\.(\d+)\.(\d+)/.exec(ZEOLITE_VERSION);
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [0, 0, 0];
 }

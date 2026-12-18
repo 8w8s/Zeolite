@@ -526,6 +526,14 @@ export function applyEvalShim(
     return;
   }
   if (!src) return;
+  try {
+    const lo = (w.location as { origin?: string } | undefined)?.origin;
+    if (lo && /^https?:\/\//.test(lo)) {
+      const u = new URL(src);
+      if (u.origin !== lo) src = lo + u.pathname + u.search;
+    }
+  } catch {
+  }
 
   if (evalRewrite === "on") {
     const stub = (a: unknown): unknown => a;

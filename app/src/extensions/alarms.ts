@@ -1,4 +1,4 @@
-import type { ExtensionId } from "./types";
+import { trackInflight, type ExtensionId } from "./types";
 import { openDb, idbGet, idbGetAllKeys, idbPut, STORE_ALARMS } from "./idb";
 
 export interface AlarmCreateInfo {
@@ -199,10 +199,7 @@ export class AlarmRegistry {
     const p = openDb()
       .then((db) => idbPut(db, STORE_ALARMS, id, this.getAll(id)))
       .catch(() => undefined);
-    this.inflight.add(p);
-    void p.finally(() => {
-      this.inflight.delete(p);
-    });
+    trackInflight(this.inflight, p);
   }
 
   async flushForTests(): Promise<void> {

@@ -16,11 +16,15 @@ site "accounts.google.com" {
 
 site "x.com" {
   js-literal-split "off"
-  // virtual arms split the identity surface; report one native host
-  location-origin "native"
-  perf-stack "off"
-  // pane is honestly framed; report the real frame state
-  antiframe-computed "off"
+  // Castle device token and GSI read the page origin; since #893 every
+  // Location read is virtual, so report x.com instead of the engine host
+  location-origin "virtual"
+  eval-shim "off"
+  eval-shim-renamer "on"
+  eval-shim-proxy "off"
+  eval-rewrite "on"
+  import-meta-origin "virtual"
+  perf-stack "on"
   inject "/hooks/x-passkey.js"
 }
 
@@ -35,4 +39,11 @@ site "poki.com" {
 
 site "login.live.com" {
   js-literal-split "off"
+}
+
+site "youtube.com" {
+  // player base.js (~3 MiB) exceeds the 2 MiB default cap; raise to 4 MiB
+  // so location reads rewrite to __zl instead of leaking the engine origin
+  location-rewrite "legacy" max-bytes=4194304
+  location-origin "virtual"
 }

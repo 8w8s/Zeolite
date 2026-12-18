@@ -167,7 +167,7 @@ where
     let fresh = Cookie {
         name: sc.name.clone(),
         value: sc.value.clone(),
-        domain: domain.clone(),
+        domain,
         host_only,
         path,
         secure: sc.secure,

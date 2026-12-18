@@ -1,4 +1,4 @@
-import type { ExtensionId, ExtensionRecord } from "./types";
+import { isObj, trackInflight, type ExtensionId, type ExtensionRecord } from "./types";
 import { openDb, idbGet, idbPut, STORE_COMMANDS } from "./idb";
 
 export interface Command {
@@ -31,10 +31,6 @@ export function shortcutProblem(shortcut: string): string | null {
     return "at least one of Ctrl, Alt, Command or MacCtrl is required";
   }
   return null;
-}
-
-function isObj(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 function onMac(): boolean {
@@ -190,10 +186,7 @@ export class CommandRegistry {
     const p = openDb()
       .then((db) => idbPut(db, STORE_COMMANDS, id, { ...s.overrides }))
       .catch(() => undefined);
-    this.inflight.add(p);
-    void p.finally(() => {
-      this.inflight.delete(p);
-    });
+    trackInflight(this.inflight, p);
   }
 
   async flushForTests(): Promise<void> {
