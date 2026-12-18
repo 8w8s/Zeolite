@@ -284,7 +284,13 @@ let lastRulesUa: unknown = undefined;
 function loadFinderSource(): Promise<string | null> {
   finderSource ??= fetch(new URL("finder.js", self.location.href))
     .then((r) => (r.ok ? r.text() : null))
-    .catch(() => null);
+    .catch(() => null)
+    .then((t) => {
+      /* forget a miss so the next find retries instead of claiming the bundle
+         is unavailable until the worker restarts */
+      if (t === null) finderSource = null;
+      return t;
+    });
   return finderSource;
 }
 
@@ -292,7 +298,11 @@ let lazyShimSource: Promise<string | null> | null = null;
 function loadLazyShimSource(): Promise<string | null> {
   lazyShimSource ??= fetch(new URL("lazy-shims.js", self.location.href))
     .then((r) => (r.ok ? r.text() : null))
-    .catch(() => null);
+    .catch(() => null)
+    .then((t) => {
+      if (t === null) lazyShimSource = null;
+      return t;
+    });
   return lazyShimSource;
 }
 

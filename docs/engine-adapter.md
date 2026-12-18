@@ -192,6 +192,18 @@ must handle that explicitly and validate all other destinations as
 HTTP(S). Relative popups resolve against the virtual page URL and keyed
 engine URLs decode through the existing worker oracle.
 
+`{lb:"popupClose"|"popupFocus"|"popupMessage",data:{pid,name,msg?,targetOrigin?}}`
+carries facade operations back to that host tab, correlated by the opaque
+`pid` the host echoes on every reply
+(`{lb:"popupState",data:{pid,closed}}`). A facade's `targetOrigin` is
+normalized before it ships, the way the platform parses it: a path, query,
+userinfo or fragment is reduced to its origin, a legacy `/` becomes
+`*`, an origin-less scheme (`data:`, `javascript:`) ships as the
+string `"null"` and matches no document, and a value that does not parse
+throws `SyntaxError` in the page before any op is sent. A host compares
+the shipped origin against the popup document's own origin and never has
+to parse or re-validate the sender's input.
+
 This is **Partial** popup compatibility: handled `window.open()` returns
 null because a host tab has no native WindowProxy. Code that opens a
 blank popup and later writes its location cannot use that native handle.

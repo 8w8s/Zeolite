@@ -24,7 +24,13 @@ let inspectorSource: Promise<string | null> | null = null;
 function loadInspectorSource(): Promise<string | null> {
   inspectorSource ??= fetch(new URL("dominspect.js", self.location.href))
     .then((r) => (r.ok ? r.text() : null))
-    .catch(() => null);
+    .catch(() => null)
+    .then((t) => {
+      /* forget a miss so a later call retries instead of answering
+         "unavailable" until the worker restarts */
+      if (t === null) inspectorSource = null;
+      return t;
+    });
   return inspectorSource;
 }
 
