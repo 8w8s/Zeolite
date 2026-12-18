@@ -40,3 +40,10 @@ site "poki.com" {
 site "login.live.com" {
   js-literal-split "off"
 }
+
+site "youtube.com" {
+  // player base.js (~3 MiB) exceeds the 2 MiB default cap; raise to 4 MiB
+  // so location reads rewrite to __zl instead of leaking the engine origin
+  location-rewrite "legacy" max-bytes=4194304
+  location-origin "virtual"
+}
