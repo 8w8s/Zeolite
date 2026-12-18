@@ -201,14 +201,16 @@ jobs:
           test -f app/dist/adblock_wasm_bg.wasm
           test -f app/dist/cookies_wasm_bg.wasm
           test -f app/dist/cosmetics-runtime.js
-      - name: Bootstrap size budget (must stay under 96 KiB minified)
+      - name: Bootstrap size budget (must stay under 100 KiB minified)
         run: |
           SIZE=$(wc -c < app/dist/bootstrap.js)
           echo "bootstrap.js: $SIZE bytes"
           # raised from 82432: the #856 reload guard is ~1.3 KiB minified and must run before any page script
           # raised from 86016: the #867 rail watch is ~1 KiB more, and the #866 postmsg seam took the rest
           # raised from 90112: postmsg wrappers now present as native (name, length, string form)
-          if [ "$SIZE" -ge 98304 ]; then echo "::error::BOOTSTRAP $SIZE bytes (budget 98304)"; exit 1; fi
+          # raised from 98304: the audit pass (single referrer owner, Request minting,
+          # evalshim re-run guard, stack scrubbing, storage guards) is ~1.5 KiB minified
+          if [ "$SIZE" -ge 102400 ]; then echo "::error::BOOTSTRAP $SIZE bytes (budget 102400)"; exit 1; fi
       - name: Finder size budget (must stay under 4 KiB minified)
         run: |
           SIZE=$(wc -c < app/dist/finder.js)
