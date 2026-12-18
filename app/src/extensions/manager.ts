@@ -20,6 +20,7 @@ import { TABS } from "./tabs";
 import { dropUninstallUrl, uninstallUrlOf } from "./uninstall-url";
 import { ACTION } from "./action";
 import { dropSessionAccess } from "./storage";
+import { REGISTRATIONS } from "./registrations";
 import type { ExtensionId, ExtensionRecord } from "./types";
 
 export type LifecycleListener = (rec: ExtensionRecord) => void;
@@ -66,6 +67,7 @@ export class ExtensionManager {
         const rec = looksLikeRecord(m);
         if (rec) this.exts.set(rec.id, rec);
       }
+      await REGISTRATIONS.hydrate();
     } catch (e) {
 
       this.exts.clear();
@@ -200,6 +202,7 @@ export class ExtensionManager {
     ALARMS.drop(id);
     BOOKMARKS.drop(id);
     ACTION.drop(id);
+    REGISTRATIONS.dropAll(id);
 
     dropSessionAccess(id);
 

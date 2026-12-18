@@ -1,5 +1,5 @@
 import type { ContentScriptSpec, ExtensionId } from "./types";
-import { parseHostPattern } from "./permissions";
+import { parseHostPattern, type HostPattern } from "./permissions";
 import { openDb, idbPut, idbDelete, STORE_CSREG } from "./idb";
 
 export type RegistrationOrigin = "contentScripts" | "scripting" | "userScripts";
@@ -70,6 +70,57 @@ function mustBeStrArray(v: unknown, what: string): string[] {
     throw new Error("zeolite: " + what + " must be an array of non-empty strings");
   }
   return arr;
+}
+
+const WILDCARD_SCHEMES = new Set(["http:", "https:", "ws:", "wss:"]);
+
+function schemeCovers(grant: HostPattern, req: HostPattern): boolean {
+  if (req.scheme === "*") return grant.scheme === "*";
+  if (grant.scheme === "*") return WILDCARD_SCHEMES.has(req.scheme + ":");
+  return grant.scheme === req.scheme;
+}
+
+function hostCovers(grant: HostPattern, req: HostPattern): boolean {
+  if (grant.host === "*") return true;
+  if (req.host === "*") return false;
+  const grantWild = grant.host.startsWith("*.");
+  const reqWild = req.host.startsWith("*.");
+  const base = grantWild ? grant.host.slice(2) : grant.host;
+  if (reqWild) return grantWild && (req.host.slice(2) === base || req.host.slice(2).endsWith("." + base));
+  if (grantWild) return req.host === base || req.host.endsWith("." + base);
+  return req.host === base;
+}
+
+function pathCovers(grant: string, req: string): boolean {
+  if (grant === "*" || grant === "/*") return true;
+  if (grant === req) return true;
+  if (!grant.includes("*")) return false;
+  const star = grant.indexOf("*");
+  if (star !== grant.length - 1) return false;
+  return req.startsWith(grant.slice(0, -1));
+}
+
+export function hostPatternCovers(grant: HostPattern, req: HostPattern): boolean {
+  if (grant.all) return true;
+  if (req.all) return false;
+  return schemeCovers(grant, req) && hostCovers(grant, req) && pathCovers(grant.path, req.path);
+}
+
+export function uncoveredRegistrationMatch(matches: string[], hosts: string[]): string | null {
+  for (const m of matches) {
+    const req = parseHostPattern(m);
+    if (!req) return m;
+    let covered = false;
+    for (const h of hosts) {
+      const grant = parseHostPattern(h);
+      if (grant && hostPatternCovers(grant, req)) {
+        covered = true;
+        break;
+      }
+    }
+    if (!covered) return m;
+  }
+  return null;
 }
 
 export function normalizeRegistration(
@@ -164,8 +215,13 @@ export class RegistrationStore {
     extId: ExtensionId,
     opts: RegistrationOptions,
     origin: RegistrationOrigin,
+    hosts?: string[],
   ): RegisteredScript {
     const { id, spec, persist } = normalizeRegistration(opts, origin, origin === "scripting");
+    const uncovered = hosts === undefined ? null : uncoveredRegistrationMatch(spec.matches, hosts);
+    if (uncovered !== null) {
+      throw new Error("zeolite: host permission for '" + uncovered + "' not granted to this extension");
+    }
     const rec = this.ensure(extId);
     if (id !== null && rec.scripts.some((s) => s.id === id)) {
       throw new Error("zeolite: duplicate registration id: " + id);
@@ -182,7 +238,7 @@ export class RegistrationStore {
     return { ...script, spec: { ...script.spec } };
   }
 
-  update(extId: ExtensionId, opts: RegistrationOptions): RegisteredScript {
+  update(extId: ExtensionId, opts: RegistrationOptions, hosts?: string[]): RegisteredScript {
     if (typeof opts.id !== "string" || opts.id === "") {
       throw new Error("zeolite: update requires an id");
     }
@@ -204,6 +260,10 @@ export class RegistrationStore {
       id: opts.id,
     };
     const { spec } = normalizeRegistration(merged, "scripting", true);
+    const uncovered = hosts === undefined ? null : uncoveredRegistrationMatch(spec.matches, hosts);
+    if (uncovered !== null) {
+      throw new Error("zeolite: host permission for '" + uncovered + "' not granted to this extension");
+    }
     hit.spec = spec;
     if (hit.persist) void this.persistOne(extId).catch(() => console.warn(CSREG_WARN));
     return { ...hit, spec: { ...hit.spec } };

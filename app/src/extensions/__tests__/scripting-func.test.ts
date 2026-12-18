@@ -1,12 +1,14 @@
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { extensions } from "../manager";
+import { ExtensionManager, extensions } from "../manager";
 import { buildApi } from "../runtime";
 import { ExtensionMessenger } from "../messaging";
 import { ExtensionStorageArea } from "../storage";
 import { SCRIPTING, type ScriptingMessage } from "../scripting";
 import { LISTENER_SOURCE } from "../scripting";
 import { TABS } from "../tabs";
+import { REGISTRATIONS } from "../registrations";
+import { openDb, idbPut, STORE_CSREG } from "../idb";
 
 const enc = new TextEncoder();
 
@@ -60,6 +62,7 @@ function captureDispatch(): void {
 }
 
 afterEach(() => {
+  REGISTRATIONS.resetForTests();
   SCRIPTING.setDispatch(null);
   capturedDispatch.length = 0;
   TABS.syncFromUi([]);
@@ -263,6 +266,76 @@ describe("scripting content-script registrations (#517)", () => {
     expect(list[0].js).toEqual(["/inject.js"]);
     await scripting.unregisterContentScripts({ ids: ["a"] });
     expect(await scripting.getRegisteredContentScripts()).toHaveLength(0);
+  });
+
+  it("refuses matches outside the granted hosts and keeps an existing spec on a rejected update", async () => {
+    const { api } = await apiFor("CsRegHosts", ["https://allowed.example/*"]);
+    const scripting = api.browser.scripting as {
+      registerContentScripts: (s: unknown) => Promise<void>;
+      getRegisteredContentScripts: (f?: unknown) => Promise<Array<Record<string, unknown>>>;
+      updateContentScripts: (s: unknown) => Promise<void>;
+    };
+    await expect(
+      scripting.registerContentScripts([
+        { id: "outside", matches: ["https://other.example/*"], js: ["/inject.js"] },
+      ]),
+    ).rejects.toThrow(/host permission/);
+    await scripting.registerContentScripts([
+      { id: "inside", matches: ["https://allowed.example/page/*"], js: ["/inject.js"] },
+    ]);
+    await expect(
+      scripting.updateContentScripts([
+        { id: "inside", matches: ["https://other.example/*"], js: ["/inject.js"] },
+      ]),
+    ).rejects.toThrow(/host permission/);
+    const list = await scripting.getRegisteredContentScripts({ ids: ["inside"] });
+    expect(list[0].matches).toEqual(["https://allowed.example/page/*"]);
+
+    const wild = await apiFor("CsRegWild", ["https://*.allowed.example/*"]);
+    await expect(
+      (wild.api.browser.scripting as { registerContentScripts: (s: unknown) => Promise<void> })
+        .registerContentScripts([{ id: "sub", matches: ["https://a.allowed.example/*"], js: ["/inject.js"] }]),
+    ).resolves.toBeUndefined();
+  });
+
+  it("hydrates persisted registrations when a manager starts", async () => {
+    const { id } = await apiFor("CsRegHydrate", ["https://target.example/*"]);
+    const db = await openDb();
+    await idbPut(db, STORE_CSREG, id, {
+      nextSeq: 1,
+      scripts: [
+        {
+          id: "persisted",
+          origin: "scripting",
+          spec: {
+            matches: ["https://target.example/*"],
+            exclude_matches: [],
+            include_globs: [],
+            exclude_globs: [],
+            js: ["/inject.js"],
+            css: [],
+            run_at: "document_idle",
+            all_frames: false,
+            match_about_blank: false,
+          },
+          persist: true,
+          registeredAt: 1,
+        },
+      ],
+    });
+    REGISTRATIONS.resetForTests();
+    expect(REGISTRATIONS.recordsFor(id)).toHaveLength(0);
+    await new ExtensionManager().startup();
+    expect(REGISTRATIONS.recordsFor(id).map((r) => r.id)).toEqual(["persisted"]);
+  });
+
+  it("drops registrations when the extension is uninstalled", async () => {
+    const { id, api } = await apiFor("CsRegDrop", ["https://target.example/*"]);
+    await (api.browser.scripting as { registerContentScripts: (s: unknown) => Promise<void> })
+      .registerContentScripts([{ id: "drop", matches: ["https://target.example/*"], js: ["/inject.js"] }]);
+    expect(REGISTRATIONS.recordsFor(id)).toHaveLength(1);
+    await extensions.uninstall(id);
+    expect(REGISTRATIONS.recordsFor(id)).toHaveLength(0);
   });
 
   it("refuses a registration with no id and one with no files", async () => {
