@@ -47,3 +47,7 @@ site "youtube.com" {
   location-rewrite "legacy" max-bytes=4194304
   location-origin "virtual"
 }
+
+site "roblox.com" {
+  location-origin "virtual"
+}

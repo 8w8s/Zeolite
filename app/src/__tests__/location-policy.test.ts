@@ -22,9 +22,10 @@ describe("location rewrite policy (#456)", () => {
   it("ships hybrid for the #432 play2048.co class only (#456 Wave 2)", () => {
     const kdl = readFileSync(new URL("../../public/siteconfig.kdl", import.meta.url), "utf8");
     const rules = rulesFromNodes(parseKdl(kdl));
-    expect(Object.keys(rules)).toEqual(["play2048.co", "accounts.google.com", "x.com", "creepjs.org", "poki.com", "login.live.com", "youtube.com"]);
+    expect(Object.keys(rules)).toEqual(["play2048.co", "accounts.google.com", "x.com", "creepjs.org", "poki.com", "login.live.com", "youtube.com", "roblox.com"]);
     expect(locationPolicy(ruleFor(rules, "https://www.youtube.com/watch?v=jNQXAC9IVRw"))).toEqual({ mode: "legacy", maxBytes: 4 * 1024 * 1024 });
     expect(ruleFor(rules, "https://www.youtube.com/").locationOrigin).toBe("virtual");
+    expect(ruleFor(rules, "https://www.roblox.com/").locationOrigin).toBe("virtual");
     expect(ruleFor(rules, "https://creepjs.org/").literalRewrite).toBe("off");
     expect(ruleFor(rules, "https://www.creepjs.org/").literalRewrite).toBe("off");
 

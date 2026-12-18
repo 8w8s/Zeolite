@@ -9,11 +9,11 @@ pub fn antiframe_frame(js: &str) -> String {
 }
 
 fn antiframe_opts(js: &str, frame: bool) -> String {
-    // Inside a real subframe, self === top / window.top must stay intact so
-    // embedded widgets (e.g. ogs.google.com) know they are framed and do not
-    // self-destruct; globals.rs handles ancestor location access for frames.
+    // Inside a frame, keep self === top / window.top and location reads intact
+    // (embedded widgets like ogs.google.com check self === top), while still
+    // sinking ancestor location writes so frame-busters cannot hijack the host.
     if frame {
-        return js.to_string();
+        return antiframe_scan(js, true);
     }
     let mut s = replace_bound(js, "window.self", "self");
     // protect the location read from the window.top fold below
@@ -37,7 +37,7 @@ fn antiframe_opts(js: &str, frame: bool) -> String {
             }
         }
     }
-    antiframe_scan(&s)
+    antiframe_scan(&s, false)
 }
 
 pub fn antiframe_computed(js: &str) -> String {
@@ -398,9 +398,11 @@ fn find_str_end(s: &str, start: usize) -> Option<usize> {
     None
 }
 
-fn antiframe_scan(s: &str) -> String {
+fn antiframe_scan(s: &str, writes_only: bool) -> String {
     // inside a longer chain.
-    const TOKS: [&[u8]; 10] = [
+    const TOKS: [&[u8]; 12] = [
+        b"window.top.location",
+        b"window.parent.location",
         b"self.top.location",
         b"self.parent.location",
         b"top.window.location",
@@ -474,7 +476,7 @@ fn antiframe_scan(s: &str) -> String {
             lex.byte(c);
             continue;
         }
-        scan_sink(bytes, &mut i, &mut out, tlen);
+        scan_sink(s, bytes, &mut i, &mut out, tlen, writes_only);
         // the emitted sink is a value reference
         lex.value();
     }
@@ -488,7 +490,14 @@ fn sink_call_follows(bytes: &[u8], mut k: usize) -> bool {
     k < bytes.len() && bytes[k] == b'('
 }
 
-fn scan_sink(bytes: &[u8], i: &mut usize, out: &mut String, tlen: usize) {
+fn scan_sink(
+    s: &str,
+    bytes: &[u8],
+    i: &mut usize,
+    out: &mut String,
+    tlen: usize,
+    writes_only: bool,
+) {
     let after = *i + tlen;
     let mut j = after;
     while j < bytes.len() && matches!(bytes[j], b' ' | b'\t' | b'\n' | b'\r') {
@@ -520,13 +529,21 @@ fn scan_sink(bytes: &[u8], i: &mut usize, out: &mut String, tlen: usize) {
                 out.push_str("?.");
                 *i += tlen + wlen;
             } else {
-                out.push_str("self.location");
+                out.push_str(if writes_only {
+                    &s[*i..*i + tlen]
+                } else {
+                    "self.location"
+                });
                 *i += tlen;
             }
             return;
         }
     }
-    out.push_str("self.location");
+    out.push_str(if writes_only {
+        &s[*i..*i + tlen]
+    } else {
+        "self.location"
+    });
     *i += tlen;
 }
 
@@ -825,6 +842,23 @@ mod tests {
     fn frame_mode_preserves_self_eq_top_widget_guards() {
         let src = "if(self===top&&window.location.pathname.match(/widget/))document.body.remove()";
         assert_eq!(super::antiframe_frame(src), src);
-        assert_eq!(super::antiframe_frame("window.top!==window"), "window.top!==window");
+        assert_eq!(
+            super::antiframe_frame("window.top!==window"),
+            "window.top!==window"
+        );
+        assert_eq!(
+            super::antiframe_frame("var h = top.location.href;"),
+            "var h = top.location.href;"
+        );
+        assert_eq!(
+            super::antiframe_frame(
+                "if (top.location != self.location) { top.location = self.location.href; }"
+            ),
+            "if (top.location != self.location) { self.zl_antiframe = self.location.href; }"
+        );
+        assert_eq!(
+            super::antiframe_frame("window.top.location.href = u;"),
+            "self.zl_antiframe = u;"
+        );
     }
 }
