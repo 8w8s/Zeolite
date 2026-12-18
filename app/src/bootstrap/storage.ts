@@ -121,7 +121,7 @@ function pageKeys(store: Storage): string[] {
  const DEL = IDB.deleteDatabase.bind(IDB);
 
  const shim: Record<string, unknown> = {
- open: (n: string, v?: number) => OPEN(pre(n), v),
+ open: (n: string, v?: number) => (v === undefined ? OPEN(pre(n)) : OPEN(pre(n), v)),
  deleteDatabase: (n: string) => DEL(pre(n)),
  };
  const DBS = (IDB as unknown as {

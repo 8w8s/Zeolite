@@ -1,17 +1,5 @@
-export function applyFindLoad(w: Record<string, unknown>): void {
-  const nav = w.navigator as
-    | {
-        serviceWorker?: {
-          controller?: unknown;
-          addEventListener: (t: string, f: (ev: MessageEvent) => void) => void;
-        };
-      }
-    | undefined;
-  const sw = nav && nav.serviceWorker;
-
-  const ctl = (w as unknown as { __zlSwCtl?: unknown }).__zlSwCtl || (sw && sw.controller);
-  if (!sw || !ctl) return;
-  sw.addEventListener("message", (ev: MessageEvent) => {
+export function findLoadHandler(w: Record<string, unknown>, sw: { controller?: unknown }): (ev: MessageEvent) => void {
+  return (ev: MessageEvent) => {
     // resolve the live controller: a swap must not mute the listener
     const active =
       (w as { __zlSwCtl?: unknown }).__zlSwCtl || (sw && sw.controller) || null;
@@ -37,5 +25,21 @@ export function applyFindLoad(w: Record<string, unknown>): void {
         h(ev);
       } catch {  }
     }
-  });
+  };
+}
+
+export function applyFindLoad(w: Record<string, unknown>): void {
+  const nav = w.navigator as
+    | {
+        serviceWorker?: {
+          controller?: unknown;
+          addEventListener: (t: string, f: (ev: MessageEvent) => void) => void;
+        };
+      }
+    | undefined;
+  const sw = nav && nav.serviceWorker;
+
+  const ctl = (w as unknown as { __zlSwCtl?: unknown }).__zlSwCtl || (sw && sw.controller);
+  if (!sw || !ctl) return;
+  sw.addEventListener("message", findLoadHandler(w, sw));
 }

@@ -25,39 +25,32 @@ function shape(d: PropertyDescriptor | undefined, k: string): Shape {
 
 function rows(w: Obj): Row[] {
   const r: Row[] = [];
-  const add = (h: any, keys: string, k: Kind) => {
+  const add = (h: any, g?: string, m?: string, v?: string) => {
     if (!h) return;
-    for (const key of keys.split(" ")) r.push([h as Obj, key, k]);
+    if (g) for (const k of g.split(" ")) r.push([h as Obj, k, "g"]);
+    if (m) for (const k of m.split(" ")) r.push([h as Obj, k, "m"]);
+    if (v) for (const k of v.split(" ")) r.push([h as Obj, k, "v"]);
   };
   const anc = "protocol host hostname port pathname search hash origin";
   const P = (n: string) => w[n]?.prototype;
-  add(w, "postMessage fetch addEventListener removeEventListener", "m");
-  add(w, "parent origin cookieStore localStorage sessionStorage indexedDB caches frameElement name onmessage onstorage", "g");
-  add(w, "BroadcastChannel WebSocket Function URL", "v");
-  add(P("Window"), "addEventListener removeEventListener", "m");
-  add(P("Node"), "baseURI", "g");
-  add(P("Element"), "getAttribute attachShadow", "m");
-  add(P("HTMLAnchorElement"), anc + " href", "g");
-  add(P("HTMLAreaElement"), anc, "g");
-  add(P("HTMLAnchorElement"), "toString setAttribute", "m");
-  add(P("HTMLAreaElement"), "toString", "m");
-  add(P("SVGAElement"), "href", "g");
-  add(P("HTMLIFrameElement"), "src srcdoc contentWindow contentDocument", "g");
-  add(P("HTMLIFrameElement"), "setAttribute", "m");
-  add(P("HTMLMetaElement"), "content", "g");
-  add(P("HTMLScriptElement"), "src integrity", "g");
-  add(P("HTMLScriptElement"), "setAttribute", "m");
-  add(P("HTMLFormElement"), "action", "g");
-  add(P("HTMLFormElement"), "submit requestSubmit setAttribute", "m");
-  add(P("Document"), "URL documentURI baseURI referrer domain", "g");
-  add(P("Document"), "write writeln", "m");
-  add(P("Location"), "reload", "m");
-  add(P("Navigator"), "webdriver", "g");
-  add(P("XMLHttpRequest"), "open setRequestHeader send abort", "m");
-  add(w.document, "cookie referrer", "g");
-  add(w.trustedTypes, "createPolicy", "m");
-  add(w.__zl, anc + " href ancestorOrigins", "g");
-  add(w.__zl, "assign replace reload toString", "m");
+  add(w, "parent origin cookieStore localStorage sessionStorage indexedDB caches frameElement name onmessage onstorage", "postMessage fetch addEventListener removeEventListener", "BroadcastChannel WebSocket Function URL Worker SharedWorker");
+  add(P("Window"), "", "addEventListener removeEventListener");
+  add(P("Node"), "baseURI");
+  add(P("Element"), "", "getAttribute attachShadow");
+  add(P("HTMLAnchorElement"), anc + " href", "toString setAttribute");
+  add(P("HTMLAreaElement"), anc, "toString");
+  add(P("SVGAElement"), "href");
+  add(P("HTMLIFrameElement"), "src srcdoc contentWindow contentDocument", "setAttribute");
+  add(P("HTMLMetaElement"), "content");
+  add(P("HTMLScriptElement"), "src integrity", "setAttribute");
+  add(P("HTMLFormElement"), "action", "submit requestSubmit setAttribute");
+  add(P("Document"), "URL documentURI baseURI referrer domain", "write writeln");
+  add(P("Location"), "", "reload");
+  add(P("Navigator"), "webdriver");
+  add(P("XMLHttpRequest"), "", "open setRequestHeader send abort");
+  add(w.document, "cookie referrer");
+  add(w.trustedTypes, "", "createPolicy");
+  add(w.__zl, anc + " href ancestorOrigins", "assign replace reload toString");
   return r;
 }
 

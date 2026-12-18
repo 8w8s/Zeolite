@@ -6,7 +6,6 @@ import { applyRelay } from "./bootstrap/relay";
 import { applyWs } from "./bootstrap/ws";
 import { applyReemit, routeAnchor } from "./bootstrap/mint";
 import { applyNavGuard, navqToken } from "./bootstrap/navguard";
-import { applyFindLoad } from "./bootstrap/findload";
 import { applyPostMessage } from "./bootstrap/postmsg";
 import { applyVirtualOrigin } from "./bootstrap/vorigin";
 import { applyVloc, applyAncLoc, installReloadGuard } from "./bootstrap/vloc";
@@ -44,7 +43,6 @@ runShim("navguard", applyNavGuard, w, loc.href, loc.origin, site);
 runShim("anchor", applyAnchorShim, w);
 
 runShim("url", applyUrlShim, w);
-runShim("findload", applyFindLoad, w);
 
 runShim("postmsg", applyPostMessage, w, ZL.rawFrame === "on");
 runShim("vorigin", applyVirtualOrigin, w);
@@ -123,4 +121,22 @@ if (ZL.locationOrigin === "virtual") {
     }
   });
 }
+// Hide Zeolite's own zl:* SW control messages from page listeners (e.g. Telegram K).
+runShim("swmsg", () => {
+  const n = (navigator as { serviceWorker?: EventTarget }).serviceWorker;
+  if (!n?.addEventListener) return;
+  const A = n.addEventListener.bind(n), R = n.removeEventListener.bind(n), m = new WeakMap<object, EventListener>();
+  n.addEventListener = function (t: string, l: EventListenerOrEventListenerObject | null, o?: boolean | AddEventListenerOptions) {
+    if (t !== "message" || !l) return A(t, l, o);
+    let f = m.get(l);
+    if (!f) m.set(l, f = (e: Event) => {
+      const d = (e as MessageEvent).data as { type?: unknown } | null;
+      if (!d || typeof d.type !== "string" || !d.type.startsWith("zl:"))
+        typeof l === "function" ? l.call(this, e) : l.handleEvent(e);
+    });
+    return A(t, f, o);
+  };
+  n.removeEventListener = (t: string, l: EventListenerOrEventListenerObject | null, o?: boolean | AddEventListenerOptions) =>
+    R(t, (t === "message" && l && m.get(l)) || l, o);
+});
 presentSurface(w as Record<string, any>);

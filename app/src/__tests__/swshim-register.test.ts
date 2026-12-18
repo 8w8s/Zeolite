@@ -66,6 +66,28 @@ describe("swshim truthful registration (#576)", () => {
     expect(store.get()).toBeNull();
   });
 
+  it("resolves unprefixed engine-origin script paths against the virtual base", async () => {
+    const store = mkStore();
+    const c: Record<string, unknown> = {};
+    const payloads: Record<string, unknown>[] = [];
+    const deps: SwShimDeps = {
+      engineOrigin: ENG,
+      decodeRoutes: decodeStub(),
+      forwardRegister: async (p) => {
+        payloads.push(p);
+        return { ok: true };
+      },
+    };
+    swShimApply(c, store, () => PAGE, deps);
+    const reg = await (c.register as (u: string) => Promise<{ scope: string }>)(ENG + "/k/sw.js");
+    expect(payloads[0]).toEqual({
+      type: "zl:guestRegister",
+      scriptURL: "https://web.example/k/sw.js",
+      scope: "https://web.example/k/",
+    });
+    expect(reg.scope).toBe("https://web.example/k/");
+  });
+
   it("queues an early registration behind the virtual base", async () => {
     const store = mkStore();
     const c: Record<string, unknown> = {};

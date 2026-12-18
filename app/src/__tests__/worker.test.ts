@@ -59,6 +59,7 @@ describe("routeWorkerUrl (1.6: importScripts and worker fetch)", () => {
     };
     const savedIS = G.importScripts;
     const savedFetch = G.fetch;
+    const savedZl = (G as Record<string, unknown>).__zl;
     const calls: string[][] = [];
     G.importScripts = (...args: string[]) => {
       calls.push(args);
@@ -74,12 +75,17 @@ describe("routeWorkerUrl (1.6: importScripts and worker fetch)", () => {
       expect(calls[0][0].startsWith("/j/")).toBe(true);
       expect("__ZL_WORKER_URL__" in (globalThis as Record<string, unknown>)).toBe(false);
       expect((G as Record<string, unknown>).__ZL_WORKER_URL__).toBeUndefined();
+      const zl = (G as { __zl?: { href: string; origin: string } }).__zl;
+      expect(zl?.href).toBe("https://api.site/worker.js");
+      expect(zl?.origin).toBe("https://api.site");
 
       const wrapped = (globalThis as { importScripts: unknown }).importScripts;
       installWorkerPrelude(encodeDest("https://other.site/w.js"));
       expect((globalThis as { importScripts: unknown }).importScripts).toBe(wrapped);
     } finally {
       delete G.__ZL_PREFIX__;
+      delete (G as Record<string, unknown>).__zl;
+      if (savedZl !== undefined) (G as Record<string, unknown>).__zl = savedZl;
       if (savedIS === undefined) delete G.importScripts;
       else G.importScripts = savedIS;
 
@@ -237,10 +243,10 @@ describe("navigator.serviceWorker shim (1.6)", () => {
 
 describe("worker storage scoping (#171)", () => {
   it("prefixes indexedDB, caches and BroadcastChannel to the site scope", async () => {
-    const idbSeen: string[] = [];
+    const idbSeen: unknown[][] = [];
     const idb = {
-      open: (n: string) => (idbSeen.push("open:" + n), { done: true }),
-      deleteDatabase: (n: string) => (idbSeen.push("del:" + n), undefined),
+      open: (...args: unknown[]) => (idbSeen.push(["open", ...args]), { done: true }),
+      deleteDatabase: (n: string) => (idbSeen.push(["del", n]), undefined),
       cmp: (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0),
     };
     const cacheStore: string[] = ["engine-own"];
@@ -270,8 +276,9 @@ describe("worker storage scoping (#171)", () => {
     applyWorkerStorage(t, "zl:site1:");
     const I = t.indexedDB as unknown as Record<string, (a: unknown, b?: unknown) => unknown>;
     I.open!("db1");
+    I.open!("db2", 4);
     I.deleteDatabase!("db1");
-    expect(idbSeen).toEqual(["open:zl:site1:db1", "del:zl:site1:db1"]);
+    expect(idbSeen).toEqual([["open", "zl:site1:db1"], ["open", "zl:site1:db2", 4], ["del", "zl:site1:db1"]]);
     const C = t.caches as unknown as {
       open: (n: string) => unknown;
       keys: () => Promise<string[]>;

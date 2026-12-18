@@ -42,6 +42,10 @@ function mkWorld() {
         (w as Record<string, unknown>).__updateInstalled = true;
         (w as Record<string, unknown>).__updateReplay = replay ?? [];
       },
+      findload: (replay?: unknown[]) => {
+        const seen = ((w as Record<string, unknown>).__findReplay ??= []) as unknown[];
+        seen.push(...(replay ?? []));
+      },
     };
   };
   const fireSw = (data: unknown, source?: unknown): void => {
@@ -91,6 +95,17 @@ describe("lazy shim channel (#821)", () => {
     expect(((w.__updateReplay as unknown[])[0] as MessageEvent).data).toEqual({ type: "zl:engineUpdate", sha: "abc123" });
     fireSw({ type: "zl:engineUpdate", sha: "def456" });
     expect(sent).toHaveLength(1);
+  });
+
+  it("loads findload lazily and forwards later find/domInspect messages directly", () => {
+    const { w, sent, fireSw } = mkWorld();
+    applyLazy(w);
+    fireSw({ type: "zl:findLoad", cmd: "find", code: "F" });
+    expect(sent).toEqual([{ type: "zl:wantLazy", name: "findload" }]);
+    fireSw({ type: "zl:lazy", name: "findload", code: "PAYLOAD" });
+    fireSw({ type: "zl:domInspectCtl", on: true, code: "D" });
+    expect(sent).toHaveLength(1);
+    expect(w.__findReplay).toHaveLength(2);
   });
 
   it("ignores SW messages from another source", () => {

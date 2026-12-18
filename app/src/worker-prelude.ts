@@ -108,6 +108,25 @@ export function installWorkerPrelude(route: string): void {
   const workerUrl = base || (decodePath(route) ?? G.location?.href ?? "");
   const engineOrigin = G.location?.origin ?? "";
 
+  // Worker module chunks rewritten by rewriteJsBody read __zl for location.
+  try {
+    const wu = new URL(workerUrl || G.location?.href || "about:blank");
+    const zl = {
+      href: wu.href,
+      origin: wu.origin,
+      protocol: wu.protocol,
+      host: wu.host,
+      hostname: wu.hostname,
+      port: wu.port,
+      pathname: wu.pathname,
+      search: wu.search,
+      hash: wu.hash,
+      toString: () => wu.href,
+    };
+    Object.defineProperty(globalThis, "__zl", { value: zl, configurable: true });
+  } catch {
+  }
+
   const site = G.__ZL_SITE__ ?? siteToken(workerUrl);
   applyWorkerStorage(globalThis, "zl:" + site + ":");
 
@@ -382,7 +401,7 @@ export function applyWorkerStorage(t: Record<string, unknown>, P: string): void 
       const OPEN = IDB.open.bind(IDB);
       const DEL = IDB.deleteDatabase.bind(IDB);
       const shim: Record<string, unknown> = {
-        open: (n: string, v?: number) => OPEN(pre(n), v),
+        open: (n: string, v?: number) => (v === undefined ? OPEN(pre(n)) : OPEN(pre(n), v)),
         deleteDatabase: (n: string) => DEL(pre(n)),
       };
       const DBS = (IDB as unknown as {

@@ -258,13 +258,22 @@ function originOf(u: string): string | null {
   }
 }
 
-async function decodeEngineArg(deps: SwShimDeps | undefined, value: string): Promise<string> {
+async function decodeEngineArg(deps: SwShimDeps | undefined, value: string, base?: string): Promise<string> {
   if (!deps || !deps.engineOrigin || !deps.decodeRoutes) return value;
   if (originOf(value) !== deps.engineOrigin) return value;
   const dests = await deps.decodeRoutes([value]).catch(() => null);
   const d = dests && dests[0];
-  if (typeof d !== "string" || !d) throw new TypeError("Origin");
-  return d;
+  if (typeof d === "string" && d) return d;
+  if (base && originOf(base) !== deps.engineOrigin) {
+    try {
+      const u = new NativeURL(value);
+      if (!/^\/(?:j|zlsw|__zl_[^/]*)\//.test(u.pathname)) {
+        return new NativeURL(u.pathname + u.search, base).href;
+      }
+    } catch {
+    }
+  }
+  throw new TypeError("Origin");
 }
 
 async function readyVirtualBase(pageUrl: SwShimPageBase, deps: SwShimDeps | undefined): Promise<string> {
@@ -361,9 +370,9 @@ export function swShimApply(
   c.register = ((u: string | URL, o?: { scope?: string }) => {
 
     return (async () => {
-      const script = await decodeEngineArg(deps, u + "");
-      const scope = o && o.scope != null ? await decodeEngineArg(deps, o.scope + "") : undefined;
       const base = await readyVirtualBase(pageUrl, deps);
+      const script = await decodeEngineArg(deps, u + "", base);
+      const scope = o && o.scope != null ? await decodeEngineArg(deps, o.scope + "", base) : undefined;
       const rec = swShimRecord(base, script, scope === undefined ? undefined : { scope });
       if (deps?.forwardRegister) {
 
@@ -388,8 +397,8 @@ export function swShimApply(
   }) as unknown;
   c.getRegistration = ((s?: string) => {
     return (async () => {
-      const scope = s != null ? await decodeEngineArg(deps, s) : undefined;
       const b = await readyVirtualBase(pageUrl, deps);
+      const scope = s != null ? await decodeEngineArg(deps, s, b) : undefined;
       return b ? swShimGet(store, b, scope, deps) : undefined;
     })();
   }) as unknown;
