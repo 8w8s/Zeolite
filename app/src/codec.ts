@@ -196,7 +196,16 @@ function siphash24(key: Uint8Array, msg: Uint8Array): bigint {
   return (v[0] ^ v[1] ^ v[2] ^ v[3]) & M64;
 }
 
+let keystreamBlocks = 0;
+
+/* instrumentation for the hot path: a keyed token costs one block per eight
+   bytes of payload, never one per byte (#24) */
+export function keyedBlockCalls(): number {
+  return keystreamBlocks;
+}
+
 function keystreamBlock(key: Uint8Array, iv: Uint8Array, j: number): Uint8Array {
+  keystreamBlocks++;
   return u64le(siphash24(key, concatBytes(iv, u32le(j), new Uint8Array([3]))));
 }
 
@@ -211,13 +220,31 @@ function macEquals(key: Uint8Array, data: Uint8Array, iv: Uint8Array): boolean {
   return diff === 0;
 }
 
+/* one keystream block per eight dest bytes, shared by the encode and decode
+   sides. keyedToken rebuilt the block for every byte, so every minted route
+   paid eight siphash rounds per byte while the decode side paid one (#24). */
+function xorKeyed(key: Uint8Array, iv: Uint8Array, src: Uint8Array): Uint8Array {
+  const out = new Uint8Array(src.length);
+  const blocks: (Uint8Array | undefined)[] = [];
+  for (let i = 0; i < src.length; i++) {
+    const bi = i >> 3;
+    let ks = blocks[bi];
+    if (!ks) {
+      ks = keystreamBlock(key, iv, bi);
+      blocks[bi] = ks;
+    }
+    out[i] = src[i] ^ ks[i & 7];
+  }
+  return out;
+}
+
 function keyedToken(key: Uint8Array, dest: string): Uint8Array {
   const d = ENC.encode(dest);
   const iv = concatBytes(destMac(key, d, 1), destMac(key, d, 2));
   const out = new Uint8Array(d.length + 17);
   out[0] = 1;
   out.set(iv, 1);
-  for (let i = 0; i < d.length; i++) out[17 + i] = d[i] ^ keystreamBlock(key, iv, i >> 3)[i & 7];
+  out.set(xorKeyed(key, iv, d), 17);
   return out;
 }
 
@@ -225,19 +252,7 @@ function keyedPayload(key: Uint8Array | null, bytes: Uint8Array): string | null 
   if (!key || bytes.length < 17 || bytes[0] !== 1) return null;
   const iv = bytes.slice(1, 17);
   const ct = bytes.slice(17);
-  const d = new Uint8Array(ct.length);
-
-  // every keyed route request, so the 8x cut matters.
-  const blocks: (Uint8Array | undefined)[] = [];
-  for (let i = 0; i < ct.length; i++) {
-    const bi = i >> 3;
-    let ks = blocks[bi];
-    if (!ks) {
-      ks = keystreamBlock(key, iv, bi);
-      blocks[bi] = ks;
-    }
-    d[i] = ct[i] ^ ks[i & 7];
-  }
+  const d = xorKeyed(key, iv, ct);
   let payload: string;
   try {
     payload = DEC_STRICT.decode(d);
