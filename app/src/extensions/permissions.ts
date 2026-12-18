@@ -60,7 +60,7 @@ function pathMatcher(pat: string): (p: string) => boolean {
 
 const ALL_URLS_SCHEMES: ReadonlySet<string> =
   new Set(["http:", "https:", "ws:", "wss:", "ftp:", "file:"]);
-const WILDCARD_SCHEMES: ReadonlySet<string> =
+export const WILDCARD_SCHEMES: ReadonlySet<string> =
   new Set(["http:", "https:", "ws:", "wss:"]);
 
 export function hostPatternMatches(pat: HostPattern, url: string): boolean {

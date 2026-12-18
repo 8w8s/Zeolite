@@ -51,7 +51,7 @@ import { parseKdl } from "../kdl";
 import { experimentalSnapshot, resetExperimentalForTests } from "../experimental-flags";
 import { recordRealmOrigin, realmOriginFor, realmOriginReset, VCTX } from "../swstate";
 import { establishContext } from "../vctx";
-import { b64uEncode, encodeNavHandle, NAVH_TTL_MS, setRouteKey } from "../codec";
+import { b64uEncode, decodeClientUrl, encodeDest, encodeNavHandle, NAVH_TTL_MS, setRouteKey } from "../codec";
 import { navPut, navStoreReset } from "../navstore";
 import { routeReady } from "../request";
 
@@ -327,6 +327,31 @@ describe("sender gate preserved by the extraction (#41/#48)", () => {
     await handleControlEvent(ev, deps);
     expect(posted.length).toBe(1);
     expect((posted[0] as { ok: boolean }).ok).toBe(true);
+  });
+});
+
+describe("zl:mint recovered search", () => {
+  beforeEach(() => {
+    vi.stubGlobal("self", { location: { origin: "https://w.example.org" } });
+    setRouteKey(b64uEncode(new Uint8Array(16).map((_, i) => i + 1)));
+  });
+  afterEach(() => {
+    setRouteKey(null);
+    vi.unstubAllGlobals();
+  });
+
+  it("merges the outer search into the recovered destination", async () => {
+    const inner = encodeDest("https://target.example.org/p/a?x=1");
+    const { ev, posted } = mkEvent("https://w.example.org/", {
+      type: "zl:mint",
+      dest: "https://w.example.org" + inner + "?kept=2#frag",
+    });
+    await handleControlEvent(ev, deps);
+    const r = posted[0] as { ok: boolean; route: string };
+    expect(r.ok).toBe(true);
+    expect(decodeClientUrl(new URL(r.route, "https://w.example.org"))).toBe(
+      "https://target.example.org/p/a?x=1&kept=2#frag",
+    );
   });
 });
 

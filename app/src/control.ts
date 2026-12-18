@@ -65,7 +65,7 @@ import { erudaToggle } from "./eruda";
 import { senderVirtualOrigin } from "./origin";
 import type { RecordingState } from "./recording";
 import { beginRecording, finishRecording } from "./recording";
-import { ghosteryListFetch, pageCacheClear, rehydrateClientContext, virtualHcaptchaFrameFragment } from "./request";
+import { ghosteryListFetch, mergeRouteSearch, pageCacheClear, rehydrateClientContext, virtualHcaptchaFrameFragment } from "./request";
 import { acceptLanguageValue } from "./origin";
 import { setRulesEnabled, setSiteOverrides } from "./rules";
 import { decryptSession, encryptSession } from "./session";
@@ -833,7 +833,7 @@ export async function dispatchCore(msg: ControlMessage, ctx: CoreCtx): Promise<v
       try {
         const ju = new URL(body);
         const jrec = recoverJoinedPath(ju.pathname);
-        if (jrec !== null) body = jrec + ju.search;
+        if (jrec !== null) body = mergeRouteSearch(jrec, ju.search);
       } catch {
 
       }

@@ -17,7 +17,7 @@ function wasmGlueTestFallback(): Plugin {
     resolveId(id) {
       for (const g of glues) {
         if (!id.endsWith(g.suffix)) continue;
-        if (existsSync(g.real)) return null;
+        if (existsSync(fileURLToPath(new URL(g.real, import.meta.url)))) return null;
         return g.stubPath;
       }
       return null;

@@ -65,7 +65,7 @@ describe("firefox-api-gaps.md staleness (#516)", () => {
     }
     expect(existsSync(DOC_URL), "docs/firefox-api-gaps.md exists").toBe(true);
     const committed = readFileSync(DOC_URL, "utf-8");
-    expect(committed).toBe(rendered);
+    expect(committed.replace(/\r\n?/g, "\n")).toBe(rendered);
   });
 
   it("member-gap reasons stay grounded and 1:1 (#516)", () => {

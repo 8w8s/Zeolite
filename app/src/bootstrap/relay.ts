@@ -160,8 +160,8 @@ export const zlBwPreludeClearForTests = (): void => {
  zlNatFetch = null;
 };
 
-export const zlBlobWrapInlineSource = (kind: "classic" | "module", preludeText: string, text: string): string =>
- (kind === "module" ? preludeText + "\n" + text : preludeText + "\n" + text) + ZL_BLOB_REVOKE;
+export const zlBlobWrapInlineSource = (preludeText: string, text: string): string =>
+ preludeText + "\n" + text + ZL_BLOB_REVOKE;
 
 const zlVbaseOf = (w: Record<string, unknown>, pageUrl: string): string => {
  const vo = w.__zlVO;
@@ -199,7 +199,7 @@ export const zlWrapWorkerUrl = (
   preludeText = zlBwPreludeText(zlBwUrl(origin, site, pageUrl));
  }
  const src = preludeText !== null
-  ? zlBlobWrapInlineSource(kind, preludeText, text)
+  ? zlBlobWrapInlineSource(preludeText, text)
   : zlBlobWrapSource(kind, preludeUrl, text);
  try {
   const U = (globalThis as unknown as { URL?: { createObjectURL?: unknown } }).URL;

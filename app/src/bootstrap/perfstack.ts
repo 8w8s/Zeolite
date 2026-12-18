@@ -90,8 +90,6 @@ function makeRelabel(w: Record<string, unknown>): {
         token = token.slice(0, token.length - pos.length);
       }
       const mapped = frameOf(token);
-      // engine-internal frames are dropped, never printed as a route
-      if (mapped === null) continue;
       out.push(line.slice(0, at) + mapped + pos + suffix + line.slice(end));
     }
     return out.join("\n");

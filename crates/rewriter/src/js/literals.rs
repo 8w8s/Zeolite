@@ -142,7 +142,7 @@ fn rewrite_literals(
                     && !skip_rel_assets
                     && looks_like_rel_asset(inner)
                     && !resolved_against_import_meta(&js[i + 1 + close + 1..])
-                    && !is_object_key(&js[i + 1 + close + 1..])
+                    && !is_object_key(&js[i + 1 + close + 1..], last_sig)
                 {
                     out.push(q);
                     out.push_str(&enc(inner.trim()));
@@ -443,9 +443,10 @@ fn resolved_against_import_meta(rest: &str) -> bool {
 }
 
 // `{"./mod_bg.js": imports}`: object property key (e.g. WebAssembly import
-// maps like Discord's libdiscore_wasm_bg.js), not a URL to fetch.
-fn is_object_key(rest: &str) -> bool {
-    rest.trim_start().starts_with(':')
+// maps like Discord's libdiscore_wasm_bg.js), not a URL to fetch. Requiring
+// `{` or `,` before the key keeps ternary branches and switch cases routable.
+fn is_object_key(rest: &str, prev_sig: u8) -> bool {
+    (prev_sig == b'{' || prev_sig == b',') && rest.trim_start().starts_with(':')
 }
 
 fn has_rel_module_keys(js: &str) -> bool {
@@ -456,7 +457,7 @@ fn has_rel_module_keys(js: &str) -> bool {
             let after = js[abs + ext.len()..].trim_start();
             if after.starts_with("function") || after.starts_with('(') {
                 let q = ext.as_bytes()[ext.len() - 2];
-                if let Some(open) = js[..abs].rfind(|c: char| c as u8 == q) {
+                if let Some(open) = js.as_bytes()[..abs].iter().rposition(|&c| c == q) {
                     let key = &js[open + 1..abs];
                     if key.starts_with("./") || key.starts_with("../") {
                         return true;
@@ -947,6 +948,24 @@ mod tests {
         let js = r#"var m={"./src/a.js":function(e,t,n){return n("./src/b.js")},"./src/b.js":function(){}};"#;
         let out = rewrite_script(js, &|u| format!("[{}]", u));
         assert_eq!(out, js);
+    }
+
+    #[test]
+    fn unicode_module_keys_do_not_panic() {
+        let js = "var m={\"./丢.js\":function(){}};f(\"./a.js\");";
+        let out = rewrite_script(js, &|u| format!("[{u}]"));
+        assert_eq!(out, js);
+    }
+
+    #[test]
+    fn rel_assets_in_ternary_and_case_route_consistently() {
+        let js = r#"var u=c?"./a.js":"./b.js";"#;
+        let out = rewrite_script(js, &|u| format!("[{u}]"));
+        assert!(out.contains(r#""[./a.js]""#), "{out}");
+        assert!(out.contains(r#""[./b.js]""#), "{out}");
+
+        let case = rewrite_script(r#"switch(k){case"./a.js":go()}"#, &|u| format!("[{u}]"));
+        assert!(case.contains(r#""[./a.js]""#), "{case}");
     }
 
     #[test]

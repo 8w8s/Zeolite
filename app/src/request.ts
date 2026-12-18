@@ -210,13 +210,7 @@ export function withBodyStallDeadline(
       return reader.cancel();
     },
   });
-  const out = new Response(stream, { status: resp.status, statusText: resp.statusText, headers: resp.headers });
-
-  const raw = (resp as Response & { rawHeaders?: Array<[string, string]> }).rawHeaders;
-  if (Array.isArray(raw)) {
-    (out as Response & { rawHeaders?: Array<[string, string]> }).rawHeaders = raw;
-  }
-  return out;
+  return teeKeepRawHeaders(resp, stream);
 }
 
 function teeKeepRawHeaders(resp: Response, body: BodyInit | null): Response {
@@ -1240,13 +1234,7 @@ export function makeSingleFlight() {
       const ctl = new AbortController();
       const created: Entry = { done: null as unknown as Promise<Response[]>, count: 0, aborted: 0, ctl };
       created.done = run(ctl.signal).then((resp) => {
-
-        const raw = (resp as Response & { rawHeaders?: Array<[string, string]> }).rawHeaders;
-        const mk = (body: ReadableStream<Uint8Array> | null): Response => {
-          const out = new Response(body, { status: resp.status, statusText: resp.statusText, headers: resp.headers });
-          if (Array.isArray(raw)) (out as Response & { rawHeaders?: Array<[string, string]> }).rawHeaders = raw;
-          return out;
-        };
+        const mk = (body: ReadableStream<Uint8Array> | null): Response => teeKeepRawHeaders(resp, body);
         const n = created.count;
         const out: Response[] = [];
         let master = resp.body;
@@ -2509,6 +2497,7 @@ function fetchEngineAsset(req: Request, pathname: string): Promise<Response> {
       .then(async (r) => {
         if (!r.ok) {
           hotEngineAssets.delete(pathname);
+          void r.body?.cancel().catch(() => {});
           return null;
         }
         return {
@@ -5838,7 +5827,7 @@ export function handleFetch(e: FetchEvent): void {
 
           if (netlogRawEnabled() && resp.body) {
             const [pageBranch, capBranch] = resp.body.tee();
-            resp = new Response(pageBranch, { status: resp.status, statusText: resp.statusText, headers: resp.headers });
+            resp = teeKeepRawHeaders(resp, pageBranch);
             void captureErrorBodyPrefix(capBranch, NETLOG_RESP_BODY_CAP).then((prefix) => {
               if (prefix) netLogAnnotateRespBody(traceId, prefix);
             });

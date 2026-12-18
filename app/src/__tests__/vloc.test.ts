@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { applyVloc, applyAncLoc, setVlocSiteOrigin } from "../bootstrap/vloc";
+import { applyVloc, applyAncLoc, installReloadGuard, setVlocSiteOrigin } from "../bootstrap/vloc";
 import { onVlocChange } from "../bootstrap/vloc";
 
 const ENGINE = "https://engine.host";
@@ -736,6 +736,37 @@ describe("applyVloc reload guard (#745 pin 286, #830 page-vs-self split)", () =>
     l.reload();
     l.reload();
     expect(reloads).toBe(2);
+  });
+  it("keeps the repeat count across document boots", () => {
+    const store = new Map<string, string>();
+    const first = makeWinSs(ENGINE + ENTRY, store);
+    applyVloc(first.w, "/");
+    (zl(first.w) as unknown as { reload(): void }).reload();
+    expect(first.reloads()).toBe(1);
+
+    const second = makeWinSs(ENGINE + ENTRY, store);
+    applyVloc(second.w, "/");
+    (zl(second.w) as unknown as { reload(): void }).reload();
+    expect(second.reloads()).toBe(0);
+  });
+
+  it("shares the repeat count between mirror and native reloads", () => {
+    const { w, reloads } = makeWinSs(ENGINE + ENTRY);
+    const nat = w.location as unknown as { reload(): void };
+    const Location = class {
+      reload(): void {
+        nat.reload();
+      }
+    };
+    w.Location = Location;
+    expect(installReloadGuard(w)).toBe(true);
+    applyVloc(w, "/");
+    const mirror = zl(w) as unknown as { reload(): void };
+
+    mirror.reload();
+    new Location().reload();
+    mirror.reload();
+    expect(reloads()).toBe(1);
   });
 });
 

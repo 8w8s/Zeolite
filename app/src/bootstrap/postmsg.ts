@@ -9,8 +9,10 @@ function hookSubcontext(parent: AnyRecord, child: AnyRecord): void {
   try {
     if ("__zlP" in child || typeof child.location?.href !== "string") return;
     if (!("__zlVO" in child)) {
+      const voGet = () => parent.__zlVO;
+      (voGet as AnyRecord).__zlInherited = 1;
       Object.defineProperty(child, "__zlVO", {
-        get: () => parent.__zlVO,
+        get: voGet,
         configurable: true,
         enumerable: false,
       });
@@ -27,6 +29,7 @@ function hookSubcontext(parent: AnyRecord, child: AnyRecord): void {
 }
 
 const childProxies = new WeakMap<object, AnyRecord>();
+const parentProxies = new WeakMap<object, AnyRecord>();
 const SLOT = "__zlCP";
 
 export function childProxyOf(child: unknown, real: string): AnyRecord | undefined {
@@ -38,7 +41,7 @@ export function childProxyOf(child: unknown, real: string): AnyRecord | undefine
   } catch {
     return childProxies.get(c);
   }
-  if (!m || typeof m.get !== "function") return childProxies.get(c);
+  if (!m || typeof m.get !== "function") return childProxies.get(c) ?? parentProxies.get(c);
   return m.get(real) as AnyRecord | undefined;
 }
 
@@ -139,6 +142,12 @@ export function childProxyByFrame(w: AnyRecord, real: string, src: unknown): Any
   return undefined;
 }
 
+function gateVO(t: AnyRecord): unknown {
+  const d = Object.getOwnPropertyDescriptor(t, "__zlVO");
+  if (d && d.get && (d.get as AnyRecord).__zlInherited) return undefined;
+  return t.__zlVO;
+}
+
 function foreignOrigin(t: unknown, real: string): string {
   if (typeof t !== "string" || t === "*" || t === "/" || t === real) return "";
   try {
@@ -161,7 +170,7 @@ function senderPm(
     if (typeof origin !== "string" && hasPorts) to = real;
     const want = foreignOrigin(origin, real);
     if (want) {
-      const vo = target.__zlVO;
+      const vo = gateVO(target);
       if (typeof vo === "string" && vo && want !== vo) return null;
       to = real;
     }
@@ -229,7 +238,7 @@ export function patchRawChildPm(c: AnyRecord, real: string): void {
   const wrapped = function (...args: unknown[]): void {
     const a2 = args[1];
     const a3 = args[2];
-    const vo = c.__zlVO;
+    const vo = gateVO(c);
     const ro = rewriteOptions(a2, real, vo);
     if (ro === null) return;
     if (ro) {
@@ -389,6 +398,7 @@ export function applySenderShim(w: AnyRecord, rawIdentity = false): void {
       configurable: true,
       enumerable: true,
     });
+    parentProxies.set(pw, parentPx);
   } catch {
   }
 }
