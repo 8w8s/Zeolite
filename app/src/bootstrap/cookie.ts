@@ -20,19 +20,32 @@ export function deletionShaped(v: string): boolean {
 export function applyCookie(site: string, doc: Document = document): void {
 
 {
- const ctl = swc();
- if (ctl && site) {
+ const ctl0 = swc();
+ if (ctl0 && site) {
  let cur = "";
 
  let lastAsk = 0;
 
- const ch = new MessageChannel();
+ let armed = ctl0;
+ let ch = new MessageChannel();
+ /* a service worker restart kills the port, so re-arm before every write */
+ const wire = () => {
  ch.port1.onmessage = (ev) => {
  const d = ev.data as { cookie?: string };
  if (typeof d.cookie === "string") cur = d.cookie;
  };
- ctl.postMessage({ type: "zl:docCookie" }, [ch.port2]);
- const sy = (set?: string) => ch.port1.postMessage({ set });
+ armed.postMessage({ type: "zl:docCookie" }, [ch.port2]);
+ };
+ wire();
+ const sy = (set?: string) => {
+ const now = swc();
+ if (now && now !== armed) {
+ armed = now;
+ ch = new MessageChannel();
+ wire();
+ }
+ try { ch.port1.postMessage({ set }); } catch {  }
+ };
  try {
 
  Object.defineProperty(doc, "cookie", {

@@ -14,6 +14,8 @@ import { zlBwHead, zlBwTokenParse } from "../request";
 import { encodeDest, setScheme } from "../codec";
 import { installWorkerPrelude } from "../worker-prelude";
 
+const REV = '\n;try{URL.revokeObjectURL(self.location.href)}catch{}';
+
 describe("zlBwTokenParse (#537)", () => {
   const tok = encodeURIComponent(
     JSON.stringify({ s: "tok", b: "https://v.example/dir/page.html" }),
@@ -61,7 +63,8 @@ describe("blob worker wrapper helpers (#537)", () => {
   it("zlBlobWrapSource shapes the classic and module wrappers", () => {
     const prelude = "https://engine.host/zl-bw/?c=1";
     expect(zlBlobWrapSource("classic", prelude, "SRC")).toBe(
-      'importScripts("' + prelude + '");\nSRC',
+      'importScripts("' + prelude + '");\nSRC' +
+        '\n;try{URL.revokeObjectURL(self.location.href)}catch{}',
     );
     expect(zlBlobWrapSource("module", prelude, "SRC")).toBe(
       'import "' + prelude + '";\nSRC' +
@@ -69,7 +72,9 @@ describe("blob worker wrapper helpers (#537)", () => {
     );
   });
   it("zlBlobWrapInlineSource inlines the prelude text, no network call (#745 pin 289)", () => {
-    expect(zlBlobWrapInlineSource("classic", "PRELUDE", "SRC")).toBe("PRELUDE\nSRC");
+    expect(zlBlobWrapInlineSource("classic", "PRELUDE", "SRC")).toBe(
+      "PRELUDE\nSRC" + '\n;try{URL.revokeObjectURL(self.location.href)}catch{}',
+    );
     expect(zlBlobWrapInlineSource("module", "PRELUDE", "SRC")).toBe(
       "PRELUDE\nSRC" + '\n;try{URL.revokeObjectURL(self.location.href)}catch{}',
     );
@@ -210,7 +215,7 @@ describe("applyRelay blob worker wrapping (#537)", () => {
       expect(log.blobs[0].opts?.type).toBe("text/javascript");
       const src = String((log.blobs[0].parts as string[])[0]);
 
-      expect(src).toBe("PRELUDE self.__zlPreludeInit=1;\nWK-SRC");
+      expect(src).toBe("PRELUDE self.__zlPreludeInit=1;\nWK-SRC" + REV);
 
       const c = decodeURIComponent(log.xhrUrls[1].split("?c=")[1]);
       expect(JSON.parse(c)).toEqual({ s: "tok", b: "https://engine.host/j/page" });
@@ -235,7 +240,8 @@ describe("applyRelay blob worker wrapping (#537)", () => {
       );
       const src = String((log.blobs[0].parts as string[])[0]);
       expect(src.startsWith('importScripts("https://engine.host/zl-bw/?c=')).toBe(true);
-      expect(src.endsWith("WK-SRC")).toBe(true);
+      expect(src).toContain("WK-SRC");
+      expect(src.endsWith(REV)).toBe(true);
       const c = decodeURIComponent(src.split("?c=")[1].split('");\n')[0]);
       expect(JSON.parse(c)).toEqual({ s: "tok", b: "https://engine.host/j/page" });
     });
@@ -254,8 +260,8 @@ describe("applyRelay blob worker wrapping (#537)", () => {
       new (W as unknown as new (u: string, o?: unknown) => unknown)("blob:https://engine.host/a");
       new (W as unknown as new (u: string, o?: unknown) => unknown)("blob:https://engine.host/b");
       expect(log.xhrUrls.filter((u) => u.indexOf("/zl-bw/") >= 0).length).toBe(1);
-      expect(String((log.blobs[0].parts as string[])[0])).toBe("PRELUDE self.__zlPreludeInit=1;\nWK-SRC");
-      expect(String((log.blobs[1].parts as string[])[0])).toBe("PRELUDE self.__zlPreludeInit=1;\nWK-SRC");
+      expect(String((log.blobs[0].parts as string[])[0])).toBe("PRELUDE self.__zlPreludeInit=1;\nWK-SRC" + REV);
+      expect(String((log.blobs[1].parts as string[])[0])).toBe("PRELUDE self.__zlPreludeInit=1;\nWK-SRC" + REV);
     });
   });
 
@@ -283,7 +289,7 @@ describe("applyRelay blob worker wrapping (#537)", () => {
       expect(fetchUrls.some((u) => u.indexOf("/zl-bw/") >= 0)).toBe(true);
 
       new W("blob:https://engine.host/b");
-      expect(String((log.blobs[1].parts as string[])[0])).toBe("PRELUDE-ASYNC self.__zlPreludeInit=1;\nWK-SRC");
+      expect(String((log.blobs[1].parts as string[])[0])).toBe("PRELUDE-ASYNC self.__zlPreludeInit=1;\nWK-SRC" + REV);
     });
   });
 
@@ -336,7 +342,7 @@ describe("applyRelay blob worker wrapping (#537)", () => {
       const W = w.Worker as unknown as new (u: string, o?: unknown) => unknown;
       new W("blob:https://engine.host/a");
       const src = String((log.blobs[0].parts as string[])[0]);
-      expect(src).toBe("PRELUDE-WARM self.__zlPreludeInit=1;\nWK-SRC");
+      expect(src).toBe("PRELUDE-WARM self.__zlPreludeInit=1;\nWK-SRC" + REV);
       const c = decodeURIComponent(log.xhrUrls[1].split("?c=")[1]);
       expect(JSON.parse(c)).toEqual({ s: "tok", b: "https://v.example/dir/page" });
     });
@@ -525,10 +531,11 @@ describe("nested blob workers in a worker realm (#537)", () => {
       expect(xhrUrls[1].startsWith("https://engine.host/zl-bw/?c=")).toBe(true);
       const src = String((blobParts[0].parts as string[])[0]);
 
-      expect(src).toBe("PRELUDE-CHILD self.__zlPreludeInit=1;\nCHILD-SRC");
+      expect(src).toBe("PRELUDE-CHILD self.__zlPreludeInit=1;\nCHILD-SRC" + REV);
       const c = decodeURIComponent(xhrUrls[1].split("?c=")[1]);
       expect(JSON.parse(c)).toEqual({ s: "tok", b: "https://v.example/dir/page.html" });
-      expect(revoked).toEqual(["blob:child-1"]);
+      /* the wrapped source revokes itself; revoking here raced the fetch */
+      expect(revoked).toEqual([]);
 
       new W("https://up.example/w.js");
       expect(built[1].u).toBe("https://up.example/w.js");
@@ -538,7 +545,7 @@ describe("nested blob workers in a worker realm (#537)", () => {
       const msrc = String((blobParts[1].parts as string[])[0]);
       expect(msrc.startsWith("PRELUDE-CHILD self.__zlPreludeInit=1;\nCHILD-SRC")).toBe(true);
       expect(msrc.endsWith('\n;try{URL.revokeObjectURL(self.location.href)}catch{}')).toBe(true);
-      expect(revoked).toEqual(["blob:child-1"]);
+      expect(revoked).toEqual([]);
 
       const fwd = listeners.find((x) => x.t === "message")?.l as
         | ((ev: { data: unknown; ports?: unknown[] }) => void)

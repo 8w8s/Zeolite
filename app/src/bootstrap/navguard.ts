@@ -558,7 +558,12 @@ export function applyNavGuard(
               RW_PRELUDE_DONE.add(w);
               pre = RW_PRELUDE;
             }
-            return orig.call(this, pre + rwChunk(args.join("")));
+            const body = rwChunk(args.join(""));
+            if (!pre) return orig.call(this, body);
+            /* a written doctype must stay first or the page lands in quirks */
+            const dt = /^\s*<!doctype[^>]*>/i.exec(body);
+            const at = dt ? dt[0].length : 0;
+            return orig.call(this, body.slice(0, at) + pre + body.slice(at));
           };
           proto.write = wrap(proto.write);
           if (typeof proto.writeln === "function") proto.writeln = wrap(proto.writeln);
