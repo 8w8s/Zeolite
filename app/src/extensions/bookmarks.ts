@@ -1,4 +1,4 @@
-import type { ExtensionId } from "./types";
+import { trackInflight, type ExtensionId } from "./types";
 import { openDb, idbGet, idbGetAllKeys, idbDelete, idbPut, STORE_BOOKMARKS } from "./idb";
 
 export const BOOKMARKS_ROOT = "root________";
@@ -510,10 +510,7 @@ export class BookmarkRegistry {
         r === undefined ? idbDelete(db, STORE_BOOKMARKS, id) : idbPut(db, STORE_BOOKMARKS, id, [...r.nodes.values()]),
       )
       .catch(() => undefined);
-    this.inflight.add(p);
-    void p.finally(() => {
-      this.inflight.delete(p);
-    });
+    trackInflight(this.inflight, p);
   }
 
   async flushForTests(): Promise<void> {

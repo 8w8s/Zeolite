@@ -7113,6 +7113,48 @@ export function isAuthorizeTokenEndpoint(target: string): boolean {
   );
 }
 
+const PAGE_PARAM_RE = new Map<string, RegExp>();
+function pageParamRe(key: string): RegExp {
+  let re = PAGE_PARAM_RE.get(key);
+  if (!re) {
+    re = new RegExp("([?&])" + key + "=([^&]*)");
+    PAGE_PARAM_RE.set(key, re);
+  }
+  return re;
+}
+
+function rewritePageParams(
+  href: string,
+  keys: string[],
+  same: (origin: string) => boolean,
+  value: (du: URL) => string,
+): string | null {
+  let out = href;
+  const search = new URL(href).search;
+  let replaced = false;
+  for (const key of keys) {
+    const m = pageParamRe(key).exec(search);
+    if (!m || !m[2]) continue;
+    let dec: string;
+    try {
+      dec = decodeURIComponent(m[2]);
+    } catch {
+      continue;
+    }
+    let du: URL;
+    try {
+      du = new URL(dec);
+    } catch {
+      continue;
+    }
+    if (!/^https?:$/.test(du.protocol)) continue;
+    if (!same(du.origin)) continue;
+    out = out.replace(m[0], m[1] + key + "=" + encodeURIComponent(value(du)));
+    replaced = true;
+  }
+  return replaced ? out : null;
+}
+
 export function virtualDisqusPageUrl(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
   let u: URL;
   try {
@@ -7132,27 +7174,7 @@ export function virtualDisqusPageUrl(target: string, referrer: string, engineOri
 
   const page = referrerPageUrl(referrer, initiator);
   if (!page) return target;
-  let out = u.href;
-  for (const key of ["t_u", "t_i"]) {
-    const m = new RegExp("([?&])" + key + "=([^&]*)").exec(new URL(out).search);
-    if (!m || !m[2]) continue;
-    let dec: string;
-    try {
-      dec = decodeURIComponent(m[2]);
-    } catch {
-      continue;
-    }
-    let du: URL;
-    try {
-      du = new URL(dec);
-    } catch {
-      continue;
-    }
-    if (!/^https?:$/.test(du.protocol)) continue;
-    if (du.origin !== eo.origin) continue;
-    out = out.replace(m[0], m[1] + key + "=" + encodeURIComponent(page));
-  }
-  return out;
+  return rewritePageParams(u.href, ["t_u", "t_i"], (o) => o === eo.origin, () => page) ?? u.href;
 }
 
 export function virtualDiscourseEmbed(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
@@ -7164,32 +7186,16 @@ export function virtualDiscourseEmbed(target: string, referrer: string, engineOr
   }
   if (u.protocol !== "https:" && u.protocol !== "http:") return target;
   if (u.pathname !== "/embed/comments" && u.pathname !== "/embed/status") return target;
-  const m = /([?&])embed_url=([^&]*)/.exec(u.search);
-  if (!m || !m[2]) return target;
-  let dec: string;
-  try {
-    dec = decodeURIComponent(m[2]);
-  } catch {
-    return target;
-  }
-  let du: URL;
-  try {
-    du = new URL(dec);
-  } catch {
-    return target;
-  }
-  if (du.protocol !== "https:" && du.protocol !== "http:") return target;
   let eo: URL;
   try {
     eo = new URL(engineOrigin);
   } catch {
     return target;
   }
-  if (du.origin !== eo.origin) return target;
 
   const page = referrerPageUrl(referrer, initiator);
   if (!page) return target;
-  return u.href.replace(m[0], m[1] + "embed_url=" + encodeURIComponent(page));
+  return rewritePageParams(u.href, ["embed_url"], (o) => o === eo.origin, () => page) ?? target;
 }
 
 export function virtualGiscusOrigin(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
@@ -7212,29 +7218,7 @@ export function virtualGiscusOrigin(target: string, referrer: string, engineOrig
 
   const page = referrerPageUrl(referrer, initiator);
   if (!page) return target;
-  let out = u.href;
-  for (const key of ["origin", "backLink", "term"]) {
-    const m = new RegExp("([?&])" + key + "=([^&]*)").exec(new URL(out).search);
-    if (!m || !m[2]) continue;
-    let dec: string;
-    try {
-      dec = decodeURIComponent(m[2]);
-    } catch {
-      continue;
-    }
-    let du: URL;
-    try {
-      du = new URL(dec);
-    } catch {
-      continue;
-    }
-    if (!/^https?:$/.test(du.protocol)) continue;
-
-    if (du.origin !== eo.origin) continue;
-
-    out = out.replace(m[0], m[1] + key + "=" + encodeURIComponent(page + (du.hash || "")));
-  }
-  return out;
+  return rewritePageParams(u.href, ["origin", "backLink", "term"], (o) => o === eo.origin, (du) => page + (du.hash || "")) ?? u.href;
 }
 
 export function virtualUtterancesOrigin(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
@@ -7257,24 +7241,7 @@ export function virtualUtterancesOrigin(target: string, referrer: string, engine
 
   const page = referrerPageUrl(referrer, initiator);
   if (!page) return target;
-  const m = /([?&])origin=([^&]*)/.exec(u.search);
-  if (!m || !m[2]) return target;
-  let dec: string;
-  try {
-    dec = decodeURIComponent(m[2]);
-  } catch {
-    return target;
-  }
-  let du: URL;
-  try {
-    du = new URL(dec);
-  } catch {
-    return target;
-  }
-  if (!/^https?:$/.test(du.protocol)) return target;
-
-  if (du.origin !== eo.origin) return target;
-  return u.href.replace(m[0], m[1] + "origin=" + encodeURIComponent(page));
+  return rewritePageParams(u.href, ["origin"], (o) => o === eo.origin, () => page) ?? target;
 }
 
 export function virtualCaptchafoxSite(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
@@ -7287,28 +7254,9 @@ export function virtualCaptchafoxSite(target: string, referrer: string, engineOr
   if (!/^https?:$/.test(u.protocol)) return target;
   if (u.host !== "api.captchafox.com") return target;
   if (!/^\/captcha\/[^/]+\/config$/.test(u.pathname)) return target;
-  const m = /([?&])site=([^&]*)/.exec(u.search);
-  if (!m || !m[2]) return target;
-  let dec: string;
-  try {
-    dec = decodeURIComponent(m[2]);
-  } catch {
-    return target;
-  }
-  let du: URL;
-  try {
-    du = new URL(dec);
-  } catch {
-    return target;
-  }
-  if (!/^https?:$/.test(du.protocol)) return target;
-  
-  if (!isEngineOriginValue(du.origin, engineOrigin))
-    return target;
-
   const page = referrerPageUrl(referrer, initiator);
   if (!page) return target;
-  return u.href.replace(m[0], m[1] + "site=" + encodeURIComponent(page));
+  return rewritePageParams(u.href, ["site"], (o) => isEngineOriginValue(o, engineOrigin), () => page) ?? target;
 }
 
 export function isCaptchafoxChallengeUrl(target: string): boolean {

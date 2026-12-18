@@ -1,6 +1,6 @@
 import type { ExtensionRecord } from "./types";
 import { hostPatternsMatch } from "./permissions";
-import { documentCookieWrite, jarDefaultEnumeration, jarRemoveIdentities, onCookieJarChange, isDefaultJarNamespace } from "../cookies";
+import { documentCookieWrite, jarDefaultEnumeration, jarRemoveIdentities, onCookieJarChange, isDefaultJarNamespace, domainMatch, pathMatch } from "../cookies";
 import { TABS } from "./tabs";
 import type { Cookie } from "../cookies";
 
@@ -22,16 +22,6 @@ function urlFacts(u: string): UrlFacts | null {
   } catch {
     return null;
   }
-}
-
-function domainMatch(host: string, domain: string): boolean {
-  if (host === domain) return true;
-  return host.endsWith("." + domain) && !/^\d+\.\d+\.\d+\.\d+$/.test(host);
-}
-
-function pathMatch(reqPath: string, cookiePath: string): boolean {
-  if (cookiePath === "/" || reqPath === cookiePath) return true;
-  return reqPath.startsWith(cookiePath) && (cookiePath.endsWith("/") || reqPath[cookiePath.length] === "/");
 }
 
 function applies(c: Cookie, f: UrlFacts, now: number): boolean {

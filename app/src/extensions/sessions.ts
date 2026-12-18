@@ -1,4 +1,4 @@
-import type { ExtensionId } from "./types";
+import { trackInflight, type ExtensionId } from "./types";
 import { openDb, idbGet, idbPut, STORE_SESSIONS } from "./idb";
 import { TABS } from "./tabs";
 import type { UiTab } from "./tabs";
@@ -252,10 +252,7 @@ export class SessionRegistry {
     const p = openDb()
       .then((db) => idbPut(db, STORE_SESSIONS, VALUES_PREFIX + id, s.values))
       .catch(() => undefined);
-    this.inflight.add(p);
-    void p.finally(() => {
-      this.inflight.delete(p);
-    });
+    trackInflight(this.inflight, p);
   }
 
   private needTab(tabId: unknown): number {
@@ -377,10 +374,7 @@ export class SessionRegistry {
     const p = openDb()
       .then((db) => idbPut(db, STORE_SESSIONS, CLOSED_KEY, this.closed))
       .catch(() => undefined);
-    this.inflight.add(p);
-    void p.finally(() => {
-      this.inflight.delete(p);
-    });
+    trackInflight(this.inflight, p);
   }
 
   async flushForTests(): Promise<void> {

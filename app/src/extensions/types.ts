@@ -115,3 +115,15 @@ export interface ExtensionRecord {
   unsupportedFields: string[];
   warnings: string[];
 }
+
+
+export function isObj(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+export function trackInflight(inflight: Set<Promise<void>>, p: Promise<void>): void {
+  inflight.add(p);
+  void p.finally(() => {
+    inflight.delete(p);
+  });
+}

@@ -1,4 +1,4 @@
-import type { ExtensionId } from "./types";
+import { isObj, trackInflight, type ExtensionId } from "./types";
 import { openDb, idbGet, idbGetAllKeys, idbPut, idbDelete, STORE_DNR, STORE_FILES } from "./idb";
 import { hostPatternsMatch } from "./permissions";
 import { hostOf } from "../origin";
@@ -101,10 +101,6 @@ interface NormRule {
   raw: unknown;
 
   rulesetId?: string;
-}
-
-function isObj(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
 function strDomainArr(v: unknown, field: string): string[] | null {
@@ -860,10 +856,7 @@ export class DnrRegistry {
         }),
       )
       .catch(() => undefined);
-    this.inflight.add(p);
-    void p.finally(() => {
-      this.inflight.delete(p);
-    });
+    trackInflight(this.inflight, p);
   }
 
   async hydrate(): Promise<void> {
