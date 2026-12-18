@@ -94,24 +94,25 @@ export function applyReemit(
       const rel = relRoute(url);
       const d = rel ? null : crossDest(url);
       if ((rel || d) && init?.integrity) init = { ...init, integrity: undefined };
-      if (rel) return OF(rel as RequestInfo, init);
+      const toFetchInput = (route: string): RequestInfo | null => {
+        if (!req) return route as RequestInfo;
+        try {
+          const target = new NativeURL(route, loc.href).href;
+          return new Request(target, req as unknown as RequestInit);
+        } catch {
+          return null;
+        }
+      };
+      if (rel) {
+        const mapped = toFetchInput(rel);
+        return OF((mapped ?? input) as RequestInfo, init);
+      }
       if (!d) return OF(input, init);
       return mintRoute(d).then((route) => {
         if (!route) return OF(input, init);
         if (!req) return OF(route as RequestInfo, mark(init, "fetch"));
-        let target: string;
-        try {
-          // the route is page-relative; a Request needs the absolute form
-          target = new NativeURL(route, loc.href).href;
-        } catch {
-          return OF(input, init);
-        }
-        let copy: Request;
-        try {
-          copy = new Request(target, req as unknown as RequestInit);
-        } catch {
-          return OF(input, init);
-        }
+        const copy = toFetchInput(route) as Request | null;
+        if (!copy) return OF(input, init);
         try {
           copy.headers.set("x-zl-i", "fetch");
         } catch {
