@@ -241,10 +241,25 @@ export const FIREFOX_MEMBER_GAP_REASONS: Record<string, string> = {
   "windows.update": "window lifecycle verbs belong to the host UI; the engine window view is synchronized, not driven",
 };
 
+export const FIREFOX_PARTIAL_MEMBERS: Record<string, string> = {
+  "scripting.executeScript": "runs in the page world as the page own principal: no isolated world, main frame only, frame targeting and non-MAIN worlds rejected",
+  "scripting.getRegisteredContentScripts": "reports the engine registry, a faithful list of registrations rather than of isolated-world scopes",
+  "scripting.insertCSS": "injects author-origin styles into the page document and records them by content; no user-origin sheets",
+  "scripting.registerContentScripts": "the registry is real (host grants enforced, persistAcrossSessions restored), but registered scripts still execute in the page world, not an isolated content-script world",
+  "scripting.removeCSS": "removes only the exact content this extension inserted; page-owned styles are out of reach",
+  "scripting.unregisterContentScripts": "drops registry entries; scripts already injected into a live page are not un-injected",
+  "scripting.updateContentScripts": "updates the registry under the same host checks; the injected world stays the page world",
+  "tabs.executeScript": "MV2 legacy leg over the same engine; injected code runs in the page world, main frame only",
+  "tabs.insertCSS": "page-world style record keyed by extension; author origin only",
+  "tabs.removeCSS": "removes only this extension exact-content records; no user-origin sheets",
+};
+
 export interface FirefoxGapReport {
   absentNamespaces: { name: string; reason: string }[];
 
   missingMembers: { namespace: string; members: string[] }[];
+
+  partialMembers: { namespace: string; member: string; reason: string }[];
 
   engineExtras: { namespace: string; member: string; reason: string }[];
 }
@@ -281,11 +296,21 @@ export function firefoxGapReport(mounted: Record<string, unknown>): FirefoxGapRe
     if (have.includes(key.slice(dot + 1)))
       throw new Error("stale member gap reason: " + key + " is mounted");
   }
+  const partialMembers: FirefoxGapReport["partialMembers"] = [];
+  for (const key of Object.keys(FIREFOX_PARTIAL_MEMBERS).sort()) {
+    const dot = key.lastIndexOf(".");
+    const ns = key.slice(0, dot);
+    const member = key.slice(dot + 1);
+    if (!FIREFOX_API[ns]?.[member]) throw new Error("partial member is not a Firefox member: " + key);
+    const live = mountedNamespaces.has(ns) ? Object.keys((mounted[ns] ?? {}) as Record<string, unknown>) : [];
+    if (!live.includes(member)) throw new Error("partial member is not mounted: " + key);
+    partialMembers.push({ namespace: ns, member, reason: FIREFOX_PARTIAL_MEMBERS[key] });
+  }
   const engineExtras: FirefoxGapReport["engineExtras"] = [];
   for (const ns of Object.keys(ENGINE_EXTRA_MEMBERS).sort()) {
     for (const member of Object.keys(ENGINE_EXTRA_MEMBERS[ns]).sort()) {
       engineExtras.push({ namespace: ns, member, reason: ENGINE_EXTRA_MEMBERS[ns][member].reason });
     }
   }
-  return { absentNamespaces, missingMembers, engineExtras };
+  return { absentNamespaces, missingMembers, partialMembers, engineExtras };
 }

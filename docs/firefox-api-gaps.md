@@ -15,6 +15,7 @@ ZL_UPDATE_GAPS_DOC=1 npx vitest run src/extensions/__tests__/gaps-doc.test.ts   
 - Mounted namespaces: **28** (264 members), the union of the action-family fixtures
 - Firefox namespaces not mounted: **35**, each with its honest reason
 - Mounted namespaces with member-level gaps: **19**
+- Mounted members whose semantics are partial: **10**, listed below
 - Engine extras (mounted members Firefox does not have): **13**, each justified in COMPAT
 
 The wave issues #517-#524 diff against this baseline; a namespace that gains an implementation removes its reason from `FIREFOX_UNMOUNTED_REASONS` and this document regenerates with it gone.
@@ -159,6 +160,23 @@ The wave issues #517-#524 diff against this baseline; a namespace that gains an 
 | `browserAction` | `onUserSettingsChanged` | user action settings are host-UI state with no change reporting |
 | `browserAction` | `openPopup` | opening the action popup is a host-UI gesture; no popup host verb exists |
 | `pageAction` | `openPopup` | opening the action popup is a host-UI gesture; no popup host verb exists |
+
+## Mounted members with partial semantics
+
+Mounted, covered by tests, and deliberately not conformant in full. Each row names the residual, so the mounted counts above are not read as conformance.
+
+| Namespace | Member | Residual |
+| --- | --- | --- |
+| `scripting` | `executeScript` | runs in the page world as the page own principal: no isolated world, main frame only, frame targeting and non-MAIN worlds rejected |
+| `scripting` | `getRegisteredContentScripts` | reports the engine registry, a faithful list of registrations rather than of isolated-world scopes |
+| `scripting` | `insertCSS` | injects author-origin styles into the page document and records them by content; no user-origin sheets |
+| `scripting` | `registerContentScripts` | the registry is real (host grants enforced, persistAcrossSessions restored), but registered scripts still execute in the page world, not an isolated content-script world |
+| `scripting` | `removeCSS` | removes only the exact content this extension inserted; page-owned styles are out of reach |
+| `scripting` | `unregisterContentScripts` | drops registry entries; scripts already injected into a live page are not un-injected |
+| `scripting` | `updateContentScripts` | updates the registry under the same host checks; the injected world stays the page world |
+| `tabs` | `executeScript` | MV2 legacy leg over the same engine; injected code runs in the page world, main frame only |
+| `tabs` | `insertCSS` | page-world style record keyed by extension; author origin only |
+| `tabs` | `removeCSS` | removes only this extension exact-content records; no user-origin sheets |
 
 ## Engine extras (mounted members Firefox does not have)
 
