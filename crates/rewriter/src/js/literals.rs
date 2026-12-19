@@ -375,7 +375,10 @@ fn looks_like_url(s: &str) -> bool {
     if let Some(a) = authority {
         let host = a.split(['/', '?', '#']).next().unwrap_or("");
         let host = host.split(':').next().unwrap_or("").to_ascii_lowercase();
-        if matches!(host.as_str(), "example.com" | "example.net" | "example.org") {
+        if matches!(
+            host.as_str(),
+            "example.com" | "example.net" | "example.org" | "challenges.cloudflare.com"
+        ) {
             return false;
         }
     }
@@ -1155,5 +1158,13 @@ mod tests {
         let js = "var b='https://jf.x.com';";
         let out = rewrite_script(js, &enc);
         assert!(out.contains("/r/https://jf.x.com"), "{out}");
+    }
+
+    #[test]
+    fn turnstile_challenge_script_literals_stay_verbatim() {
+        let enc = |u: &str| format!("/r/{u}");
+        let js = r#"s.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";"#;
+        let out = rewrite_script(js, &enc);
+        assert_eq!(out, js);
     }
 }
