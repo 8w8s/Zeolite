@@ -1,4 +1,4 @@
-import { decodeNavHandleRoot, encodeDest } from "./codec";
+import { decodeNavHandleRoot } from "./codec";
 import { DIAG } from "./diag";
 import { traceDecision } from "./tracing";
 import { openDb, idbGet, idbPut, STORE_COOKIES } from "./extensions/idb";
@@ -45,7 +45,6 @@ export interface Cookie {
 export interface VirtualOrigin {
   origin: string;
   id: string;
-  pathBase: string;
 }
 
 export interface SetCookieResult {
@@ -109,7 +108,7 @@ export function registerOrigin(origin: string): VirtualOrigin {
   origin = new URL(origin).origin;
   let e = registry.get(origin);
   if (!e) {
-    e = { origin, id: originJarId(origin), pathBase: encodeDest(origin) };
+    e = { origin, id: originJarId(origin) };
     registry.set(origin, e);
     originById.set(e.id, origin);
   }
@@ -415,10 +414,7 @@ export function pruneJarClients(activeClientIds: ReadonlySet<string>): void {
 }
 
 export function setJarProfile(p: unknown, clientId?: string): { ok: boolean; profile: string } {
-  const next =
-    typeof p === "string" && p.length > 0 && p.length <= 64 && !p.includes(SEP)
-      ? p
-      : PROFILE_DEFAULT;
+  const next = validProfileName(p) ? p : PROFILE_DEFAULT;
   if (clientId) {
     const root = rootOf(clientId) ?? clientId;
     const prev = rootProfiles.get(root) ?? PROFILE_DEFAULT;
@@ -1421,12 +1417,7 @@ export function jarClearScope(
   let pid: string;
   if (profileId === undefined || profileId === null) {
     pid = activeProfile(clientId);
-  } else if (
-    typeof profileId === "string" &&
-    profileId.length > 0 &&
-    profileId.length <= 64 &&
-    !profileId.includes(SEP)
-  ) {
+  } else if (validProfileName(profileId)) {
     pid = profileId;
   } else {
     return { ok: false, error: "invalid profile", jars: 0, cookies: 0 };

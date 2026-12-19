@@ -5,8 +5,6 @@ export interface ArgSchema {
   max: number;
 
   types?: (ArgKind[] | null)[];
-  ff?: [number, number];
-  note?: string;
 }
 
 export const ARG_SCHEMAS: Record<string, ArgSchema> = {
@@ -20,14 +18,14 @@ export const ARG_SCHEMAS: Record<string, ArgSchema> = {
   "alarms.clear": { min: 0, max: 1, types: [["string"]] },
   "alarms.clearAll": { min: 0, max: 0 },
 
-  "cookies.get": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form; the call itself rejects without a usable details object" },
-  "cookies.getAll": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (all cookies of the active profile)" },
-  "cookies.set": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form; the call itself rejects without a usable details object" },
-  "cookies.remove": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form; the call itself rejects without a usable details object" },
+  "cookies.get": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form; the call itself rejects without a usable details object
+  "cookies.getAll": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (all cookies of the active profile)
+  "cookies.set": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form; the call itself rejects without a usable details object
+  "cookies.remove": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form; the call itself rejects without a usable details object
   "cookies.getAllCookieStores": { min: 0, max: 0 },
-  "history.search": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (every page by recency); query text matches the URL because titles are not part of the store" },
+  "history.search": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (every page by recency); query text matches the URL because titles are not part of the store
   "history.getVisits": { min: 1, max: 1, types: [["object"]] },
-  "history.addUrl": { min: 1, max: 1, types: [["object"]], ff: [1, 1], note: "records the visit; title/transition are accepted but not stored (no titles reach the worker)" },
+  "history.addUrl": { min: 1, max: 1, types: [["object"]] }, // Firefox [1, 1]: records the visit; title/transition are accepted but not stored (no titles reach the worker)
   "history.deleteUrl": { min: 1, max: 1, types: [["object"]] },
   "history.deleteRange": { min: 1, max: 1, types: [["object"]] },
   "history.deleteAll": { min: 0, max: 0 },
@@ -40,7 +38,7 @@ export const ARG_SCHEMAS: Record<string, ArgSchema> = {
   },
   "runtime.getBrowserInfo": { min: 0, max: 0 },
 
-  "runtime.getContexts": { min: 0, max: 0, ff: [1, 1], note: "the engine mounts the no-filter form; Firefox's ContextFilter is not accepted" },
+  "runtime.getContexts": { min: 0, max: 0 }, // Firefox [1, 1]: the engine mounts the no-filter form; Firefox's ContextFilter is not accepted
   "runtime.getManifest": { min: 0, max: 0 },
   "runtime.getPlatformInfo": { min: 0, max: 0 },
   "runtime.getURL": { min: 1, max: 1, types: [["string"]] },
@@ -50,7 +48,7 @@ export const ARG_SCHEMAS: Record<string, ArgSchema> = {
   "runtime.requestUpdateCheck": { min: 0, max: 0 },
   "runtime.setUninstallURL": { min: 0, max: 1, types: [["string"]] },
 
-  "runtime.sendMessage": { min: 1, max: 2, ff: [1, 3], note: "the engine does not accept Firefox's options argument" },
+  "runtime.sendMessage": { min: 1, max: 2 }, // Firefox [1, 3]: the engine does not accept Firefox's options argument
 
   "storage.local.get": { min: 0, max: 1, types: [["null", "string", "array", "object"]] },
   "storage.local.set": { min: 1, max: 1, types: [["object"]] },
@@ -76,66 +74,66 @@ export const ARG_SCHEMAS: Record<string, ArgSchema> = {
   "storage.managed.clear": { min: 0, max: 0 },
   "storage.managed.getBytesInUse": { min: 0, max: 1, types: [["null", "string", "array"]] },
 
-  "tabs.create": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (an empty active tab)" },
+  "tabs.create": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (an empty active tab)
   "tabs.get": { min: 1, max: 1, types: [["number"]] },
   "tabs.getCurrent": { min: 0, max: 0 },
-  "tabs.query": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (all tabs visible to the extension)" },
+  "tabs.query": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (all tabs visible to the extension)
   "tabs.remove": { min: 1, max: 1, types: [["number", "array"]] },
   "tabs.sendMessage": { min: 2, max: 3, types: [["number"], ["any"], ["object"]] },
 
-  "tabs.update": { min: 0, max: 2, types: [["number", "object"], ["object"]], ff: [1, 2], note: "the engine also mounts the no-tab form" },
+  "tabs.update": { min: 0, max: 2, types: [["number", "object"], ["object"]] }, // Firefox [1, 2]: the engine also mounts the no-tab form
 
   "tabs.duplicate": { min: 1, max: 2, types: [["number"], ["object"]] },
   "tabs.highlight": { min: 1, max: 1, types: [["object"]] },
 
-  "tabs.executeScript": { min: 1, max: 2, ff: [1, 3], note: "MV2-only (#519): resolves with the per-frame results array, injected-unit errors reject the promise per MDN; the omitted tabId defaults to the active tab; kinds unchecked (runtime.sendMessage precedent), shape + host-grant checked by the implementation" },
-  "tabs.insertCSS": { min: 1, max: 2, ff: [1, 3], note: "MV2-only (#519): resolves void per MDN; code before file; frame targeting, allFrames and user cssOrigin reject (page world, main frame, author styles); kinds unchecked (runtime.sendMessage precedent), shape + host-grant checked by the implementation" },
-  "tabs.removeCSS": { min: 1, max: 2, ff: [1, 3], note: "MV2-only (#519): resolves void per MDN, removing styles tabs.insertCSS injected; exact-content record scoped to the listener-created styles of this extension; kinds unchecked (runtime.sendMessage precedent), shape + host-grant checked by the implementation" },
+  "tabs.executeScript": { min: 1, max: 2 }, // Firefox [1, 3]: MV2-only (#519): resolves with the per-frame results array, injected-unit errors reject the promise per MDN; the omitted tabId defaults to the active tab; kinds unchecked (runtime.sendMessage precedent), shape + host-grant checked by the implementation
+  "tabs.insertCSS": { min: 1, max: 2 }, // Firefox [1, 3]: MV2-only (#519): resolves void per MDN; code before file; frame targeting, allFrames and user cssOrigin reject (page world, main frame, author styles); kinds unchecked (runtime.sendMessage precedent), shape + host-grant checked by the implementation
+  "tabs.removeCSS": { min: 1, max: 2 }, // Firefox [1, 3]: MV2-only (#519): resolves void per MDN, removing styles tabs.insertCSS injected; exact-content record scoped to the listener-created styles of this extension; kinds unchecked (runtime.sendMessage precedent), shape + host-grant checked by the implementation
 
   "action.enable": { min: 0, max: 1, types: [["number", "null"]] },
   "action.disable": { min: 0, max: 1, types: [["number", "null"]] },
-  "action.isEnabled": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "action.setTitle": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "action.getTitle": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "action.setBadgeText": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "action.getBadgeText": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "action.setBadgeBackgroundColor": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "action.getBadgeBackgroundColor": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "action.setBadgeTextColor": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "action.getBadgeTextColor": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "action.setPopup": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "action.getPopup": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "action.setIcon": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
+  "action.isEnabled": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "action.setTitle": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "action.getTitle": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "action.setBadgeText": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "action.getBadgeText": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "action.setBadgeBackgroundColor": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "action.getBadgeBackgroundColor": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "action.setBadgeTextColor": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "action.getBadgeTextColor": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "action.setPopup": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "action.getPopup": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "action.setIcon": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
 
   "browserAction.enable": { min: 0, max: 1, types: [["number", "null"]] },
   "browserAction.disable": { min: 0, max: 1, types: [["number", "null"]] },
-  "browserAction.isEnabled": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "browserAction.setTitle": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "browserAction.getTitle": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "browserAction.setBadgeText": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "browserAction.getBadgeText": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "browserAction.setBadgeBackgroundColor": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "browserAction.getBadgeBackgroundColor": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "browserAction.setBadgeTextColor": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "browserAction.getBadgeTextColor": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "browserAction.setPopup": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "browserAction.getPopup": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "browserAction.setIcon": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
+  "browserAction.isEnabled": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "browserAction.setTitle": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "browserAction.getTitle": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "browserAction.setBadgeText": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "browserAction.getBadgeText": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "browserAction.setBadgeBackgroundColor": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "browserAction.getBadgeBackgroundColor": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "browserAction.setBadgeTextColor": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "browserAction.getBadgeTextColor": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "browserAction.setPopup": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "browserAction.getPopup": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "browserAction.setIcon": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
 
-  "pageAction.isShown": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
+  "pageAction.isShown": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
   "pageAction.show": { min: 1, max: 1, types: [["number"]] },
   "pageAction.hide": { min: 1, max: 1, types: [["number"]] },
-  "pageAction.setTitle": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "pageAction.getTitle": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "pageAction.setPopup": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "pageAction.getPopup": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
-  "pageAction.setIcon": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (details default to the global state)" },
+  "pageAction.setTitle": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "pageAction.getTitle": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "pageAction.setPopup": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "pageAction.getPopup": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
+  "pageAction.setIcon": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (details default to the global state)
 
   "extension.getURL": { min: 1, max: 1, types: [["string"]] },
   "extension.getBackgroundPage": { min: 0, max: 0 },
   "extension.isAllowedFileSchemeAccess": { min: 0, max: 0 },
   "extension.isAllowedIncognitoAccess": { min: 0, max: 0 },
-  "extension.getViews": { min: 0, max: 1, types: [["object"]], note: "the engine accepts Firefox's properties filter and ignores it (no live page views)" },
+  "extension.getViews": { min: 0, max: 1, types: [["object"]] }, // the engine accepts Firefox's properties filter and ignores it (no live page views)
 
   "bookmarks.create": { min: 1, max: 1, types: [["object"]] },
   "bookmarks.get": { min: 1, max: 1, types: [["string", "array"]] },
@@ -151,27 +149,27 @@ export const ARG_SCHEMAS: Record<string, ArgSchema> = {
 
   "browsingData.remove": { min: 2, max: 2, types: [["object"], ["object"]] },
   "browsingData.settings": { min: 0, max: 0 },
-  "browsingData.removeAppcache": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine mounts the no-arg form; the call itself rejects (no appcache store exists in this engine)" },
-  "browsingData.removeCache": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (defaults to every origin)" },
-  "browsingData.removeCookies": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (defaults to every origin)" },
-  "browsingData.removeDownloads": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (defaults to every origin)" },
-  "browsingData.removeIndexedDB": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (defaults to every origin)" },
-  "browsingData.removeFileSystems": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine mounts the no-arg form; the call itself rejects (no FileSystem store exists in this engine)" },
-  "browsingData.removeFormData": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine mounts the no-arg form; the call itself rejects (host-browser-owned data type)" },
-  "browsingData.removeHistory": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "really clears the engine visit store (#520): origins scopes the clear (excludeOrigins honored through the shared validation) and since filters per-URL by visit times, whole store otherwise" },
-  "browsingData.removeLocalStorage": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine mounts the no-arg form; the call itself rejects (host-browser-owned data type)" },
-  "browsingData.removePasswords": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine mounts the no-arg form; the call itself rejects (host-browser-owned data type)" },
-  "browsingData.removePluginData": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine mounts the no-arg form; the call itself rejects (host-browser-owned data type)" },
+  "browsingData.removeAppcache": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine mounts the no-arg form; the call itself rejects (no appcache store exists in this engine)
+  "browsingData.removeCache": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (defaults to every origin)
+  "browsingData.removeCookies": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (defaults to every origin)
+  "browsingData.removeDownloads": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (defaults to every origin)
+  "browsingData.removeIndexedDB": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (defaults to every origin)
+  "browsingData.removeFileSystems": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine mounts the no-arg form; the call itself rejects (no FileSystem store exists in this engine)
+  "browsingData.removeFormData": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine mounts the no-arg form; the call itself rejects (host-browser-owned data type)
+  "browsingData.removeHistory": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: really clears the engine visit store (#520): origins scopes the clear (excludeOrigins honored through the shared validation) and since filters per-URL by visit times, whole store otherwise
+  "browsingData.removeLocalStorage": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine mounts the no-arg form; the call itself rejects (host-browser-owned data type)
+  "browsingData.removePasswords": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine mounts the no-arg form; the call itself rejects (host-browser-owned data type)
+  "browsingData.removePluginData": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine mounts the no-arg form; the call itself rejects (host-browser-owned data type)
 
-  "browsingData.removeWebSQL": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine mounts the no-arg form; the call itself rejects (no WebSQL store exists in this engine)" },
+  "browsingData.removeWebSQL": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine mounts the no-arg form; the call itself rejects (no WebSQL store exists in this engine)
   "browsingData.removeServiceWorkers": { min: 0, max: 0 },
 
-  "contextMenus.create": { min: 0, max: 1, types: [["object"]], ff: [1, 2], note: "the engine also mounts the no-arg form; the generic argument contract resolves one trailing function beyond the maximum as the response callback (impl-return fires it async)" },
-  "contextMenus.update": { min: 0, max: 2, types: [["string", "number"], ["object"]], ff: [2, 2], note: "the engine also mounts the no-props form" },
+  "contextMenus.create": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 2]: the engine also mounts the no-arg form; the generic argument contract resolves one trailing function beyond the maximum as the response callback (impl-return fires it async)
+  "contextMenus.update": { min: 0, max: 2, types: [["string", "number"], ["object"]] }, // Firefox [2, 2]: the engine also mounts the no-props form
   "contextMenus.remove": { min: 1, max: 1, types: [["string", "number"]] },
   "contextMenus.removeAll": { min: 0, max: 0 },
-  "menus.create": { min: 0, max: 1, types: [["object"]], ff: [1, 2], note: "the engine also mounts the no-arg form; the generic argument contract resolves one trailing function beyond the maximum as the response callback (impl-return fires it async)" },
-  "menus.update": { min: 0, max: 2, types: [["string", "number"], ["object"]], ff: [2, 2], note: "the engine also mounts the no-props form" },
+  "menus.create": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 2]: the engine also mounts the no-arg form; the generic argument contract resolves one trailing function beyond the maximum as the response callback (impl-return fires it async)
+  "menus.update": { min: 0, max: 2, types: [["string", "number"], ["object"]] }, // Firefox [2, 2]: the engine also mounts the no-props form
   "menus.remove": { min: 1, max: 1, types: [["string", "number"]] },
   "menus.removeAll": { min: 0, max: 0 },
 
@@ -184,14 +182,14 @@ export const ARG_SCHEMAS: Record<string, ArgSchema> = {
   "declarativeNetRequest.getAvailableStaticRuleCount": { min: 0, max: 0 },
   "declarativeNetRequest.getMatchedRules": { min: 0, max: 0 },
 
-  "declarativeNetRequest.isRegexSupported": { min: 1, max: 2, types: [["string"], ["boolean"]], ff: [1, 1], note: "the engine also accepts Chrome's isCaseSensitive argument and ignores it" },
+  "declarativeNetRequest.isRegexSupported": { min: 1, max: 2, types: [["string"], ["boolean"]] }, // Firefox [1, 1]: the engine also accepts Chrome's isCaseSensitive argument and ignores it
   "declarativeNetRequest.getDisabledRuleIds": { min: 1, max: 1, types: [["object"]] },
   "declarativeNetRequest.updateStaticRules": { min: 1, max: 1, types: [["object"]] },
   "declarativeNetRequest.testMatchOutcome": { min: 1, max: 2, types: [["object"], ["object"]] },
 
   "downloads.download": { min: 1, max: 1, types: [["object"]] },
-  "downloads.search": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (every handoff of this extension)" },
-  "downloads.erase": { min: 0, max: 1, types: [["object"]], ff: [0, 1], note: "erases this extension own TERMINAL handoff records (ascending ids, memory + store row); active handoffs stay tracked; query filters: id, limit" },
+  "downloads.search": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (every handoff of this extension)
+  "downloads.erase": { min: 0, max: 1, types: [["object"]] }, // Firefox [0, 1]: erases this extension own TERMINAL handoff records (ascending ids, memory + store row); active handoffs stay tracked; query filters: id, limit
 
   "i18n.getAcceptLanguages": { min: 0, max: 0 },
   "i18n.getMessage": { min: 1, max: 2, types: [["string"], ["any"]] },
@@ -208,16 +206,16 @@ export const ARG_SCHEMAS: Record<string, ArgSchema> = {
   "management.uninstall": { min: 1, max: 1, types: [["string"]] },
   "management.uninstallSelf": { min: 0, max: 0 },
 
-  "notifications.create": { min: 0, max: 2, types: [["string", "object"], ["object"]], ff: [1, 2], note: "the engine also mounts the no-arg form; the call itself rejects without a usable options object" },
+  "notifications.create": { min: 0, max: 2, types: [["string", "object"], ["object"]] }, // Firefox [1, 2]: the engine also mounts the no-arg form; the call itself rejects without a usable options object
   "notifications.update": { min: 2, max: 2, types: [["string"], ["object"]] },
   "notifications.clear": { min: 1, max: 1, types: [["string"]] },
   "notifications.getAll": { min: 0, max: 0 },
   "notifications.getPermissionLevel": { min: 0, max: 0 },
 
-  "permissions.contains": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (an empty permission set)" },
+  "permissions.contains": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (an empty permission set)
   "permissions.getAll": { min: 0, max: 0 },
-  "permissions.request": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (an empty permission set)" },
-  "permissions.remove": { min: 0, max: 1, types: [["object"]], ff: [1, 1], note: "the engine also mounts the no-arg form (an empty permission set)" },
+  "permissions.request": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (an empty permission set)
+  "permissions.remove": { min: 0, max: 1, types: [["object"]] }, // Firefox [1, 1]: the engine also mounts the no-arg form (an empty permission set)
 
   "scripting.executeScript": { min: 1, max: 1, types: [["object"]] },
   "scripting.insertCSS": { min: 1, max: 1, types: [["object"]] },
