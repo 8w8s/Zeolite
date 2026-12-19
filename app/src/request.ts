@@ -3780,8 +3780,10 @@ export function handleFetch(e: FetchEvent): void {
       ) {
         try {
           const wins = await raceBoot(self.clients.matchAll({ type: "window" }), "initiator frame parent scan", PRE_DEADLINE_BOUND_MS);
-          let parent = e.request.referrer ? wins?.find((c) => c.url === e.request.referrer) : undefined;
-          if (!parent && (!e.request.referrer || e.request.referrer === self.location.origin + "/")) {
+          let parent = e.request.referrer
+            ? wins?.find((c) => c.url === e.request.referrer || c.url.split("#")[0] === e.request.referrer.split("#")[0])
+            : undefined;
+          if (!parent) {
             const byId = new Map((wins ?? []).map((c) => [c.id, c]));
             for (const [cid] of VCTX) {
               if (cid === e.resultingClientId) continue;
@@ -7833,6 +7835,10 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
           });
       }
     }
+  }
+  if (!out.has("referer") && (req.destination === "iframe" || req.destination === "frame")) {
+    const fb = virtualRefererFallback(initiator) ?? homeReferer(paneHome, target, self.location.origin);
+    if (fb) out.set("referer", fb);
   }
 
   const vo = virtualOriginHeaders(initiator, target, req.method, req.mode);

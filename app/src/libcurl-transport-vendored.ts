@@ -1254,7 +1254,7 @@ export function openWebSocket(
   if (!client) throw new Error(MISSING);
   const [send, close] = client.connect(
     new URL(url),
-    protocols,
+    protocols.length ? protocols : (null as unknown as string[]),
     requestHeaders,
     (protocol) => h.onopen(protocol),
     (data) => h.onmessage(data),
