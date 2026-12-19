@@ -41,7 +41,7 @@ vi.mock("../rewriter_wasm/rewriter_wasm.js", () => {
 import { handleFetch } from "../request";
 import { cookiesResetForTests } from "../cookies";
 import { memoClear } from "../memo";
-import { currentPrefix, decodePath, encodeDestLegacy, setScheme } from "../codec";
+import { encodeDestLegacy, recoverPath, setScheme } from "../codec";
 import { DIAG } from "../diag";
 import { netLog } from "../netlog";
 import { JS_BODY_CAP } from "../transform";
@@ -134,9 +134,9 @@ describe("#663 JS_BODY_CAP seam at the request layer", () => {
     expect(served.status).toBe(200);
     const text = await served.text();
     expect(text).not.toContain('"./chunk-AbC123.js"');
-    const m = text.match(new RegExp(currentPrefix().replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "([A-Za-z0-9_-]+)"));
+    const m = text.match(/import\("([^"]+)"\)/);
     expect(m).toBeTruthy();
-    expect(decodePath(currentPrefix() + m![1])).toBe("https://duck.ai/chunk-AbC123.js");
+    expect(recoverPath(new URL(m![1], ORIGIN).pathname)).toBe("https://duck.ai/chunk-AbC123.js");
     // no RAW_BODY_CAP stage for an under-cap body
     expect(DIAG.snapshot(0).events.some((e) => e.stage === "RAW_BODY_CAP")).toBe(false);
   });
