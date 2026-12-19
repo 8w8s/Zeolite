@@ -2,22 +2,6 @@ import { MESSENGER, getExtensionContext } from "./context";
 import { DEVTOOLS } from "./devtools";
 import type { ExtensionRecord } from "./types";
 
-export const PAGE_APIS = new Set([
-  "runtime",
-  "storage",
-  "cookies",
-  "downloads",
-  "notifications",
-  "contextMenus",
-  "menus",
-  "action",
-  "browserAction",
-  "pageAction",
-  "tabs",
-
-  "devtools",
-]);
-
 export interface ExtPageCall {
   path?: unknown;
   args?: unknown;

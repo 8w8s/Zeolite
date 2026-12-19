@@ -1,4 +1,4 @@
-import { isObj, trackInflight, type ExtensionId } from "./types";
+import { isObj, trackInflight, type DnrRulesetSpec, type ExtensionId } from "./types";
 import { openDb, idbGet, idbGetAllKeys, idbPut, idbDelete, STORE_DNR, STORE_FILES } from "./idb";
 import { hostPatternsMatch } from "./permissions";
 import { hostOf } from "../origin";
@@ -41,12 +41,6 @@ export interface DnrRequestFacts {
   method: string;
   type: string;
   initiator?: string;
-}
-
-export interface DnrRulesetSpec {
-  id: string;
-  path: string;
-  enabled: boolean;
 }
 
 export interface DnrExtView {

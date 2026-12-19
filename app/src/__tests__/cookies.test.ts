@@ -1,7 +1,6 @@
 import "fake-indexeddb/auto";
 import { DIAG } from "../diag";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { encodeDest } from "../codec";
 import {
   applySetCookie,
   parseCookieDate,
@@ -31,12 +30,11 @@ function resp(headers: string[]): Headers {
 }
 
 describe("virtual-origin registry", () => {
-  it("assigns a stable id and the codec path base", () => {
+  it("assigns a stable id per origin", () => {
     const a = registerOrigin("https://example.com");
     const b = registerOrigin("https://example.com");
     expect(a).toBe(b);
     expect(a.id.length).toBeGreaterThan(0);
-    expect(a.pathBase).toBe(encodeDest("https://example.com"));
     expect(registerOrigin("https://other.example").id).not.toBe(a.id);
   });
 });

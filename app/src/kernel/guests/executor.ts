@@ -806,7 +806,6 @@ export class GuestKernel {
             reply(false, undefined, "too many cache entry headers");
             return;
           }
-          headers = {};
           for (const [k, v] of ents) {
             if (typeof v !== "string") {
               reply(false, undefined, "invalid cache entry header");
@@ -1121,10 +1120,7 @@ export async function requestGuestHost(deadlineMs: number = GUEST_HOST_RECONNECT
   return got;
 }
 
-async function guestHostColdWake(): Promise<void> {
-  await broadcastGuestHostLost();
-}
-if (typeof self !== "undefined") void guestHostColdWake();
+if (typeof self !== "undefined") void broadcastGuestHostLost();
 
 export function guestRegisterHost(port: GuestPortLike): void {
   kernel.registerHost(port);

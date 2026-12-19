@@ -253,11 +253,7 @@ document.querySelectorAll("th[data-sort]").forEach((th) => {
 });
 
 traceToggle.addEventListener("change", () => {
-  const ctl = navigator.serviceWorker?.controller;
-  if (!ctl) return;
-  const ch = new MessageChannel();
-  ch.port1.onmessage = () => undefined;
-  ctl.postMessage({ type: "zl:tracing", enabled: traceToggle.checked }, [ch.port2]);
+  post({ type: "zl:tracing", enabled: traceToggle.checked }, () => undefined);
 });
 
 // Transport engine toggle: switch the TLS/HTTP engine. Takes
