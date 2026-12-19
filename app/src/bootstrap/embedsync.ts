@@ -286,7 +286,7 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
      used to be silent in both logs, so a dead URL bar gave a bug report
      nothing to point at. One line per document names the arm. */
   const standDown = (why: string, standalone: boolean): void => {
-    try { (w.console as { warn?: (m: string) => void } | undefined)?.warn?.("zeolite: embedsync " + why); } catch {  }
+    try { (w.console as { warn?: (m: string) => void } | undefined)?.warn?.("zl:embed " + why); } catch {  }
     finish(standalone);
   };
   popups.set(w, (p) => { if (pending.length < 32) { pending.push(p); pendingByPid.set(p.pid, p); } });
@@ -333,11 +333,11 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
       const timer = setTimeout(() => ac.abort(), 8000);
       try {
         const res = await fetch(href, { credentials: "omit", cache: "no-store", signal: ac.signal });
-        if (!res.ok) throw new Error("icon http " + res.status);
+        if (!res.ok) throw 0;
         const mime = (res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
-        if (!mime.startsWith("image/")) throw new Error("icon mime " + mime);
+        if (!mime.startsWith("image/")) throw 0;
         const bytes = await res.arrayBuffer();
-        if (bytes.byteLength === 0 || bytes.byteLength > 400000) throw new Error("icon size");
+        if (bytes.byteLength === 0 || bytes.byteLength > 400000) throw 0;
         iconCache.set(href, { mime, bytes });
       } catch {
         iconCache.set(href, null);
@@ -491,18 +491,18 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
   };
   const startHandshake = (): void => {
     if (settled) return;
-    if (++attempts > 4) { standDown("no answer from the worker after " + attempts + " asks", false); return; }
+    if (++attempts > 4) { standDown("timeout " + attempts, false); return; }
     cancel = controlQuery({ type: "zl:getEmbedder" }, d => {
       if (settled) return;
       if (!d) { pending.length = 0; startHandshake(); return; }
       if (d?.ok !== true) {
-        standDown("worker refused zl:getEmbedder" + (d?.error ? ": " + String(d.error) : ""), false);
+        standDown("refused" + (d?.error ? ": " + String(d.error) : ""), false);
         return;
       }
-      if (d.origin === null) { standDown("worker has no embedder origin yet (standalone document)", true); return; }
+      if (d.origin === null) { standDown("standalone", true); return; }
       if (typeof d.origin !== "string" || !/^https:\/\/[^/]+$/.test(d.origin) ||
-          typeof d.url !== "string" || !/^https?:\/\//.test(d.url)) { standDown("handshake reply is malformed", false); return; }
-      try { base = new NativeURL(d.url).origin; } catch { standDown("handshake url is not a url", false); return; }
+          typeof d.url !== "string" || !/^https?:\/\//.test(d.url)) { standDown("malformed", false); return; }
+      try { base = new NativeURL(d.url).origin; } catch { standDown("bad url", false); return; }
       setVlocSiteOrigin(base);
       settled = true;
       cancel();

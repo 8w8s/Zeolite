@@ -1,4 +1,5 @@
 import { encodeDest, setScheme } from "./codec";
+import type { TurnRelayConfig } from "./config";
 
 export function swScriptUrl(pageSearch: string): string {
   const raw = new URLSearchParams(pageSearch).get("ttfb");
@@ -17,6 +18,8 @@ export interface EngineConfig {
   httpsUpgrade?: boolean;
 
   spoolUploads?: boolean;
+
+  turnRelay?: TurnRelayConfig | null;
 }
 
 export class ZeoliteEngine {
@@ -31,8 +34,13 @@ export class ZeoliteEngine {
 
     setScheme(this.config.pathPrefix);
 
-    await navigator.serviceWorker.register(swScriptUrl(typeof location === "undefined" ? "" : location.search), { scope: "/", type: "module" });
-    await navigator.serviceWorker.ready;
+    const reg = navigator.serviceWorker.register(swScriptUrl(typeof location === "undefined" ? "" : location.search), { scope: "/", type: "module" });
+    if (!navigator.serviceWorker.controller) {
+      await reg;
+      await navigator.serviceWorker.ready;
+    } else {
+      void reg.catch(() => {});
+    }
 
     let tries = 0;
     while (!navigator.serviceWorker.controller && tries++ < 50) {
@@ -50,6 +58,7 @@ export class ZeoliteEngine {
       httpsUpgrade: this.config.httpsUpgrade,
 
       ...(this.config.spoolUploads === undefined ? {} : { spoolUploads: this.config.spoolUploads }),
+      ...(this.config.turnRelay === undefined ? {} : { turnRelay: this.config.turnRelay }),
     });
     return ack.ok === true;
   }

@@ -93,12 +93,7 @@ const initReady = (async () => {
 
   stampNetGeneration();
 
-  for (const load of [jarLoad, () => DL.load(), () => DOWNLOADS.load()]) {
-    try {
-      await load();
-    } catch {
-    }
-  }
+  await Promise.allSettled([jarLoad(), DL.load(), DOWNLOADS.load()]);
 
   DL.setResumeFetch((url, init) => wispTransport.fetch(url, { method: "GET", headers: init.headers }));
 
@@ -128,19 +123,17 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(
     (async () => {
 
-      for (const step of [
-        () => self.clients.claim(),
-        broadcastEngineUpdate,
-        () => wispTransport.ready(),
-        navHydrate,
-        syncCacheGeneration,
-        ensureSplitConfigSeeded,
-      ]) {
-        try {
-          await step();
-        } catch {
-        }
+      try {
+        await self.clients.claim();
+      } catch {
       }
+      await Promise.allSettled([
+        broadcastEngineUpdate(),
+        wispTransport.ready(),
+        navHydrate(),
+        syncCacheGeneration(),
+        ensureSplitConfigSeeded(),
+      ]);
     })(),
   );
 });

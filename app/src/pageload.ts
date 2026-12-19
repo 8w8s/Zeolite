@@ -1,4 +1,5 @@
 import { keyedSiteToken } from "./codec";
+import { turnRelayConfig, type TurnRelayConfig } from "./config";
 import { fnv1a, pageOrigin } from "./bootstrap/siteid";
 
 export function siteToken(dest: string): string {
@@ -118,10 +119,12 @@ export function initScript(dest: string, fpScript: string | null, locationOrigin
     ? `<script>(function(h){try{if(location.hash!==h){history.replaceState(history.state,"",location.pathname+location.search+h);var scroll=function(){var id=h.slice(1);try{id=decodeURIComponent(id)}catch(e){}var target=document.getElementById(id);if(!target){var named=document.getElementsByName(id);target=named&&named[0]}if(target&&typeof target.scrollIntoView==="function")target.scrollIntoView()};if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",scroll,{once:true});else scroll()}}catch(e){}})(${JSON.stringify(hash)});</script>`
     : "";
 
-  const init: { site: string; vpath: string; locationOrigin?: "virtual"; evalShim?: "on"; evalProxy?: "on"; queryRoutes?: "on"; evalShimRenamer?: "on"; evalRewrite?: "on"; evalSentinel?: "on"; perfStack?: "on"; ancPath?: string; rawFrame?: "on" } = {
+  const init: { site: string; vpath: string; locationOrigin?: "virtual"; evalShim?: "on"; evalProxy?: "on"; queryRoutes?: "on"; evalShimRenamer?: "on"; evalRewrite?: "on"; evalSentinel?: "on"; perfStack?: "on"; ancPath?: string; rawFrame?: "on"; turn?: TurnRelayConfig } = {
     site: siteToken(dest),
     vpath: virtualPath,
   };
+  const turn = turnRelayConfig();
+  if (turn) init.turn = turn;
 
   if (queryRoutesOn) init.queryRoutes = "on";
   if (locationOrigin === "virtual") init.locationOrigin = "virtual";
@@ -156,9 +159,13 @@ export function initScript(dest: string, fpScript: string | null, locationOrigin
       `try{${top.js}}catch(e){}` +
       `})();</script>`
     : "";
+  const turnScript = turn
+    ? `<script>(function(t){try{var P=window.RTCPeerConnection;if(typeof P!=="function")return;var s=[t],m=function(c){return Object.assign({},c,{iceServers:s,iceTransportPolicy:"relay"})};var W=new Proxy(P,{construct:function(fn,a,nt){var p=Reflect.construct(fn,[m(a[0])],nt),sc=p.setConfiguration;if(sc)p.setConfiguration=function(c){return sc.call(p,m(c))};return p}});window.RTCPeerConnection=window.webkitRTCPeerConnection=W}catch(e){}})(${JSON.stringify(turn)});</script>`
+    : "";
   return (
     topScript +
     `<script>window.__ZL=${JSON.stringify(init)};</script>` +
+    turnScript +
     fragmentFix +
     `<script>${SPA404_WATCHER}</script>` +
     `<script>${BLOCKED_NOTICE_WATCHER}</script>` +

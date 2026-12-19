@@ -13,7 +13,7 @@ import { GUEST_SCRIPT_MAX, guestRegisterHost, guestSpawn, guestTerminate, guestT
 import { canonicalGuestRegistration } from "./kernel/guests/registration";
 import { buildDoctor, doctorKdl, observeDoctorBoot, probeDoctorAssets } from "./doctor";
 import { experimentalSnapshot, selectExperimental } from "./experimental-flags";
-import { primaryWispUrl, transportProfile } from "./config";
+import { primaryWispUrl, setTurnRelayConfig, transportProfile, turnRelayConfig } from "./config";
 import { clearWispAuth, configureWispAuth, wispAuthStatus } from "./wisp-auth";
 import { transportState } from "./transport-lifecycle";
 import { policyDoctorState } from "./policy";
@@ -226,6 +226,8 @@ export interface ControlMessage {
   netlogRawAck?: string;
 
   strictOpacity?: boolean;
+
+  turnRelay?: unknown;
 
   strict?: boolean;
 
@@ -803,11 +805,12 @@ export async function dispatchCore(msg: ControlMessage, ctx: CoreCtx): Promise<v
         }
       }
       if (typeof msg.strictOpacity === "boolean") setStrictOpacity(msg.strictOpacity);
+      if (msg.turnRelay !== undefined) setTurnRelayConfig(msg.turnRelay);
 
       if (typeof msg.prefix === "string") setScheme(msg.prefix);
 
       void persistRoute(currentPrefix());
-      reply({ ok: true, prefix: currentPrefix(), scheme: "b64u", httpsUpgrade: isHttpsUpgrade(), imageLazy: isImageLazy(), adaptiveTransit: adaptiveTransitEnabled(), locationTargeting: locationTargetingEnabled(), navHandles: navHandlesEnabled(), queryRoutes: queryRoutesEnabled(), strictOpacity: strictOpacityEnabled(), spoolUploads: spoolUploadsEnabled(), replayCapMb: replayCapMbValue(), netlogRaw: netlogRawStatus(), experimental: experimentalSnapshot() });
+      reply({ ok: true, prefix: currentPrefix(), scheme: "b64u", httpsUpgrade: isHttpsUpgrade(), imageLazy: isImageLazy(), adaptiveTransit: adaptiveTransitEnabled(), locationTargeting: locationTargetingEnabled(), navHandles: navHandlesEnabled(), queryRoutes: queryRoutesEnabled(), strictOpacity: strictOpacityEnabled(), spoolUploads: spoolUploadsEnabled(), replayCapMb: replayCapMbValue(), netlogRaw: netlogRawStatus(), turnRelay: turnRelayConfig(), experimental: experimentalSnapshot() });
       break;
     }
     case "zl:reloadBypass":

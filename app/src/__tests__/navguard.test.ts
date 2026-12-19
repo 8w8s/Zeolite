@@ -213,6 +213,19 @@ describe("applyNavGuard", () => {
     expect("webkitRTCPeerConnection" in e.w).toBe(false);
   });
 
+  it("keeps RTCPeerConnection when Menura TURN relay is configured in __ZL.turn", () => {
+    const w: Record<string, any> = {
+      __ZL: { turn: { urls: "turn:127.0.0.1:3478" } },
+      RTCPeerConnection: function RTCPeerConnection() {},
+      webkitRTCPeerConnection: function webkitRTCPeerConnection() {},
+      document: {},
+      open() { return 1; },
+    };
+    applyNavGuard(w, LOC, ENGINE);
+    expect(typeof w.RTCPeerConnection).toBe("function");
+    expect(typeof w.webkitRTCPeerConnection).toBe("function");
+  });
+
   it("leaves document.referrer to the Document.prototype owner (#32/#35)", () => {
 
     const doc: Record<string, any> = {};
