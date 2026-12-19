@@ -19,15 +19,12 @@ vi.mock("../transport", () => ({
 import { handleFetch } from "../request";
 import { cookiesResetForTests } from "../cookies";
 import { memoClear } from "../memo";
-import { currentPrefix, decodePath, encodeDestLegacy } from "../codec";
+import { encodeDestLegacy, recoverPath } from "../codec";
 
 const ORIGIN = "https://zl.test";
 const MODULE = "https://site.example/assets/app.js";
 const RAW_BODY =
   'const Bg={en:()=>pt(()=>import("./index-BynxPbO3.js"),[])};';
-
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const ROUTE_TAIL = new RegExp(esc(currentPrefix()) + "([A-Za-z0-9_-]+)");
 
 const mkEvent = (routeUrl: string, destination: string) => {
   const armed: Promise<Response>[] = [];
@@ -100,9 +97,9 @@ describe("cache-hit JS transform parity (#134)", () => {
     const body = await served.text();
 
     expect(body).not.toContain('import("./index-BynxPbO3.js")');
-    const m = ROUTE_TAIL.exec(body);
+    const m = body.match(/import\("([^"]+)"\)/);
     expect(m).toBeTruthy();
-    expect(decodePath(currentPrefix() + m![1])).toBe(
+    expect(recoverPath(new URL(m![1], ORIGIN).pathname)).toBe(
       "https://site.example/assets/index-BynxPbO3.js",
     );
     expect(transportMock.calls).toBe(0);
