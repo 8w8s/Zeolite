@@ -3,7 +3,16 @@ import { ZeoliteEngine } from "./engine";
 const status = document.getElementById("zl-status")!;
 const frame = document.getElementById("zl-frame") as HTMLIFrameElement;
 
-const target = new URLSearchParams(location.search).get("url");
+const params = new URLSearchParams(location.search);
+const target = params.get("url");
+const turnUrl = params.get("turn");
+const turnRelay = turnUrl
+  ? {
+      urls: turnUrl,
+      ...(params.get("turnUser") ? { username: params.get("turnUser")! } : {}),
+      ...(params.get("turnPass") ? { credential: params.get("turnPass")! } : {}),
+    }
+  : undefined;
 
 const BOOT_KEY = "zl:boot-reload";
 
@@ -15,7 +24,7 @@ if (!target) {
     const engine = new ZeoliteEngine();
     let controlled = false;
     try {
-      controlled = await engine.init();
+      controlled = await engine.init(turnRelay ? { turnRelay } : {});
     } catch (err) {
       status.textContent = "Service worker registration failed: " + String(err);
       return;

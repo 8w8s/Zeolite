@@ -1383,12 +1383,20 @@ impl Rewriter {
                         {
                             None
                         } else {
-                            let mut e =
-                                if name == "script" && matches!(lower.as_str(), "src" | "href") {
-                                    self.enc_script(&v)
-                                } else {
-                                    self.enc(&v)
-                                };
+                            let is_script_preload = name == "link"
+                                && lower == "href"
+                                && link_as.eq_ignore_ascii_case("script")
+                                && link_rel
+                                    .split_whitespace()
+                                    .any(|w| w.eq_ignore_ascii_case("preload"));
+                            let mut e = if (name == "script"
+                                && matches!(lower.as_str(), "src" | "href"))
+                                || is_script_preload
+                            {
+                                self.enc_script(&v)
+                            } else {
+                                self.enc(&v)
+                            };
 
                             if name == "script" && lower == "src" && !e.contains('#') {
                                 let abs = resolve(&v, &self.base);
@@ -2964,6 +2972,23 @@ document.write('<script src=x></script>');
             "non-brs preload must be routed, got: {}",
             full2
         );
+        // Script preload must emit the exact same split route as <script src>.
+        let mut r_pre = Rewriter::new(keyed_cfg());
+        r_pre.set_base("https://www.icloud.com/");
+        let pre_html = format!(
+            "{}{}",
+            r_pre.process(
+                "<link rel=\"preload\" as=\"script\" href=\"/system/main.js\">\
+                 <script src=\"/system/main.js\"></script>"
+            ),
+            r_pre.finish()
+        );
+        let urls: Vec<&str> = pre_html
+            .split('"')
+            .filter(|s| s.starts_with("/zl/"))
+            .collect();
+        assert_eq!(urls.len(), 2, "expected 2 routed script URLs: {}", pre_html);
+        assert_eq!(urls[0], urls[1], "preload as=script must match script src");
         // A stylesheet link (no data-bundle) is still routed.
         let mut r3 = Rewriter::new(cfg());
         r3.set_base(base);

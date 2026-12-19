@@ -54,3 +54,32 @@ export function setTransportProfile(value: unknown): TransportProfile {
   transportProfileValue = value === "menura" ? "menura" : "wisp";
   return transportProfileValue;
 }
+
+export interface TurnRelayConfig {
+  urls: string;
+  username?: string;
+  credential?: string;
+}
+
+let turnRelayValue: TurnRelayConfig | null = null;
+
+export function normalizeTurnRelay(raw: unknown): TurnRelayConfig | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as { urls?: unknown; username?: unknown; credential?: unknown };
+  if (typeof r.urls !== "string") return null;
+  const urls = r.urls.trim();
+  if (!/^turns?:[^\s]+$/i.test(urls)) return null;
+  const out: TurnRelayConfig = { urls };
+  if (typeof r.username === "string" && r.username.length > 0) out.username = r.username;
+  if (typeof r.credential === "string" && r.credential.length > 0) out.credential = r.credential;
+  return out;
+}
+
+export function turnRelayConfig(): TurnRelayConfig | null {
+  return turnRelayValue;
+}
+
+export function setTurnRelayConfig(raw: unknown): TurnRelayConfig | null {
+  turnRelayValue = normalizeTurnRelay(raw);
+  return turnRelayValue;
+}

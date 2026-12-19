@@ -866,6 +866,8 @@ export function applyNavGuard(
   }
 
   safe(() => armRwRealm(w as unknown as AnyRecord, engineOrigin));
-  delete w.RTCPeerConnection;
-  delete w.webkitRTCPeerConnection;
+  if (!(w.__ZL as { turn?: unknown } | undefined)?.turn) {
+    delete w.RTCPeerConnection;
+    delete w.webkitRTCPeerConnection;
+  }
 }
