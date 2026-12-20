@@ -226,23 +226,13 @@ describe("shipped policy.kdl", () => {
     expect(p.rules.length).toBeGreaterThan(0);
   });
 
-  it("relays the #137 ddg host", () => {
-    expect(policyMatch(p, "https://duckduckgo.com/", "document")).toMatchObject({ route: "relay" });
-    expect(policyMatch(p, "https://html.duckduckgo.com/html/", "document")).toMatchObject({ route: "relay" });
-  });
-
-  it("relays the #149 blocked hosts (wasm TLS/h2 shapes rejected upstream)", () => {
+  it("routes all hosts through the default primary transport (no shipped transport overrides)", () => {
     for (const host of [
-      "cbc.ca", "www.cbc.ca", "united.com", "www.united.com",
-      "opentable.com", "acer.com", "slither.io", "delta.com",
+      "duckduckgo.com", "html.duckduckgo.com", "search.brave.com",
+      "cbc.ca", "united.com", "opentable.com", "acer.com", "slither.io", "delta.com",
     ]) {
-      expect(policyMatch(p, "https://" + host + "/", "document"), host).toMatchObject({ route: "relay" });
+      expect(transportMatch(p, "https://" + host + "/", "document"), host).toBeNull();
     }
-  });
-
-  it("routes brave search wisp (the #168 inverse set)", () => {
-    expect(policyMatch(p, "https://search.brave.com/search?q=x", "document")).toMatchObject({ id: "brave-wisp", route: "wisp" });
-    expect(policyMatch(p, "https://search.brave.com/api/suggest?q=x", "fetch")).toMatchObject({ id: "brave-wisp", route: "wisp" });
   });
 
   it("demotes fetch-destination JS on browserbench.org native (#808)", () => {
