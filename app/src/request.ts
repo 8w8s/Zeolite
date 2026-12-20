@@ -3812,17 +3812,34 @@ export function handleFetch(e: FetchEvent): void {
           let parent = e.request.referrer
             ? wins?.find((c) => c.url === e.request.referrer || c.url.split("#")[0] === e.request.referrer.split("#")[0])
             : undefined;
-          if (!parent && (!e.request.referrer || e.request.referrer === self.location.origin + "/")) {
+          let cleanEngineRefPath: string | null = null;
+          if (!parent && e.request.referrer) {
+            try {
+              const ru = new URL(e.request.referrer, self.location.origin);
+              if (ru.origin === self.location.origin && !referrerTarget(e.request.referrer)) {
+                cleanEngineRefPath = ru.pathname;
+              }
+            } catch {
+            }
+          }
+          if (!parent && (!e.request.referrer || e.request.referrer === self.location.origin + "/" || cleanEngineRefPath !== null)) {
             const byId = new Map((wins ?? []).map((c) => [c.id, c]));
-            for (const [cid] of VCTX) {
+            for (const [cid, vctx] of VCTX) {
               if (cid === e.resultingClientId) continue;
               const c = byId.get(cid);
               if (!c) continue;
               try {
                 const cu = new URL(c.url);
                 if (cu.origin === self.location.origin && !cu.searchParams.has("url")) {
-                  parent = c;
-                  break;
+                  if (cleanEngineRefPath !== null) {
+                    if (new URL(vctx.currentUrl).pathname === cleanEngineRefPath) {
+                      parent = c;
+                      break;
+                    }
+                  } else {
+                    parent = c;
+                    break;
+                  }
                 }
               } catch {
               }
@@ -4396,7 +4413,7 @@ export function handleFetch(e: FetchEvent): void {
               const tu = new URL(target);
               const clean = self.location.origin + tu.pathname + tu.search;
 
-              const voRoute = self.location.origin + encodeDest(vo);
+              const voRoute = vo === "https://challenges.cloudflare.com" ? undefined : self.location.origin + encodeDest(vo);
               void self
                 .clients.matchAll({ type: "window" })
                 .then((cs) => {

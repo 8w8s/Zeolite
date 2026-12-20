@@ -33,6 +33,11 @@ allow "js.stripe.com"
 allow "hcaptcha.com"
 allow "www.google.com"
 allow "recaptcha.net"
+allow "px-cloud.net"
+allow "px-cdn.net"
+allow "pxchk.net"
+allow "px-client.net"
+allow "perimeterx.net"
 
 allow "play.google.com" { types "fetch" }
 // Sign-in gen204 beacons: BotGuard scoring consumes them.

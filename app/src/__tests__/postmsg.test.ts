@@ -573,4 +573,19 @@ describe("child proxy set forwarding (#745 pin 288)", () => {
     expect(pmCalls).toHaveLength(1);
     expect(pmCalls[0][1]).toBe("https://engine.example");
   });
+
+  it("mints a proxy for an unbootstrapped child with an inherited __zlVO getter", () => {
+    const pmCalls: unknown[][] = [];
+    const child: Record<string, unknown> = {
+      postMessage: (...a: unknown[]) => { pmCalls.push(a); },
+    };
+    const inherited = () => "https://site.example";
+    (inherited as unknown as Record<string, unknown>).__zlInherited = 1;
+    Object.defineProperty(child, "__zlVO", { get: inherited, configurable: true });
+    const px = mintChildProxy("https://engine.example", child) as Record<string, unknown> | undefined;
+    expect(px).toBeTruthy();
+    (px!.postMessage as (m: unknown, t?: unknown) => void)({ t: 1 }, "https://challenges.cloudflare.com");
+    expect(pmCalls).toHaveLength(1);
+    expect(pmCalls[0][1]).toBe("https://engine.example");
+  });
 });

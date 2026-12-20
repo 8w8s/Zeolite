@@ -68,12 +68,13 @@ export function mintChildProxy(
   const cached = m ? (m.get(real) as AnyRecord | undefined) : childProxies.get(c);
   if (cached) return cached;
 
-  const stashless = typeof c.__zlNativePM !== "function" && typeof c.__zlVO !== "string";
+  const ownVo = gateVO(c);
+  const stashless = typeof c.__zlNativePM !== "function" && typeof ownVo !== "string";
   let np: ((...a: unknown[]) => void) | undefined;
   try {
     np = c.__zlNativePM;
 
-    if (typeof np !== "function" && typeof c.__zlVO !== "string") {
+    if (typeof np !== "function" && typeof ownVo !== "string") {
       np = c.postMessage as ((...a: unknown[]) => void) | undefined;
     }
   } catch {

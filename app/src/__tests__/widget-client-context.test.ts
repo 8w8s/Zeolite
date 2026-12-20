@@ -125,4 +125,13 @@ describe("frame navigation parent attribution (#748)", () => {
     const sent = await frameRequest(recaptcha, ENGINE + "/elsewhere");
     expect(new URL(sent.url).searchParams.get("co")).toBe(co(ENGINE + ":443"));
   });
+  it("matches a clean-path engine-origin referrer to its VCTX pane by pathname and forwards Referer", async () => {
+    establishContext(VCTX, "turnstile-page", "https://www.shop.example/welcome?mode=login");
+    windows = [{ id: "turnstile-page", url: ENGINE + "/j/ENCODED" }];
+    const sent = await frameRequest(
+      "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turnstile/f/ov2/av0/rch/x",
+      ENGINE + "/welcome?mode=login",
+    );
+    expect(sent.headers.get("referer")).toBe("https://www.shop.example/");
+  });
 });

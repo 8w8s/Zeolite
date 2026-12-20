@@ -159,6 +159,28 @@ describe("shipped rules.kdl", () => {
     ).toBe("pass");
     globalThis.fetch = orig;
   });
+
+  it("allows PerimeterX collector, telemetry, and captcha endpoints", async () => {
+    const orig = globalThis.fetch;
+    globalThis.fetch = (async () => new Response(shippedRules, { status: 200 })) as typeof fetch;
+    const r = await loadRules();
+    expect(
+      applyRules(r, "https://collector-pxbf8propw.px-cloud.net/api/v2/collector", "fetch"),
+    ).toMatchObject({ action: "allow", matched: "px-cloud.net" });
+    expect(
+      applyRules(r, "https://captcha.px-cdn.net/PXbf8PROpW/captcha.js", "script"),
+    ).toMatchObject({ action: "allow", matched: "px-cdn.net" });
+    expect(
+      applyRules(r, "https://collector-pxbf8propw.pxchk.net/b/s", "fetch"),
+    ).toMatchObject({ action: "allow", matched: "pxchk.net" });
+    expect(
+      applyRules(r, "https://client.px-client.net/main.min.js", "script"),
+    ).toMatchObject({ action: "allow", matched: "px-client.net" });
+    expect(
+      applyRules(r, "https://collector.perimeterx.net/api/v2/collector", "fetch"),
+    ).toMatchObject({ action: "allow", matched: "perimeterx.net" });
+    globalThis.fetch = orig;
+  });
 describe("site overrides (zl:rules)", () => {
   it("adblock false spares the host and its subdomains only", () => {
     setSiteOverrides([{ host: "doubleclick.net", adblock: false }]);

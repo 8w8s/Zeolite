@@ -498,6 +498,42 @@ describe("virtual origin listener shim presents as native", () => {
     expect(seen[1]).toBe("https://engine.example/j/ENCODED");
   });
 
+  it("uses svo (not voRoute) for verbatim Turnstile frames (challenges.cloudflare.com)", async () => {
+    const { w, listeners } = fakeWindow("https://engine.example");
+    const swListeners: Listener[] = [];
+    const { calls } = stubController();
+    (navigator.serviceWorker as unknown as Record<string, unknown>).addEventListener = (_t: string, f: Listener) => {
+      swListeners.push(f);
+    };
+    applyVirtualOrigin(w);
+    const port = (calls[0][1] as MessagePort[])[0];
+    port.postMessage({ vo: "https://site.example" });
+    await tick();
+
+    const href = "https://engine.example/zl/TURNSTILE_FRAME";
+    for (const f of swListeners) {
+      f({
+        data: {
+          type: "zl:frameVO",
+          keys: [href],
+          vo: "https://challenges.cloudflare.com",
+          voRoute: "https://engine.example/zl/ENCODED_CF",
+        },
+      });
+    }
+
+    const seen: string[] = [];
+    (w.addEventListener as (t: string, f: Listener) => void)("message", (ev) => {
+      seen.push(String((ev as { origin: string }).origin));
+    });
+
+    const rawTurnstile: Record<string, unknown> = { location: { href } };
+    for (const l of listeners.get("message") ?? []) {
+      l({ origin: "https://engine.example", source: rawTurnstile });
+    }
+    expect(seen[0]).toBe("https://challenges.cloudflare.com");
+  });
+
   it("stringifies as native code with the native arity", () => {
     stubController();
     const proto: Record<string, unknown> = {

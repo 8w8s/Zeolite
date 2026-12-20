@@ -17,7 +17,7 @@ function noteFrameVO(keys: unknown, vo: unknown, voRoute: unknown): void {
       frameVORoutes.clear();
     }
     frameVOs.set(k, vo);
-    if (typeof voRoute === "string" && voRoute) frameVORoutes.set(k, voRoute);
+    if (typeof voRoute === "string" && voRoute && vo !== "https://challenges.cloudflare.com") frameVORoutes.set(k, voRoute);
   }
 }
 
