@@ -55,6 +55,7 @@ const job = (n = 1) => ({
 import {
   governorAllows,
   poolRewrite,
+  registerRewritePool,
   poolStats,
   resetPoolForTests,
   POOL_JOB_TIMEOUT_MS,
@@ -191,5 +192,37 @@ describe("#818 pooled rewrites complete with payloads intact", () => {
     }
     expect(poolStats().inFlight).toBe(0);
     expect(poolStats().inFlightBytes).toBe(0);
+  });
+});
+
+describe("shell bridge rewrite pool (Chromium SW without Worker)", () => {
+  it("dispatches parallel jobs over a registered MessagePort when Worker is unavailable", async () => {
+    vi.stubGlobal("Worker", undefined);
+    const posted: any[] = [];
+    const port = {
+      onmessage: null as ((ev: { data: any }) => void) | null,
+      postMessage(msg: any) {
+        posted.push(msg);
+        queueMicrotask(() => port.onmessage?.({ data: { id: msg.id, out: "B" + msg.js.length, events: "", globalsFailed: -1 } }));
+      },
+      close() {},
+    };
+    registerRewritePool(port);
+    const results = await Promise.all([poolRewrite(job(10)), poolRewrite(job(20)), poolRewrite(job(30))]);
+    expect(posted.length).toBe(3);
+    expect(results.map((r) => r?.out)).toEqual(["B10", "B20", "B30"]);
+  });
+
+  it("rejects on bridge error so caller falls back in-SW", async () => {
+    vi.stubGlobal("Worker", undefined);
+    const port = {
+      onmessage: null as ((ev: { data: any }) => void) | null,
+      postMessage(msg: any) {
+        queueMicrotask(() => port.onmessage?.({ data: { id: msg.id, err: "worker load failed" } }));
+      },
+      close() {},
+    };
+    registerRewritePool(port);
+    await expect(poolRewrite(job(5))).rejects.toThrow("worker load failed");
   });
 });

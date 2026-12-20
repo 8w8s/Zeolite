@@ -656,11 +656,19 @@ async function pageCacheUsageFor(req: Request, cache: Cache, index: Cache | null
   return { identity, fields, usage };
 }
 
+const touchCooldown = new Map<string, number>();
+const TOUCH_COOLDOWN_MS = 60_000;
 function touchPageCache(req: Request, hit: Response, cache: Cache, bk: ZlBucket): void {
+  const key = bk.cache + "|" + req.url;
+  const now = Date.now();
+  const prev = touchCooldown.get(key);
+  if (prev !== undefined && now - prev < TOUCH_COOLDOWN_MS) return;
+  if (touchCooldown.size >= 512) touchCooldown.clear();
+  touchCooldown.set(key, now);
   void withPageCacheMutation(async () => {
     const index = await pageCacheIndex(cache, bk.index);
     const old = await pageCacheUsageFor(req, cache, index, bk, hit);
-    await writePageCacheUsage(req, index, old.fields, { ...old.usage, lastUsed: Date.now() }, bk);
+    await writePageCacheUsage(req, index, old.fields, { ...old.usage, lastUsed: now }, bk);
   }).catch(() => {});
 }
 

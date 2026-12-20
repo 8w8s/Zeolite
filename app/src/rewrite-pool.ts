@@ -45,8 +45,15 @@ interface Rec {
   ready: boolean;
   dead: boolean;
 }
+export interface RewritePortLike {
+  postMessage(msg: unknown): void;
+  onmessage: ((ev: { data: any }) => void) | null;
+  close?: () => void;
+}
+
 interface Pending {
-  rec: Rec;
+  rec: Rec | null;
+  bridge?: RewritePortLike;
   bytes: number;
   resolve: (r: PoolResult) => void;
   reject: (e: Error) => void;
@@ -54,11 +61,43 @@ interface Pending {
 }
 
 let recs: Rec[] = [];
+let bridgePort: RewritePortLike | null = null;
 let jobs = new Map<number, Pending>();
 let inFlight = 0;
 let inFlightBytes = 0;
 let rr = 0;
 let nextId = 1;
+
+function dropBridge(port: RewritePortLike, why: string): void {
+  if (bridgePort === port) bridgePort = null;
+  try { port.onmessage = null; } catch {}
+  try { port.close?.(); } catch {}
+  for (const [id, p] of jobs) {
+    if (p.bridge !== port) continue;
+    jobs.delete(id);
+    clearTimeout(p.timer);
+    inFlight--;
+    inFlightBytes -= p.bytes;
+    p.reject(new Error(why));
+  }
+}
+
+export function registerRewritePool(port: RewritePortLike): void {
+  // Keep any in-flight jobs on the previous port alive until they settle; route new jobs to port.
+  bridgePort = port;
+  port.onmessage = (ev: { data: any }) => {
+    const data = ev?.data;
+    if (!data || typeof data !== "object" || typeof data.id !== "number") return;
+    const p = jobs.get(data.id);
+    if (!p || p.bridge !== port) return;
+    jobs.delete(data.id);
+    clearTimeout(p.timer);
+    inFlight--;
+    inFlightBytes -= p.bytes;
+    if (data.err) p.reject(new Error(String(data.err)));
+    else p.resolve({ out: String(data.out ?? ""), events: String(data.events ?? ""), globalsFailed: Number(data.globalsFailed ?? -1) });
+  };
+}
 
 export function governorAllows(workers: number, retainedBytes: number): boolean {
   return (workers + 1) * WORKER_WASM_MEM + retainedBytes <= POOL_MEMORY_BUDGET;
@@ -139,7 +178,27 @@ function acquire(): Rec | null {
 
 export function poolRewrite(job: PoolJob): Promise<PoolResult | null> {
   const rec = acquire();
-  if (rec === null) return Promise.resolve(null);
+  if (rec === null) {
+    const bp = bridgePort;
+    if (!bp || inFlight >= POOL_MAX_INFLIGHT || !governorAllows(0, inFlightBytes)) return Promise.resolve(null);
+    const id = nextId++;
+    inFlight++;
+    inFlightBytes += job.js.length;
+    return new Promise<PoolResult | null>((resolve, reject) => {
+      const timer = setTimeout(() => dropBridge(bp, "rewrite bridge timeout"), POOL_JOB_TIMEOUT_MS);
+      jobs.set(id, { rec: null, bridge: bp, bytes: job.js.length, resolve: resolve as (r: PoolResult) => void, reject, timer });
+      try {
+        bp.postMessage({ id, js: job.js, origin: job.origin, base: job.base, prefix: job.prefix, scheme: job.scheme, key: job.key, flags: job.flags });
+      } catch (err) {
+        clearTimeout(timer);
+        jobs.delete(id);
+        inFlight--;
+        inFlightBytes -= job.js.length;
+        dropBridge(bp, "rewrite bridge post failed");
+        reject(err instanceof Error ? err : new Error(String(err)));
+      }
+    });
+  }
   const id = nextId++;
   inFlight++;
   rec.inFlight++;
@@ -165,6 +224,11 @@ export function resetPoolForTests(): void {
     try { rec.worker.terminate(); } catch {  }
   }
   recs = [];
+  if (bridgePort) {
+    try { bridgePort.onmessage = null; } catch {}
+    try { bridgePort.close?.(); } catch {}
+    bridgePort = null;
+  }
   for (const [, p] of jobs) clearTimeout(p.timer);
   jobs = new Map();
   inFlight = 0;

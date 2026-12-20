@@ -18,6 +18,7 @@ import { applyAnchorShim, applyUrlShim } from "./bootstrap/anchorshim";
 import { runShim } from "./bootstrap/apply";
 import { applyLazy } from "./bootstrap/lazy";
 import { snapshotSurface, presentSurface } from "./bootstrap/present";
+import { nativeFn } from "./bootstrap/native";
 
 const w = window as unknown as Record<string, unknown>;
 const loc = w.location as Location;
@@ -66,7 +67,7 @@ runShim("chrome", () => {
           configurable: true,
           enumerable: true,
           writable: true,
-          value: function (): void {},
+          value: nativeFn(function (): void {}, k, 0),
         });
       } catch {
       }
