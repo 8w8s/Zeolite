@@ -2491,7 +2491,7 @@ function prefetchSinkFor(e: FetchEvent, initiator?: string): PrefetchSink {
   return makePrefetchSink(e.request.url, prefetchDispatch({
     clientId: e.clientId,
     initiator,
-    keepAlive: (p) => e.waitUntil(p),
+    keepAlive: (p) => { try { e.waitUntil(p); } catch {} },
   }));
 }
 
@@ -4777,7 +4777,7 @@ export function handleFetch(e: FetchEvent): void {
           !bypassArmed &&
           !requestHasCredentials(e.request, target, cookieClientId)
         ) {
-          const hit = await raceBoot(pageCacheMatch(e.request, (p) => e.waitUntil(p), { clientId: cookieClientId, initiator: initiator ?? undefined, navigation: e.request.mode === "navigate" }), "page cache match", PRE_DEADLINE_BOUND_MS);
+          const hit = await raceBoot(pageCacheMatch(e.request, (p) => { try { e.waitUntil(p); } catch {} }, { clientId: cookieClientId, initiator: initiator ?? undefined, navigation: e.request.mode === "navigate" }), "page cache match", PRE_DEADLINE_BOUND_MS);
 
           if (hit && !(experimentalEnabled("cspTranslation") && DOC_DESTS.has(dest.toLowerCase()))) {
 
