@@ -18,7 +18,10 @@ vi.mock("../transport", () => ({
   },
 }));
 
-import { handleFetch, routeReady } from "../request";
+import { handleFetch, rehydrateClientContext, routeReady } from "../request";
+import { establishContext } from "../vctx";
+import { VCTX } from "../swstate";
+import { navPut } from "../navstore";
 import { b64uEncode, buildQueryHandleUrl, encodeNavHandle, setRouteKey, setScheme } from "../codec";
 
 describe("apps widget fetch rebase (#703)", () => {
@@ -190,6 +193,46 @@ describe("apps widget fetch rebase (#703)", () => {
     expect(transportMock.calls).toBe(1);
     const up = new URL(transportMock.urls[0]);
     expect(up.searchParams.get("origin")).toBe(ORIGIN);
+  });
+
+
+  it("rebases /widget/app/so when clean-path google.com is active in VCTX", async () => {
+    establishContext(VCTX, "google-pane", PAGE, "window", true, true, true);
+    const path =
+      "/widget/app/so?eom=1&awwd=1&origin=" + encodeURIComponent(ORIGIN) + "&cn=app&pid=1";
+    const { ev, armed } = mkEvent(path, ORIGIN + "/");
+    handleFetch(ev);
+    const served = await armed[0]!;
+    expect(served.status).toBe(200);
+    expect(transportMock.calls).toBe(1);
+    const up = new URL(transportMock.urls[0]);
+    expect(up.origin).toBe("https://ogs.google.com");
+    expect(up.pathname).toBe("/widget/app/so");
+    VCTX.delete("google-pane");
+  });
+
+  it("never rehydrates a top-level host shell window at / from navstore", async () => {
+    const token = encodeNavHandle(PAGE)!;
+    await navPut("google-pane", new URL(ORIGIN + "/"), {
+      token,
+      exp: Date.now() + 60_000,
+      origin: "https://www.google.com",
+      at: Date.now(),
+    });
+    const prevClients = (globalThis as { clients?: unknown }).clients;
+    (globalThis as { clients?: unknown }).clients = {
+      get: async (id: string) =>
+        id === "shell-top"
+          ? { id: "shell-top", type: "window", frameType: "top-level", url: ORIGIN + "/#view=browser" }
+          : undefined,
+    };
+    try {
+      const ctx = await rehydrateClientContext("shell-top");
+      expect(ctx).toBeUndefined();
+      expect(VCTX.get("shell-top")).toBeUndefined();
+    } finally {
+      (globalThis as { clients?: unknown }).clients = prevClients;
+    }
   });
 
   afterAll(() => {

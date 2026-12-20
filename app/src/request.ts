@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import { b64uDecode, b64uDecodeText, b64uEncode, buildNavHandleUrl, buildNavSetUrl, decodeClientUrl, decodeCommittedHandle, decodeExpiredNavHandle, decodeLegacyRoute, decodeNavHandle, decodeNavHandlePath, decodeNavHandleRoot, decodePath, decodeQueryHandle, handleRouteShaped, encodeDest, encodeDestLegacy, encodeNavHandle, isEngineAsset, isEnginePath, isOpaqueUrl, isWorkerDestination, legacyRouteShaped, looksKeyedToken, NAVSET_PATH, NAVH, NAVH_TTL_MS, NAVQ_PARAM, passChallengeRedirFixed, queryHandlePathShaped, queryHandleToken, rawQueryParam, recoverJoinedPath, recoverPath, referrerDest, setRouteKeys, setScheme, unwrapDest, currentPrefix, restoreLeadingSlashes } from "./codec";
 import { navGet, navGetPath, navGetSync, navPut, type NavRec } from "./navstore";
-import { markProxiedClient } from "./cpgate";
+import { isProxiedClientId, markProxiedClient, senderIsHostPage } from "./cpgate";
 
 import { decodeBody, mapLocationHeader, mapRefreshHeader, stripHostile, utf8ContentType } from "./headers";
 import { parseKdl } from "./kdl";
@@ -2091,6 +2091,16 @@ export async function rehydrateClientContext(
   }
   if (!client || !client.url) return undefined;
 
+  const frameType = (client as unknown as { frameType?: string }).frameType;
+  if (
+    client.type === "window" &&
+    frameType === "top-level" &&
+    senderIsHostPage(client.url, self.location.origin) &&
+    !isProxiedClientId(clientId)
+  ) {
+    return undefined;
+  }
+
   let surface = false;
   try {
     surface = handleRouteShaped(new URL(client.url));
@@ -3416,7 +3426,15 @@ export function handleFetch(e: FetchEvent): void {
         url.pathname === "/widget/app/so" &&
         (contextOf(VCTX, e.clientId) ||
           referrerOrigin(e.request.referrer) !== null ||
-          queryHandleToken(url.search) !== null)
+          queryHandleToken(url.search) !== null ||
+          [...VCTX.values()].some((c) => {
+            try {
+              const h = new URL(c.targetOrigin).hostname;
+              return h === "google.com" || h.endsWith(".google.com");
+            } catch {
+              return false;
+            }
+          }))
       ) {
         dest0 = "https://ogs.google.com/widget/app/so" + url.search;
         const wtrace = DIAG.trace(e.resultingClientId || e.clientId);

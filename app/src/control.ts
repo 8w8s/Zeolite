@@ -1343,7 +1343,15 @@ case "zl:tracing":
 
       await embedderRestoreDone();
       await ensureSplitConfigSeededDeep();
-      reply({ ok: true, origin: getEmbedderOrigin() || embedderOrigin || null, url, clientId: src?.id ?? null });
+      const embOrigin = getEmbedderOrigin() || embedderOrigin || null;
+      DIAG.emit({
+        clientId: src?.id ?? undefined,
+        category: "NAVIGATION",
+        severity: embOrigin && url ? "info" : "warning",
+        stage: "SCRIPT_EXECUTION",
+        message: "embedder reply origin=" + (embOrigin ?? "null") + " url=" + (url ?? "null").slice(0, 120),
+      });
+      reply({ ok: true, origin: embOrigin, url, clientId: src?.id ?? null });
       break;
     }
     case "zl:learnEmbedder": {
