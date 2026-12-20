@@ -2,6 +2,7 @@ import { decodePath } from "../codec";
 import { NativeURL } from "./anchorshim";
 import { swc } from "./siteid";
 import { childProxyByFrame, onlyStashlessProxy, patchRawChildPm } from "./postmsg";
+import { nativeGetter } from "./native";
 
 const frameVOs = new Map<string, string>();
 const frameVORoutes = new Map<string, string>();
@@ -83,6 +84,7 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
 
   }
 
+  const def = (o: object, k: string, v: unknown) => { try { Object.defineProperty(o, k, { get: nativeGetter(k, () => v)!, configurable: true }); } catch {} };
   const relabel = (ev: unknown): unknown => {
     const e = ev as { origin?: unknown; source?: unknown };
     if (!e || e.origin !== real) return ev;
@@ -99,10 +101,7 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
       if (!rawIdentity) {
         const px = childProxyByFrame(w, real, src);
         if (px) {
-          try {
-            Object.defineProperty(e, "source", { get: () => px, configurable: true });
-          } catch {
-          }
+          def(e, "source", px);
         }
       }
     }
@@ -154,10 +153,7 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
         if (!rawIdentity) {
           const spx = onlyStashlessProxy(real);
           if (spx) {
-            try {
-              Object.defineProperty(e, "source", { get: () => spx, configurable: true });
-            } catch {
-            }
+            def(e, "source", spx);
           }
         }
       }
@@ -165,10 +161,7 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
     if (typeof svo === "string" && svo && svo !== own) {
 
       const label = (verbatim && href && frameVORoutes.get(href)) || svo;
-      try {
-        Object.defineProperty(e, "origin", { get: () => label, configurable: true });
-      } catch {
-      }
+      def(e, "origin", label);
     }
 
     return ev;
