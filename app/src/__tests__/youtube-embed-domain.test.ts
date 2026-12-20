@@ -102,3 +102,41 @@ describe("virtualYouTubeEmbedDomain (#721 live_chat class)", () => {
     expect(virtualYouTubeEmbedDomain(inUrl, "", ENGINE)).toBe(inUrl);
   });
 });
+
+describe("virtualYouTubeEmbedDomain (#903 calendly.com class)", () => {
+  const booking = (domain: string) =>
+    "https://calendly.com/acme/30min?embed_domain=" +
+    encodeURIComponent(domain) +
+    "&embed_type=Inline";
+  const engHost = new URL(ENGINE).host;
+
+  beforeEach(() => {
+    setScheme("/j/");
+    setRouteKey(null);
+  });
+
+  it("rewrites engine embed_domain= on calendly.com to the referrer page hostname", () => {
+    setRouteKey(KEY);
+    const ref = ENGINE + encodeDest("https://www.example.com/book");
+    expect(virtualYouTubeEmbedDomain(booking(ENGINE), ref, ENGINE))
+      .toBe(booking("www.example.com"));
+    expect(virtualYouTubeEmbedDomain(booking(engHost), ref, ENGINE))
+      .toBe(booking("www.example.com"));
+    expect(virtualYouTubeEmbedDomain(booking(engHost + ":443"), ref, ENGINE))
+      .toBe(booking("www.example.com"));
+    expect(virtualYouTubeEmbedDomain(booking(engHost + ":80"), ref, ENGINE))
+      .toBe(booking("www.example.com"));
+  });
+
+  it("passes through real domains, unrelated hosts, and missing or bad referrers", () => {
+    setRouteKey(KEY);
+    const ref = ENGINE + encodeDest("https://www.example.com/book");
+    const real = booking("www.example.com");
+    expect(virtualYouTubeEmbedDomain(real, ref, ENGINE)).toBe(real);
+    const otherHost = "https://other.example/book?embed_domain=" + encodeURIComponent(ENGINE);
+    expect(virtualYouTubeEmbedDomain(otherHost, ref, ENGINE)).toBe(otherHost);
+    const eng = booking(ENGINE);
+    expect(virtualYouTubeEmbedDomain(eng, "", ENGINE)).toBe(eng);
+    expect(virtualYouTubeEmbedDomain(eng, ENGINE + "/zl/garbage!!", ENGINE)).toBe(eng);
+  });
+});

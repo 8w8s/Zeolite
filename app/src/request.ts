@@ -3980,7 +3980,7 @@ export function handleFetch(e: FetchEvent): void {
           category: "REWRITE",
           severity: "info",
           stage: "REQUEST_INTERCEPTED",
-          message: "youtube embed_domain= virtualized to the page origin",
+          message: "embed_domain= virtualized to the page origin",
           url: target,
         });
         target = ytFixed;
@@ -6939,7 +6939,7 @@ export function virtualYouTubeEmbedDomain(target: string, referrer: string, engi
     return target;
   }
   if (!/^https?:$/.test(u.protocol)) return target;
-  if (!(u.host === "www.youtube.com" && u.pathname === "/live_chat")) return target;
+  if (!(u.host === "www.youtube.com" && u.pathname === "/live_chat") && u.host !== "calendly.com") return target;
   try {
     new URL(engineOrigin);
   } catch {

@@ -777,3 +777,18 @@ cross-site posts still drop, and never redefines `window.parent` itself
 ([LegacyUnforgeable] in Chromium, the #714 trap). Live acceptance is
 unproven: the seam needs one operator rerun showing the frame handshake
 completing and the attestation token present.
+
+## Structural iframe environment tells (#891)
+
+`locmirror.ts` was removed (`0630deb3` / `b6f3bc71`) because Chromium defines
+`Location` properties as own `[LegacyUnforgeable]` accessors, so page-side
+`Object.defineProperty` cannot override `location.href`, `host`, `hostname`,
+`protocol`, or `pathname`. Three Tier 1 tells remain structural for any
+iframe-hosted pane and cannot be closed by surface shims:
+
+- `navigator.serviceWorker.controller` exposes the engine service worker
+  registration because the worker is the transport.
+- The real `Location` object remains on the engine origin; any unrewritten
+  read (such as dynamic property lookup) disagrees with virtualized mirrors.
+- `window.top !== window` (and frame topology) reflects the real iframe
+  nesting unless panes move off a real iframe.
