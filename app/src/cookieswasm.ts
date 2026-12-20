@@ -1,4 +1,5 @@
 import * as cookiesWasm from "./cookies_wasm/cookies_wasm.js";
+import { fetchWithPrecache } from "./engine-precache";
 
 export interface CookiesWasmCore {
   setPsl(f: (domain: string) => boolean): void;
@@ -29,7 +30,7 @@ export function initCookiesWasmGlue(): Promise<CookiesWasmCore> {
   if (!glueInit) {
     glueInit = (async () => {
       const mod = cookiesWasm as unknown as CookiesWasmCore;
-      await mod.default(new URL("cookies_wasm_bg.wasm", self.location.href));
+      await mod.default(await fetchWithPrecache(new URL("cookies_wasm_bg.wasm", self.location.href)));
       return mod;
     })();
   }

@@ -1,4 +1,5 @@
 import { engineBindingError, resolveProfile, type FingerprintProfile } from "./fingerprint";
+import { fetchWithPrecache } from "./engine-precache";
 import { parseKdl, type KdlNode } from "./kdl";
 import { memoClear } from "./memo";
 import { activeSeam } from "./seam";
@@ -56,7 +57,7 @@ export function siteRules(): Promise<SiteRules> {
     cached = (async () => {
       let parsing = false;
       try {
-        const resp = await fetch("/siteconfig.kdl", { cache: "no-cache" });
+        const resp = await fetchWithPrecache("/siteconfig.kdl", { cache: "no-cache" });
 
         if (resp.status >= 500) cached = null;
         if (!resp.ok) { doctorState = resp.status === 404 ? "missing" : "unavailable"; return {}; }

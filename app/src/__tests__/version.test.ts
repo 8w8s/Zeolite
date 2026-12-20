@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ZEOLITE_BUILD_ID, ZEOLITE_VERSION, withBuildId } from "../swstate";
 import swSource from "../sw.ts?raw";
@@ -47,5 +48,11 @@ describe("engine build id (#617)", () => {
 
   it("zl:engineUpdate names the running build (#617)", () => {
     expect(updatesSource).toContain("version: ZEOLITE_VERSION }");
+  });
+
+  it("stamps the standalone rewrite worker with the build id", () => {
+    const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { scripts: { build: string } };
+    const command = pkg.scripts.build.split("&&").find((part) => part.includes("src/rewrite-worker.ts"));
+    expect(command).toContain("--define:import.meta.env.VITE_ZEOLITE_BUILD_ID=");
   });
 });

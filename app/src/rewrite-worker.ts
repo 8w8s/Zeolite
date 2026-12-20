@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 
 import * as rewriterWasm from "./rewriter_wasm/rewriter_wasm.js";
+import { fetchWithPrecache } from "./engine-precache";
 
 interface JobFlags {
   locationMode: string;
@@ -35,7 +36,7 @@ interface RewriterMod {
 const modP: Promise<RewriterMod> = (async () => {
   const mod = rewriterWasm as unknown as RewriterMod;
   if (typeof mod.default === "function") {
-    await mod.default(new URL("rewriter_wasm_bg.wasm", (self as any).location.href));
+    await mod.default(await fetchWithPrecache(new URL("rewriter_wasm_bg.wasm", (self as any).location.href)));
   }
   return mod;
 })();

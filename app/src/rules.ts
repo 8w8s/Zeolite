@@ -1,4 +1,5 @@
 import { parseKdl, type KdlNode } from "./kdl";
+import { fetchWithPrecache } from "./engine-precache";
 import { activeSeam } from "./seam";
 import { ghosteryBlock, type GhosteryRedirect } from "./ghostery";
 import { hostOf, undotHost } from "./origin";
@@ -233,7 +234,7 @@ export function loadRules(): Promise<CompiledRules> {
     cached = (async () => {
       let parsing = false;
       try {
-        const resp = await fetch("/rules.kdl", { cache: "no-cache" });
+        const resp = await fetchWithPrecache("/rules.kdl", { cache: "no-cache" });
 
         if (resp.status >= 500) cached = null;
         if (!resp.ok) { doctorState = resp.status === 404 ? "missing" : "unavailable"; return compileRules(null); }

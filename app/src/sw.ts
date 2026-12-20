@@ -8,6 +8,7 @@ import { initTransport, wispTransport } from "./transport";
 import { configureGhostery } from "./ghostery";
 
 import { initTransform, prewarmRewriter } from "./transform";
+import { fetchWithPrecache } from "./engine-precache";
 import { initSeamWasm } from "./seam";
 
 import { bootExtensionSubsystem, installLifecycle, raceBoot, wireDispatchers } from "./lifecycle";
@@ -50,6 +51,7 @@ initTransform({
   siteScript: async (base) => (await siteProfileFor(base))?.script ?? null,
   setDegraded: setEngineDegraded,
   lazyImages: isImageLazy,
+  fetchAsset: fetchWithPrecache,
 });
 
 initSeamWasm().catch((err) => {

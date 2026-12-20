@@ -1,6 +1,7 @@
 import { installWispAuthSocket } from "./wisp-auth";
 import { DIAG } from "./diag";
 import { blobUploadController, type UploadController } from "./upload-stream";
+import { fetchWithPrecache } from "./engine-precache";
 
 type RawHeaders = Array<[string, string]>;
 type TransferrableResponse = {
@@ -134,7 +135,7 @@ interface EpoxyHandlersCtor {
 }
 
 interface EpoxyModule {
-  init?: (o: { module_or_path: string | WebAssembly.Module }) => Promise<void>;
+  init?: (o: { module_or_path: string | URL | Response | WebAssembly.Module }) => Promise<void>;
   EpoxyClient?: new (transport: string, options: EpoxyClientOptionsLike) => EpoxyFetchClient;
   EpoxyClientOptions?: new () => EpoxyClientOptionsLike;
   EpoxyHandlers?: EpoxyHandlersCtor;
@@ -311,7 +312,7 @@ export function setEpoxyUserAgent(ua: unknown): void {
 }
 
 async function loadEpoxyModule(): Promise<EpoxyModule> {
-  const res = await globalThis.fetch(epoxyModuleUrl(), { cache: "no-store" });
+  const res = await fetchWithPrecache(epoxyModuleUrl(), { cache: "no-store" });
   if (!res.ok) throw new Error(EPOXY_MISSING);
   const src = stripEsmExports(inlineDataImports(await res.text()), epoxyWasmUrl());
   const factory = new Function(
@@ -328,7 +329,7 @@ async function getEpoxy(cfg: { websocket: string }): Promise<EpoxyFetchClient> {
       if (!mod.init || !mod.EpoxyClient || !mod.EpoxyClientOptions) {
         throw new Error("zeolite: epoxy bundle exports incomplete (init/EpoxyClient/EpoxyClientOptions)");
       }
-      await mod.init({ module_or_path: epoxyWasmUrl() });
+      await mod.init({ module_or_path: await fetchWithPrecache(epoxyWasmUrl()) });
       const options = new mod.EpoxyClientOptions();
       options.wisp_v2 = true;
       if (epoxyUserAgent) options.user_agent = epoxyUserAgent;
@@ -355,7 +356,7 @@ export function uploadStreamingSupported(): boolean {
 
 async function loadBundle(url: string): Promise<{ LibcurlClient?: unknown; default?: unknown }> {
 
-  const res = await globalThis.fetch(url, { cache: "no-store" });
+  const res = await fetchWithPrecache(url, { cache: "no-store" });
   if (!res.ok) throw new Error(MISSING);
   const src = await res.text();
   const tail = src.match(/export\s*\{[^}]*\}\s*;?\s*$/);

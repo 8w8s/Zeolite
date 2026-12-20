@@ -1,4 +1,5 @@
 import { parseKdl, type KdlNode } from "./kdl";
+import { fetchWithPrecache } from "./engine-precache";
 import { DIAG } from "./diag";
 import type { ResourceType } from "./rules";
 import { undotHost } from "./origin";
@@ -168,7 +169,7 @@ export function loadPolicy(): Promise<CompiledPolicy> {
     cached = (async () => {
       let parsing = false;
       try {
-        const resp = await fetch("/policy.kdl", { cache: "no-cache" });
+        const resp = await fetchWithPrecache("/policy.kdl", { cache: "no-cache" });
 
         if (resp.status >= 500) cached = null;
         if (!resp.ok) { doctorState = resp.status === 404 ? "missing" : "unavailable"; return { rules: [] }; }
