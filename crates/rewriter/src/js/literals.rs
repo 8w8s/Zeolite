@@ -1163,7 +1163,8 @@ mod tests {
     #[test]
     fn turnstile_challenge_script_literals_stay_verbatim() {
         let enc = |u: &str| format!("/r/{u}");
-        let js = r#"s.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";"#;
+        let js =
+            r#"s.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";"#;
         let out = rewrite_script(js, &enc);
         assert_eq!(out, js);
     }

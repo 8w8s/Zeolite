@@ -3783,7 +3783,7 @@ export function handleFetch(e: FetchEvent): void {
           let parent = e.request.referrer
             ? wins?.find((c) => c.url === e.request.referrer || c.url.split("#")[0] === e.request.referrer.split("#")[0])
             : undefined;
-          if (!parent) {
+          if (!parent && (!e.request.referrer || e.request.referrer === self.location.origin + "/")) {
             const byId = new Map((wins ?? []).map((c) => [c.id, c]));
             for (const [cid] of VCTX) {
               if (cid === e.resultingClientId) continue;

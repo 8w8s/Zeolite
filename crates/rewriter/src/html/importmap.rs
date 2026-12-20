@@ -385,7 +385,10 @@ fn rewrite_entry(
             None => (k, v),
         };
     }
-    (enc_split(&k).unwrap_or_else(|| enc(&k)), rewrite_value(v, enc))
+    (
+        enc_split(&k).unwrap_or_else(|| enc(&k)),
+        rewrite_value(v, enc),
+    )
 }
 
 fn rewrite_map(
