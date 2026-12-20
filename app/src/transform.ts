@@ -14,6 +14,7 @@ import * as rewriterWasm from "./rewriter_wasm/rewriter_wasm.js";
 import { sriScanner } from "./sri";
 import { importmapScanner } from "./importmaps";
 import { poolRewrite, POOL_MIN_BYTES } from "./rewrite-pool";
+import { fetchWithPrecache } from "./engine-precache";
 
 const BASE_HANDLE_TTL_MS = 15 * NAVH_TTL_MS;
 
@@ -27,6 +28,7 @@ export interface TransformDeps {
   siteScript: (base: string) => Promise<string | null>;
   setDegraded: (reason: string) => void;
   lazyImages: () => boolean;
+  fetchAsset?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 }
 
 let deps: TransformDeps | null = null;
@@ -135,7 +137,8 @@ export function rewriter(): Promise<RewriterMod> {
       const mod = rewriterWasm as unknown as RewriterMod;
 
       if (typeof mod.default === "function") {
-        await mod.default(new URL("rewriter_wasm_bg.wasm", self.location.href));
+        const url = new URL("rewriter_wasm_bg.wasm", self.location.href);
+        await mod.default(deps?.fetchAsset ? await deps.fetchAsset(url) : url);
       }
       return mod;
     })().catch((err) => {
@@ -160,7 +163,7 @@ export function rewriter(): Promise<RewriterMod> {
 let preludeCache: string | null = null;
 export async function workerPrelude(): Promise<string> {
   if (preludeCache === null) {
-    const r = await fetch(new URL("worker-prelude.js", self.location.href).href);
+    const r = await fetchWithPrecache(new URL("worker-prelude.js", self.location.href));
 
     if (!r.ok) throw new Error("worker prelude asset unavailable: HTTP " + r.status);
     preludeCache = await r.text();

@@ -47,6 +47,7 @@ import { altConfigured, altEndpoint, altRegister, altWispFetch, canReplayAfterFa
 import { normalizeWispUrl, primaryWispOverrideValue, setPrimaryWispOverride, setTransportProfile, transportProfile } from "./config";
 import { configureTransportNegotiation } from "./wisp-auth";
 import { raceBoot } from "./lifecycle";
+import { enginePrecache } from "./engine-precache";
 
 import {DEFAULT_LANGUAGES, PROXY_INJECTED_HEADERS, acceptLanguageValue, applyAcceptedChUa, applyChUa, applyGlifFlowHeader, navigationAccept, noteUpstreamAcceptCh, refererForPolicy, refererValue, secFetchHeaders, virtualOriginHeaders, virtualRefererFallback} from "./origin";
 import { acceptEncodingValue } from "./transport-body";
@@ -3421,6 +3422,8 @@ export function handleFetch(e: FetchEvent): void {
           url: dest0,
         });
       } else {
+        const precached = enginePrecache.fetch(e.request);
+        if (precached) return precached;
         if (isEngineAsset(url.pathname)) return fetchEngineAsset(e.request, url.pathname);
 
         if (
@@ -7645,11 +7648,16 @@ export function needsScriptBodyMask(dest: string, destination: string, contentTy
 
 let hookBodies: Map<string, Promise<string>> | null = null;
 
-function hookAssetBody(path: string): Promise<string> {
+export function hookAssetBody(path: string): Promise<string> {
   if (!hookBodies) hookBodies = new Map();
   const hit = hookBodies.get(path);
   if (hit) return hit;
-  const p = fetch(new URL(path, self.registration.scope))
+  // Hooks live beside the worker, not at origin root.
+  const url = path.startsWith("/hooks/")
+    ? new URL(path.slice(1), self.location.href)
+    : new URL(path, self.registration.scope);
+  const request = new Request(url);
+  const p = (enginePrecache.fetch(request) ?? fetch(request))
     .then((r) => (r.ok ? r.text() : ""))
     .catch(() => "");
   hookBodies.set(path, p);

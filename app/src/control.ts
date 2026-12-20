@@ -12,6 +12,7 @@ import { GUEST_SCRIPT_MAX, guestRegisterHost, guestSpawn, guestTerminate, guestT
 
 import { canonicalGuestRegistration } from "./kernel/guests/registration";
 import { buildDoctor, doctorKdl, observeDoctorBoot, probeDoctorAssets } from "./doctor";
+import { enginePrecache } from "./engine-precache";
 import { experimentalSnapshot, selectExperimental } from "./experimental-flags";
 import { primaryWispUrl, setTurnRelayConfig, transportProfile, turnRelayConfig } from "./config";
 import { clearWispAuth, configureWispAuth, wispAuthStatus } from "./wisp-auth";
@@ -253,6 +254,7 @@ export interface ControlMessage {
   protocols?: string[];
 
   origin?: string;
+  precache?: boolean;
   set?: string;
   id?: string;
   passphrase?: string;
@@ -1854,6 +1856,19 @@ export const CORE_CONTROL_TYPES: ReadonlySet<string> = new Set([
 
 export function messageListener(deps: ControlDeps) {
   return (e: ExtendableMessageEvent): void => {
+    try {
+      const msg = e.data as ControlMessage | null;
+      if (msg?.type === "zl:embedderOrigin" && msg.precache === true &&
+        typeof msg.origin === "string" && /^https:\/\/[^/]+$/.test(msg.origin) &&
+        !senderIsProxiedPage(e)) {
+        const activeScript = self.registration?.active?.scriptURL;
+        // Reuse host boot retries for background precache.
+        if (typeof activeScript === "string" && activeScript === self.location.href) {
+          e.waitUntil(enginePrecache.warm());
+        }
+      }
+    } catch {
+    }
     e.waitUntil(
       handleControlEvent(e, deps).catch((err) => {
         DIAG.failure({

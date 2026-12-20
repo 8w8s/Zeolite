@@ -37,13 +37,13 @@ export interface DoctorEvidence {
 
   routeCustody?: "keyed" | "legacy";
 }
-type Asset = {
+export type Asset = {
   name: string;
   path: string;
   mime: "script" | "wasm";
   resolve: "script" | "sibling" | "root";
 };
-const ASSETS: readonly Asset[] = [
+export const ASSETS: readonly Asset[] = [
   { name: "service-worker", path: "", mime: "script", resolve: "script" },
   { name: "bootstrap", path: "bootstrap.js", mime: "script", resolve: "sibling" },
   { name: "codec", path: "codec.js", mime: "script", resolve: "sibling" },
