@@ -161,4 +161,34 @@ describe("embedder handshake retry (#491)", () => {
     expect(embedPopup(w, "https://x.example", fallback)).toBe(true);
   });
 
+
+  it("retries when zl:getEmbedder returns a valid origin with a transiently null url", async () => {
+    vi.useFakeTimers();
+    try {
+      const { w } = makeWin("https://engine.example/");
+      const parent = { postMessage: vi.fn() };
+      w.parent = parent;
+      const calls: unknown[][] = [];
+      vi.stubGlobal("navigator", {
+        serviceWorker: {
+          controller: {
+            postMessage(m: unknown, ports: Array<{ postMessage(d: unknown): void }>) {
+              calls.push([m, ports]);
+              if (calls.length === 1) ports[0].postMessage({ ok: true, origin: "https://app.example", url: null, clientId: "cid-1" });
+              else ports[0].postMessage({ ok: true, origin: "https://app.example", url: "https://www.google.com/", clientId: "cid-1" });
+            },
+          },
+        },
+      });
+      applyEmbedSync(w);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(calls.length).toBe(2);
+      expect(parent.postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ lb: "nav", data: expect.objectContaining({ url: "https://www.google.com/", clientId: "cid-1" }) }),
+        "https://app.example",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

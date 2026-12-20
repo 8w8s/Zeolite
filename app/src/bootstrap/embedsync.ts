@@ -500,8 +500,11 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
         return;
       }
       if (d.origin === null) { standDown("standalone", true); return; }
-      if (typeof d.origin !== "string" || !/^https:\/\/[^/]+$/.test(d.origin) ||
-          typeof d.url !== "string" || !/^https?:\/\//.test(d.url)) { standDown("malformed", false); return; }
+      if (typeof d.origin !== "string" || !/^https:\/\/[^/]+$/.test(d.origin)) { standDown("malformed", false); return; }
+      if (typeof d.url !== "string" || !/^https?:\/\//.test(d.url)) {
+        if (attempts < 4) { setTimeout(startHandshake, 250 * attempts); return; }
+        standDown("malformed", false); return;
+      }
       try { base = new NativeURL(d.url).origin; } catch { standDown("bad url", false); return; }
       setVlocSiteOrigin(base);
       settled = true;

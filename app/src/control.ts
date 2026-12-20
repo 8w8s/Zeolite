@@ -70,7 +70,7 @@ import { ghosteryListFetch, mergeRouteSearch, pageCacheClear, rehydrateClientCon
 import { acceptLanguageValue } from "./origin";
 import { setRulesEnabled, setSiteOverrides } from "./rules";
 import { decryptSession, encryptSession } from "./session";
-import { VCTX, ZEOLITE_VERSION, adaptiveTransitEnabled, ensureSplitConfigSeededDeep, getEngineDegraded, getFpProfile, isHttpsUpgrade, isImageLazy, locationTargetingEnabled, navHandlesEnabled, queryRoutesEnabled, realmOriginFor, registerDocCookiePort, setAdaptiveTransit, setEmbedderOrigin, getEmbedderOrigin, setFingerprint, setHttpsUpgrade, setImageLazy, setLocationTargeting, setNavHandles, setQueryRoutes, setBodyCapture, bodyCaptureEnabled, setCoi, setReloadBypass, setSiteEnabled, setReplayCapMb, replayCapMbValue, setSpoolUploads, spoolUploadsEnabled, setStrictOpacity, strictOpacityEnabled, getTopSite, setTopSite, getTopChrome, setTopChrome } from "./swstate";
+import { VCTX, ZEOLITE_VERSION, adaptiveTransitEnabled, awaitVctxPending, embedderRestoreDone, ensureSplitConfigSeededDeep, getEngineDegraded, getFpProfile, isHttpsUpgrade, isImageLazy, locationTargetingEnabled, navHandlesEnabled, queryRoutesEnabled, realmOriginFor, registerDocCookiePort, setAdaptiveTransit, setEmbedderOrigin, getEmbedderOrigin, setFingerprint, setHttpsUpgrade, setImageLazy, setLocationTargeting, setNavHandles, setQueryRoutes, setBodyCapture, bodyCaptureEnabled, setCoi, setReloadBypass, setSiteEnabled, setReplayCapMb, replayCapMbValue, setSpoolUploads, spoolUploadsEnabled, setStrictOpacity, strictOpacityEnabled, getTopSite, setTopSite, getTopChrome, setTopChrome } from "./swstate";
 import { adaptiveEvidenceReset, adaptiveEvidenceSnapshot } from "./adaptive-evidence";
 import { locationTargetSnapshot, recordSpa404Report } from "./location-targeting";
 import { setTracing, tracingSnapshot } from "./tracing";
@@ -1323,7 +1323,11 @@ case "zl:tracing":
       }
 
       if (url === null) {
-        const ctx = contextOf(VCTX, src?.id);
+        let ctx = contextOf(VCTX, src?.id);
+        if (!ctx && src?.id) {
+          await awaitVctxPending(src.id, 1500);
+          ctx = contextOf(VCTX, src.id);
+        }
         if (ctx) url = ctx.currentUrl;
       }
 
@@ -1337,6 +1341,7 @@ case "zl:tracing":
         }
       }
 
+      await embedderRestoreDone();
       await ensureSplitConfigSeededDeep();
       reply({ ok: true, origin: getEmbedderOrigin() || embedderOrigin || null, url, clientId: src?.id ?? null });
       break;
