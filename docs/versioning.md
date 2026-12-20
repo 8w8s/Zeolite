@@ -90,7 +90,7 @@ from Onyx: Onyx is a variety of chalcedony, not a chemical substance;
 owner decision 2026-10-30). No public
 surface changed; the 3.x API freeze holds.
 
-Pin-bump patch policy (owner decision 2026-10-30): every LobsterBrowse
+Pin-bump patch policy (owner decision 2026-10-30): every host
 dist pin bump increments the patch digit of the current version,
 forward-looking from pin 139; a pin bump that completes a scheduled
 roadmap phase moves the substance instead. The full policy with worked

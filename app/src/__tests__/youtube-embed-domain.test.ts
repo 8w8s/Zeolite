@@ -9,7 +9,7 @@ import {
 } from "../codec";
 import { virtualYouTubeEmbedDomain } from "../request";
 
-const ENGINE = "https://lobsterbrowse-beta.onrender.com";
+const ENGINE = "https://engine-beta.example.com";
 const chat = (domain: string) =>
   "https://www.youtube.com/live_chat?v=abc123&embed_domain=" +
   encodeURIComponent(domain) +
@@ -34,16 +34,16 @@ describe("virtualYouTubeEmbedDomain (#721 live_chat class)", () => {
   it("rewrites the bare hostname and port-suffixed engine forms", () => {
     setRouteKey(KEY);
     const ref = ENGINE + encodeDest(PAGE);
-    expect(virtualYouTubeEmbedDomain(chat("lobsterbrowse-beta.onrender.com"), ref, ENGINE))
+    expect(virtualYouTubeEmbedDomain(chat("engine-beta.example.com"), ref, ENGINE))
       .toBe(chat("www.youtube.com"));
-    expect(virtualYouTubeEmbedDomain(chat("lobsterbrowse-beta.onrender.com:443"), ref, ENGINE))
+    expect(virtualYouTubeEmbedDomain(chat("engine-beta.example.com:443"), ref, ENGINE))
       .toBe(chat("www.youtube.com"));
   });
 
   it("rewrites a third-party embedding page to its own hostname", () => {
     setRouteKey(KEY);
     const ref = ENGINE + encodeDest("https://www.example.com/stream");
-    expect(virtualYouTubeEmbedDomain(chat("lobsterbrowse-beta.onrender.com"), ref, ENGINE))
+    expect(virtualYouTubeEmbedDomain(chat("engine-beta.example.com"), ref, ENGINE))
       .toBe(chat("www.example.com"));
   });
 

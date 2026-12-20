@@ -9,7 +9,7 @@ import {
 } from "../codec";
 import { virtualUtterancesOrigin } from "../request";
 
-const ENGINE = "https://lobsterbrowse-beta.onrender.com";
+const ENGINE = "https://engine-beta.example.com";
 const widget = (origin: string, extra = "") =>
   "https://utteranc.es/utterances.html?origin=" +
   encodeURIComponent(origin) +

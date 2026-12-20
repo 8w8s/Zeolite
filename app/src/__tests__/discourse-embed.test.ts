@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { b64uEncode, buildNavHandleUrl, encodeDest, setRouteKey, setScheme } from "../codec";
 import { virtualDiscourseEmbed } from "../request";
 
-const ENGINE = "https://lobsterbrowse-beta.onrender.com";
+const ENGINE = "https://engine-beta.example.com";
 const FORUM = "https://forum.example.com";
 const KEY = b64uEncode(new Uint8Array(16).map((_, i) => i));
 const PAGE = "https://www.example.org/blog/post-1?utm=x";

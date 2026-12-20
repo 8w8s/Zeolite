@@ -9,7 +9,7 @@ import {
 } from "../codec";
 import { virtualDisqusPageUrl } from "../request";
 
-const ENGINE = "https://lobsterbrowse-beta.onrender.com";
+const ENGINE = "https://engine-beta.example.com";
 const embed = (tu: string, ti?: string) =>
   "https://disqus.com/embed/comments/?base=default&f=someforum&t_u=" +
   encodeURIComponent(tu) +

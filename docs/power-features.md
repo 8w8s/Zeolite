@@ -152,10 +152,10 @@ bypass, no Google login flows. What we ship instead:
   HTTP 403/429 with challenge bodies) as a CaptchaState on the page
   record: { kind: "cloudflare" | "recaptcha" | "hcaptcha" | "unknown",
   detectedAt, bodySnapshot (truncated) }.
-- The engine adapter surfaces CaptchaState to the embedder. LobsterBrowse
-  renders a real "this site wants a human" page with the proxied
-  challenge visible and interactive INSIDE the proxy frame, because a
-  challenge solved by the real user inside the session is legitimate.
+- The engine adapter surfaces CaptchaState to the embedder. A host can
+  render a real "this site wants a human" page with the proxied challenge
+  visible and interactive INSIDE the proxy frame, because a challenge
+  solved by the real user inside the session is legitimate.
 - onCaptcha plugin hook lets plugins change the policy: block the page
   load, retry later, or annotate. It cannot auto-solve. The hook type
   has no "solve" verb on purpose.

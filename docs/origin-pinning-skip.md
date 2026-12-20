@@ -11,8 +11,8 @@ origin-pinning regex before using it. The real gapi client.js
 and builds its load URL from the string "https://apis.google.com".
 A rewritten route token fails the pin and the loader throws
 ("Bad hint: failed sanity") before any fetch, so rewriting the URL
-literals in that body breaks the loader outright (LobsterBrowse #154
-class: the script loads 200 and then dies).
+literals in that body breaks the loader outright: the script loads 200
+and then dies.
 
 ## The fix
 

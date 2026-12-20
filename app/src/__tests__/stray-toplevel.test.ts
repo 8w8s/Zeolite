@@ -24,7 +24,7 @@ import { isStrayTopLevelLoad, learnEmbedderFromBootPage, mayRecaptureStrayTopLev
 import { routeReady } from "../request";
 import { b64uEncode, buildQueryHandleUrl, queryHandleToken, setRouteKey, setScheme } from "../codec";
 
-describe("stray top-level content URL recapture (Xylene #299)", () => {
+describe("stray top-level content URL recapture", () => {
   const ORIGIN = "https://shell.example";
   const KEY = b64uEncode(Uint8Array.from({ length: 16 }, (_, i) => i));
   const STRAY_PATH = "/common/oauth2/v2.0/authorize";
@@ -971,7 +971,7 @@ describe("stray top-level content URL recapture (Xylene #299)", () => {
     setEmbedderOrigin(ORIGIN);
     expect(shouldRecaptureStrayTopLevel(mkEvent(ORIGIN + "/", { clientId: "", replacesClientId: "" }))).toBe(false);
   });
-describe("fifteenth live escape (Xylene #299, 2026-12-05, live pin 276): the disarmed-gate fail-open window on a cold origin", () => {
+describe("fifteenth live escape: the disarmed-gate fail-open window on a cold origin", () => {
   afterEach(() => {
     splitConfigSeedDeepForTests(12_000);
   });

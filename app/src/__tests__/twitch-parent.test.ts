@@ -9,7 +9,7 @@ import {
 } from "../codec";
 import { virtualTwitchParent } from "../request";
 
-const ENGINE = "https://lobsterbrowse-beta.onrender.com";
+const ENGINE = "https://engine-beta.example.com";
 const player = (parent: string) =>
   "https://player.twitch.tv/?channel=somechannel&parent=" +
   encodeURIComponent(parent) +
@@ -37,7 +37,7 @@ describe("virtualTwitchParent (#506 twitch class)", () => {
   it("rewrites the chat embed path and port-suffixed engine forms", () => {
     setRouteKey(KEY);
     const ref = ENGINE + encodeDest(PAGE);
-    expect(virtualTwitchParent(chat("lobsterbrowse-beta.onrender.com:443"), ref, ENGINE))
+    expect(virtualTwitchParent(chat("engine-beta.example.com:443"), ref, ENGINE))
       .toBe(chat("www.example.com"));
   });
 
@@ -48,7 +48,7 @@ describe("virtualTwitchParent (#506 twitch class)", () => {
       "https://player.twitch.tv/?channel=x&parent=" +
       encodeURIComponent(ENGINE) +
       "&parent=" +
-      encodeURIComponent("lobsterbrowse-beta.onrender.com");
+      encodeURIComponent("engine-beta.example.com");
     const want =
       "https://player.twitch.tv/?channel=x&parent=www.example.com&parent=www.example.com";
     expect(virtualTwitchParent(two, ref, ENGINE)).toBe(want);

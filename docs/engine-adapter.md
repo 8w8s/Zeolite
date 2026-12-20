@@ -1,8 +1,8 @@
 # Zeolite engine adapter (Phase 2 contract — IMPLEMENTED)
 
-## How LobsterBrowse loads the legacy engine today
+## How a host loads the legacy engine today
 
-LobsterBrowse embeds the legacy engine as a full-page iframe: the tab points at
+A host embeds the legacy engine as a full-page iframe: the tab points at
 the engine service URL with `?url=<target>` (`public/index.js` in the legacy engine
 hides its demo UI, registers its SW, and opens the target in a
 full-viewport frame). The engine owns its origin because its service
@@ -17,7 +17,7 @@ https://<zeolite-host>/?url=<encoded-target>
 
 `app/src/main.ts` brings up the engine via the adapter, rehydrates
 persisted per-site toggles, and navigates the frame to the encoded
-route. No changes to LobsterBrowse are needed to present the choice:
+route. A host can present the choice without engine changes:
 both engines are just embed URLs.
 
 The `?url=` embed is on a deprecation path (#63): the plaintext

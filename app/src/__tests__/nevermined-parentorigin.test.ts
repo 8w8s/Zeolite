@@ -11,7 +11,7 @@ import {
 
 import { virtualNeverminedParentOrigin } from "../request";
 
-const ENGINE = "https://lobsterbrowse-beta.onrender.com";
+const ENGINE = "https://engine-beta.example.com";
 
 const checkout = (parent: string) =>
   "https://embed.nevermined.app/checkout/order/abc123?parentOrigin=" +
@@ -58,7 +58,7 @@ describe("virtualNeverminedParentOrigin (#735 nevermined class)", () => {
     setRouteKey(KEY);
     const ref = ENGINE + encodeDest(PAGE);
     expect(
-      virtualNeverminedParentOrigin(checkout("lobsterbrowse-beta.onrender.com:443"), ref, ENGINE),
+      virtualNeverminedParentOrigin(checkout("engine-beta.example.com:443"), ref, ENGINE),
     ).toBe(checkout("https://www.example.com"));
   });
 

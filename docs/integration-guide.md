@@ -4,8 +4,8 @@ This document is the integration guide for hosts that embed the Zeolite
 engine (current release: 3.4.2 Ferrierite). It defines the full integration
 contract: what the host must provide, what the engine expects, what the
 host must never do, and a verification checklist to run after wiring
-everything together. LobsterBrowse is the reference host; every rule below
-is either implemented there or documents a known gap there (marked as such).
+everything together. Every rule below is either part of the host contract
+or documents a known gap (marked as such).
 
 Related documents: `engine-adapter.md` (the embed contract and engine adapter
 API), `policy.md` (the rules engine), `interception.md`, `limitations.md`,
@@ -449,13 +449,13 @@ Run this after integrating and after every pin bump:
 | A host page throws on a strict URL sanity check before fetching (loader classes that validate generated URLs) | the rewriter tokenized a string literal the loader validates | add a `native` behavior rule for that host; the transport rule still routes the fetch |
 | Second origin decodes nothing on app-minted routes | route keys are per-origin | mint on the origin that navigates; never share handles across origins |
 
-## Known open gap in the reference host
+## Known open gap in split-origin hosting
 
-LobsterBrowse runs split-origin hosting but pushes `zl:config` only to
-the app origin worker. The content origin worker keeps the default
-`/j/` prefix, so routes minted on content-origin pages read `/j/` in
-page-visible surfaces while the app origin mints `/zl/`. The codec
-legacy-segment fallback keeps decode working, so the gap is cosmetic
-today, but it violates section 4 (per-origin config) and is tracked as
-the prefix-unification work item. Measure route-shape fallout with the
-planned differential suite before unifying prefixes on live traffic.
+A split-origin host that pushes `zl:config` only to the app origin worker
+leaves the content origin worker at the default `/j/` prefix. Routes minted
+on content-origin pages then read `/j/` in page-visible surfaces while the
+app origin mints `/zl/`. The codec legacy-segment fallback keeps decode
+working, so the gap is cosmetic today, but it violates section 4 (per-origin
+config) and is tracked as the prefix-unification work item. Measure
+route-shape fallout with the planned differential suite before unifying
+prefixes on live traffic.

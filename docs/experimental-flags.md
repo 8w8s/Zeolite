@@ -65,9 +65,8 @@ before applying the rest of the config. Proxied pages cannot set these
 flags because `zl:config` remains host-only.
 
 The host should resend its chosen values after worker restart.
-LobsterBrowse Beta's existing five-click Home-wordmark Debug picker
-persists operator selections locally and sends the same payload to
-both app-origin and content-origin engine workers. Other hosts need
-not expose any picker.
+A host picker can persist selections locally and send the same payload to
+both app-origin and content-origin engine workers. Hosts need not expose
+a picker.
 
 There are no new debug or logging flags and no MCP server in Zeolite.

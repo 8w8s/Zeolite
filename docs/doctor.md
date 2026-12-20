@@ -8,8 +8,8 @@ request (`ok: true`) does **not** imply a healthy deployment. Inspect
 and every check's status.
 
 Zeolite is **not** an MCP server. Hosts may integrate the API with their own
-diagnostics UI and, if they choose, their own MCP server. LobsterBrowse Beta's
-existing MCP implementation is separate; Zeolite has no MCP transport,
+diagnostics UI and, if they choose, their own MCP server. A host's MCP
+implementation is separate; Zeolite has no MCP transport,
 permissions or server dependencies.
 
 ## Host-side use
@@ -57,8 +57,8 @@ Open the engine's own `/devtools.html` under a controlling worker. The
 
 Unavailable worker/control replies are labelled unavailable. The UI escapes
 reported strings through DOM `textContent`, never raw HTML. These controls
-do not install or expose an MCP server. LobsterBrowse may independently
-surface equivalent API responses in its own DevTools.
+do not install or expose an MCP server. A host may independently surface
+equivalent API responses in its own DevTools.
 
 ## Check semantics
 

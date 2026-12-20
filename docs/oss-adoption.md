@@ -52,10 +52,9 @@ from a reference is written down, not papered over.
 
 ## Considered, deliberately not adopted (yet)
 
-- adblock-rust (MPL-2.0, Brave): LobsterBrowse's server-side filter
-  engine is its own Rust crate, wired and tested. Swapping it is an
-  engine rewrite, not a dependency add. Candidate if filtering ever
-  moves client-side into the SW.
+- adblock-rust (MPL-2.0, Brave): replacing the existing Rust filter
+  engine would be an engine rewrite, not a dependency add. Candidate if
+  filtering ever moves client-side into the SW.
 - curl-impersonate (MIT): a fork of curl itself; not droppable into
   the reqwest/wisp stack. The integration point for TLS parity is the
   fingerprint-profile data (docs/fingerprint.md), nothing to run today.

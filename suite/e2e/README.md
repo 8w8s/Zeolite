@@ -265,7 +265,7 @@ reuse, pid correlation across every op, host popupState closed reports, the
 close/focus/postMessage relay ops, invalid-targetOrigin rejection and
 fail-closed blocked-popup semantics. Random ports never collide with the
 other suites; the browser CI job gates it. Host-side delivery of relayed
-messages into tabs ships with the LobsterBrowse integration.
+messages into tabs requires host integration.
 
 ## Manual harnesses (not CI-gated)
 

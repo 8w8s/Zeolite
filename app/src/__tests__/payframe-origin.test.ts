@@ -9,7 +9,7 @@ import {
 } from "../codec";
 import { virtualGoogleFrameOrigin } from "../request";
 
-const ENGINE = "https://lobsterbrowse-beta.onrender.com";
+const ENGINE = "https://engine-beta.example.com";
 const PAGE = "https://shop.example/products?id=1";
 const KEY = b64uEncode(new Uint8Array(16).map((_, i) => i));
 const ENC = new TextEncoder();

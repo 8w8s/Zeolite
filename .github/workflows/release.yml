@@ -140,7 +140,7 @@ jobs:
           {
             "name": "@lobsterbs/zeolite-engine",
             "version": "${VER}",
-            "description": "The built Zeolite engine bundle (service worker, wasm rewriter, transports) as served by LobsterBrowse.",
+            "description": "The built Zeolite engine bundle (service worker, wasm rewriter, transports) for embedder hosts.",
             "license": "AGPL-3.0-only",
             "files": ["dist"],
             "publishConfig": { "access": "public" }

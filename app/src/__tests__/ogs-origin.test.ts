@@ -9,7 +9,7 @@ import {
 } from "../codec";
 import { virtualOgsOrigin } from "../request";
 
-const ENGINE = "https://lobsterbrowse-beta.onrender.com";
+const ENGINE = "https://engine-beta.example.com";
 const widget = (origin: string) =>
   "https://ogs.google.com/widget/app/so?eom=1&awwd=1&origin=" +
   encodeURIComponent(origin) + "&cn=app&pid=1&hl=en";

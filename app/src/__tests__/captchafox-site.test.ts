@@ -13,7 +13,7 @@ import {
   virtualCaptchafoxSite,
 } from "../request";
 
-const ENGINE = "https://lobsterbrowse-beta.onrender.com";
+const ENGINE = "https://engine-beta.example.com";
 const config = (site: string) =>
   "https://api.captchafox.com/captcha/sk_fixture0000000000000000/config?site=" +
   encodeURIComponent(site);
@@ -105,7 +105,7 @@ describe("virtualCaptchafoxChallengeBody (#672 body seam)", () => {
 
   it("repairs an engine host in a JSON body", () => {
     const ref = ENGINE + encodeDest(PAGE);
-    const body = JSON.stringify({ sitekey: "sk_x", host: "lobsterbrowse-beta.onrender.com", v: 2 });
+    const body = JSON.stringify({ sitekey: "sk_x", host: "engine-beta.example.com", v: 2 });
     const want = JSON.stringify({ sitekey: "sk_x", host: HOST, v: 2 });
     expect(virtualCaptchafoxChallengeBody(body, ref, ENGINE)).toBe(want);
   });
@@ -124,14 +124,14 @@ describe("virtualCaptchafoxChallengeBody (#672 body seam)", () => {
 
   it("repairs an engine host in a urlencoded body", () => {
     const ref = ENGINE + encodeDest(PAGE);
-    const body = "sitekey=sk_x&host=lobsterbrowse-beta.onrender.com&v=2";
+    const body = "sitekey=sk_x&host=engine-beta.example.com&v=2";
     expect(virtualCaptchafoxChallengeBody(body, ref, ENGINE)).toBe(
       "sitekey=sk_x&host=" + encodeURIComponent(HOST) + "&v=2",
     );
   });
 
   it("passes through when the referrer never decodes", () => {
-    const body = JSON.stringify({ sitekey: "sk_x", host: "lobsterbrowse-beta.onrender.com" });
+    const body = JSON.stringify({ sitekey: "sk_x", host: "engine-beta.example.com" });
     expect(virtualCaptchafoxChallengeBody(body, ENGINE + "/zl/garbage!!", ENGINE)).toBe(body);
     expect(virtualCaptchafoxChallengeBody(body, "", ENGINE)).toBe(body);
   });

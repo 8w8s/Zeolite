@@ -247,9 +247,8 @@ relay-routed request is different: the spooled File crosses to the
 embedder by structured clone and rides the embedder native stack, so a
 relayed upload is bounded by the spool cap instead of the wisp copy
 bound (pinned by the relay arm of the same suite).
-The deployed LobsterBrowse relay caps its JSON envelope at about
-23 MiB, which is the effective relayed-upload ceiling of that
-deployment.
+A measured deployment caps its relay JSON envelope at about 23 MiB,
+which is the effective relayed-upload ceiling there.
 
 ## SharedWorker identity is scoped, not a separate origin
 

@@ -11,7 +11,7 @@ The original 23-item program is complete. History, one line per release:
 
 - 1.0 Nitride: rename to Zeolite, version system (docs/versioning.md).
 - 1.1 Oxide: interception API, rules engine, header/response modification,
-  LobsterBrowse ad/tracker blocking migrated onto it.
+  Ad/tracker blocking migrated onto it.
 - 1.2 Halide: rewrite tracing ring (zl:tracing), DIAG diagnostics feed,
   inspector detail view.
 - 1.3 Carbide: WebSocket over raw Wisp TCP streams, inspector rows,
@@ -81,7 +81,7 @@ tested, and shipped green while the engine could not load a single page.
 This phase makes that class of failure loud.
 
 - CI subpath-alias build variant: build the app bundle with the dist
-  assets aliased under a subpath (as LobsterBrowse's /zlsw/ does), then
+  assets aliased under a subpath (as the /zlsw/ host mount does), then
   statically assert every asset URL referenced by sw.js resolves
   relative to self.location.href, not to the origin root. Gate fails on
   any frozen absolute asset path.
@@ -127,9 +127,9 @@ Closes the 1.6/1.8 limits.
 - Keep the honest boundary: no virtual SW script is ever fetched or
   executed; the engine owns the only real scope.
 
-## Phase 14 - 2.4 Bromide: rewriter parity + deep LobsterBrowse integration (shipped)
+## Phase 14 - 2.4 Bromide: rewriter parity + deep host integration (shipped)
 
-- Port LobsterBrowse's js_antiframe pass into the wasm rewriter:
+- Port the existing js_antiframe pass into the wasm rewriter:
   DONE - shipped inside 2.3 Selenide (see the history line above);
   the row is in docs/matrix.md.
 - CSS stream size gate: DONE - standalone stylesheets stream through
@@ -142,19 +142,19 @@ Closes the 1.6/1.8 limits.
   the bootstrap never runs in a stylesheet context. The planned size
   threshold turned out unnecessary: streaming unconditionally is
   simpler and strictly better.
-- Deep LobsterBrowse integration: the /zlsw/ embed stops being an
+- Deep host integration: the /zlsw/ embed stops being an
   afterthought. The subpath alias is a first-class build target (the 2.1
-  CI variant becomes the LB-consumed artifact), the zl: control plane is
-  bridged into LB's DevTools surfaces (net log and diagnostics since
+  CI variant becomes the artifact used by the host), the zl: control plane is
+  bridged into the host's DevTools surfaces (net log and diagnostics since
   2.3, the downloads registry since 2.4), and the session export/import
   and download registry UIs consume the engine implementations instead
-  of parallel LB ones (Settings session export/import and the DevTools
+  of parallel host ones (Settings session export/import and the DevTools
   downloads registry, both in the adapter repo). The cookie-jar surface got
   its engine control messages in #41 (zl:getJars and zl:clearJar; the
   fingerprint-profile surface already had zl:fingerprint); the
-  LB-side Settings surfaces they feed stay open follow-through for
+  host-side Settings surfaces they feed stay open follow-through for
   the 2.x line rather than gate items for this release. The architectural
-  gate still holds: the engine keeps zero LB imports and stays
+  gate still holds: the engine keeps zero host imports and stays
   standalone-buildable; all integration lives in the adapter.
 - zeolite-server arena reuse: RESOLVED BY AUDIT - the premise was
   stale, like the antiframe row. The server has no streaming rewrite
@@ -348,11 +348,11 @@ Rules that apply to every entry above:
 
 ## Pin-bump release policy (approved 2026-10-30)
 
-LobsterBrowse pins the engine dist at a commit and redeploys; each pin
+A host pins the engine dist at a commit and redeploys; each pin
 bump is a release of the engine, so it gets a number. The owner
 delegated the judgment call and it is recorded here:
 
-- Every LobsterBrowse dist pin bump increments the patch digit of the
+- Every host dist pin bump increments the patch digit of the
   current version: 3.0.0 -> 3.0.1 -> 3.0.2 and so on. The patch digit
   is part of the artifact identity (cargo version, the /build report,
   the zl:ping handshake), not of the substance name; the release is
@@ -375,7 +375,7 @@ delegated the judgment call and it is recorded here:
 
 ## Cross-cutting gates (every phase)
 
-- Architecture: LobsterBrowse -> Zeolite public API -> Zeolite runtime ->
+- Architecture: Host -> Zeolite public API -> Zeolite runtime ->
   rewrite/interception -> transport -> target. The engine never depends
   on host UI code.
 - Performance: streaming always, tracing and verbose logging opt-in,

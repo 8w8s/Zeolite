@@ -9,7 +9,7 @@ import {
 } from "../codec";
 import { virtualHcaptchaHost } from "../request";
 
-const ENGINE = "https://lobsterbrowse-beta.onrender.com";
+const ENGINE = "https://engine-beta.example.com";
 const frame = (host: string) =>
   "https://newassets.hcaptcha.com/captcha/v1/abc123/static/hcaptcha.html?frame=iframe&render=explicit&host=" +
   encodeURIComponent(host) + "&sitekey=10000000-ffff-ffff-ffff-000000000001&hl=en";

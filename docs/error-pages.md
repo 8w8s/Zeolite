@@ -79,10 +79,10 @@ not an upstream destination failure. The page should say what happened
 one action: load the engine root so the browser installs/activates
 the worker, then retry.
 
-## The embedder implementation (LobsterBrowse, 2026-10-10)
+## Embedder implementation (2026-10-10)
 
-The LobsterBrowse embedder follows this contract and phases its own
-error UI out entirely: a failed navigation through a live engine
+An embedder can follow this contract and phase its own error UI out
+entirely: a failed navigation through a live engine
 renders the engine page above inside the frame as-is, and the
 embedder only stops its loading spinner and mirrors the
 meta[zl-error] payload into its log and DevTools console. The two

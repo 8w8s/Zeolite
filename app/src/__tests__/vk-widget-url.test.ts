@@ -9,7 +9,7 @@ import {
 } from "../codec";
 import { virtualVkWidgetUrl } from "../request";
 
-const ENGINE = "https://lobsterbrowse-beta.onrender.com";
+const ENGINE = "https://engine-beta.example.com";
 const widget = (url: string) =>
   "https://vk.com/widget_comments.php?app=123&url=" + encodeURIComponent(url) + "&title=Fixture";
 const poll = (url: string) =>
@@ -48,7 +48,7 @@ describe("virtualVkWidgetUrl (#669 vk class)", () => {
   it("rewrites the auth transport location= to the page hostname", () => {
     setRouteKey(KEY);
     const ref = ENGINE + encodeDest(PAGE);
-    expect(virtualVkWidgetUrl(auth("lobsterbrowse-beta.onrender.com"), ref, ENGINE)).toBe(auth(HOST));
+    expect(virtualVkWidgetUrl(auth("engine-beta.example.com"), ref, ENGINE)).toBe(auth(HOST));
   });
 
   it("accepts the origin form of the auth location= too", () => {
@@ -76,7 +76,7 @@ describe("virtualVkWidgetUrl (#669 vk class)", () => {
     const ref = ENGINE + encodeDest(PAGE);
     const feed = "https://vk.com/feed.php?url=" + encodeURIComponent(ENGINE + encodeDest(PAGE));
     expect(virtualVkWidgetUrl(feed, ref, ENGINE)).toBe(feed);
-    const login = "https://login.vk.com/?act=login&location=" + encodeURIComponent("lobsterbrowse-beta.onrender.com");
+    const login = "https://login.vk.com/?act=login&location=" + encodeURIComponent("engine-beta.example.com");
     expect(virtualVkWidgetUrl(login, ref, ENGINE)).toBe(login);
   });
 

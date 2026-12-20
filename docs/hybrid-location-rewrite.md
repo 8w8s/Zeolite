@@ -34,9 +34,9 @@ siteconfig rule; explicit rules still win, including `off`. The selection
 reverts on worker restart and the host re-pushes it. Operator decision
 2026-11-01 (flip): hybrid location rewriting is the engine default ON for
 otherwise-legacy origins; per-origin siteconfig rules, corroborated
-auto-targeting, and this opt-out remain the control seams. LobsterBrowse
-exposes the flag in its beta debug menu, default on since the flip. The flag
-is wired end to end as of commit 6f6caa5: a requested selection becomes
+auto-targeting, and this opt-out remain the control seams. Hosts can expose
+the flag in a debug menu. The flag is wired end to end as of commit 6f6caa5:
+a requested selection becomes
 effective policy, not an observation-only setting.
 
 ## Automatic targeting (gate 4)

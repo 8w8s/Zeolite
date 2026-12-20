@@ -305,11 +305,7 @@ const ZL_ROOT_BOUNCE_HTML = `<!doctype html><meta charset="utf-8"><meta name="vi
     const now = Date.now();
     if (now - lastLearn > 5000) {
       lastLearn = now;
-      /* Fifteenth live escape (Xylene #299, 2026-12-05, live pin 276):
-         consume the learn reply directly - the worker registers the
-         origin durably (swstate) and answers it - so the page leaves
-         for the shell on the same tick instead of waiting for the next
-         zl:getEmbedder poll. */
+      /* Use the learn reply to leave on the same tick. */
       const learned = await learn();
       if (learned && learned.indexOf("https://") === 0) {
         try { if (new URL(learned).origin !== location.origin) { location.replace(new URL("/", learned).href); return; } } catch {}
@@ -421,7 +417,7 @@ export async function recaptureStrayTopLevel(e: FetchEvent): Promise<Response> {
       rtype: classifyRtype(reqDest(e.request), ""),
       ms: 0,
       bytes: ZL_ROOT_BOUNCE_HTML.length,
-      verdict: "escape: root-path stray held on a self-healing bounce page until the embedder origin is known (Xylene #299)",
+      verdict: "escape: root-path stray held on a self-healing bounce page until the embedder origin is known",
       transport: "engine",
       detail: { internalUrl: "self-healing bounce page", ttfb: 0, foldSource },
     });
@@ -447,7 +443,7 @@ export async function recaptureStrayTopLevel(e: FetchEvent): Promise<Response> {
     rtype: classifyRtype(reqDest(e.request), ""),
     ms: 0,
     bytes: 0,
-    verdict: "escape: stray top-level content URL recaptured, folded to the shell root (Xylene #299)",
+    verdict: "escape: stray top-level content URL recaptured, folded to the shell root",
     transport: "engine",
     detail: { internalUrl: foldTarget, ttfb: 0, foldSource },
   });
@@ -457,7 +453,7 @@ export async function recaptureStrayTopLevel(e: FetchEvent): Promise<Response> {
     category: "SERVICE_WORKER",
     severity: "info",
     stage: "REQUEST_INTERCEPTED",
-    message: "stray top-level content URL recaptured as a tab and folded to the shell root (fold source: " + foldSource + ") (Xylene #299)",
+    message: "stray top-level content URL recaptured as a tab and folded to the shell root (fold source: " + foldSource + ")",
     url: strayDest,
   });
 

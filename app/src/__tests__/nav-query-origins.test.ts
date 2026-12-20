@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { b64uEncode, encodeDest, setRouteKey, setScheme } from "../codec";
 import { virtualNavQueryEngineOrigins } from "../request";
 
-const ENGINE = "https://lobsterbrowse-content-t189.onrender.com";
+const ENGINE = "https://engine-content-t189.example.com";
 const SITE = "https://www.example-guard.test";
 const KEY = b64uEncode(new Uint8Array(16).map((_, i) => i));
 

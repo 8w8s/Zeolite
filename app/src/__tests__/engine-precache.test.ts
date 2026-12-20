@@ -122,10 +122,10 @@ describe("engine precache manifest", () => {
   });
 
   it("resolves sibling assets from a subpath worker without losing location.href", () => {
-    const entries = precacheEntries("https://engine.test/.well-known/xylene/sw.js");
-    expect(entries).toContain("https://engine.test/.well-known/xylene/codec.js");
+    const entries = precacheEntries("https://engine.test/.well-known/engine/sw.js");
+    expect(entries).toContain("https://engine.test/.well-known/engine/codec.js");
     expect(entries).toContain("https://engine.test/libcurl/index.mjs");
-    expect(precacheEntries("https://engine.test/.well-known/xylene/rewrite-worker.js")).toEqual(entries);
+    expect(precacheEntries("https://engine.test/.well-known/engine/rewrite-worker.js")).toEqual(entries);
   });
 });
 
@@ -306,7 +306,7 @@ describe("engine precache warm and request reads", () => {
 
   it("keeps canonical and alternate worker caches independent", async () => {
     const f = fixture();
-    const alternateScript = "https://engine.test/.well-known/xylene/sw.js";
+    const alternateScript = "https://engine.test/.well-known/engine/sw.js";
     const vendorA = "a".repeat(64);
     const vendorB = "b".repeat(64);
     f.setVendor(vendorA);
@@ -330,8 +330,8 @@ describe("engine precache warm and request reads", () => {
     expect(f.doFetch).toHaveBeenCalledTimes(calls);
 
     const alternateOffline = f.runtimeFor(alternateScript, true);
-    const alternateHit = await alternateOffline.fetch(new Request("https://engine.test/.well-known/xylene/seam_wasm_bg.wasm"))!;
-    expect(await alternateHit.text()).toBe(vendorB + ":body:/.well-known/xylene/seam_wasm_bg.wasm");
+    const alternateHit = await alternateOffline.fetch(new Request("https://engine.test/.well-known/engine/seam_wasm_bg.wasm"))!;
+    expect(await alternateHit.text()).toBe(vendorB + ":body:/.well-known/engine/seam_wasm_bg.wasm");
     expect(f.doFetch).toHaveBeenCalledTimes(calls);
   });
 

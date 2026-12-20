@@ -1,7 +1,7 @@
 # Trusted-egress wisp relay with authentication (#642)
 
 This document describes how to deploy a Zeolite wisp relay on a trusted egress
-host and point LobsterBrowse at it with authenticated access. It applies to any
+host and connect an embedder to it with authenticated access. It applies to any
 wisp endpoint; the instructions are generic and do not assume a specific
 provider.
 
@@ -11,9 +11,9 @@ Two components are involved:
 
 1. zeolite-server, run on a host with trusted egress. It terminates the wisp
    protocol and forwards TCP streams to their destinations.
-2. LobsterBrowse, which connects to that relay for proxied traffic.
+2. The host, which connects to that relay for proxied traffic.
 
-The relay is reachable from any visitor's browser, so LobsterBrowse fronts the
+The relay is reachable from any visitor's browser, so the host fronts the
 connection with an app-level access password. When LB_ACCESS_PASSWORD is set,
 the UI requires the password before the app is usable, and the server exposes a
 /wispauth endpoint that exchanges the password for short-lived wisp credentials.
@@ -27,9 +27,9 @@ Run zeolite-server on the trusted host with a wisp user and password set:
 Bind it to a trusted interface or put it behind TLS. Anyone who can reach the
 wisp port can otherwise use the relay as an open proxy.
 
-## Configuring LobsterBrowse
+## Configuring the host
 
-Set the following environment variables on the LobsterBrowse service:
+Set the following environment variables on the host service:
 
     LB_ACCESS_PASSWORD=<the password visitors must enter>
     ZL_WISP_AUTH_URL=https://<zeolite-server>/wispauth
@@ -37,7 +37,7 @@ Set the following environment variables on the LobsterBrowse service:
     ZL_WISP_PASSWORD=<long random secret>
 
 With these set, the UI shows the access-password gate, and once the visitor
-passes it LobsterBrowse arms `zl:wispAuth`, obtains wisp credentials from the
+passes it the host arms `zl:wispAuth`, obtains wisp credentials from the
 /wispauth endpoint, and authenticates its wisp connection to the relay.
 
 With the variables unset the gate is disabled and the relay connection is

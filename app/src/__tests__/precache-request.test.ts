@@ -162,7 +162,7 @@ describe("engine request precache integration", () => {
     expect(await plain.text()).toBe("cached:devtools");
     expect(assetCalls()).toBe(0);
 
-    const embed = await fetchEvent(url + "?embed=xylene");
+    const embed = await fetchEvent(url + "?embed=host");
     expect(await embed.text()).toBe("network:/zlsw/devtools.html");
     expect(assetCalls()).toBe(1);
   });

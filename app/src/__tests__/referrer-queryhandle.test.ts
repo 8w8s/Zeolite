@@ -9,7 +9,7 @@ import {
   setScheme,
 } from "../codec";
 
-const ENGINE = "https://lobsterbrowse-content.example.com";
+const ENGINE = "https://engine-content.example.com";
 const SITE = "https://accounts.google.com";
 const KEY = b64uEncode(new Uint8Array(16).map((_, i) => i + 1));
 

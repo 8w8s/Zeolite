@@ -79,9 +79,8 @@ verify the live client/trace again, then downloads a local
 there is no global fallback and no automatic upload.
 
 Other hosts may use the same generic control-plane API. **Zeolite
-does not ship an MCP server.** LobsterBrowse Beta already has one and
-may choose whether to expose the host's authorized KDL snapshots
-through it (LobsterBrowse#224).
+does not ship an MCP server.** A host with its own MCP server may
+choose whether to expose its authorized KDL snapshots through it.
 
 ## Remaining work before closing #494
 

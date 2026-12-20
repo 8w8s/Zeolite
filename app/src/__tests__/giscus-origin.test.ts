@@ -9,7 +9,7 @@ import {
 } from "../codec";
 import { virtualGiscusOrigin } from "../request";
 
-const ENGINE = "https://lobsterbrowse-beta.onrender.com";
+const ENGINE = "https://engine-beta.example.com";
 const widget = (origin: string, extra = "") =>
   "https://giscus.app/en/widget?origin=" +
   encodeURIComponent(origin) +
