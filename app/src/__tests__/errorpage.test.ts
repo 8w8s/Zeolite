@@ -84,7 +84,7 @@ describe("errorPage", () => {
   it("never prints a destination URL (issue #32)", () => {
     expect(page).not.toContain("target.dev");
 
-    expect(page).toContain("github.com/lobsterbs/Zeolite/issues");
+    expect(page).toContain("github.com/8w8s/Zeolite/issues");
     expect((page.match(/https:\/\//g) ?? []).length).toBe(0);
   });
 
@@ -144,7 +144,7 @@ describe("errorPage attribution (engine bug reporting)", () => {
       attribution: "engine",
     });
     expect(p).toContain("This is a Zeolite engine bug");
-    expect(p).toContain("github.com/lobsterbs/Zeolite/issues");
+    expect(p).toContain("github.com/8w8s/Zeolite/issues");
     expect(p).toContain("attribution&quot;:&quot;engine&quot;");
     expect(p).toContain("p class=" + String.fromCharCode(34) + "zlbug" + String.fromCharCode(34));
   });
@@ -168,7 +168,7 @@ describe("errorPage standalone-page notice (#430)", () => {
       const p = errorPage({ route: "/j/x", category: cat, engineVersion: "v" });
       expect(p).toContain("This page is not a real website response");
       expect(p).toContain("You are not supposed to see it as a standalone page");
-      expect(p).toContain("github.com/lobsterbs/Zeolite/issues");
+      expect(p).toContain("github.com/8w8s/Zeolite/issues");
     }
   });
 });

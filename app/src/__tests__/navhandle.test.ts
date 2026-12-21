@@ -119,15 +119,15 @@ describe("navHandle sender gate (#41/#63)", () => {
 });
 
 describe("navhTailDest (#143 follow-up: opaque-route relative recovery)", () => {
-  const PAGE = "https://github.com/lobsterbs/Zeolite";
+  const PAGE = "https://github.com/8w8s/Zeolite";
   const never = (_t: string): string | null => null;
 
   it("resolves a token-bearing suffix against the token origin (#144)", () => {
     setRouteKey(KEY_A);
 
     const tok = encodeNavHandle(PAGE)!;
-    expect(navhTailDest(tok + "/lobsterbs/Zeolite/latest-commit", null, true, decodeNavHandle)).toBe(
-      "https://github.com/lobsterbs/Zeolite/latest-commit",
+    expect(navhTailDest(tok + "/8w8s/Zeolite/latest-commit", null, true, decodeNavHandle)).toBe(
+      "https://github.com/8w8s/Zeolite/latest-commit",
     );
   });
 
@@ -148,8 +148,8 @@ describe("navhTailDest (#143 follow-up: opaque-route relative recovery)", () => 
     setRouteKey(KEY_A);
     const tok = encodeNavHandle(PAGE, -1)!;
     expect(
-      navhTailDest(tok + "/lobsterbs/Zeolite/latest-commit", PAGE + "?tab=readme", true, decodeNavHandle),
-    ).toBe("https://github.com/lobsterbs/Zeolite/latest-commit");
+      navhTailDest(tok + "/8w8s/Zeolite/latest-commit", PAGE + "?tab=readme", true, decodeNavHandle),
+    ).toBe("https://github.com/8w8s/Zeolite/latest-commit");
   });
 
   it("returns null for a token-shaped suffix tail with no context and a dead token", () => {

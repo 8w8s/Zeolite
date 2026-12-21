@@ -130,7 +130,7 @@ full transport URLs, credentials, virtual origins, trace logs and
 arbitrary exception text.
 
 The broader unified debugger and long-term KDL logs are tracked by
-[#494](https://github.com/lobsterbs/Zeolite/issues/494). That project
+[#494](https://github.com/8w8s/Zeolite/issues/494). That project
 may eventually compose Doctor's typed checks into the shared log schema.
 Doctor V1 does not introduce persistent logs or MCP endpoints.
 

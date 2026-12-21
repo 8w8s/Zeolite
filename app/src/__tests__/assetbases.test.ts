@@ -301,7 +301,7 @@ describe("directory-minted flat names (#143)", () => {
     recordAssetBase("https://github.com/", "https://github.githubassets.com/assets/app.js");
     const rec = await recoverFlatAsset(
       "https://github.com/",
-      "https://github.com/lobsterbs/react-core.3792087592bf207a.module.css",
+      "https://github.com/8w8s/react-core.3792087592bf207a.module.css",
       "style",
       new Headers(),
       async (u) => {

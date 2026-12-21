@@ -91,7 +91,7 @@ eating it.
 
 ## Epoxy TLS voice (identity lane)
 
-The epoxy engine's bytes are vendored from the lobsterbs/epoxy-tls fork
+The epoxy engine's bytes are vendored from the 8w8s/epoxy-tls fork
 plus the lyrebird-patched rustls it carries, so `EpoxyClientOptions`
 gains an `identity` field: 0 native (stock rustls hello), 1 the
 Chromium-family wire shape, 2 the Firefox wire shape. The engine

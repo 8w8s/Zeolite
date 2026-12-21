@@ -231,7 +231,7 @@ describe("cspGate: destination mapping and default-src fallback (#527)", () => {
       "c1",
       planned(
         "default-src 'none'; style-src 'unsafe-inline' github.githubassets.com",
-        "https://github.com/lobsterbs/Zeolite",
+        "https://github.com/8w8s/Zeolite",
       ),
     );
     expect(
