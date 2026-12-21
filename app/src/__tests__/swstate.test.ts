@@ -289,21 +289,23 @@ describe("replay cap knob (zl:config replayCapMb, #556)", () => {
 describe("fingerprint build refresh", () => {
   it("recompiles fpScript after primePhysicalFullVersion resolves", async () => {
     resetPhysicalFullVersion();
+    const major = /Chrome\/(\d+)/.exec(DEFAULT_PROFILE.userAgent)![1];
+    const build = `${major}.0.8127.135`;
     const origNav = Object.getOwnPropertyDescriptor(globalThis, "navigator");
     Object.defineProperty(globalThis, "navigator", {
       configurable: true,
       value: {
         userAgent: DEFAULT_PROFILE.userAgent,
         userAgentData: {
-          getHighEntropyValues: async () => ({ uaFullVersion: "158.0.8127.135", platformVersion: "10.0.0" }),
+          getHighEntropyValues: async () => ({ uaFullVersion: build, platformVersion: "10.0.0" }),
         },
       },
     });
     try {
       setFingerprint(DEFAULT_PROFILE);
       await primePhysicalFullVersion();
-      expect(getFpScript()).toContain("158.0.8127.135");
-      expect(getFpWorkerScript()).toContain("158.0.8127.135");
+      expect(getFpScript()).toContain(build);
+      expect(getFpWorkerScript()).toContain(build);
     } finally {
       setFingerprint(null);
       resetPhysicalFullVersion();
