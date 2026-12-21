@@ -5,22 +5,22 @@ import { installToString, nativeGetter, nativeMethod } from "./native";
 import { applyVloc } from "./vloc";
 type AnyRecord = Record<string, any>;
 
+export const isChallengePath = (u: unknown): boolean =>
+  typeof u === "string" && u.includes("/cdn-cgi/challenge-platform/");
+
 function hookSubcontext(parent: AnyRecord, child: AnyRecord): void {
   try {
-    if ("__zlP" in child || typeof child.location?.href !== "string") return;
+    const href = child.location?.href;
+    if ("__zlP" in child || typeof href !== "string" || isChallengePath(href)) return;
     if (!("__zlVO" in child)) {
       const voGet = () => parent.__zlVO;
       (voGet as AnyRecord).__zlInherited = 1;
-      Object.defineProperty(child, "__zlVO", {
-        get: voGet,
-        configurable: true,
-        enumerable: false,
-      });
+      Object.defineProperty(child, "__zlVO", { get: voGet, configurable: true });
     }
     if (!("__zl" in child)) applyVloc(child);
     applyLocMap(child);
-    Object.defineProperty(child, "__zlRG", { configurable: true, enumerable: false, get: () => parent.__zlRG });
     const rg = () => parent.__zlRG;
+    Object.defineProperty(child, "__zlRG", { configurable: true, get: rg });
     installRuntimeEvalHooks(child, true, rg);
     installIEval(child, true, rg);
     installToString(child);

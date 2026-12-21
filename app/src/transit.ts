@@ -187,16 +187,106 @@ function openTagEnd(html: string, name: string): number {
   return gt < 0 ? -1 : gt + 1;
 }
 
-export function spliceChallengeFirewall(html: string, zoneHost?: string): string {
-  const tag =
-    "<script>" + CHALLENGE_FIREWALL_SCRIPT + "</script>" +
-    (zoneHost ? "<script>" + challengeZoneLabelScript(zoneHost) + "</script>" : "");
+function spliceTag(html: string, tag: string): string {
   for (const name of ["head", "html"]) {
     const end = openTagEnd(html, name);
     if (end >= 0) return html.slice(0, end) + tag + html.slice(end);
   }
   const dt = html.match(/^\s*<!doctype[^>]*>/i);
   return dt ? dt[0] + tag + html.slice(dt[0].length) : tag + html;
+}
+
+export function spliceChallengeFirewall(html: string, zoneHost?: string): string {
+  const tag =
+    "<script>" + CHALLENGE_FIREWALL_SCRIPT + "</script>" +
+    (zoneHost ? "<script>" + challengeZoneLabelScript(zoneHost) + "</script>" : "");
+  return spliceTag(html, tag);
+}
+
+export function extractCspNonce(html: string, cspHeader?: string | null): string | null {
+  const hm = /'nonce-([A-Za-z0-9+/=_-]+)'/.exec(cspHeader ?? "");
+  if (hm) return hm[1];
+  const mm = /<meta\b[^>]*content-security-policy[^>]*>/i.exec(html);
+  if (mm) {
+    const mn = /nonce-([A-Za-z0-9+/=_-]+)/.exec(mm[0]);
+    if (mn) return mn[1];
+  }
+  const sm = /<script\b[^>]*\bnonce=(?:"([A-Za-z0-9+/=_-]+)"|'([A-Za-z0-9+/=_-]+)')/i.exec(html);
+  return sm ? (sm[1] ?? sm[2] ?? null) : null;
+}
+
+function challengeWorkerFpHook(fpWrk: string): string {
+  return `\ntry {
+  var zlWfp = ${JSON.stringify(fpWrk + "\n")};
+  var zlU = globalThis.URL;
+  var zlB = globalThis.Blob;
+  var zlBlobs = new Map();
+  if (zlU && typeof zlU.createObjectURL === "function" && zlB) {
+    var zlOrigCreate = zlU.createObjectURL;
+    var zlOrigRevoke = zlU.revokeObjectURL;
+    zlU.createObjectURL = zlNat(function (obj) {
+      if (obj instanceof zlB) {
+        if (/javascript/i.test(obj.type)) {
+          return zlOrigCreate.call(this, new zlB([zlWfp, obj], { type: obj.type }));
+        }
+        var u = zlOrigCreate.call(this, obj);
+        if (!obj.type) {
+          if (zlBlobs.size >= 32) zlBlobs.clear();
+          zlBlobs.set(u, obj);
+        }
+        return u;
+      }
+      return zlOrigCreate.apply(this, arguments);
+    }, "createObjectURL");
+    if (typeof zlOrigRevoke === "function") {
+      zlU.revokeObjectURL = zlNat(function (u) {
+        zlBlobs.delete(String(u));
+        return zlOrigRevoke.apply(this, arguments);
+      }, "revokeObjectURL");
+    }
+    var zlOrigWorker = globalThis.Worker;
+    if (typeof zlOrigWorker === "function") {
+      var zlWrapW = zlNat(class Worker extends zlOrigWorker {
+        constructor(u, opts) {
+          var su = String(u);
+          var raw = zlBlobs.get(su);
+          if (raw) {
+            try {
+              var nu = zlOrigCreate.call(zlU, new zlB([zlWfp, raw], { type: "text/javascript" }));
+              var tt = globalThis.trustedTypes;
+              var pass = tt && tt.defaultPolicy && typeof tt.defaultPolicy.createScriptURL === "function"
+                ? tt.defaultPolicy.createScriptURL(nu)
+                : nu;
+              super(pass, opts);
+              return;
+            } catch (e) {}
+          }
+          super(u, opts);
+        }
+      }, "Worker");
+      try { Object.defineProperty(globalThis, "Worker", { value: zlWrapW, writable: true, configurable: true }); } catch (e) {}
+    }
+  }
+} catch (e) {}`;
+}
+
+export function spliceChallengeFingerprint(
+  html: string,
+  fpDoc: string,
+  fpWrk?: string | null,
+  cspHeader?: string | null,
+): string {
+  if (!fpDoc) return html;
+  const nonce = extractCspNonce(html, cspHeader);
+  let body = fpDoc;
+  if (fpWrk) {
+    const hook = challengeWorkerFpHook(fpWrk);
+    const tail = body.lastIndexOf("})();");
+    body = tail >= 0 ? body.slice(0, tail) + hook + "\n})();" : body + hook;
+  }
+  const safeBody = body.replace(/<\/script/gi, "<\\/script");
+  const open = nonce ? `<script nonce="${nonce}">` : "<script>";
+  return spliceTag(html, open + safeBody + "</script>");
 }
 
 export function decideTransport(target: string, dest: string): TransitDecision {

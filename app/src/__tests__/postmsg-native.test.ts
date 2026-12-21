@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPostMessage, applySenderShim, mintChildProxy, patchRawChildPm } from "../bootstrap/postmsg";
+import { applyPostMessage, applySenderShim, isChallengePath, mintChildProxy, patchRawChildPm } from "../bootstrap/postmsg";
 
 const ENGINE = "https://engine.example";
 
@@ -60,5 +60,25 @@ describe("postMessage wrappers present as native", () => {
     Object.defineProperty(c, "postMessage", { value: fixed, writable: false, enumerable: true, configurable: false });
     const px = mintChildProxy(ENGINE, c)!;
     expect(Object.getOwnPropertyDescriptor(px, "postMessage")?.value).toBe(fixed);
+  });
+
+  it("skips hookSubcontext on /cdn-cgi/challenge-platform/ child frames", () => {
+    const parent = realm();
+    parent.__zlVO = "https://site.example";
+    parent.__zlRG = (x: string) => x;
+    const cfChild = realm();
+    cfChild.location = { origin: ENGINE, href: ENGINE + "/cdn-cgi/challenge-platform/h/g/turnstile/flexible?lang=auto" };
+    const proto: Record<string, any> = {};
+    Object.defineProperty(proto, "contentWindow", { get() { return cfChild; }, configurable: true });
+    parent.HTMLIFrameElement = { prototype: proto };
+    applyPostMessage(parent);
+    const el = Object.create(proto);
+    const px = el.contentWindow;
+    expect(px).toBeTruthy();
+    expect("__zlVO" in cfChild).toBe(false);
+    expect("__zl" in cfChild).toBe(false);
+    expect("__zlRG" in cfChild).toBe(false);
+    expect(isChallengePath(cfChild.location.href)).toBe(true);
+    expect(isChallengePath(ENGINE + "/welcome")).toBe(false);
   });
 });

@@ -2,7 +2,7 @@ import { applyReemit, mintRoute } from "./mint";
 import { applyCookie } from "./cookie";
 import { applyIsolation } from "./isolation";
 import { applyStorage } from "./storage";
-import { applySenderShim } from "./postmsg";
+import { applySenderShim, isChallengePath } from "./postmsg";
 import { anchorVirtual, NativeURL } from "./anchorshim";
 import { embedPopup, popupFacade } from "./embedsync";
 
@@ -504,6 +504,7 @@ export function applyNavGuard(
       if (dv && dv !== w0) w = dv as AnyRecord;
     } catch {
     }
+    try { if (isChallengePath(w.location?.href)) return; } catch {}
     if (RW_REALMS.has(w) || RW_REALMS.has(w0)) return;
     RW_REALMS.add(w);
     RW_REALMS.add(w0);
@@ -586,8 +587,6 @@ export function applyNavGuard(
               ing = true;
               try {
 
-                const cw = this.contentDocument?.defaultView ?? this.contentWindow;
-                if (cw) armRwRealm(cw as AnyRecord, engineOrigin);
                 guardChild(this);
               } catch {
               } finally {
@@ -619,18 +618,17 @@ export function applyNavGuard(
       }
     }
 
-    try {
-
-      const cw = (el.contentDocument?.defaultView ?? el.contentWindow) as AnyRecord | undefined;
-      if (cw) armRwRealm(cw, engineOrigin);
-    } catch {
-    }
-    const win = el.contentWindow as AnyRecord | undefined;
     let doc: AnyRecord | undefined;
     try {
       doc = el.contentDocument as AnyRecord | undefined;
     } catch {
       return;
+    }
+    const win = (doc?.defaultView ?? el.contentWindow) as AnyRecord | undefined;
+    try {
+      if (isChallengePath(doc?.baseURI) || isChallengePath(win?.location?.href)) return;
+      if (win) armRwRealm(win, engineOrigin);
+    } catch {
     }
     if (!win || !doc || GUARDED_DOCS.has(doc)) return;
     try {

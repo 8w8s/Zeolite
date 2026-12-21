@@ -52,9 +52,10 @@ vi.mock("../rewriter_wasm/rewriter_wasm.js", () => {
 
 import { handleFetch } from "../request";
 import { encodeDestLegacy } from "../codec";
-import { challengeZoneLabelScript, decideTransport, planResponseTransit, relabelChallengeZone, spliceChallengeFirewall, CHALLENGE_FIREWALL_SCRIPT, CHALLENGE_ZONE_PATCH_CAP } from "../transit";
+import { challengeZoneLabelScript, decideTransport, extractCspNonce, planResponseTransit, relabelChallengeZone, spliceChallengeFingerprint, spliceChallengeFirewall, CHALLENGE_FIREWALL_SCRIPT, CHALLENGE_ZONE_PATCH_CAP } from "../transit";
 import { initTransform, type TransformDeps } from "../transform";
-import { VCTX } from "../swstate";
+import { setFingerprint, VCTX } from "../swstate";
+import { DEFAULT_PROFILE, fingerprintScript, workerFingerprintScript } from "../fingerprint";
 
 const ORIGIN = "https://w.example.org";
 
@@ -507,5 +508,72 @@ describe("D4: challenge zone label (#809)", () => {
     expect(both.indexOf(CHALLENGE_FIREWALL_SCRIPT)).toBeGreaterThanOrEqual(0);
     expect(both.indexOf(CHALLENGE_FIREWALL_SCRIPT)).toBeLessThan(both.indexOf(LABEL));
     expect(spliceChallengeFirewall(doc)).not.toContain(LABEL);
+  });
+});
+
+
+describe("CDN_CGI_NATIVE challenge HTML fingerprint splicing", () => {
+  it("extracts CSP nonce from header, entity-encoded meta CSP, or script tag", () => {
+    expect(extractCspNonce("<html></html>", "script-src 'nonce-hdr123'")).toBe("hdr123");
+    const metaHtml = "<!DOCTYPE HTML><html><head><meta http-equiv=\"content-security-policy\" content=\"default-src &#39;none&#39;; script-src &#39;nonce-Meta_456+=/&#39;\"></head></html>";
+    expect(extractCspNonce(metaHtml)).toBe("Meta_456+=/");
+    expect(extractCspNonce("<script nonce=\"sc789\">x</script>")).toBe("sc789");
+    expect(extractCspNonce("<html><head></head></html>")).toBeNull();
+  });
+
+  it("splices nonce-matched fingerprint and blob-worker wrapper into head", () => {
+    const html = "<!DOCTYPE HTML><html><head><meta http-equiv=\"content-security-policy\" content=\"script-src &#39;nonce-TokABC123&#39;\"></head><body>ok</body></html>";
+    const docFp = fingerprintScript(DEFAULT_PROFILE);
+    const wrkFp = workerFingerprintScript(DEFAULT_PROFILE);
+    const out = spliceChallengeFingerprint(html, docFp, wrkFp);
+    expect(out.startsWith("<!DOCTYPE HTML><html><head><script nonce=\"TokABC123\">")).toBe(true);
+    expect(out).toContain(DEFAULT_PROFILE.userAgent);
+    expect(out).toContain("createObjectURL");
+    expect(out).toContain("Worker");
+    expect(out.endsWith("<body>ok</body></html>")).toBe(true);
+  });
+
+  it("leaves CDN_CGI_NATIVE HTML untouched when no fingerprint profile is set, and injects when active", async () => {
+    initTransform(transformDeps());
+    const target = "https://site.example/cdn-cgi/challenge-platform/h/g/turnstile/flexible?lang=auto";
+    const reqUrl = ORIGIN + encodeDestLegacy(target);
+    const raw = "<!DOCTYPE HTML><html><head><meta http-equiv=\"content-security-policy\" content=\"script-src &#39;nonce-N99&#39;\"></head><body>widget</body></html>";
+
+    const prevSelf = (globalThis as Record<string, unknown>).self;
+    (globalThis as Record<string, unknown>).self = { location: new URL(ORIGIN + "/") };
+    setFingerprint(null);
+    const req0 = new Request(reqUrl, { method: "GET" });
+    Object.defineProperty(req0, "destination", { value: "iframe" });
+    transportMock.queue.push(new Response(raw, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } }));
+    const resNative = await handleFetch({
+      request: req0,
+      clientId: "c1",
+      resultingClientId: "c2",
+      waitUntil: () => {},
+    } as unknown as FetchEvent);
+    expect(resNative.status).toBe(200);
+    expect(await resNative.text()).toBe(raw);
+
+    setFingerprint(DEFAULT_PROFILE);
+    try {
+      const req = new Request(reqUrl, { method: "GET" });
+      Object.defineProperty(req, "destination", { value: "iframe" });
+      transportMock.queue.push(new Response(raw, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } }));
+      const resFp = await handleFetch({
+        request: req,
+        clientId: "c1",
+        resultingClientId: "c3",
+        waitUntil: () => {},
+      } as unknown as FetchEvent);
+      expect(resFp.status).toBe(200);
+      const body = await resFp.text();
+      expect(body).toContain("<script nonce=\"N99\">");
+      expect(body).toContain(DEFAULT_PROFILE.userAgent);
+      expect(body).toContain("createObjectURL");
+    } finally {
+      setFingerprint(null);
+      if (prevSelf === undefined) delete (globalThis as Record<string, unknown>).self;
+      else (globalThis as Record<string, unknown>).self = prevSelf;
+    }
   });
 });

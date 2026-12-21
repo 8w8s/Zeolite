@@ -16,7 +16,7 @@ import { planRange, ZL_RANGE_MAX } from "./range";
 import { applyEngineCors } from "./cors";
 import { classifyFailure, errorPage, type ErrorCategory } from "./errorpage";
 import { rewriteModuleWorkerImports } from "./worker-imports";
-import { deferredDocumentHop, decideTransport, isCdnCgiUrl, planJsServeOutcome, planResponseTransit, reasonOf, sniffsAsHtml, transitRecord, relayRecord, wispRecord, DOC_DESTS, JS_TRANSFORM_DESTS, rewriteRequiredDest, isChallengeMitigated, originOf, relabelChallengeZone, spliceChallengeFirewall, CHALLENGE_ZONE_PATCH_CAP, type TransitDecision } from "./transit";
+import { deferredDocumentHop, decideTransport, isCdnCgiUrl, planJsServeOutcome, planResponseTransit, reasonOf, sniffsAsHtml, transitRecord, relayRecord, wispRecord, DOC_DESTS, JS_TRANSFORM_DESTS, rewriteRequiredDest, isChallengeMitigated, originOf, relabelChallengeZone, spliceChallengeFirewall, spliceChallengeFingerprint, CHALLENGE_ZONE_PATCH_CAP, type TransitDecision } from "./transit";
 import { loadPolicy, behaviorMatch, transportMatch, type CompiledPolicy } from "./policy";
 import { relayAvailable, relayFetch, requestRelayReRegister } from "./relayfetch";
 import { boundedBody, cssRewriteStream, isCss, isHtml, isJs, originPinningRelaxed, passthroughStream, rawFrom, recaptchaReleaseScript, rewriteJsBody, rewriteStream, scriptPinsOrigins, workerPrelude, type BoundedBody } from "./transform";
@@ -69,7 +69,7 @@ import { homeAnchorDest, homeReferer } from "./homeanchor";
 import { assetBaseCount, isFlagSurgeryPath, isRecoverableAssetDest, isRecoverableAssetPath, recordAssetBase, recoverFlatAsset, recordScriptUrl, recoverFlagSurgeryScript, type FlatFetch } from "./assetbases";
 import { anySessionProfileActive, applySetCookie, cookieHeaderFor, flushJarPersist, inheritJarClient, isPassChallenge, jarClientHasRoot, jarHeaders, jarProfilesReady, jarProfileState, markJarClientUnbound, pruneJarClients, signInDiagHost, type CookieRequestContext } from "./cookies";
 
-import { bodyCaptureEnabled, coiEnabled, destUpgraded, getFpProfile, getFpWorkerScript, httpExemptAdd, httpExemptHas, isHttpsUpgrade, navHandlesEnabled, adaptiveTransitEnabled, pushDocCookieView, queryRoutesEnabled, reloadBypassArmed, recordRealmOrigin, getTopSite, setAdaptiveTransit, setCoi, setHttpsUpgrade, setNavHandles, setQueryRoutes, setReloadBypass, setRouteKey, siteDisabled, replayBodyCapBytes, siteProfileFor, spoolUploadsEnabled, setStrictOpacity, strictOpacityEnabled, VCTX, armVctxPending, awaitVctxPending, settleVctxPending, VCTX_PENDING_BUDGET_MS, ZEOLITE_BASE_VERSION, ZEOLITE_VERSION } from "./swstate";
+import { bodyCaptureEnabled, coiEnabled, destUpgraded, getFpProfile, getFpScript, getFpWorkerScript, httpExemptAdd, httpExemptHas, isHttpsUpgrade, navHandlesEnabled, adaptiveTransitEnabled, pushDocCookieView, queryRoutesEnabled, reloadBypassArmed, recordRealmOrigin, getTopSite, setAdaptiveTransit, setCoi, setHttpsUpgrade, setNavHandles, setQueryRoutes, setReloadBypass, setRouteKey, siteDisabled, replayBodyCapBytes, siteProfileFor, spoolUploadsEnabled, setStrictOpacity, strictOpacityEnabled, VCTX, armVctxPending, awaitVctxPending, settleVctxPending, VCTX_PENDING_BUDGET_MS, ZEOLITE_BASE_VERSION, ZEOLITE_VERSION } from "./swstate";
 import { newSriRegistry, SRI_VERIFY_BYTE_CAP, sriBlockedResponse, sriClearClient, sriExpectation, sriNote, sriVerifyBytes } from "./sri";
 import { newImportmapRegistry, importmapNote, importmapReset, resolveBareImportFor, pageKeyOf } from "./importmaps";
 
@@ -6426,6 +6426,37 @@ export function handleFetch(e: FetchEvent): void {
               outHeaders.delete("content-length");
               outHeaders.set("content-type", utf8ContentType(respCt));
               return new Response(zonePatched, { status: resp.status, headers: outHeaders });
+            }
+          }
+          if (
+            dec.reason === "CDN_CGI_NATIVE" &&
+            DOC_DESTS.has(dest) &&
+            isHtml(resp) &&
+            resp.body &&
+            e.request.method === "GET"
+          ) {
+            const globalFpDoc = getFpScript();
+            const siteFp = globalFpDoc ? null : await siteProfileFor(target);
+            const fpDoc = globalFpDoc ?? siteFp?.script ?? null;
+            if (fpDoc) {
+              const fpClen = Number(resp.headers.get("content-length") ?? -1);
+              if (fpClen < 0 || fpClen <= CHALLENGE_ZONE_PATCH_CAP) {
+                const fpWrk = globalFpDoc ? getFpWorkerScript() : (siteFp?.workerScript ?? null);
+                const rawHtml = await resp.text();
+                const patched = spliceChallengeFingerprint(
+                  rawHtml,
+                  fpDoc,
+                  fpWrk,
+                  resp.headers.get("content-security-policy"),
+                );
+                DIAG.stage(traceId, "REWRITE_STARTED", {
+                  url: target,
+                  message: "IDENTITY challenge document identity applied",
+                });
+                outHeaders.delete("content-length");
+                outHeaders.set("content-type", utf8ContentType(respCt));
+                return new Response(patched, { status: resp.status, headers: outHeaders });
+              }
             }
           }
           const dl = adoptResponse(
