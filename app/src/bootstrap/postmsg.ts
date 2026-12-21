@@ -35,14 +35,12 @@ const SLOT = "__zlCP";
 export function childProxyOf(child: unknown, real: string): AnyRecord | undefined {
   const c = child as AnyRecord | null;
   if (!c || typeof c !== "object") return undefined;
-  let m: AnyRecord | undefined;
   try {
-    m = c[SLOT] as AnyRecord | undefined;
-  } catch {
-    return childProxies.get(c);
-  }
-  if (!m || typeof m.get !== "function") return childProxies.get(c) ?? parentProxies.get(c);
-  return (m.get(real) as AnyRecord | undefined) ?? childProxies.get(c) ?? parentProxies.get(c);
+    const m = c[SLOT] as AnyRecord | undefined;
+    const hit = m?.get?.(real) as AnyRecord | undefined;
+    if (hit) return hit;
+  } catch {}
+  return childProxies.get(c) ?? parentProxies.get(c);
 }
 
 export function mintChildProxy(
@@ -65,8 +63,8 @@ export function mintChildProxy(
       m = undefined;
     }
   }
-  const cached = m ? (m.get(real) as AnyRecord | undefined) : childProxies.get(c);
-  if (cached) return cached;
+  const cached = (m?.get(real) as AnyRecord | undefined) ?? childProxies.get(c);
+  if (cached) { if (m) m.set(real, cached); return cached; }
 
   const ownVo = gateVO(c);
   const stashless = typeof c.__zlNativePM !== "function" && typeof ownVo !== "string";
@@ -101,46 +99,28 @@ export function childProxyByFrame(w: AnyRecord, real: string, src: unknown): Any
   const hit = childProxyOf(src, real);
   if (hit) return hit;
   try {
-
+    const p = src !== w ? (src as AnyRecord)?.parent : 0;
+    if (p === w || p?.window === w) return mintChildProxy(real, src);
     const seen = new Set<object>();
-    const els: AnyRecord[] = [];
-    const collect = (root: AnyRecord): void => {
-      let frames: ArrayLike<AnyRecord>;
-      let all: ArrayLike<AnyRecord>;
-      try {
-        frames = root.querySelectorAll("iframe,frame");
-        all = root.querySelectorAll("*");
-      } catch {
-        return;
+    const find = (root: AnyRecord): AnyRecord | undefined => {
+      for (const el of root.querySelectorAll("iframe,frame") as Iterable<AnyRecord>) {
+        try { if (el.contentWindow?.window === src) return mintChildProxy(real, src); } catch {}
       }
-      for (let i = 0; i < frames.length; i++) els.push(frames[i]);
-      for (let i = 0; i < all.length; i++) {
+      for (const el of root.querySelectorAll("*") as Iterable<AnyRecord>) {
         let sr: unknown;
-        try {
-          sr = all[i].shadowRoot;
-        } catch {
-          continue;
-        }
+        try { sr = el.shadowRoot; } catch { continue; }
         if (sr && typeof sr === "object" && !seen.has(sr)) {
           seen.add(sr);
-          collect(sr as AnyRecord);
+          const m = find(sr as AnyRecord);
+          if (m) return m;
         }
       }
+      return undefined;
     };
-    const doc = w.document as Document | undefined;
-    if (!doc) return undefined;
-    collect(doc as unknown as AnyRecord);
-    for (const el of els) {
-      try {
-
-        const cw = (el as AnyRecord).contentWindow as AnyRecord | undefined;
-        if (cw && (cw.window as unknown) === src) return mintChildProxy(real, src);
-      } catch {
-      }
-    }
+    return w.document ? find(w.document as AnyRecord) : undefined;
   } catch {
+    return undefined;
   }
-  return undefined;
 }
 
 function gateVO(t: AnyRecord): unknown {

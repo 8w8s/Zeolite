@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPostMessage, applySenderShim, childProxyOf, isChallengePath, mintChildProxy, patchRawChildPm } from "../bootstrap/postmsg";
+import { applyPostMessage, applySenderShim, childProxyByFrame, childProxyOf, isChallengePath, mintChildProxy, patchRawChildPm } from "../bootstrap/postmsg";
 
 const ENGINE = "https://engine.example";
 
@@ -88,5 +88,16 @@ describe("postMessage wrappers present as native", () => {
     expect(px).toBeTruthy();
     delete child.__zlCP;
     expect(childProxyOf(child, ENGINE)).toBe(px);
+  });
+
+  it("mints and matches child proxy for closed-shadow-DOM child on first message", () => {
+    const parent = realm();
+    parent.document = { querySelectorAll: () => [] };
+    const child = realm();
+    child.parent = parent;
+    const fromMessage = childProxyByFrame(parent, ENGINE, child);
+    expect(fromMessage).toBeTruthy();
+    const fromGetter = mintChildProxy(ENGINE, child);
+    expect(fromGetter).toBe(fromMessage);
   });
 });
