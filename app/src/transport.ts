@@ -232,24 +232,54 @@ function stallClear(): void {
 
 const CONNECT_CLASS_WINDOW_MS = 10_000;
 const CONNECT_CLASS_DEAD_THRESHOLD = 3;
+const TLS_HANDSHAKE_EOF_RE = /tls handshake eof/i;
 let connectClassGraceMs = 500;
-const connectClassTimes: number[] = [];
+const connectClassEvents: Array<{ at: number; host: string; tlsEof: boolean }> = [];
 
-function recordConnectClass(): number {
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return url;
+  }
+}
+
+function pruneConnectClass(now = Date.now()): void {
+  while (connectClassEvents.length > 0 && now - connectClassEvents[0].at > CONNECT_CLASS_WINDOW_MS) {
+    connectClassEvents.shift();
+  }
+}
+
+function recordConnectClass(dest: string, tlsEof: boolean): number {
   const now = Date.now();
-  connectClassTimes.push(now);
-  while (connectClassTimes.length > 0 && now - connectClassTimes[0] > CONNECT_CLASS_WINDOW_MS) connectClassTimes.shift();
-  return connectClassTimes.length;
+  connectClassEvents.push({ at: now, host: hostOf(dest), tlsEof });
+  pruneConnectClass(now);
+  return connectClassCount();
+}
+
+function singleHostTlsEofOnly(): boolean {
+  pruneConnectClass();
+  if (connectClassEvents.length === 0) return false;
+  const host = connectClassEvents[0].host;
+  return connectClassEvents.every((e) => e.tlsEof && e.host === host);
 }
 
 function connectClassCount(): number {
-  const now = Date.now();
-  while (connectClassTimes.length > 0 && now - connectClassTimes[0] > CONNECT_CLASS_WINDOW_MS) connectClassTimes.shift();
-  return connectClassTimes.length;
+  pruneConnectClass();
+  const tlsHosts = new Set<string>();
+  for (const e of connectClassEvents) {
+    if (e.tlsEof) tlsHosts.add(e.host);
+  }
+  const multiTlsHost = tlsHosts.size > 1;
+  let n = 0;
+  for (const e of connectClassEvents) {
+    if (!e.tlsEof || multiTlsHost) n++;
+  }
+  return n;
 }
 
 function connectClassClear(): void {
-  connectClassTimes.length = 0;
+  connectClassEvents.length = 0;
 }
 
 export function connectClassGraceForTests(ms: number): void {
@@ -318,7 +348,7 @@ export function transportResetForTests(deadlineMs: number, dispatchWaitBudgetMs?
 
   curlGeneration = 0;
   curlResetInflight = null;
-  connectClassTimes.length = 0;
+  connectClassEvents.length = 0;
   connectClassGraceMs = 500;
   deferredCurlResetGen = null;
   altGeneration = 0;
@@ -541,18 +571,23 @@ async function wispFetch(dest: string, init?: RequestInit, traceId?: string, opt
         finishWispMetric(started, succeeded);
       }
     } catch (err) {
-      if (!isConnectClassError(deliveryCause(err)) && !(deliveryCause(err) instanceof WispStallError)) {
+      const cause = deliveryCause(err);
+      const isStall = cause instanceof WispStallError;
+      if (!isConnectClassError(cause) && !isStall) {
         reportUnretriedFailure(err, dest);
         throw err;
       }
+      const isTlsEof = !isStall && TLS_HANDSHAKE_EOF_RE.test(String(cause));
+      if (!isStall) recordConnectClass(dest, isTlsEof);
+      const singleHostTlsEof = isTlsEof && singleHostTlsEofOnly();
 
       if (opts?.isolated) {
-        scheduleCurlResetWhenIdle(curlGen);
+        if (!singleHostTlsEof) scheduleCurlResetWhenIdle(curlGen);
         throw err;
       }
 
       if (!retryable(init, err)) {
-        if (deliveryCause(err) instanceof WispStallError) recordStall();
+        if (isStall) recordStall();
         DIAG.emit({
           category: "TRANSPORT",
           severity: "warning",
@@ -567,14 +602,12 @@ async function wispFetch(dest: string, init?: RequestInit, traceId?: string, opt
             (bodyReplayable(init) ? "yes" : "no"),
           url: dest,
         });
-        scheduleCurlResetWhenIdle(curlGen);
+        if (!singleHostTlsEof) scheduleCurlResetWhenIdle(curlGen);
         throw err;
       }
-      const cause = deliveryCause(err);
-      const isStall = cause instanceof WispStallError;
-      if (isStall) recordStall(); else recordConnectClass();
-      let isolate = false;
-      if (!isStall && loadInflight() > 1) {
+      if (isStall) recordStall();
+      let isolate = singleHostTlsEof;
+      if (!isolate && !isStall && loadInflight() > 1) {
         await new Promise((r) => setTimeout(r, connectClassGraceMs));
         isolate = connectClassCount() < CONNECT_CLASS_DEAD_THRESHOLD && curlGeneration === curlGen;
       }
@@ -582,7 +615,9 @@ async function wispFetch(dest: string, init?: RequestInit, traceId?: string, opt
         DIAG.emit({
           category: "TRANSPORT",
           severity: "info",
-          message: "connect-class failure isolated to this stream (" + connectClassCount() + " in the window); retrying once on the same client, no shared reset (#823)",
+          message: singleHostTlsEof
+            ? "single-host tls handshake eof isolated to " + hostOf(dest) + "; retrying once on the same client, no shared reset"
+            : "connect-class failure isolated to this stream (" + connectClassCount() + " in the window); retrying once on the same client, no shared reset (#823)",
           technicalReason: String(err),
           url: dest,
         });
@@ -620,8 +655,9 @@ async function wispFetch(dest: string, init?: RequestInit, traceId?: string, opt
           finishWispMetric(retryStarted, retrySucceeded);
         }
       } catch (err2) {
-
-        if (deliveryCause(err2) instanceof WispStallError) recordStall(); else recordConnectClass();
+        const cause2 = deliveryCause(err2);
+        if (cause2 instanceof WispStallError) recordStall();
+        else recordConnectClass(dest, TLS_HANDSHAKE_EOF_RE.test(String(cause2)));
         throw err2;
       }
     } finally {

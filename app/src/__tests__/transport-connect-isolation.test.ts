@@ -4,6 +4,7 @@ const h = vi.hoisted(() => ({
   calls: [] as string[],
   resets: 0,
   poison: null as string | null,
+  poisonError: "websocket did not open",
   failOnce: false,
   hold: false,
   mode: "normal" as "normal" | "fail-until-reset",
@@ -24,7 +25,7 @@ vi.mock("../libcurl-transport-vendored", () => ({
       return Promise.resolve(new Response("ok", { status: 200 }));
     }
     if (h.poison !== null && dest.indexOf(h.poison) >= 0) {
-      return Promise.reject(new Error("websocket did not open"));
+      return Promise.reject(new Error(h.poisonError));
     }
     if (h.hold) {
       return new Promise<Response>((resolve, reject) => { h.pending.push({ resolve, reject }); });
@@ -32,7 +33,7 @@ vi.mock("../libcurl-transport-vendored", () => ({
     return Promise.resolve(new Response("ok", { status: 200 }));
   },
   isConnectClassError: (err: unknown) =>
-    err instanceof Error && /websocket did not open/i.test(err.message),
+    err instanceof Error && /websocket did not open|tls handshake eof/i.test(err.message),
   reset: () => { h.resets++; },
   setEngine: () => {},
   currentEngine: () => "libcurl",
@@ -46,6 +47,7 @@ beforeEach(() => {
   h.calls.length = 0;
   h.resets = 0;
   h.poison = null;
+  h.poisonError = "websocket did not open";
   h.failOnce = false;
   h.hold = false;
   h.mode = "normal";
@@ -114,6 +116,33 @@ describe("connect-class isolation (#823)", () => {
     const r = await wispTransport.fetch("https://a.example/");
     expect(r.status).toBe(200);
     expect(h.calls.length).toBe(2);
+    expect(h.resets).toBe(1);
+  });
+
+  it("single-host tls handshake eof never triggers a shared reset, even when lone or repeated", async () => {
+    h.poison = "v6only.example";
+    h.poisonError =
+      'Hyper client: hyper_util::client::legacy::Error(Connect, Io(Custom { kind: UnexpectedEof, error: "tls handshake eof" }))';
+
+    await expect(wispTransport.fetch("https://v6only.example/a")).rejects.toThrow(/tls handshake eof/i);
+    await expect(wispTransport.fetch("https://v6only.example/b")).rejects.toThrow(/tls handshake eof/i);
+    await expect(
+      wispTransport.fetch("https://v6only.example/c", { method: "POST", body: "x" }),
+    ).rejects.toThrow(/tls handshake eof/i);
+
+    expect(h.resets).toBe(0);
+    expect(h.calls.length).toBe(5);
+  });
+
+  it("tls handshake eof across multiple distinct hosts still triggers a shared reset", async () => {
+    h.poison = ".example";
+    h.poisonError =
+      'Hyper client: hyper_util::client::legacy::Error(Connect, Io(Custom { kind: UnexpectedEof, error: "tls handshake eof" }))';
+
+    await expect(wispTransport.fetch("https://v6only.example/a")).rejects.toThrow(/tls handshake eof/i);
+    expect(h.resets).toBe(0);
+
+    await expect(wispTransport.fetch("https://other.example/b")).rejects.toThrow(/tls handshake eof/i);
     expect(h.resets).toBe(1);
   });
 });
