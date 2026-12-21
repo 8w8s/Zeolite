@@ -42,7 +42,7 @@ export function childProxyOf(child: unknown, real: string): AnyRecord | undefine
     return childProxies.get(c);
   }
   if (!m || typeof m.get !== "function") return childProxies.get(c) ?? parentProxies.get(c);
-  return m.get(real) as AnyRecord | undefined;
+  return (m.get(real) as AnyRecord | undefined) ?? childProxies.get(c) ?? parentProxies.get(c);
 }
 
 export function mintChildProxy(
@@ -83,7 +83,7 @@ export function mintChildProxy(
   if (typeof np !== "function") return undefined;
   const px = proxyOf(c, senderPm(c, np, real));
   if (m) m.set(real, px);
-  else childProxies.set(c, px);
+  childProxies.set(c, px);
   if (stashless) {
     if (stashlessMinted.size >= 8) stashlessMinted.clear();
     stashlessMinted.set(real, px);

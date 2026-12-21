@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPostMessage, applySenderShim, isChallengePath, mintChildProxy, patchRawChildPm } from "../bootstrap/postmsg";
+import { applyPostMessage, applySenderShim, childProxyOf, isChallengePath, mintChildProxy, patchRawChildPm } from "../bootstrap/postmsg";
 
 const ENGINE = "https://engine.example";
 
@@ -80,5 +80,13 @@ describe("postMessage wrappers present as native", () => {
     expect("__zlRG" in cfChild).toBe(false);
     expect(isChallengePath(cfChild.location.href)).toBe(true);
     expect(isChallengePath(ENGINE + "/welcome")).toBe(false);
+  });
+
+  it("keeps childProxyOf identity after iframe navigation wipes __zlCP", () => {
+    const child = realm();
+    const px = mintChildProxy(ENGINE, child);
+    expect(px).toBeTruthy();
+    delete child.__zlCP;
+    expect(childProxyOf(child, ENGINE)).toBe(px);
   });
 });
