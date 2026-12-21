@@ -51,3 +51,7 @@ site "youtube.com" {
 site "roblox.com" {
   location-origin "virtual"
 }
+
+site "rokori.com" {
+  location-origin "virtual"
+}
