@@ -14,7 +14,7 @@ import {
 } from "../wisp-auth";
 import { PAGE_MESSAGES } from "../cpgate";
 import { CORE_CONTROL_TYPES } from "../control";
-import { setPrimaryWispUrl } from "../config";
+import { setPrimaryWispOverride } from "../config";
 
 const enc = new TextEncoder();
 
@@ -437,33 +437,26 @@ describe("wisp auth socket wrapper (#496)", () => {
   });
 
   it("drops Menura-only frames (>0x05, e.g. 0x0b) before epoxy sees them while passing standard Wisp frames", () => {
-    setPrimaryWispUrl("wss://relay.example/menura");
+    setPrimaryWispOverride("wss://relay.example/menura");
     configureTransportNegotiation("menura");
     try {
       const { g } = fakeGlobal();
       const ws = new (g.WebSocket as unknown as new (u: string, p?: string | string[]) => {
-        dispatch(data: Uint8Array): void;
-        addEventListener(type: string, fn: (ev: { data: unknown; stopImmediatePropagation?: () => void }) => void): void;
+        dispatch(data: unknown): void;
+        addEventListener(type: string, fn: (ev: { data: unknown }) => void): void;
       })("wss://relay.example/menura", ["wisp"]);
 
-      let stopped0b = false;
-      let stopped02 = false;
-      const ev0b = {
-        data: new Uint8Array([0x0b, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0]).buffer,
-        stopImmediatePropagation() { stopped0b = true; },
-      };
-      const ev02 = {
-        data: new Uint8Array([0x02, 1, 0, 0, 0, 0x41]).buffer,
-        stopImmediatePropagation() { stopped02 = true; },
-      };
-      // Trigger the constructor's message listener directly via FakeWS's listener array
-      const listeners = (ws as unknown as { listeners: Record<string, Array<(ev: unknown) => void>> }).listeners.message;
-      for (const fn of listeners) fn(ev0b);
-      for (const fn of listeners) fn(ev02);
-      expect(stopped0b).toBe(true);
-      expect(stopped02).toBe(false);
+      const received: number[] = [];
+      ws.addEventListener("message", (ev) => {
+        received.push(new Uint8Array(ev.data as ArrayBuffer)[0]);
+      });
+
+      ws.dispatch(new Uint8Array([0x0b, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0]).buffer);
+      ws.dispatch(new Uint8Array([0x02, 1, 0, 0, 0, 0x41]).buffer);
+      expect(received).toEqual([0x02]);
     } finally {
       configureTransportNegotiation("wisp");
+      setPrimaryWispOverride(null);
     }
   });
 
