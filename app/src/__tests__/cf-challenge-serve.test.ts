@@ -541,16 +541,23 @@ describe("CDN_CGI_NATIVE challenge HTML fingerprint splicing", () => {
 
     const prevSelf = (globalThis as Record<string, unknown>).self;
     (globalThis as Record<string, unknown>).self = { location: new URL(ORIGIN + "/") };
+    const runFetch = async (req: Request, resultingClientId: string): Promise<Response> => {
+      let captured!: Promise<Response>;
+      handleFetch({
+        request: req,
+        clientId: "c1",
+        resultingClientId,
+        waitUntil: () => {},
+        respondWith: (p: Promise<Response>) => { captured = p; },
+      } as unknown as FetchEvent);
+      return await captured;
+    };
+
     setFingerprint(null);
     const req0 = new Request(reqUrl, { method: "GET" });
     Object.defineProperty(req0, "destination", { value: "iframe" });
     transportMock.queue.push(new Response(raw, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } }));
-    const resNative = await handleFetch({
-      request: req0,
-      clientId: "c1",
-      resultingClientId: "c2",
-      waitUntil: () => {},
-    } as unknown as FetchEvent);
+    const resNative = await runFetch(req0, "c2");
     expect(resNative.status).toBe(200);
     expect(await resNative.text()).toBe(raw);
 
@@ -559,12 +566,7 @@ describe("CDN_CGI_NATIVE challenge HTML fingerprint splicing", () => {
       const req = new Request(reqUrl, { method: "GET" });
       Object.defineProperty(req, "destination", { value: "iframe" });
       transportMock.queue.push(new Response(raw, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } }));
-      const resFp = await handleFetch({
-        request: req,
-        clientId: "c1",
-        resultingClientId: "c3",
-        waitUntil: () => {},
-      } as unknown as FetchEvent);
+      const resFp = await runFetch(req, "c3");
       expect(resFp.status).toBe(200);
       const body = await resFp.text();
       expect(body).toContain("<script nonce=\"N99\">");
