@@ -469,9 +469,14 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
     }
 
     private onMenuraMessage(ev: MessageEvent): void {
-      if (!this.menura || this.extsSeen) return;
+      if (!this.menura) return;
       const bytes = toBytes(ev.data);
-      if (!bytes) return;
+      if (!bytes || bytes.length === 0) return;
+      if (bytes[0] > PKT_INFO) {
+        ev.stopImmediatePropagation();
+        return;
+      }
+      if (this.extsSeen) return;
       const exts = infoExtensions(bytes);
       if (!exts) return;
       this.extsSeen = true;

@@ -4,6 +4,7 @@ import {
   clearWispAuth,
   clientInfoWithAuth,
   closeAuthOutcome,
+  configureTransportNegotiation,
   configureWispAuth,
   installWispAuthSocket,
   passwordAuthPayload,
@@ -13,6 +14,7 @@ import {
 } from "../wisp-auth";
 import { PAGE_MESSAGES } from "../cpgate";
 import { CORE_CONTROL_TYPES } from "../control";
+import { setPrimaryWispUrl } from "../config";
 
 const enc = new TextEncoder();
 
@@ -432,6 +434,37 @@ describe("wisp auth socket wrapper (#496)", () => {
     apply(0x04, 1, [0x02]);
     apply(0x02, 1, [0x41]);
     expect(grantsFor(1)).toBe((model.get(1) as M).grants);
+  });
+
+  it("drops Menura-only frames (>0x05, e.g. 0x0b) before epoxy sees them while passing standard Wisp frames", () => {
+    setPrimaryWispUrl("wss://relay.example/menura");
+    configureTransportNegotiation("menura");
+    try {
+      const { g } = fakeGlobal();
+      const ws = new (g.WebSocket as unknown as new (u: string, p?: string | string[]) => {
+        dispatch(data: Uint8Array): void;
+        addEventListener(type: string, fn: (ev: { data: unknown; stopImmediatePropagation?: () => void }) => void): void;
+      })("wss://relay.example/menura", ["wisp"]);
+
+      let stopped0b = false;
+      let stopped02 = false;
+      const ev0b = {
+        data: new Uint8Array([0x0b, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0]).buffer,
+        stopImmediatePropagation() { stopped0b = true; },
+      };
+      const ev02 = {
+        data: new Uint8Array([0x02, 1, 0, 0, 0, 0x41]).buffer,
+        stopImmediatePropagation() { stopped02 = true; },
+      };
+      // Trigger the constructor's message listener directly via FakeWS's listener array
+      const listeners = (ws as unknown as { listeners: Record<string, Array<(ev: unknown) => void>> }).listeners.message;
+      for (const fn of listeners) fn(ev0b);
+      for (const fn of listeners) fn(ev02);
+      expect(stopped0b).toBe(true);
+      expect(stopped02).toBe(false);
+    } finally {
+      configureTransportNegotiation("wisp");
+    }
   });
 
   it("is idempotent per global", () => {

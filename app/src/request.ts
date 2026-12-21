@@ -2190,6 +2190,13 @@ async function sentinelAncPath(e: FetchEvent): Promise<string | undefined> {
   return undefined;
 }
 
+function challengeFrameContext(): VirtualContext | undefined {
+  for (const c of VCTX.values()) {
+    if (c.targetOrigin === "https://challenges.cloudflare.com") return c;
+  }
+  return undefined;
+}
+
 async function fallbackRealmDest(
   clientId: string | undefined,
   url: URL,
@@ -2218,7 +2225,9 @@ async function fallbackRealmDest(
         return null;
     }
 
-    const last = unambiguousWindowContext(VCTX);
+    const last =
+      unambiguousWindowContext(VCTX) ??
+      (url.pathname.startsWith("/cdn-cgi/challenge-platform/") ? challengeFrameContext() : undefined);
     if (!last) return null;
     const dest = new URL(url.pathname + url.search, last.currentUrl).href;
     if (!/^https?:$/.test(new URL(dest).protocol)) return null;
@@ -3033,13 +3042,19 @@ export function handleFetch(e: FetchEvent): void {
           }
         } catch {
         }
+        const foreignBlobChallenge =
+          !contextOf(VCTX, e.clientId) &&
+          typeof clientUrl === "string" &&
+          clientUrl.startsWith("blob:") &&
+          isCdnCgiUrl(url.href) &&
+          challengeFrameContext() !== undefined;
         const policy = classifyForeign({
           requestUrl: e.request.url,
           engineOrigin: self.location.origin,
           method: e.request.method,
           preflight: e.request.headers.has("access-control-request-method"),
           clientUrl,
-          hasContext: !!contextOf(VCTX, e.clientId),
+          hasContext: !!contextOf(VCTX, e.clientId) || foreignBlobChallenge,
         });
         if (policy === "passthrough") {
 
