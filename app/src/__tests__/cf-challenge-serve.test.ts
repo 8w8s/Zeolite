@@ -579,3 +579,37 @@ describe("CDN_CGI_NATIVE challenge HTML fingerprint splicing", () => {
     }
   });
 });
+
+describe("CF_CHALLENGE_VERBATIM fingerprint consistency", () => {
+  it("splices fingerprint into CF_CHALLENGE_VERBATIM HTML when active", async () => {
+    initTransform(transformDeps());
+    const target = "https://site.example/";
+    const reqUrl = ORIGIN + encodeDestLegacy(target);
+    const raw = "<!doctype html><html><head><title>Just a moment</title></head><body>challenge</body></html>";
+    const prevSelf = (globalThis as Record<string, unknown>).self;
+    (globalThis as Record<string, unknown>).self = { location: new URL(ORIGIN + "/") };
+    setFingerprint(DEFAULT_PROFILE);
+    try {
+      const req = new Request(reqUrl, { method: "GET" });
+      Object.defineProperty(req, "destination", { value: "document" });
+      transportMock.queue.push(new Response(raw, { status: 403, headers: { "content-type": "text/html; charset=utf-8", "cf-mitigated": "challenge", "cf-ray": "999-AMS" } }));
+      let captured!: Promise<Response>;
+      handleFetch({
+        request: req,
+        clientId: "cf1",
+        resultingClientId: "cf2",
+        waitUntil: () => {},
+        respondWith: (p: Promise<Response>) => { captured = p; },
+      } as unknown as FetchEvent);
+      const res = await captured;
+      expect(res.status).toBe(403);
+      const body = await res.text();
+      expect(body).toContain(DEFAULT_PROFILE.userAgent);
+      expect(body).toContain("createObjectURL");
+    } finally {
+      setFingerprint(null);
+      if (prevSelf === undefined) delete (globalThis as Record<string, unknown>).self;
+      else (globalThis as Record<string, unknown>).self = prevSelf;
+    }
+  });
+});

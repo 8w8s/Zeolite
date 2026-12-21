@@ -4,7 +4,7 @@ import { applyChUa } from "../origin";
 import { DEFAULT_PROFILE, fingerprintScript, resolveProfile, workerFingerprintScript } from "../fingerprint";
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.7827.12 Safari/537.36";
 const NATIVE = "Mozilla/5.0 (X11; CrOS x86_64 16123.0.0) AppleWebKit/537.36 Chrome/154.0.0.0 Safari/537.36";
-const entropy = ["fullVersionList", "uaFullVersion", "platformVersion", "architecture", "bitness", "model", "wow64"];
+const entropy = ["fullVersionList", "uaFullVersion", "platformVersion", "architecture", "bitness", "model", "wow64", "formFactors"];
 function realm(worker: boolean, matchUserAgent = true, ua = UA) {
 
   class NavigatorUAData {
@@ -194,4 +194,10 @@ describe("client-hints completion (#540)", () => {
       vi.unstubAllGlobals();
     }
   });
+});
+
+it("preserves string arrays like formFactors in getHighEntropyValues", async () => {
+  const { nav } = realm(false);
+  const hi = await nav.userAgentData.getHighEntropyValues(["formFactors"]);
+  expect(hi.formFactors).toEqual(["Desktop"]);
 });

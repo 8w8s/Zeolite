@@ -166,7 +166,7 @@ export function userAgentDataScript(userAgent: string, navigatorPrototype: strin
      getters on every object in the realm, so stay native. */
   if (zlUaProto && zlUaProto !== Object.prototype) {
     var zlUaIdentity = ${JSON.stringify(data)};
-    var zlUaCopy = function (v) { return Array.isArray(v) ? v.map(function (b) { return { brand: b.brand, version: b.version }; }) : v; };
+    var zlUaCopy = function (v) { return Array.isArray(v) ? v.map(function (b) { return b && typeof b === "object" ? { brand: b.brand, version: b.version } : b; }) : v; };
     var zlUaLow = function () { return { brands: zlUaCopy(zlUaIdentity.brands), mobile: zlUaIdentity.mobile, platform: zlUaIdentity.platform }; };
     for (var zlUaKey of ["brands", "mobile", "platform"]) {
       (function (key) { prop(zlUaProto, key, function () { return zlUaCopy(zlUaIdentity[key]); }); })(zlUaKey);

@@ -13,6 +13,7 @@ import { httpsUpgraded } from "./config";
 import { hostOf } from "./origin";
 import { currentEngine } from "./transport";
 import { loadEmbedderOrigin, saveEmbedderOrigin } from "./embedderstore";
+import { physicalFullVersion, physicalPlatformVersion, primePhysicalFullVersion } from "./chentropy";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -393,16 +394,33 @@ let fpProfile: FingerprintProfile | null = null;
 let fpScript: string | null = null;
 
 let fpWorkerScript: string | null = null;
+let fpBuildKey = "";
+let siteFpBuildKey = "";
+
+function currentBuildKey(): string {
+  return (physicalFullVersion() ?? "") + "|" + (physicalPlatformVersion() ?? "");
+}
+
+function ensureFpCompiled(): void {
+  if (!fpProfile) return;
+  const key = currentBuildKey();
+  if (fpScript !== null && fpWorkerScript !== null && fpBuildKey === key) return;
+  fpBuildKey = key;
+  fpScript = fingerprintScript(fpProfile);
+  fpWorkerScript = workerFingerprintScript(fpProfile);
+}
 
 export function getFpProfile(): FingerprintProfile | null {
   return fpProfile;
 }
 
 export function getFpScript(): string | null {
+  ensureFpCompiled();
   return fpScript;
 }
 
 export function getFpWorkerScript(): string | null {
+  ensureFpCompiled();
   return fpWorkerScript;
 }
 
@@ -411,6 +429,7 @@ export function setFingerprint(profile: unknown): { ok: true; profile?: Fingerpr
     fpProfile = null;
     fpScript = null;
     fpWorkerScript = null;
+    fpBuildKey = "";
     return { ok: true };
   }
   try {
@@ -419,8 +438,10 @@ export function setFingerprint(profile: unknown): { ok: true; profile?: Fingerpr
     const bindErr = engineBindingError(p, currentEngine());
     if (bindErr) return { ok: false, error: bindErr };
     fpProfile = p;
+    fpBuildKey = currentBuildKey();
     fpScript = fingerprintScript(p);
     fpWorkerScript = workerFingerprintScript(p);
+    void primePhysicalFullVersion();
     return { ok: true, profile: p };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
@@ -435,6 +456,11 @@ export async function siteProfileFor(target: string): Promise<SiteFp> {
     host = new URL(target).hostname.toLowerCase();
   } catch {
     return null;
+  }
+  const key = currentBuildKey();
+  if (siteFpBuildKey !== key) {
+    siteFpCache.clear();
+    siteFpBuildKey = key;
   }
   if (siteFpCache.has(host)) return siteFpCache.get(host) ?? null;
   const p = ruleProfile(ruleFor(await siteRules(), target), currentEngine());

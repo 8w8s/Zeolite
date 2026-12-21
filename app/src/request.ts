@@ -6021,7 +6021,7 @@ export function handleFetch(e: FetchEvent): void {
             e.request.method === "GET" &&
             !workerServe &&
             !scriptServe &&
-            !(DOC_DESTS.has(dest) && respCt === "")
+            !(DOC_DESTS.has(dest) && (respCt === "" || dec.mode === "NativeTransit"))
           ) {
             void pageCacheStore(e.request, resp.clone(), false, finalDest, cookieClientId);
           }
@@ -6236,11 +6236,13 @@ export function handleFetch(e: FetchEvent): void {
             if (bbW.over) {
               netLogAnnotateRewrite(traceId, "js-body-cap");
               DIAG.stage(traceId, "RAW_BODY_CAP", { url: target, message: "worker body over the buffering cap serves verbatim (#456)" });
+              const overFpW = getFpWorkerScript() ?? (await siteProfileFor(target))?.workerScript ?? "";
               const preW =
                 "self.__ZL_PREFIX__=" + JSON.stringify(currentPrefix()) + ";\n" +
                 "self.__ZL_SITE__=" + JSON.stringify(siteToken(target)) + ";\n" +
                 (await workerPrelude()) +
-                "\nself.__zlPreludeInit&&self.__zlPreludeInit(" + JSON.stringify(encodeDestLegacy(target)) + ");\n";
+                "\nself.__zlPreludeInit&&self.__zlPreludeInit(" + JSON.stringify(encodeDestLegacy(target)) + ");\n" +
+                (overFpW ? overFpW + "\n" : "");
               WEBREQ.completed({ ...wrDetailsFinal, statusCode: resp.status });
               outHeaders.set("content-type", utf8ContentType(respCt));
               return new Response(passthroughStream(new TextEncoder().encode(preW), bbW.head, bbW.rest), {
@@ -6423,9 +6425,20 @@ export function handleFetch(e: FetchEvent): void {
                     ? "recaptcha"
                     : "unknown";
               recordChallengeServe(zoneHost, e.resultingClientId || e.clientId, zoneProvider);
+              const cfGlobalFp = getFpScript();
+              const cfSiteFp = cfGlobalFp ? null : await siteProfileFor(target);
+              const cfFpDoc = cfGlobalFp ?? cfSiteFp?.script ?? null;
+              const cfFinal = cfFpDoc
+                ? spliceChallengeFingerprint(
+                    zonePatched,
+                    cfFpDoc,
+                    cfGlobalFp ? getFpWorkerScript() : (cfSiteFp?.workerScript ?? null),
+                    resp.headers.get("content-security-policy"),
+                  )
+                : zonePatched;
               outHeaders.delete("content-length");
               outHeaders.set("content-type", utf8ContentType(respCt));
-              return new Response(zonePatched, { status: resp.status, headers: outHeaders });
+              return new Response(cfFinal, { status: resp.status, headers: outHeaders });
             }
           }
           if (

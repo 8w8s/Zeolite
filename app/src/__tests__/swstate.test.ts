@@ -6,6 +6,7 @@ vi.mock("../transport", () => ({
 }));
 
 import { DEFAULT_PROFILE } from "../fingerprint";
+import { primePhysicalFullVersion, resetPhysicalFullVersion } from "../chentropy";
 import {
   VCTX,
   getEngineDegraded,
@@ -282,5 +283,32 @@ describe("replay cap knob (zl:config replayCapMb, #556)", () => {
     setReplayCapMb(Number.NaN);
     expect(replayCapMbValue()).toBe(before);
     expect(replayBodyCapBytes()).toBe(replayCapMbValue() * 1024 * 1024);
+  });
+});
+
+describe("fingerprint build refresh", () => {
+  it("recompiles fpScript after primePhysicalFullVersion resolves", async () => {
+    resetPhysicalFullVersion();
+    const origNav = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: {
+        userAgent: DEFAULT_PROFILE.userAgent,
+        userAgentData: {
+          getHighEntropyValues: async () => ({ uaFullVersion: "158.0.8127.135", platformVersion: "10.0.0" }),
+        },
+      },
+    });
+    try {
+      setFingerprint(DEFAULT_PROFILE);
+      await primePhysicalFullVersion();
+      expect(getFpScript()).toContain("158.0.8127.135");
+      expect(getFpWorkerScript()).toContain("158.0.8127.135");
+    } finally {
+      setFingerprint(null);
+      resetPhysicalFullVersion();
+      if (origNav) Object.defineProperty(globalThis, "navigator", origNav);
+      else delete (globalThis as Record<string, unknown>).navigator;
+    }
   });
 });
