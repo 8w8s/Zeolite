@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPostMessage, mintChildProxy, patchRawChildPm } from "../bootstrap/postmsg";
+import { applyPostMessage, applySenderShim, mintChildProxy, patchRawChildPm } from "../bootstrap/postmsg";
 
 const ENGINE = "https://engine.example";
 
@@ -40,5 +40,25 @@ describe("postMessage wrappers present as native", () => {
     expect(px).toBeTruthy();
     looksNative(px.postMessage);
     expect(px.postMessage).toBe(px.postMessage);
+    expect(Object.getOwnPropertyDescriptor(px, "postMessage")?.value).toBe(px.postMessage);
+  });
+
+  it("parent proxy getOwnPropertyDescriptor matches the shimmed postMessage", () => {
+    const parent = realm();
+    applyPostMessage(parent);
+    const child = realm();
+    child.parent = parent;
+    applySenderShim(child);
+    const desc = Object.getOwnPropertyDescriptor(child.parent, "postMessage");
+    expect(desc?.value).toBe(child.parent.postMessage);
+    expect(desc?.value).not.toBe(parent.postMessage);
+  });
+
+  it("proxy getOwnPropertyDescriptor respects non-configurable non-writable targets", () => {
+    const c = realm();
+    const fixed = () => {};
+    Object.defineProperty(c, "postMessage", { value: fixed, writable: false, enumerable: true, configurable: false });
+    const px = mintChildProxy(ENGINE, c)!;
+    expect(Object.getOwnPropertyDescriptor(px, "postMessage")?.value).toBe(fixed);
   });
 });

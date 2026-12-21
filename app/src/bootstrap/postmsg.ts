@@ -211,6 +211,14 @@ function proxyOf(
       return d && !d.configurable ? v : (v as (...a: unknown[]) => unknown).bind(t);
     },
 
+    getOwnPropertyDescriptor(t: AnyRecord, p: string | symbol): PropertyDescriptor | undefined {
+      const d = Reflect.getOwnPropertyDescriptor(t, p);
+      if (p === "postMessage" && d && (d.configurable || d.writable)) {
+        return { value: send, writable: d.writable ?? true, enumerable: d.enumerable, configurable: d.configurable };
+      }
+      return d;
+    },
+
     set(t: AnyRecord, p: string | symbol, v: unknown): boolean {
       return Reflect.set(t, p, v, t);
     },
@@ -232,33 +240,40 @@ function rewriteOptions(
 
 const pmPatched = new WeakSet<object>();
 
-export function patchRawChildPm(c: AnyRecord, real: string): void {
-  if (pmPatched.has(c)) return;
-  const native = c.postMessage as ((...a: unknown[]) => void) | undefined;
-  if (typeof native !== "function") return;
-  const wrapped = function (...args: unknown[]): void {
+function ownPm(
+  target: AnyRecord,
+  native: (...a: unknown[]) => void,
+  real: string,
+  readVo: () => unknown,
+): (...args: unknown[]) => void {
+  return function (...args: unknown[]): void {
     const a2 = args[1];
     const a3 = args[2];
-    const vo = gateVO(c);
+    const vo = readVo();
     const ro = rewriteOptions(a2, real, vo);
     if (ro === null) return;
     if (ro) {
-      native.call(c, args[0], ro);
+      native.call(target, args[0], ro);
       return;
     }
     const origin = typeof a2 === "string" ? a2 : typeof a3 === "string" ? a3 : undefined;
     const want = foreignOrigin(origin, real);
-    // a frame with its own virtual origin only accepts that origin
-    if (typeof vo === "string" && vo && want && want !== vo) return;
     if (want) {
+      if (typeof vo === "string" && vo && want !== vo) return;
       const ports = typeof a2 === "string" ? a3 : a2;
-      if (Array.isArray(ports)) native.call(c, args[0], real, ports);
-      else native.call(c, args[0], real);
+      if (Array.isArray(ports)) native.call(target, args[0], real, ports);
+      else native.call(target, args[0], real);
       return;
     }
-    native.apply(c, args);
+    native.apply(target, args);
   };
-  const shim = nativeMethod(wrapped, "postMessage", 1, c);
+}
+
+export function patchRawChildPm(c: AnyRecord, real: string): void {
+  if (pmPatched.has(c)) return;
+  const native = c.postMessage as ((...a: unknown[]) => void) | undefined;
+  if (typeof native !== "function") return;
+  const shim = nativeMethod(ownPm(c, native, real, () => gateVO(c)), "postMessage", 1, c);
   try {
     Object.defineProperty(c, "postMessage", { value: shim, configurable: true });
     pmPatched.add(c);
@@ -423,33 +438,9 @@ export function applyPostMessage(w: AnyRecord, rawIdentity = false): void {
   } catch {
 
   }
-  const wrapped = function (...args: unknown[]): void {
-    const a2 = args[1];
-    const a3 = args[2];
-    const ro = rewriteOptions(a2, real, w.__zlVO);
-    if (ro === null) return;
-    if (ro) {
-      native.call(w, args[0], ro);
-      return;
-    }
-
-    const origin = typeof a2 === "string" ? a2 : typeof a3 === "string" ? a3 : undefined;
-    const want = foreignOrigin(origin, real);
-    if (want) {
-
-      const vo = w.__zlVO;
-      if (typeof vo === "string" && vo && want !== vo) return;
-      const ports = typeof a2 === "string" ? a3 : a2;
-      if (Array.isArray(ports)) native.call(w, args[0], real, ports);
-      else native.call(w, args[0], real);
-      return;
-    }
-
-    native.apply(w, args);
-  };
   try {
     Object.defineProperty(w, "postMessage", {
-      value: nativeMethod(wrapped, "postMessage", 1, w),
+      value: nativeMethod(ownPm(w, native, real, () => w.__zlVO), "postMessage", 1, w),
       configurable: true,
     });
   } catch {
