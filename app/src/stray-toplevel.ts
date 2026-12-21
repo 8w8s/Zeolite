@@ -2,7 +2,7 @@ import { engineOwnedPath, legacyRouteShaped, NAVSET_PATH, queryHandleToken, refe
 import { isProxiedClientId } from "./cpgate";
 import { DIAG } from "./diag";
 import { raceBoot } from "./lifecycle";
-import { navGetSync } from "./navstore";
+import { navHitSync, navRootHitAllowed } from "./navstore";
 import { netLogPush } from "./netlog";
 import { classifyRtype, reqDest } from "./request";
 import { embedderGateActive, embedderRegistered, embedderRestoreDone, ensureSplitConfigSeededDeep, getEmbedderOrigin, realmOriginFor, setEmbedderOrigin, VCTX } from "./swstate";
@@ -132,12 +132,35 @@ export function mayRecaptureStrayTopLevelDeep(e: FetchEvent): boolean {
   return true;
 }
 
+function cleanRootDocument(e: FetchEvent, url: URL): boolean {
+  if (
+    e.request.method !== "GET" ||
+    e.request.mode !== "navigate" ||
+    reqDest(e.request) !== "document" ||
+    url.origin !== self.location.origin
+  ) return false;
+  try {
+    const scopeRoot = new URL(self.registration.scope).pathname;
+    return url.pathname === scopeRoot || url.pathname === "/index.html";
+  } catch {
+    return false;
+  }
+}
+
+function attributedNavRecord(e: FetchEvent, url: URL): boolean {
+  const hit = navHitSync(e.clientId || e.resultingClientId || "", url);
+  if (!hit) return false;
+  if (!cleanRootDocument(e, url)) return true;
+  const replaces = (e as FetchEvent & { replacesClientId?: string }).replacesClientId || "";
+  return navRootHitAllowed(hit, e.clientId || "", e.resultingClientId || "", replaces);
+}
+
 function strayTopLevelAttributed(e: FetchEvent, url: URL): boolean {
   if (embedderGateActive()) return false;
   const cid = e.clientId;
   if (cid && !initiatorIsNestedPane(e) && (contextOf(VCTX, cid)?.currentUrl || isProxiedClientId(cid))) return true;
 
-  if (navGetSync(cid || e.resultingClientId || "", url)) return true;
+  if (attributedNavRecord(e, url)) return true;
 
   if (cid && !initiatorIsNestedPane(e) && e.request.referrer && referrerDest(e.request.referrer, url.pathname + url.search)) return true;
   return false;
@@ -147,7 +170,7 @@ function strayTopLevelAttributed(e: FetchEvent, url: URL): boolean {
 export function mintedTopLevelNav(e: FetchEvent, url: URL): boolean {
   if (e.request.mode !== "navigate" || e.request.destination !== "document") return false;
   if (url.pathname === NAVSET_PATH) return true;
-  return navGetSync(e.clientId || e.resultingClientId || "", url) !== null;
+  return attributedNavRecord(e, url);
 }
 
 export function shouldRecaptureStrayTopLevel(e: FetchEvent): boolean {
