@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { b64uDecode, b64uDecodeText, b64uEncode, buildNavHandleUrl, buildNavSetUrl, decodeClientUrl, decodeCommittedHandle, decodeExpiredNavHandle, decodeLegacyRoute, decodeNavHandle, decodeNavHandlePath, decodeNavHandleRoot, decodePath, decodeQueryHandle, handleRouteShaped, encodeDest, encodeDestLegacy, encodeNavHandle, isEngineAsset, isEnginePath, isOpaqueUrl, isWorkerDestination, legacyRouteShaped, looksKeyedToken, NAVSET_PATH, NAVH, NAVH_TTL_MS, NAVQ_PARAM, passChallengeRedirFixed, queryHandlePathShaped, queryHandleToken, rawQueryParam, recoverJoinedPath, recoverPath, referrerDest, setRouteKeys, setScheme, unwrapDest, currentPrefix, restoreLeadingSlashes } from "./codec";
-import { navGet, navGetPath, navGetSync, navPut, type NavRec } from "./navstore";
+import { navGet, navGetPath, navHit, navHitSync, navPut, navRootHitAllowed, type NavRec } from "./navstore";
 import { isProxiedClientId, markProxiedClient, senderIsHostPage } from "./cpgate";
 
 import { decodeBody, mapLocationHeader, mapRefreshHeader, stripHostile, utf8ContentType } from "./headers";
@@ -2542,6 +2542,20 @@ function fetchEngineAsset(req: Request, pathname: string): Promise<Response> {
 
 export function handleFetch(e: FetchEvent): void {
   const url = new URL(e.request.url);
+  const navCid = e.clientId || e.resultingClientId || "";
+  const navResultingCid = e.resultingClientId || "";
+  const navReplacesCid = (e as FetchEvent & { replacesClientId?: string }).replacesClientId || "";
+  let rootDocument = false;
+  try {
+    const scopeRoot = new URL(self.registration.scope).pathname;
+    rootDocument =
+      url.origin === self.location.origin &&
+      e.request.method === "GET" &&
+      e.request.mode === "navigate" &&
+      reqDest(e.request) === "document" &&
+      (url.pathname === scopeRoot || url.pathname === "/index.html");
+  } catch {
+  }
 
   /* #868 follow-up: the sentinel frame reaches the engine through more than
      one route (the decoded path, the navh handle form and the prel form's
@@ -2570,7 +2584,8 @@ export function handleFetch(e: FetchEvent): void {
     armVctxPending(e.resultingClientId || e.clientId);
   }
 
-  let stTok = navGetSync(e.clientId || e.resultingClientId || "", url)?.token ?? null;
+  const syncNavHit = navHitSync(navCid, url);
+  let stTok = syncNavHit && (!rootDocument || syncNavHit.own) ? syncNavHit.rec.token : null;
   let cookieClientId = inheritJarClient(
     e.clientId || undefined,
     e.resultingClientId || undefined,
@@ -2839,7 +2854,29 @@ export function handleFetch(e: FetchEvent): void {
       let routeCarriesQuery = false;
 
       if (stTok === null) {
-        stTok = (await navGet(e.clientId || e.resultingClientId || "", url))?.token ?? null;
+        if (rootDocument) {
+          const hit = await navHit(navCid, url);
+          if (hit && navRootHitAllowed(hit, navCid, navResultingCid, navReplacesCid)) {
+            if (hit.own) {
+              stTok = hit.rec.token;
+            } else {
+              const rootId = hit.rec.root;
+              if (rootId) {
+                try {
+                  const rootClient = await raceBoot(
+                    self.clients.get(rootId),
+                    "navigation root client lookup",
+                    PRE_DEADLINE_BOUND_MS,
+                  );
+                  if (rootClient && rootClient.id !== navResultingCid) stTok = hit.rec.token;
+                } catch {
+                }
+              }
+            }
+          }
+        } else {
+          stTok = (await navGet(navCid, url))?.token ?? null;
+        }
       }
       if (stTok !== null && decodeNavHandle(stTok) === null) {
         const exp = decodeExpiredNavHandle(stTok);

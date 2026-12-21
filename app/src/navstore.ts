@@ -12,6 +12,11 @@ interface GlobalRec {
   ambiguous: boolean;
 }
 
+export interface NavHit {
+  rec: NavRec;
+  own: boolean;
+}
+
 const PRUNE_AFTER_MS = 7 * 24 * 3600 * 1000;
 
 const mem = new Map<string, NavRec | GlobalRec>();
@@ -55,10 +60,70 @@ function readRec(v: NavRec | GlobalRec | undefined): NavRec | null {
   return v;
 }
 
+function readHit(v: NavRec | GlobalRec | undefined, own: boolean): NavHit | null {
+  const rec = readRec(v);
+  return rec ? { rec, own } : null;
+}
+
+async function readStored(d: IDBDatabase, k: string): Promise<NavRec | GlobalRec | undefined> {
+  return new Promise((resolve, reject) => {
+    const tx = d.transaction("k", "readonly");
+    const rq = tx.objectStore("k").get(k);
+    rq.onsuccess = () => resolve(rq.result as NavRec | GlobalRec | undefined);
+    rq.onerror = () => reject(rq.error ?? new Error("zl-nav get failed"));
+  });
+}
+
+export function navHitSync(clientId: string, u: URL): NavHit | null {
+  const own = readHit(mem.get(ckey(clientId, u)), true);
+  if (own) return own;
+  return readHit(mem.get(pkey(u)), false);
+}
+
 export function navGetSync(clientId: string, u: URL): NavRec | null {
-  const hit = readRec(mem.get(ckey(clientId, u)));
-  if (hit) return hit;
-  return readRec(mem.get(pkey(u)));
+  return navHitSync(clientId, u)?.rec ?? null;
+}
+
+/* Root recovery must find the client's own persisted record before it
+   considers a shared record already cached in memory. */
+export async function navHit(clientId: string, u: URL): Promise<NavHit | null> {
+  const ck = ckey(clientId, u);
+  const pk = pkey(u);
+  const ownMem = readHit(mem.get(ck), true);
+  if (ownMem) return ownMem;
+  if (typeof indexedDB !== "undefined") {
+    try {
+      const d = await db();
+      const v = await readStored(d, ck);
+      if (v) mem.set(ck, v);
+      const own = readHit(v, true);
+      if (own) return own;
+    } catch {
+      return null;
+    }
+  }
+  const globalMem = readHit(mem.get(pk), false);
+  if (globalMem) return globalMem;
+  if (typeof indexedDB === "undefined") return null;
+  try {
+    const d = await db();
+    const v = await readStored(d, pk);
+    if (v) mem.set(pk, v);
+    return readHit(v, false);
+  } catch {
+    return null;
+  }
+}
+
+export function navRootHitAllowed(
+  hit: NavHit,
+  clientId: string,
+  resultingClientId: string,
+  replacesClientId: string,
+): boolean {
+  if (hit.own) return true;
+  const root = hit.rec.root;
+  return !!root && root !== clientId && root !== resultingClientId && root !== replacesClientId;
 }
 
 export async function navGet(clientId: string, u: URL): Promise<NavRec | null> {
@@ -69,12 +134,7 @@ export async function navGet(clientId: string, u: URL): Promise<NavRec | null> {
   try {
     const d = await db();
     for (const k of ks) {
-      const v = await new Promise<NavRec | GlobalRec | undefined>((resolve, reject) => {
-        const tx = d.transaction("k", "readonly");
-        const rq = tx.objectStore("k").get(k);
-        rq.onsuccess = () => resolve(rq.result as NavRec | GlobalRec | undefined);
-        rq.onerror = () => reject(rq.error ?? new Error("zl-nav get failed"));
-      });
+      const v = await readStored(d, k);
       if (v) mem.set(k, v);
       const rec = readRec(v);
       if (rec) return rec;
