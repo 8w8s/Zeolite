@@ -83,7 +83,8 @@ export function clientHintsForUa(userAgent: string, fullVersionHint?: string | n
     { brand: greasedBrand(major), version: GREASE_VERSIONS[major % GREASE_VERSIONS.length] },
     { brand: "Chromium", version: String(major) },
   ];
-  if (/Chrome\/\d+/.test(userAgent)) entries.push({ brand: "Google Chrome", version: String(major) });
+  if (/Edg\/\d+/.test(userAgent)) entries.push({ brand: "Microsoft Edge", version: String(major) });
+  else if (/Chrome\/\d+/.test(userAgent)) entries.push({ brand: "Google Chrome", version: String(major) });
   const brands = shuffledBrands(entries, major);
   const platform = chPlatform(userAgent);
   const data: UaIdentity = { brands, mobile: /Android.+Mobile|iPhone/.test(userAgent), platform };
@@ -98,7 +99,7 @@ export function clientHintsForUa(userAgent: string, fullVersionHint?: string | n
         : undefined);
   if (full) {
     data.uaFullVersion = full;
-    data.fullVersionList = brands.map((b) => ({ brand: b.brand, version: b.brand === "Chromium" || b.brand === "Google Chrome" ? full : b.version + ".0.0.0" }));
+    data.fullVersionList = brands.map((b) => ({ brand: b.brand, version: b.brand === "Chromium" || b.brand === "Google Chrome" || b.brand === "Microsoft Edge" ? full : b.version + ".0.0.0" }));
   }
 
   if (/aarch64|arm64/i.test(userAgent)) { data.architecture = "arm"; data.bitness = "64"; }

@@ -47,7 +47,7 @@ export interface FingerprintProfile {
 export const DEFAULT_PROFILE: FingerprintProfile = {
   matchUserAgent: true,
   userAgent:
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
   platform: "Win32",
   languages: ["en-US", "en"],
   utcOffsetMin: 0,
@@ -57,7 +57,7 @@ export const DEFAULT_PROFILE: FingerprintProfile = {
   screen: { width: 1920, height: 1080, availWidth: 1920, availHeight: 1040, colorDepth: 24, pixelDepth: 24 },
   webglVendor: "Google Inc. (NVIDIA)",
   webglRenderer:
-    "ANGLE (NVIDIA, NVIDIA GeForce GTX 1650 (0x00001f83) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)",
   audioNoise: false,
   canvasSeed: "zeolite-telluride",
   engines: ["libcurl", "epoxy"],
