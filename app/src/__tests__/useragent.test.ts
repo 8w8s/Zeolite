@@ -198,6 +198,6 @@ describe("client-hints completion (#540)", () => {
 
 it("preserves string arrays like formFactors in getHighEntropyValues", async () => {
   const { nav } = realm(false);
-  const hi = await nav.userAgentData.getHighEntropyValues(["formFactors"]);
+  const hi = (await nav.userAgentData.getHighEntropyValues(["formFactors"])) as Record<string, unknown>;
   expect(hi.formFactors).toEqual(["Desktop"]);
 });
