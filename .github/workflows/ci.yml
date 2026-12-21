@@ -137,7 +137,7 @@ jobs:
           ls -la app/public/libcurl
       - name: Splice libcurl fork bundle
         run: |
-          curl -fsSL "https://raw.githubusercontent.com/lobsterbs/Zeolite/d2685cc6fb74118f551d689f2b06f42b4f5b1666/vendor/libcurljs/dist/libcurl_full.mjs" -o .vendor/libcurl_full.mjs
+          curl -fsSL "https://raw.githubusercontent.com/8w8s/Zeolite/d2685cc6fb74118f551d689f2b06f42b4f5b1666/vendor/libcurljs/dist/libcurl_full.mjs" -o .vendor/libcurl_full.mjs
           node app/scripts/splice-libcurl-fork.mjs app/public/libcurl/index.mjs .vendor/libcurl_full.mjs app/public/libcurl/index.mjs
           grep -q "_http_set_upload_stream" app/public/libcurl/index.mjs
           grep -q "_http_pause" app/public/libcurl/index.mjs
@@ -148,8 +148,8 @@ jobs:
         run: |
           {
             mkdir -p app/public/epoxy &&
-            curl -fsSL "https://github.com/lobsterbs/epoxy-tls/releases/download/zeolite/epoxy.js" -o app/public/epoxy/epoxy.js &&
-            curl -fsSL "https://github.com/lobsterbs/epoxy-tls/releases/download/zeolite/epoxy.wasm" -o app/public/epoxy/epoxy.wasm &&
+            curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.js" -o app/public/epoxy/epoxy.js &&
+            curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.wasm" -o app/public/epoxy/epoxy.wasm &&
             echo "$EPOXY_JS_SHA256  app/public/epoxy/epoxy.js" | sha256sum -c - &&
             echo "$EPOXY_WASM_SHA256  app/public/epoxy/epoxy.wasm" | sha256sum -c -
           } 2>&1 | tee epoxy.out
@@ -291,7 +291,7 @@ jobs:
           PINLINE="pin: sw.js ${SWB} B sha16 ${SW16}, bootstrap.js ${BOOTB} B sha16 ${BOOT16}"
           echo "$PINLINE"
           git commit -q -m "engine bundle: build ${GITHUB_RUN_ID}" -m "$PINLINE"
-          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/lobsterbs/Zeolite.git" HEAD:dist
+          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/8w8s/Zeolite.git" HEAD:dist
 
   compat:
     if: github.event_name != 'pull_request'
@@ -383,13 +383,13 @@ jobs:
           mkdir -p app/public/libcurl
           cp -r .vendor/node_modules/@mercuryworkshop/libcurl-transport/dist/. app/public/libcurl/
           mkdir -p app/public/epoxy
-          curl -fsSL "https://github.com/lobsterbs/epoxy-tls/releases/download/zeolite/epoxy.js" -o app/public/epoxy/epoxy.js
-          curl -fsSL "https://github.com/lobsterbs/epoxy-tls/releases/download/zeolite/epoxy.wasm" -o app/public/epoxy/epoxy.wasm
+          curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.js" -o app/public/epoxy/epoxy.js
+          curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.wasm" -o app/public/epoxy/epoxy.wasm
           echo "633a94d51f22b6818fff80d5e5b07dd0abe43025d6bd5ef7e49f8603bc3040f2  app/public/epoxy/epoxy.js" | sha256sum -c -
           echo "6938320f271dd266e36a49dba5d43fba82e5797bae5a1589ecc4ba39b1f85ec6  app/public/epoxy/epoxy.wasm" | sha256sum -c -
       - name: Splice libcurl fork bundle
         run: |
-          curl -fsSL "https://raw.githubusercontent.com/lobsterbs/Zeolite/d2685cc6fb74118f551d689f2b06f42b4f5b1666/vendor/libcurljs/dist/libcurl_full.mjs" -o .vendor/libcurl_full.mjs
+          curl -fsSL "https://raw.githubusercontent.com/8w8s/Zeolite/d2685cc6fb74118f551d689f2b06f42b4f5b1666/vendor/libcurljs/dist/libcurl_full.mjs" -o .vendor/libcurl_full.mjs
           node app/scripts/splice-libcurl-fork.mjs app/public/libcurl/index.mjs .vendor/libcurl_full.mjs app/public/libcurl/index.mjs
           grep -q "_http_set_upload_stream" app/public/libcurl/index.mjs
           grep -q "_http_pause" app/public/libcurl/index.mjs
@@ -595,13 +595,13 @@ jobs:
           mkdir -p app/public/libcurl
           cp -r .vendor/node_modules/@mercuryworkshop/libcurl-transport/dist/. app/public/libcurl/
           mkdir -p app/public/epoxy
-          curl -fsSL "https://github.com/lobsterbs/epoxy-tls/releases/download/zeolite/epoxy.js" -o app/public/epoxy/epoxy.js
-          curl -fsSL "https://github.com/lobsterbs/epoxy-tls/releases/download/zeolite/epoxy.wasm" -o app/public/epoxy/epoxy.wasm
+          curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.js" -o app/public/epoxy/epoxy.js
+          curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.wasm" -o app/public/epoxy/epoxy.wasm
           echo "633a94d51f22b6818fff80d5e5b07dd0abe43025d6bd5ef7e49f8603bc3040f2  app/public/epoxy/epoxy.js" | sha256sum -c -
           echo "6938320f271dd266e36a49dba5d43fba82e5797bae5a1589ecc4ba39b1f85ec6  app/public/epoxy/epoxy.wasm" | sha256sum -c -
       - name: Splice libcurl fork bundle
         run: |
-          curl -fsSL "https://raw.githubusercontent.com/lobsterbs/Zeolite/d2685cc6fb74118f551d689f2b06f42b4f5b1666/vendor/libcurljs/dist/libcurl_full.mjs" -o .vendor/libcurl_full.mjs
+          curl -fsSL "https://raw.githubusercontent.com/8w8s/Zeolite/d2685cc6fb74118f551d689f2b06f42b4f5b1666/vendor/libcurljs/dist/libcurl_full.mjs" -o .vendor/libcurl_full.mjs
           node app/scripts/splice-libcurl-fork.mjs app/public/libcurl/index.mjs .vendor/libcurl_full.mjs app/public/libcurl/index.mjs
           grep -q "_http_set_upload_stream" app/public/libcurl/index.mjs
           grep -q "_http_pause" app/public/libcurl/index.mjs
