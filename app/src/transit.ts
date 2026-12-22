@@ -53,15 +53,15 @@ export const DOC_DESTS: ReadonlySet<string> = new Set([
 ]);
 
 export function docKind(contentType: string): "html" | "css" | "none" {
-  const ct = contentType.toLowerCase();
-  if (ct.includes("text/html") || ct.includes("application/xhtml+xml")) return "html";
-  if (ct.includes("text/css")) return "css";
+  const essence = contentType.split(";")[0].trim().toLowerCase();
+  if (essence === "text/html" || essence === "application/xhtml+xml") return "html";
+  if (essence === "text/css") return "css";
   return "none";
 }
 
 export function jsBody(contentType: string): boolean {
-  const ct = contentType.toLowerCase();
-  return ct.includes("javascript") || ct.includes("ecmascript");
+  const essence = contentType.split(";")[0].trim().toLowerCase();
+  return essence.includes("javascript") || essence.includes("ecmascript");
 }
 
 export function scriptBody(contentType: string, dest: string): boolean {
@@ -86,7 +86,7 @@ export function rewriteRequiredDest(dest: string): boolean {
 export function sniffsAsHtml(head: Uint8Array): boolean {
   let s = "";
   for (let i = 0; i < head.length && i < 512; i++) s += String.fromCharCode(head[i]);
-  return /<!doctype\s+html|<!--|<\/?(?:html|head|body|script|iframe|table|h[1-6]|title|meta)\b/i.test(s);
+  return /<!doctype\s+html|<\/?(?:html|head|body|script|iframe|table|h[1-6]|title|meta)\b/i.test(s);
 }
 
 export function isCdnCgiUrl(target: string): boolean {

@@ -94,8 +94,10 @@ export function offsetZoneString(min: number): string {
 export function etcNameOffsetMin(name: string): number | null {
   if (/^Etc\/GMT$/i.test(name)) return 0;
   const m = /^Etc\/GMT([+-])([0-9]{1,2})$/i.exec(name);
-  if (!m || Number(m[2]) > 14) return null;
-  return m[1] === "-" ? Number(m[2]) * 60 : -Number(m[2]) * 60;
+  if (!m) return null;
+  const n = Number(m[2]);
+  if (m[1] === "+" ? n > 12 : n > 14) return null;
+  return m[1] === "-" ? n * 60 : -n * 60;
 }
 
 export interface TimezoneIdentity {
