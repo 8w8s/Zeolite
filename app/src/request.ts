@@ -3698,10 +3698,21 @@ export function handleFetch(e: FetchEvent): void {
 
                 recordRealmOrigin(e.resultingClientId || e.clientId || "", realmDest);
               } else {
+                const directHome = contextOf(VCTX, e.clientId)?.currentUrl;
+                let nestedHome: string | undefined;
+                if (!directHome && !getTopSite() && e.clientId) {
+                  try {
+                    const c = await self.clients.get(e.clientId);
+                    if (c && c.type === "window" && (c as WindowClient).frameType === "nested") {
+                      nestedHome = unambiguousWindowContext(VCTX, true)?.currentUrl;
+                    }
+                  } catch {
+                  }
+                }
                 const homeDest = homeAnchorDest(
                   url.pathname,
                   url.search,
-                  [contextOf(VCTX, e.clientId)?.currentUrl, getTopSite()],
+                  [directHome, getTopSite(), nestedHome],
                   self.location.origin,
                 );
                 if (homeDest) {
