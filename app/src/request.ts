@@ -6529,6 +6529,7 @@ export function handleFetch(e: FetchEvent): void {
               { status: 502, headers: { "content-type": "text/html; charset=utf-8" } },
             );
           }
+          if (isCdnCgiUrl(target)) return Response.error();
           return new Response(`zeolite: upstream fetch failed: ${String(err)}`, {
             status: 502,
             headers: { "content-type": "text/plain" },

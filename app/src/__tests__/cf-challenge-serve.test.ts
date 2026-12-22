@@ -22,6 +22,7 @@ vi.mock("../transport", () => ({
       transportMock.calls++;
       transportMock.urls.push(url);
       const queued = transportMock.queue.shift();
+      if (queued instanceof Error) throw queued;
       if (queued) return queued;
       return new Response("mock", { headers: { "content-type": "text/plain" } });
     },
@@ -662,5 +663,30 @@ describe("CDN_CGI_NATIVE Referer and challenge WS/referrer masking", () => {
     expect(out).toContain("Document.prototype,'referrer'");
     expect(out).toContain("https://www.rokori.com/");
     expect(out).toContain("function toString() { [native code] }");
+  });
+
+  it("returns Response.error() instead of synthetic 502 on failed non-navigation /cdn-cgi/ subresource fetches", async () => {
+    initTransform(transformDeps());
+    const target = "https://brunhild.challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/i/abc/def";
+    const reqUrl = ORIGIN + encodeDestLegacy(target);
+    const prevSelf = (globalThis as Record<string, unknown>).self;
+    (globalThis as Record<string, unknown>).self = { location: new URL(ORIGIN + "/") };
+    try {
+      let captured!: Promise<Response>;
+      const req = new Request(reqUrl, { method: "GET" });
+      transportMock.queue.push(new Error("tls handshake eof") as unknown as Response);
+      handleFetch({
+        request: req,
+        clientId: "c1",
+        resultingClientId: "",
+        waitUntil: () => {},
+        respondWith: (p: Promise<Response>) => { captured = p; },
+      } as unknown as FetchEvent);
+      const res = await captured;
+      expect(res.type).toBe("error");
+    } finally {
+      if (prevSelf === undefined) delete (globalThis as Record<string, unknown>).self;
+      else (globalThis as Record<string, unknown>).self = prevSelf;
+    }
   });
 });
