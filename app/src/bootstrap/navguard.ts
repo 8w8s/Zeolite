@@ -610,8 +610,37 @@ export function applyNavGuard(
             if (f) {
               const id = "__zl_css_" + (++cssSeq);
               try {
+                const inlineCssAssets = async (css: string): Promise<string> => {
+                  const re = /url\(\s*(['"]?)([^)'"\s]+)\1\s*\)/gi;
+                  const urls = new Set<string>();
+                  let match: RegExpExecArray | null;
+                  while ((match = re.exec(css)) !== null) {
+                    if (isEngineRoute(match[2])) urls.add(match[2]);
+                  }
+                  if (urls.size === 0) return css;
+                  const map = new Map<string, string>();
+                  await Promise.all(
+                    [...urls].map(async (u) => {
+                      try {
+                        const res = await f(u, { credentials: "include" });
+                        if (!res || !res.ok || typeof res.arrayBuffer !== "function") return;
+                        const buf = new Uint8Array(await res.arrayBuffer());
+                        let bin = "";
+                        for (let i = 0; i < buf.length; i += 0x8000) {
+                          bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+                        }
+                        const ct = (res.headers && res.headers.get("content-type")) || "application/octet-stream";
+                        map.set(u, "data:" + ct.split(";")[0].trim() + ";base64," + btoa(bin));
+                      } catch {
+                      }
+                    }),
+                  );
+                  if (map.size === 0) return css;
+                  return css.replace(re, (full, _q, u) => (map.has(u) ? 'url("' + map.get(u) + '")' : full));
+                };
                 Promise.resolve(f(href, { credentials: "include" }))
                   .then((r) => (r && r.ok ? r.text() : ""))
+                  .then((css) => (css ? inlineCssAssets(css) : ""))
                   .then((css) => {
                     if (!css) return;
                     const wd = w.document as AnyRecord | undefined;
