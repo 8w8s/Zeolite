@@ -2713,6 +2713,14 @@ export function handleFetch(e: FetchEvent): void {
                   base = new URL(bu.pathname + bu.search + bu.hash, vurl).href;
                 }
               }
+            } else {
+              const vurl = contextOf(VCTX, e.clientId)?.currentUrl;
+              if (vurl) {
+                const vu = new URL(vurl);
+                if (vu.origin !== self.location.origin && vu.origin !== bu.origin) {
+                  base = new URL(bu.pathname + bu.search + bu.hash, vurl).href;
+                }
+              }
             }
           } catch {  }
           return new Response(
