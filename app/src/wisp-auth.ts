@@ -94,6 +94,7 @@ export function configureWispAuth(
 
 export function clearWispAuth(): void {
   cred = null;
+  lastOutcome = null;
 }
 
 export function configureTransportNegotiation(profile: "wisp" | "menura"): void {

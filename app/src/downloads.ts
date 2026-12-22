@@ -19,29 +19,41 @@ export interface DownloadEntry {
   error?: string;
 }
 
+function cleanFilename(raw: string): string {
+  const base = raw.split(/[\\/]/).pop() ?? "";
+  return base.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 255);
+}
+
 export function downloadFilename(source: string, headers: Headers, hint?: string): string {
   const cd = headers.get("content-disposition") ?? "";
 
   const ext = cd.match(/filename\*\s*=\s*(?:"([^"]*)"|([^;\s]+))/i);
   if (ext) {
-    const parts = (ext[1] ?? ext[2] ?? "").split("'");
-    const val = parts.length === 3 ? parts[2] : "";
+    const raw = ext[1] ?? ext[2] ?? "";
+    const i1 = raw.indexOf("'");
+    const i2 = i1 >= 0 ? raw.indexOf("'", i1 + 1) : -1;
+    const val = i2 >= 0 ? raw.slice(i2 + 1) : "";
     if (val) {
       try {
-        const dec = decodeURIComponent(val).trim();
-        if (dec) return dec;
+        const clean = cleanFilename(decodeURIComponent(val));
+        if (clean) return clean;
       } catch {
       }
     }
   }
   const quoted = cd.match(/filename\s*=\s*"([^"]*)"/i);
-  if (quoted && quoted[1].trim()) return quoted[1].trim();
+  if (quoted) {
+    const clean = cleanFilename(quoted[1]);
+    if (clean) return clean;
+  }
   const token = cd.match(/filename\s*=\s*([^;"\s]+)/i);
-  if (token && token[1].trim()) return token[1].trim();
+  if (token) {
+    const clean = cleanFilename(token[1]);
+    if (clean) return clean;
+  }
 
   if (hint !== undefined) {
-    const base = hint.split(/[\\/]/).pop() ?? "";
-    const clean = base.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 255);
+    const clean = cleanFilename(hint);
     if (clean) return clean;
   }
   try {
