@@ -26,7 +26,8 @@ pub fn is_url_attr(tag: &str, attr: &str) -> bool {
         "manifest" => matches!(tag, "html"),
         "data" => matches!(tag, "object"),
         "code" | "codebase" => matches!(tag, "applet"),
-        "srcset" | "imagesrcset" => matches!(tag, "img" | "source"),
+        "srcset" => matches!(tag, "img" | "source"),
+        "imagesrcset" => matches!(tag, "link"),
         _ => false,
     }
 }
@@ -47,47 +48,80 @@ pub fn is_svg_paint_attr(_tag: &str, attr: &str) -> bool {
 }
 
 pub fn is_challenge_script_src(url: &str) -> bool {
-    let host = url
+    let trimmed = url.trim();
+    let after_scheme = trimmed
         .split_once("://")
         .map(|(_, rest)| rest)
-        .unwrap_or(url)
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or("");
+        .or_else(|| trimmed.strip_prefix("//"))
+        .unwrap_or(trimmed);
+    let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
+    let host = authority
+        .split_once(':')
+        .map(|(h, _)| h)
+        .unwrap_or(authority);
     host.eq_ignore_ascii_case("challenges.cloudflare.com")
 }
 
 pub fn rewrite_svg_paint(value: &str, enc: &dyn Fn(&str) -> String) -> String {
-    let t = value.trim();
-    let Some(rest) = t.strip_prefix("url(") else {
-        return value.to_string();
-    };
+    let mut out = String::with_capacity(value.len());
+    let mut pos = 0;
+    let mut changed = false;
 
-    // ')' unescaped, so the first ')' closes the token.
-    let (body, tail) = match rest.chars().next() {
-        Some(q @ ('\'' | '"')) => {
-            let after_first_q = q.len_utf8();
-            let Some(qpos) = rest[after_first_q..].find(q) else {
-                return value.to_string();
-            };
-            let after_q = after_first_q + qpos + q.len_utf8();
-            let Some(tail) = rest[after_q..].strip_prefix(')') else {
-                return value.to_string();
-            };
-            (&rest[..after_q], tail)
+    while pos < value.len() {
+        let rem = &value[pos..];
+        let Some(rel) = rem
+            .as_bytes()
+            .windows(4)
+            .position(|w| w.eq_ignore_ascii_case(b"url("))
+        else {
+            out.push_str(rem);
+            break;
+        };
+        let start = pos + rel;
+        out.push_str(&value[pos..start]);
+        let after_open = start + 4;
+        let inner = value[after_open..].trim_start();
+        let ws_len = value[after_open..].len() - inner.len();
+        let inner_start = after_open + ws_len;
+
+        let parsed = match inner.chars().next() {
+            Some(q @ ('\'' | '"')) => {
+                let qlen = q.len_utf8();
+                inner[qlen..].find(q).and_then(|qpos| {
+                    let url_str = &inner[qlen..qlen + qpos];
+                    let after_q = inner_start + qlen + qpos + qlen;
+                    let after_ws = value[after_q..].trim_start();
+                    after_ws.strip_prefix(')').map(|_| {
+                        let end = value.len() - after_ws.len() + 1;
+                        (url_str.trim(), end)
+                    })
+                })
+            }
+            _ => value[inner_start..]
+                .find(')')
+                .map(|cpos| (value[inner_start..inner_start + cpos].trim(), inner_start + cpos + 1)),
+        };
+
+        let Some((url, end)) = parsed else {
+            out.push_str(&value[start..]);
+            break;
+        };
+        if url.is_empty() || url.starts_with('#') {
+            out.push_str(&value[start..end]);
+        } else {
+            out.push_str("url('");
+            out.push_str(&enc(url));
+            out.push_str("')");
+            changed = true;
         }
-        _ => {
-            let Some(cpos) = rest.find(')') else {
-                return value.to_string();
-            };
-            (&rest[..cpos], &rest[cpos + 1..])
-        }
-    };
-    let url = body.trim().trim_matches(|c| c == '\'' || c == '"');
-    if url.is_empty() || url.starts_with('#') {
-        return value.to_string();
+        pos = end;
     }
-    format!("url('{}'){}", enc(url), tail)
+
+    if changed {
+        out
+    } else {
+        value.to_string()
+    }
 }
 
 pub fn rewrite_srcset(srcset: &str, enc: &dyn Fn(&str) -> String) -> String {

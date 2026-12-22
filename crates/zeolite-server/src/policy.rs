@@ -29,10 +29,18 @@ impl Default for DestinationPolicy {
 
 impl DestinationPolicy {
     pub fn check_hostname(&self, hostname: &str) -> Verdict {
+        let h = hostname.trim_end_matches('.').to_ascii_lowercase();
+        let ip_candidate = h
+            .strip_prefix('[')
+            .and_then(|s| s.strip_suffix(']'))
+            .unwrap_or(h.as_str());
+        // Literal-IP destination (including bracketed IPv6): always apply IP policy.
+        if let Ok(ip) = ip_candidate.parse::<IpAddr>() {
+            return self.check_ip(&ip);
+        }
         if !self.block_local_names {
             return Verdict::Allow;
         }
-        let h = hostname.trim_end_matches('.').to_ascii_lowercase();
         let local = matches!(
             h.as_str(),
             "localhost"
@@ -49,10 +57,6 @@ impl DestinationPolicy {
             || h.ends_with(".home.arpa")
         {
             return Verdict::Block;
-        }
-        // Literal-IP destination: apply the IP policy directly.
-        if let Ok(ip) = h.parse::<IpAddr>() {
-            return self.check_ip(&ip);
         }
         Verdict::Allow
     }

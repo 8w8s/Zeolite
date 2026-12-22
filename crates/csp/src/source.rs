@@ -31,8 +31,9 @@ struct HostSourceParts<'a> {
 }
 
 pub fn parse_token(tok: &str) -> TokenVerdict {
+    let lower = tok.to_ascii_lowercase();
     if matches!(
-        tok,
+        lower.as_str(),
         "'none'"
             | "'unsafe-inline'"
             | "'unsafe-eval'"
@@ -42,10 +43,10 @@ pub fn parse_token(tok: &str) -> TokenVerdict {
     ) {
         return TokenVerdict::Ignore;
     }
-    if tok == "'self'" {
+    if lower == "'self'" {
         return TokenVerdict::Parsed(SourceExpression::SelfKeyword);
     }
-    if tok == "'strict-dynamic'" || tok == "'allow'" || tok.starts_with("'nonce-") {
+    if lower == "'strict-dynamic'" || lower == "'allow'" || lower.starts_with("'nonce-") {
         return TokenVerdict::Unverifiable;
     }
     if tok == "*" {

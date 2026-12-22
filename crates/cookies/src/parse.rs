@@ -119,16 +119,17 @@ pub fn parse_set_cookie(header: &str) -> Result<SetCookie, ParseReject> {
             }
             "secure" => out.secure = true,
             "httponly" => out.http_only = true,
-            "samesite" => {
-                let sv = val.to_lowercase();
-                out.same_site = match sv.as_str() {
-                    "strict" => Some(SameSite::Strict),
-                    "lax" => Some(SameSite::Lax),
-                    "none" => Some(SameSite::None),
-                    _ => None,
-                };
+            "samesite" => match val.to_ascii_lowercase().as_str() {
+                "strict" => out.same_site = Some(SameSite::Strict),
+                "lax" => out.same_site = Some(SameSite::Lax),
+                "none" => out.same_site = Some(SameSite::None),
+                _ => {}
+            },
+            "max-age" => {
+                if let Some(ma) = parse_max_age(val) {
+                    out.max_age = Some(ma);
+                }
             }
-            "max-age" => out.max_age = parse_max_age(val),
             "expires" => {
                 if let Some(t) = parse_cookie_date(val) {
                     out.expires = Some(t);
