@@ -592,22 +592,48 @@ export function applyNavGuard(
           };
           const isEngineRoute = (u: string): boolean =>
             u.startsWith("/zl/") || (!!engineOrigin && u.startsWith(engineOrigin + "/zl/"));
-          const rwLink = (m: string, attrs: string): string => {
+          let cssSeq = 0;
+          const pickFetch = (): ((input: string, init?: RequestInit) => Promise<Response>) | null =>
+            typeof fetch === "function"
+              ? fetch
+              : typeof w.fetch === "function"
+                ? (w.fetch as (input: string, init?: RequestInit) => Promise<Response>)
+                : null;
+          const rwLink = (m: string, attrs: string, docRef: AnyRecord | null): string => {
             const relM = /\brel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i.exec(attrs);
             const rel = relM ? String(relM[1] ?? relM[2] ?? relM[3] ?? "") : "";
             if (!/\bstylesheet\b/i.test(rel)) return m;
             const hrefM = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i.exec(attrs);
             const href = hrefM ? String(hrefM[1] ?? hrefM[2] ?? hrefM[3] ?? "").replace(/&amp;/g, "&") : "";
             if (!href || !isEngineRoute(href)) return m;
+            const f = pickFetch();
+            if (f) {
+              const id = "__zl_css_" + (++cssSeq);
+              try {
+                Promise.resolve(f(href, { credentials: "include" }))
+                  .then((r) => (r && r.ok ? r.text() : ""))
+                  .then((css) => {
+                    if (!css) return;
+                    const wd = w.document as AnyRecord | undefined;
+                    const el =
+                      (docRef && typeof docRef.getElementById === "function" ? (docRef.getElementById as (s: string) => AnyRecord | null)(id) : null) ||
+                      (wd && typeof wd.getElementById === "function" ? (wd.getElementById as (s: string) => AnyRecord | null)(id) : null);
+                    if (el) el.textContent = css;
+                  })
+                  .catch(() => {});
+                return '<style id="' + id + '"></style>';
+              } catch {
+              }
+            }
             const got = rwSync("GET", href, null);
             if (!got || got.status !== 200) return m;
             return "<style>" + got.text.replace(/<\/style/gi, "<\\/style") + "</style>";
           };
-          const rwChunk = (chunk: string): string => {
+          const rwChunk = (chunk: string, docRef: AnyRecord | null): string => {
             try {
               let out = chunk.replace(RW_SCRIPT_RE, (m, attrs, body) => rwScript(m, String(attrs), String(body)));
               if (/<link\b/i.test(out)) {
-                out = out.replace(/<link\b([^>]*)>/gi, (m, attrs) => rwLink(m, String(attrs)));
+                out = out.replace(/<link\b([^>]*)>/gi, (m, attrs) => rwLink(m, String(attrs), docRef));
               }
               return out;
             } catch {
@@ -620,7 +646,7 @@ export function applyNavGuard(
               RW_PRELUDE_DONE.add(w);
               pre = RW_PRELUDE;
             }
-            const body = rwChunk(args.join(""));
+            const body = rwChunk(args.join(""), this && typeof this === "object" ? (this as AnyRecord) : null);
             if (!pre) return orig.call(this, body);
             /* a written doctype must stay first or the page lands in quirks */
             const dt = /^\s*<!doctype[^>]*>/i.exec(body);

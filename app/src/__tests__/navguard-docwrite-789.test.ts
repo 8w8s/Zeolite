@@ -482,32 +482,52 @@ describe("docwrite realm gets the __zlLocation key via the /zl-rw/ body (#841)",
     expect(vm.runInContext("window[Symbol.for('__zlLocation')]", sandbox)).toBe(win.__zl);
   });
 
-  it("inlines /zl/ stylesheet links in uncontrolled document.write subframes", () => {
+  it("fetches /zl/ stylesheet links asynchronously into a <style> placeholder in document.write subframes", async () => {
     const cssUrl = ENGINE + "/zl/tok/current/human-captcha/challenge.css";
-    const calls = installXHR((c) =>
-      c.method === "GET" && c.url === cssUrl
-        ? { status: 200, text: ".btn{width:200px}" }
-        : { status: 404, text: "" },
-    );
-    const { w, doc } = makeWin(true);
-    applyNavGuard(w, LOC, ENGINE);
-    doc.proto.write(`<link rel="stylesheet" href="${cssUrl}">`);
-    expect(doc.written[0]).toContain("<style>.btn{width:200px}</style>");
-    expect(doc.written[0]).not.toContain("<link");
-    expect(calls.some((c) => c.method === "GET" && c.url === cssUrl)).toBe(true);
+    const fetched: string[] = [];
+    const origFetch = globalThis.fetch;
+    (globalThis as Record<string, unknown>).fetch = async (u: string) => {
+      fetched.push(u);
+      return { ok: u === cssUrl, text: async () => ".btn{width:200px}" } as unknown as Response;
+    };
+    try {
+      const { w, doc } = makeWin(true);
+      const styleEl = { textContent: "" };
+      w.document = { getElementById: (id: string) => (id === "__zl_css_1" ? styleEl : null) };
+      applyNavGuard(w, LOC, ENGINE);
+      doc.proto.write(`<link rel="stylesheet" href="${cssUrl}">`);
+      expect(doc.written[0]).toContain(`<style id="__zl_css_1"></style>`);
+      expect(doc.written[0]).not.toContain("<link");
+      expect(fetched).toEqual([cssUrl]);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(styleEl.textContent).toBe(".btn{width:200px}");
+    } finally {
+      (globalThis as Record<string, unknown>).fetch = origFetch;
+    }
   });
 
-  it("inlines /zl/ stylesheet links even when controller is truthy, leaving non-/zl/ links untouched", () => {
+  it("fetches /zl/ stylesheet links via async fetch even when controller is truthy, leaving non-/zl/ links untouched", async () => {
     const cssUrl = ENGINE + "/zl/tok/current/human-captcha/challenge.css";
-    const calls = installXHR((c) =>
-      c.url === cssUrl ? { status: 200, text: ".btn{width:200px}" } : { status: 404, text: "" },
-    );
-    const { w, doc } = makeWin(true);
-    w.navigator = { serviceWorker: { controller: {} } };
-    applyNavGuard(w, LOC, ENGINE);
-    doc.proto.write(`<link rel="stylesheet" href="${cssUrl}"><link rel="stylesheet" href="https://cdn.example/a.css">`);
-    expect(doc.written[0]).toContain("<style>.btn{width:200px}</style>");
-    expect(doc.written[0]).toContain(`<link rel="stylesheet" href="https://cdn.example/a.css">`);
-    expect(calls.length).toBe(1);
+    const fetched: string[] = [];
+    const origFetch = globalThis.fetch;
+    (globalThis as Record<string, unknown>).fetch = async (u: string) => {
+      fetched.push(u);
+      return { ok: u === cssUrl, text: async () => ".btn{width:200px}" } as unknown as Response;
+    };
+    try {
+      const { w, doc } = makeWin(true);
+      w.navigator = { serviceWorker: { controller: {} } };
+      const styleEl = { textContent: "" };
+      w.document = { getElementById: (id: string) => (id === "__zl_css_1" ? styleEl : null) };
+      applyNavGuard(w, LOC, ENGINE);
+      doc.proto.write(`<link rel="stylesheet" href="${cssUrl}"><link rel="stylesheet" href="https://cdn.example/a.css">`);
+      expect(doc.written[0]).toContain(`<style id="__zl_css_1"></style>`);
+      expect(doc.written[0]).toContain(`<link rel="stylesheet" href="https://cdn.example/a.css">`);
+      expect(fetched).toEqual([cssUrl]);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(styleEl.textContent).toBe(".btn{width:200px}");
+    } finally {
+      (globalThis as Record<string, unknown>).fetch = origFetch;
+    }
   });
 });
