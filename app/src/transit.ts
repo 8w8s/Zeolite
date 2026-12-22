@@ -196,10 +196,12 @@ function spliceTag(html: string, tag: string): string {
   return dt ? dt[0] + tag + html.slice(dt[0].length) : tag + html;
 }
 
-export function spliceChallengeFirewall(html: string, zoneHost?: string): string {
+export function spliceChallengeFirewall(html: string, zoneHost?: string, cspHeader?: string | null): string {
+  const nonce = cspHeader !== undefined ? extractCspNonce(html, cspHeader) : null;
+  const open = nonce ? `<script nonce="${nonce}">` : "<script>";
   const tag =
-    "<script>" + CHALLENGE_FIREWALL_SCRIPT + "</script>" +
-    (zoneHost ? "<script>" + challengeZoneLabelScript(zoneHost) + "</script>" : "");
+    open + CHALLENGE_FIREWALL_SCRIPT + "</script>" +
+    (zoneHost ? open + challengeZoneLabelScript(zoneHost) + "</script>" : "");
   return spliceTag(html, tag);
 }
 

@@ -5880,7 +5880,7 @@ export function handleFetch(e: FetchEvent): void {
               }
             }
           }
-          outHeaders.set("x-zl-proxy", "1");
+          if (!isCdnCgiUrl(target) && !isChallengeMitigated(resp.headers)) outHeaders.set("x-zl-proxy", "1");
 
           if (outHeaders.has("location")) {
 
@@ -6455,7 +6455,7 @@ export function handleFetch(e: FetchEvent): void {
               const fpDoc = globalFpDoc ?? siteFp?.script ?? null;
               const csp = resp.headers.get("content-security-policy");
               const rawHtml = await resp.text();
-              let patched = spliceChallengeWs(rawHtml, csp, fwd.get("referer"));
+              let patched = spliceChallengeFirewall(spliceChallengeWs(rawHtml, csp, fwd.get("referer")), undefined, csp);
               if (fpDoc) {
                 const fpWrk = globalFpDoc ? getFpWorkerScript() : (siteFp?.workerScript ?? null);
                 patched = spliceChallengeFingerprint(patched, fpDoc, fpWrk, csp);

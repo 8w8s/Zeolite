@@ -563,8 +563,10 @@ describe("CDN_CGI_NATIVE challenge HTML fingerprint splicing", () => {
     const resNative = await runFetch(req0, "c2");
     expect(resNative.status).toBe(200);
     const nativeBody = await resNative.text();
+    expect(resNative.headers.get("x-zl-proxy")).toBeNull();
     expect(nativeBody).toContain('<script nonce="N99">');
     expect(nativeBody).toContain("zl:wsOpen");
+    expect(nativeBody).toContain("^(?:zl|zeolite)-");
     expect(nativeBody).not.toContain(DEFAULT_PROFILE.userAgent);
 
     setFingerprint(DEFAULT_PROFILE);
