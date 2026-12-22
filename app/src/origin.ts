@@ -468,8 +468,16 @@ export function navigationAccept(userAgent: string): string | null {
 
 export const DEFAULT_LANGUAGES = ["en-US", "en"];
 
-export function acceptLanguageValue(languages: string[]): string {
-  return languages
+export function acceptLanguageValue(languages: readonly string[]): string {
+  const effective =
+    languages === DEFAULT_LANGUAGES &&
+    typeof navigator !== "undefined" &&
+    Array.isArray(navigator.languages) &&
+    navigator.languages.length > 0 &&
+    !(navigator.languages.length === 1 && navigator.languages[0] === "en-US")
+      ? navigator.languages
+      : languages;
+  return effective
     .map((l, i) => (i === 0 ? l : l + ";q=" + Math.max(0.1, 1 - 0.1 * i).toFixed(1)))
     .join(",");
 }
