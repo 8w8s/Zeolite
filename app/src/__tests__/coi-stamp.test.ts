@@ -39,6 +39,16 @@ describe("COI stamp (withCorp)", () => {
     expect(out.status).toBe(200);
   });
 
+  it("stamps same-origin basic responses from fetch", () => {
+    setCoi(true);
+    const input = new Response("body", { status: 200 });
+    Object.defineProperty(input, "type", { value: "basic" });
+    const out = withCorp(input, "/guest-host.html");
+    expect(out.headers.get("cross-origin-embedder-policy")).toBe("credentialless");
+    expect(out.headers.get("cross-origin-opener-policy")).toBe("same-origin");
+    expect(out.headers.get("cross-origin-resource-policy")).toBe("cross-origin");
+  });
+
   it("#843: never stamps COI on a proxied route path", () => {
     setCoi(true);
     const out = withCorp(new Response("body", { status: 200 }), "/zl/aHR0cHM6Ly9leGFtcGxl");

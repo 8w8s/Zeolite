@@ -2,7 +2,7 @@ import { legacyRouteShaped } from "./codec";
 import { coiEnabled } from "./swstate";
 
 export function withCorp(r: Response, pathname = "", skipCoi = false): Response {
-  if (!r || (r.type !== "default" && r.type !== "cors")) return r;
+  if (!r || (r.type !== "default" && r.type !== "basic" && r.type !== "cors")) return r;
   try {
     const h = new Headers(r.headers);
     h.set("cross-origin-resource-policy", "cross-origin");
