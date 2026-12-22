@@ -405,6 +405,17 @@ jobs:
           cd suite/e2e
           npm install
           npx playwright install --with-deps chromium
+      - name: Chromium worker and transport capability matrix (#913)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/capability-venv"
+          "$RUNNER_TEMP/capability-venv/bin/pip" install -r suite/e2e/requirements-chromium-capability.txt
+          ZL_PYTHON="$RUNNER_TEMP/capability-venv/bin/python" node suite/e2e/chromium-capability.mjs
+      - name: Upload Chromium capability matrix (#913)
+        if: always() && hashFiles('suite/chromium-capability-matrix.json') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: chromium-capability-matrix
+          path: suite/chromium-capability-matrix.json
       - name: WebSocket closing buffered bytes vs Chromium (#462)
         run: node suite/e2e/ws-buffered.mjs
       - name: WebSocket negotiation/close-order/slow-drain differential vs Chromium (#546)
