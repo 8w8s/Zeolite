@@ -218,4 +218,31 @@ describe("clean root navigation ownership", () => {
     await armed[0]!;
     expect(transportMock.urls).toEqual([DEST_ORIGIN + "/"]);
   });
+
+  it("never hijacks a browser-initiated top-level shell reload of / when a nested pane is live", async () => {
+    await seed("pane-1", "pane-1");
+    const { ev, armed } = mkEvent("/", {
+      clientId: "",
+      resultingClientId: "shell-1-new",
+      replacesClientId: "shell-1",
+    });
+    handleFetch(ev);
+    const served = await armed[0]!;
+    expect(transportMock.urls).toEqual([]);
+    expect(await served.text()).toBe("host");
+    expect(mintedTopLevelNav(ev, new URL(ORIGIN + "/"))).toBe(false);
+  });
+
+  it("never lets a nested pane root record hijack a shell reload of / even with shell clientId", async () => {
+    await seed("pane-1", "pane-1");
+    const { ev, armed } = mkEvent("/", {
+      clientId: "shell-1",
+      resultingClientId: "shell-1-new",
+      replacesClientId: "shell-1",
+    });
+    handleFetch(ev);
+    const served = await armed[0]!;
+    expect(transportMock.urls).toEqual([]);
+    expect(await served.text()).toBe("host");
+  });
 });

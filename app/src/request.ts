@@ -2865,7 +2865,7 @@ export function handleFetch(e: FetchEvent): void {
       if (stTok === null) {
         if (rootDocument) {
           const hit = await navHit(navCid, url);
-          if (hit && navRootHitAllowed(hit, navCid, navResultingCid, navReplacesCid)) {
+          if (hit && navRootHitAllowed(hit, e.clientId || "", navResultingCid, navReplacesCid)) {
             if (hit.own) {
               stTok = hit.rec.token;
             } else {
@@ -2877,7 +2877,8 @@ export function handleFetch(e: FetchEvent): void {
                     "navigation root client lookup",
                     PRE_DEADLINE_BOUND_MS,
                   );
-                  if (rootClient && rootClient.id !== navResultingCid) stTok = hit.rec.token;
+                  const rootFrameType = (rootClient as unknown as { frameType?: string } | null)?.frameType;
+                  if (rootClient && rootClient.id !== navResultingCid && rootFrameType !== "nested") stTok = hit.rec.token;
                 } catch {
                 }
               }

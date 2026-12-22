@@ -122,6 +122,7 @@ export function navRootHitAllowed(
   replacesClientId: string,
 ): boolean {
   if (hit.own) return true;
+  if (!clientId) return false;
   const root = hit.rec.root;
   return !!root && root !== clientId && root !== resultingClientId && root !== replacesClientId;
 }
