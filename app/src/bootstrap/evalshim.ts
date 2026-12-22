@@ -1,5 +1,5 @@
 import { NativeURL } from "./anchorshim";
-import { markNative } from "./native";
+import { markNative, nativeGetter } from "./native";
 
 // captured before this module patches anything
 const NATIVE_FUNCTION = Function;
@@ -230,22 +230,23 @@ function installSentinelLocation(w: Record<string, unknown>): void {
       } catch {
       }
       try {
+        const impl = function (this: unknown) {
+          const z = view();
+          if (k === "ancestorOrigins") {
+            const o = z && typeof z.origin === "string" ? z.origin : null;
+            if (o) return ancList(o);
+            return nat ? nat.call(this) : undefined;
+          }
+          if (z && Object.prototype.hasOwnProperty.call(z, k)) {
+            const v = z[k];
+            if (v !== undefined) return v;
+          }
+          return nat ? nat.call(this) : undefined;
+        };
         Object.defineProperty(LP, k, {
           configurable: true,
           enumerable: true,
-          get(this: unknown) {
-            const z = view();
-            if (k === "ancestorOrigins") {
-              const o = z && typeof z.origin === "string" ? z.origin : null;
-              if (o) return ancList(o);
-              return nat ? nat.call(this) : undefined;
-            }
-            if (z && Object.prototype.hasOwnProperty.call(z, k)) {
-              const v = z[k];
-              if (v !== undefined) return v;
-            }
-            return nat ? nat.call(this) : undefined;
-          },
+          get: nativeGetter(k, impl) ?? impl,
         });
       } catch {
       }
@@ -260,7 +261,8 @@ function installSentinelNative(w: Record<string, unknown>): void {
       ?.prototype;
     if (NP) {
       try {
-        Object.defineProperty(NP, "webdriver", { configurable: true, get: () => false });
+        const wdGet = () => false;
+        Object.defineProperty(NP, "webdriver", { configurable: true, enumerable: true, get: nativeGetter("webdriver", wdGet) ?? wdGet });
       } catch {
       }
     }

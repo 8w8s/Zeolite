@@ -71,14 +71,22 @@ export function memoClear(): void {
 export function memoMatch(req: Request, clientId?: string): Response | null {
   const key = memoKey(req, clientId);
   if (!key) return null;
-  const entry = memoTable.get(key);
+  let hitKey = key;
+  let entry = memoTable.get(key);
+  if (!entry) {
+    const sharedKey = "imm " + req.url;
+    entry = memoTable.get(sharedKey);
+    if (entry) hitKey = sharedKey;
+  }
   if (!entry) return null;
   if (Date.now() >= entry.exp) {
     memoTotal -= entry.body.byteLength;
-    memoTable.delete(key);
+    memoTable.delete(hitKey);
     return null;
   }
-  return new Response(entry.body.slice(), { status: 200, headers: new Headers(entry.headers) });
+  memoTable.delete(hitKey);
+  memoTable.set(hitKey, entry);
+  return new Response(entry.body as Uint8Array<ArrayBuffer>, { status: 200, headers: new Headers(entry.headers) });
 }
 
 async function readMemoBody(resp: Response, cap: number): Promise<Uint8Array | null> {
@@ -117,8 +125,10 @@ export function memoRemember(req: Request, resp: Response, clientId?: string): v
   const cc = (resp.headers.get("cache-control") ?? "").toLowerCase();
   if (/\bno-store\b|\bno-cache\b|\bprivate\b/.test(cc)) return;
   if (resp.headers.has("set-cookie")) return;
-  const ttl = memoImmutableTtl(req, resp.headers) || memoMaxAge(resp.headers);
+  const immTtl = memoImmutableTtl(req, resp.headers);
+  const ttl = immTtl || memoMaxAge(resp.headers);
   if (ttl < 5_000) return;
+  const storeKey = immTtl > 0 ? "imm " + req.url : key;
   const declared = Number(resp.headers.get("content-length") ?? "");
   if (Number.isFinite(declared) && declared > MEMO_ENTRY_MAX) return;
   const clone = resp.clone();
@@ -126,9 +136,9 @@ export function memoRemember(req: Request, resp: Response, clientId?: string): v
     const body = await readMemoBody(clone, MEMO_ENTRY_MAX);
     if (!body) return;
     const headers = memoHeaders(clone.headers);
-    const previous = memoTable.get(key);
+    const previous = memoTable.get(storeKey);
     if (previous) memoTotal -= previous.body.byteLength;
-    memoTable.set(key, { exp: Date.now() + ttl, body, headers });
+    memoTable.set(storeKey, { exp: Date.now() + ttl, body, headers });
     memoTotal += body.byteLength;
     while (memoTable.size > MEMO_ENTRIES_MAX || memoTotal > MEMO_TOTAL_MAX) {
       const oldest = memoTable.keys().next();

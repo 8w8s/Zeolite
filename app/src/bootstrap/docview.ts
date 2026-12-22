@@ -1,3 +1,5 @@
+import { nativeGetter, nativeSetter } from "./native";
+
 type Facade = { href: string; origin: string; hostname: string };
 type Hit = { proto: object; d: PropertyDescriptor; get: (this: object) => unknown };
 
@@ -39,17 +41,27 @@ export function applyDocView(w: Record<string, unknown>): void {
     if (!hit || hit.d.configurable !== true) return;
     const natGet = hit.get;
     try {
+      const impl = function (this: object): string {
+        if (this === doc) {
+          if (key === "referrer") {
+            try {
+              const nat = String(natGet.call(this));
+              if (nat === "") return "";
+            } catch {
+            }
+          }
+          return value();
+        }
+        try {
+          return String(natGet.call(this));
+        } catch {
+          return value();
+        }
+      };
       Object.defineProperty(hit.proto, key, {
         configurable: true,
         enumerable: hit.d.enumerable,
-        get(this: object): string {
-          if (this === doc) return value();
-          try {
-            return String(natGet.call(this));
-          } catch {
-            return value();
-          }
-        },
+        get: nativeGetter(key, impl) ?? impl,
       });
     } catch {
     }
@@ -57,7 +69,16 @@ export function applyDocView(w: Record<string, unknown>): void {
 
   patch("URL", () => zl.href);
   patch("documentURI", () => zl.href);
-  patch("referrer", () => zl.origin + "/");
+  patch("referrer", () => {
+    try {
+      if (w.parent && w.parent !== w) {
+        const pvo = (w.parent as unknown as { __zlVO?: unknown }).__zlVO;
+        if (typeof pvo === "string" && pvo) return pvo + "/";
+      }
+    } catch {
+    }
+    return zl.origin + "/";
+  });
   /* baseURI stays with vloc: it resolves base href and the served base. */
 
   const hit = find(Object.getPrototypeOf(doc) as object | null, "domain");
@@ -65,25 +86,27 @@ export function applyDocView(w: Record<string, unknown>): void {
     const natGet = hit.get;
     const natSet = hit.d.set as ((this: object, v: string) => void) | undefined;
     try {
+      const domGet = function (this: object): string {
+        if (this === doc) return zl.hostname;
+        try {
+          return String(natGet.call(this));
+        } catch {
+          return "";
+        }
+      };
+      const domSet = function (this: object, v: string): void {
+        const s = String(v);
+        if (this === doc && (s === zl.hostname || zl.hostname.endsWith("." + s))) return;
+        try {
+          natSet?.call(this, s);
+        } catch {
+        }
+      };
       Object.defineProperty(hit.proto, "domain", {
         configurable: true,
         enumerable: hit.d.enumerable,
-        get(this: object): string {
-          if (this === doc) return zl.hostname;
-          try {
-            return String(natGet.call(this));
-          } catch {
-            return "";
-          }
-        },
-        set(this: object, v: string): void {
-          const s = String(v);
-          if (this === doc && (s === zl.hostname || zl.hostname.endsWith("." + s))) return;
-          try {
-            natSet?.call(this, s);
-          } catch {
-          }
-        },
+        get: nativeGetter("domain", domGet) ?? domGet,
+        set: nativeSetter("domain", domSet) ?? domSet,
       });
     } catch {
     }

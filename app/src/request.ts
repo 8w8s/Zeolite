@@ -497,13 +497,32 @@ function cacheBucketFor(req: Request): ZlBucket {
   return req.mode === "navigate" ? PAGE_BUCKET : ASSET_BUCKET;
 }
 
+const openCacheHandles = new WeakMap<CacheStorage, Map<string, Promise<Cache>>>();
+function openCache(name: string): Promise<Cache> {
+  let m = openCacheHandles.get(caches);
+  if (!m) {
+    m = new Map();
+    openCacheHandles.set(caches, m);
+  }
+  let p = m.get(name);
+  if (!p) {
+    const map = m;
+    p = caches.open(name).catch((err) => {
+      map.delete(name);
+      throw err;
+    });
+    m.set(name, p);
+  }
+  return p;
+}
 const ZL_CACHE_GEN = "zeolite-cache-gen-v1";
 const ZL_GEN_KEY = "zl-generation";
 export async function syncCacheGeneration(): Promise<void> {
   try {
-    const gen = await caches.open(ZL_CACHE_GEN);
+    const gen = await openCache(ZL_CACHE_GEN);
     const marker = await gen.match(ZL_GEN_KEY);
     if (marker && (await marker.text()) === ZEOLITE_BASE_VERSION) return;
+    openCacheHandles.delete(caches);
     await caches.delete(ZL_PAGES);
     await caches.delete(ZL_PAGE_INDEX);
     await caches.delete(ZL_ASSETS);
@@ -587,7 +606,7 @@ async function pageCacheIndex(pageCache: Cache, indexName = ZL_PAGE_INDEX): Prom
   try {
 
     if (typeof caches.keys !== "function") return null;
-    const index = await caches.open(indexName);
+    const index = await openCache(indexName);
     return index === pageCache ? null : index;
   } catch {
     return null;
@@ -781,7 +800,7 @@ export async function pageCacheMatch(
   let cache: Cache;
   const bk = cacheBucketFor(req);
   try {
-    cache = await caches.open(bk.cache);
+    cache = await openCache(bk.cache);
     hit = await cache.match(req) ?? undefined;
   } catch {
     cacheReason("match:error");
@@ -1023,7 +1042,7 @@ export async function pageCacheStore(
   let reserved = false;
   let oversized = false;
   try {
-    const cache = await caches.open(bk.cache);
+    const cache = await openCache(bk.cache);
     const index = await pageCacheIndex(cache, bk.index);
     const storedHeaders = stripHostile(resp.headers);
     applyEngineCors(storedHeaders, self.location.origin, req.credentials);
@@ -1510,7 +1529,7 @@ export async function pageCacheClear(): Promise<void> {
 
     await withPageCacheMutation(async () => {
       for (const bk of [PAGE_BUCKET, ASSET_BUCKET]) {
-        const cache = await caches.open(bk.cache);
+        const cache = await openCache(bk.cache);
         const index = await pageCacheIndex(cache, bk.index);
         for (const k of await cache.keys()) await cache.delete(k);
         if (index) for (const k of await index.keys()) await index.delete(k);
@@ -1582,7 +1601,7 @@ async function cacheRefreshFetch(
 
 async function bumpStoredEntry(req: Request, notModified: Response): Promise<void> {
   try {
-    const cache = await caches.open(cacheBucketFor(req).cache);
+    const cache = await openCache(cacheBucketFor(req).cache);
     const cur = await cache.match(req);
     if (!cur) return;
     const h = new Headers(cur.headers);
@@ -1712,7 +1731,7 @@ const routeKeyUrl = () => new URL("route-config.kdl", self.registration.scope).h
 const routeKeyUrlLegacy = () => new URL("route-config.json", self.registration.scope).href;
 const routeRestore: Promise<void> = (async () => {
   try {
-    const cache = await caches.open(ZL_ROUTE_CACHE);
+    const cache = await openCache(ZL_ROUTE_CACHE);
     const hit = await cache.match(routeKeyUrl());
     if (hit) {
 
@@ -1790,7 +1809,7 @@ export const routeReady: Promise<void> = raceBoot(routeRestore, "route shape res
 
 export async function persistRoute(prefix: string): Promise<void> {
   try {
-    await (await caches.open(ZL_ROUTE_CACHE)).put(
+    await (await openCache(ZL_ROUTE_CACHE)).put(
       routeKeyUrl(),
       new Response(
         "route-config prefix " +

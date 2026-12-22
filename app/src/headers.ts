@@ -28,10 +28,12 @@ export const HOSTILE = [
   "timing-allow-origin",
 ];
 
+const HOSTILE_SET = new Set(HOSTILE);
+
 export function stripHostile(headers: Headers): Headers {
   const out = new Headers();
   for (const [k, v] of headers) {
-    if (!HOSTILE.includes(k.toLowerCase())) out.set(k, v);
+    if (!HOSTILE_SET.has(k.toLowerCase())) out.append(k, v);
   }
   return out;
 }

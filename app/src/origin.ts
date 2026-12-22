@@ -298,7 +298,7 @@ function runtimeFullVersionHint(): string | null {
 
 function formFactorsValue(list: string[] | undefined): string | undefined {
   if (list === undefined) return undefined;
-  return list.length === 1 ? JSON.stringify(list[0]) : JSON.stringify(list);
+  return list.map((x) => JSON.stringify(x)).join(", ");
 }
 
 function chUaHeaderValues(data: UaIdentity): Record<string, string | undefined> {
@@ -337,9 +337,8 @@ export function applyChUa(headers: Headers, userAgent: string, preserveNativeHig
   }
 }
 
+const ACCEPT_CH_HOST_CAP = 512;
 const acceptChHosts = new Map<string, Set<string>>();
-
-
 
 export function noteUpstreamAcceptCh(dest: string, headers: Headers): void {
   const acceptCh = headers.get("accept-ch");
@@ -348,6 +347,10 @@ export function noteUpstreamAcceptCh(dest: string, headers: Headers): void {
   if (!host) return;
   let hints = acceptChHosts.get(host);
   if (!hints) {
+    if (acceptChHosts.size >= ACCEPT_CH_HOST_CAP) {
+      const oldest = acceptChHosts.keys().next().value;
+      if (oldest !== undefined) acceptChHosts.delete(oldest);
+    }
     hints = new Set<string>();
     acceptChHosts.set(host, hints);
   }
@@ -360,8 +363,10 @@ export function noteUpstreamAcceptCh(dest: string, headers: Headers): void {
 export function acceptChHintsFor(dest: string): string[] {
   const host = hostOf(dest);
   if (!host) return [];
+  const exact = acceptChHosts.get(host);
+  if (exact) return [...exact];
   for (const [site, hints] of acceptChHosts) {
-    if (host === site || host.endsWith("." + site)) return [...hints];
+    if (host.endsWith("." + site)) return [...hints];
   }
   return [];
 }
@@ -381,7 +386,7 @@ const CH_UA_DATA_KEY: Record<string, string> = {
   "sec-ch-ua-platform": "platform",
   "sec-ch-ua-arch": "architecture",
   "sec-ch-ua-bitness": "bitness",
-  "sec-ch-ua-full-version": "fullVersion",
+  "sec-ch-ua-full-version": "uaFullVersion",
   "sec-ch-ua-full-version-list": "fullVersionList",
   "sec-ch-ua-model": "model",
   "sec-ch-ua-platform-version": "platformVersion",
@@ -397,17 +402,30 @@ function physicalChValue(header: string, value: unknown): string | undefined {
   if (header === "sec-ch-ua-mobile" || header === "sec-ch-ua-wow64") return value ? "?1" : "?0";
 
   if (header === "sec-ch-ua-form-factors" && Array.isArray(value)) {
-    return value.length === 1 ? JSON.stringify(value[0]) : JSON.stringify(value);
+    return value.map((x) => JSON.stringify(String(x))).join(", ");
   }
   return JSON.stringify(value);
 }
 
 export type HighEntropyReader = (hints: string[]) => Promise<Record<string, unknown>>;
 
+let nativeHighEntropyCache: Promise<Record<string, unknown>> | null = null;
+const ALL_HIGH_ENTROPY_KEYS = [...new Set(Object.values(CH_UA_DATA_KEY))];
+
 function nativeHighEntropyReader(): HighEntropyReader | null {
   try {
     const uad = (globalThis as { navigator?: { userAgentData?: { getHighEntropyValues?: (hints: string[]) => Promise<Record<string, unknown>> } } }).navigator?.userAgentData;
-    if (uad && typeof uad.getHighEntropyValues === "function") return (hints) => uad.getHighEntropyValues!(hints);
+    if (uad && typeof uad.getHighEntropyValues === "function") {
+      return () => {
+        if (!nativeHighEntropyCache) {
+          nativeHighEntropyCache = uad.getHighEntropyValues!(ALL_HIGH_ENTROPY_KEYS).catch(() => {
+            nativeHighEntropyCache = null;
+            return {};
+          });
+        }
+        return nativeHighEntropyCache;
+      };
+    }
     return null;
   } catch {
     return null;

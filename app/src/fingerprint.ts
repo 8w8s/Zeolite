@@ -263,7 +263,7 @@ function dateOffsetScript(off: number): string {
   return `
 try {
   var zlOff = ${off};
-  Date.prototype.getTimezoneOffset = zlNat(function () { return -zlOff; }, "getTimezoneOffset");
+  Date.prototype.getTimezoneOffset = zlNat(function () { return zlOff === 0 ? 0 : -zlOff; }, "getTimezoneOffset");
   var pairs = [["getFullYear", "getUTCFullYear"], ["getMonth", "getUTCMonth"], ["getDate", "getUTCDate"], ["getDay", "getUTCDay"], ["getHours", "getUTCHours"], ["getMinutes", "getUTCMinutes"], ["getSeconds", "getUTCSeconds"], ["getMilliseconds", "getUTCMilliseconds"]];
   for (var i = 0; i < pairs.length; i++) {
     (function (local, utc) {
@@ -299,15 +299,18 @@ function intlZoneScript(zone: string): string {
 try {
   var zlZone = ${JSON.stringify(zone)};
   var ZlDTF = Intl.DateTimeFormat;
-  var Patched = class extends ZlDTF {
-    constructor(locales, options) {
-      if (options && typeof options === "object" && !("timeZone" in options)) options = Object.assign({}, options, { timeZone: zlZone });
-      else if (!options) options = { timeZone: zlZone };
-      super(locales, options);
-    }
+  var zlPatchOpts = function (a) {
+    var l = a[0], o = a[1];
+    if (o && typeof o === "object" && !("timeZone" in o)) o = Object.assign({}, o, { timeZone: zlZone });
+    else if (o === undefined) o = { timeZone: zlZone };
+    return [l, o];
   };
-  Patched.supportedLocalesOf = ZlDTF.supportedLocalesOf;
-  Intl.DateTimeFormat = zlNat(Patched, "DateTimeFormat");
+  var Patched = new Proxy(ZlDTF, {
+    apply: function (t, th, a) { return Reflect.apply(t, th, zlPatchOpts(a)); },
+    construct: function (t, a, nt) { return Reflect.construct(t, zlPatchOpts(a), nt === Patched ? t : nt); }
+  });
+  zlSeen.set(Patched, "function DateTimeFormat() { [native code] }");
+  Intl.DateTimeFormat = Patched;
 } catch (e) {}`;
 }
 
@@ -336,7 +339,7 @@ function zlNat(fn, name) {
   return m;
 }
 function prop(obj, name, get) {
-  try { Object.defineProperty(obj, name, { get: zlNat(get, "get " + name), configurable: true }); } catch (e) {}
+  try { Object.defineProperty(obj, name, { get: zlNat(get, "get " + name), configurable: true, enumerable: true }); } catch (e) {}
 }
 `;
 
@@ -398,7 +401,8 @@ prop(Navigator.prototype, "appVersion", function () { return ${JSON.stringify(p.
 prop(Navigator.prototype, "platform", function () { return ${JSON.stringify(p.platform)}; });
 ${userAgentDataScript(p.userAgent, "Navigator.prototype", physicalFullVersionHint())}`}
 prop(Navigator.prototype, "language", function () { return ${JSON.stringify(p.languages[0])}; });
-prop(Navigator.prototype, "languages", function () { return ${JSON.stringify(p.languages)}; });`);
+var zlLangs = Object.freeze(${JSON.stringify(p.languages)});
+prop(Navigator.prototype, "languages", function () { return zlLangs; });`);
 
   if (p.hardwareConcurrency !== null) {
     parts.push(`prop(Navigator.prototype, "hardwareConcurrency", function () { return ${p.hardwareConcurrency}; });`);
@@ -524,7 +528,8 @@ prop(zlNav, "appVersion", function () { return ${JSON.stringify(p.userAgent.slic
 prop(zlNav, "platform", function () { return ${JSON.stringify(p.platform)}; });
 ${userAgentDataScript(p.userAgent, "zlNav", physicalFullVersionHint())}`}
 prop(zlNav, "language", function () { return ${JSON.stringify(p.languages[0])}; });
-prop(zlNav, "languages", function () { return ${JSON.stringify(p.languages)}; });`);
+var zlWLangs = Object.freeze(${JSON.stringify(p.languages)});
+prop(zlNav, "languages", function () { return zlWLangs; });`);
 
   if (p.hardwareConcurrency !== null) {
     parts.push(`prop(zlNav, "hardwareConcurrency", function () { return ${p.hardwareConcurrency}; });`);

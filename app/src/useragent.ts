@@ -172,8 +172,8 @@ export function userAgentDataScript(userAgent: string, navigatorPrototype: strin
     for (var zlUaKey of ["brands", "mobile", "platform"]) {
       (function (key) { prop(zlUaProto, key, function () { return zlUaCopy(zlUaIdentity[key]); }); })(zlUaKey);
     }
-    Object.defineProperty(zlUaProto, "toJSON", { configurable: true, value: zlNat(function () { return zlUaLow(); }, "toJSON") });
-    Object.defineProperty(zlUaProto, "getHighEntropyValues", { configurable: true, value: zlNat(function (hints) {
+    Object.defineProperty(zlUaProto, "toJSON", { configurable: true, enumerable: true, writable: true, value: zlNat(function () { return zlUaLow(); }, "toJSON") });
+    Object.defineProperty(zlUaProto, "getHighEntropyValues", { configurable: true, enumerable: true, writable: true, value: zlNat(function (hints) {
       return Promise.resolve().then(function () {
         if (hints === null || (typeof hints !== "object" && typeof hints !== "function")) throw new TypeError("hints must be a sequence");
         var result = zlUaLow();

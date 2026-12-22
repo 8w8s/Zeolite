@@ -1,6 +1,7 @@
 import { NAVP } from "./navguard";
 import { NativeURL } from "./anchorshim";
 import { swc } from "./siteid";
+import { nativeFn, nativeGetter } from "./native";
 
 const NAVH = "/__zl_navh__";
 
@@ -158,7 +159,7 @@ export function installReloadGuard(w: Record<string, unknown>): boolean {
       configurable: true,
       enumerable: desc ? desc.enumerable : false,
       writable: true,
-      value: function (this: unknown): void {
+      value: nativeFn(function (this: unknown): void {
         if (win.__zlSelfReload === true) {
           try {
             delete win.__zlSelfReload;
@@ -183,7 +184,7 @@ export function installReloadGuard(w: Record<string, unknown>): boolean {
         }
         tell(url, 0, true);
         orig.call(this);
-      },
+      }, "reload", 0),
     });
     Object.defineProperty(w, "__zlReloadGuarded", { value: true, configurable: true });
     return true;
@@ -532,14 +533,14 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
     for (const m of ["pushState", "replaceState"] as const) {
       const O = hist[m];
       if (typeof O !== "function") continue;
-      hist[m] = function (st: unknown, t: string, u?: string | null) {
+      hist[m] = nativeFn(function (st: unknown, t: string, u?: string | null) {
         if (u == null || u === "") return O.call(hist, st, t, u);
         const virt = toVirtual(String(u));
         if (virt === null) return O.call(hist, st, t, u);
         cur = virt;
         moved(virt);
         return O.call(hist, st, t, anchor(virt));
-      };
+      }, m, 2);
     }
   }
 
@@ -735,13 +736,19 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
           const d = Object.getOwnPropertyDescriptor(p, key);
           if (d && typeof d.get === "function") {
             const orig = d.get;
+            const impl = function (this: unknown): string {
+              const nat = String(orig.call(this));
+              if (nat === origin) return get();
+              if (nat.startsWith(origin)) {
+                const ch = nat.charCodeAt(origin.length);
+                if (ch === 47 || ch === 63 || ch === 35) return get();
+              }
+              return nat;
+            };
             Object.defineProperty(p, key, {
               configurable: true,
               enumerable: d.enumerable,
-              get(this: unknown): string {
-                const nat = String(orig.call(this));
-                return nat.indexOf(origin) === 0 ? get() : nat;
-              },
+              get: nativeGetter(key, impl) ?? impl,
             });
             return;
           }
