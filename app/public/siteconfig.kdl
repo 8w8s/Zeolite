@@ -58,8 +58,4 @@ site "rokori.com" {
 
 site "challenges.cloudflare.com" {
   location-origin "virtual"
-  eval-shim "off"
-  eval-shim-renamer "on"
-  eval-shim-proxy "off"
-  eval-rewrite "on"
 }
