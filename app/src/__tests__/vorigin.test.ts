@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyVirtualOrigin } from "../bootstrap/vorigin";
+import { mintChildProxy } from "../bootstrap/postmsg";
 import { applyPostMessage } from "../bootstrap/postmsg";
 import { PAGE_MESSAGES } from "../cpgate";
 
@@ -570,5 +571,55 @@ describe("virtual origin listener shim presents as native", () => {
     for (const fn of listeners.get("message") ?? []) fn(ev);
     expect(child.postMessage).toBe(nativePm);
     expect(seen[0]?.source).not.toBe(child);
+  });
+
+  it("relabels e.source to matching child proxy on first message and retry when ownPm stamps source === w", async () => {
+    const { w, listeners } = fakeWindow("https://engine.example");
+    const swListeners: Listener[] = [];
+    const { calls } = stubController();
+    (navigator.serviceWorker as unknown as Record<string, unknown>).addEventListener = (_t: string, f: Listener) => {
+      swListeners.push(f);
+    };
+    applyVirtualOrigin(w);
+    const port = (calls[0][1] as MessagePort[])[0];
+    port.postMessage({ vo: "https://site.example" });
+    await tick();
+
+    const eng = "https://engine.example";
+    const href1 = eng + "/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch1/flexible?lang=auto";
+    const href2 = eng + "/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch2/flexible?lang=auto";
+    const child1: Record<string, unknown> = { location: { origin: eng, href: href1 }, postMessage: () => {} };
+    const child2: Record<string, unknown> = { location: { origin: eng, href: href2 }, postMessage: () => {} };
+    w[0] = child1;
+    w.length = 1;
+
+    for (const f of swListeners) {
+      f({ data: { type: "zl:frameVO", keys: [href1], vo: "https://challenges.cloudflare.com" } });
+    }
+
+    const seen: Array<{ origin: unknown; source: unknown }> = [];
+    (w.addEventListener as (t: string, f: Listener) => void)("message", (ev) => {
+      const m = ev as { origin: unknown; source: unknown };
+      seen.push({ origin: m.origin, source: m.source });
+    });
+
+    // First message arrives with source === w BEFORE iframe.contentWindow is ever read
+    for (const l of listeners.get("message") ?? []) {
+      l({ origin: eng, source: w, data: { event: "init" } });
+    }
+    expect(seen[0]?.origin).toBe("https://challenges.cloudflare.com");
+    expect(seen[0]?.source).toBe(mintChildProxy(eng, child1));
+
+    // Retry replaces iframe with child2; next message must match child2, not stale child1
+    w[0] = child2;
+    for (const f of swListeners) {
+      f({ data: { type: "zl:frameVO", keys: [href2], vo: "https://challenges.cloudflare.com" } });
+    }
+    for (const l of listeners.get("message") ?? []) {
+      l({ origin: eng, source: w, data: { event: "init" } });
+    }
+    expect(seen[1]?.origin).toBe("https://challenges.cloudflare.com");
+    expect(seen[1]?.source).toBe(mintChildProxy(eng, child2));
+    expect(seen[1]?.source).not.toBe(seen[0]?.source);
   });
 });

@@ -1,7 +1,7 @@
 import { decodePath } from "../codec";
 import { NativeURL } from "./anchorshim";
 import { swc } from "./siteid";
-import { childProxyByFrame, onlyStashlessProxy, patchRawChildPm } from "./postmsg";
+import { childProxyByFrame, mintChildProxy, onlyStashlessProxy, patchRawChildPm } from "./postmsg";
 import { nativeGetter } from "./native";
 
 const frameVOs = new Map<string, string>();
@@ -129,29 +129,60 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
         if (!bootstrapped) verbatim = true;
       }
     } else if (src && (src as object) === (w as object)) {
-
-      let cand: string | null = null;
-      let n = 0;
-      for (const v of new Set(frameVOs.values())) {
-        if (v !== own) {
-          cand = v;
-          n++;
-        }
-      }
-      if (n === 1) {
-        svo = cand;
-        verbatim = true;
-        for (const [k, v] of frameVOs) {
-          if (v === cand) {
-            href = k;
-            break;
+      let matched: unknown;
+      let matchedHref: string | undefined;
+      let matchedVo: string | undefined;
+      try {
+        const len = Number((w as { length?: unknown }).length) || 0;
+        for (let i = 0; i < len; i++) {
+          let cw: unknown;
+          try { cw = w[i]; } catch { continue; }
+          if (!cw || typeof cw !== "object" || cw === w) continue;
+          let chref = "";
+          try { chref = String((cw as { location?: { href?: unknown } }).location?.href ?? ""); } catch { continue; }
+          if (!chref) continue;
+          const cvo = frameVOs.get(chref) ?? frameVOs.get(chref.split("#")[0]);
+          if (typeof cvo === "string" && cvo && cvo !== own) {
+            if (matched) { matched = undefined; matchedHref = undefined; matchedVo = undefined; break; }
+            matched = cw;
+            matchedHref = chref;
+            matchedVo = cvo;
           }
         }
+      } catch {}
 
+      if (matched && matchedVo) {
+        svo = matchedVo;
+        href = matchedHref;
+        verbatim = true;
         if (!rawIdentity) {
-          const spx = onlyStashlessProxy(real);
-          if (spx) {
-            def(e, "source", spx);
+          const spx = mintChildProxy(real, matched) ?? onlyStashlessProxy(real);
+          if (spx) def(e, "source", spx);
+        }
+      } else {
+        let cand: string | null = null;
+        let n = 0;
+        for (const v of new Set(frameVOs.values())) {
+          if (v !== own) {
+            cand = v;
+            n++;
+          }
+        }
+        if (n === 1) {
+          svo = cand;
+          verbatim = true;
+          for (const [k, v] of frameVOs) {
+            if (v === cand) {
+              href = k;
+              break;
+            }
+          }
+
+          if (!rawIdentity) {
+            const spx = onlyStashlessProxy(real);
+            if (spx) {
+              def(e, "source", spx);
+            }
           }
         }
       }

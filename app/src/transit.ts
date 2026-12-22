@@ -271,6 +271,48 @@ function challengeWorkerFpHook(fpWrk: string): string {
 } catch (e) {}`;
 }
 
+
+const CHALLENGE_WS_SCRIPT = [
+  "(function(){try{",
+  "var OWS=globalThis.WebSocket;if(!OWS)return;",
+  "var nav=globalThis.navigator,sw=nav&&nav.serviceWorker;",
+  "var W=function WebSocket(url,protocols){",
+  "var ctl=sw&&sw.controller;if(!ctl)return new OWS(url,protocols);",
+  "var base=(globalThis.document&&document.baseURI)||(globalThis.location&&location.href);",
+  "var u=new URL(url,base);",
+  "if(u.protocol==='http:')u.protocol='ws:';else if(u.protocol==='https:')u.protocol='wss:';",
+  "if(!/^wss?:$/.test(u.protocol))return new OWS(url,protocols);",
+  "if(u.href.indexOf('#')>=0)throw new DOMException(url,'SyntaxError');",
+  "var pl=protocols==null?[]:typeof protocols==='string'?[protocols]:Array.from(protocols);",
+  "var es=new EventTarget();Object.setPrototypeOf(es,OWS.prototype);",
+  "['onopen','onmessage','onerror','onclose'].forEach(function(h){Object.defineProperty(es,h,{writable:true,enumerable:true,configurable:true,value:null});});",
+  "var st=0,bt='blob',pr='',buf=0,done=false,ch=new MessageChannel(),q=Promise.resolve();",
+  "var fire=function(e){es.dispatchEvent(e);var h=es['on'+e.type];try{if(h)h.call(es,e);}catch(_){}};",
+  "var disp=function(e){q=q.then(function(){fire(e);});};",
+  "var fin=function(code,clean){if(done)return;done=true;st=3;disp(new CloseEvent('close',{code:code,wasClean:clean}));q=q.then(function(){try{ch.port1.close();}catch(_){}});};",
+  "ch.port1.onmessage=function(ev){var m=ev.data||{};if(m.ev==='open'){if(st>=2)return;st=1;pr=m.protocol||'';disp(new Event('open'));}",
+  "else if(m.ev==='message'){if(st>=2)return;q=q.then(function(){var d=m.data;if(bt==='arraybuffer'&&d instanceof Blob)return d.arrayBuffer().then(function(ab){fire(new MessageEvent('message',{data:ab,origin:u.origin}));});fire(new MessageEvent('message',{data:d,origin:u.origin}));});}",
+  "else if(m.ev==='drain'){if(typeof m.bytes==='number'&&m.bytes>=0)buf=Math.max(0,buf-m.bytes);}",
+  "else if(m.ev==='error'||m.ok===false){if(done)return;disp(new Event('error'));fin(1006,false);}",
+  "else if(m.ev==='close'){fin(m.code||1006,m.clean===true);}};",
+  "ctl.postMessage({type:'zl:wsOpen',url:u.href,protocols:pl},[ch.port2]);",
+  "Object.defineProperties(es,{readyState:{get:function(){return st;}},url:{value:u.href},protocol:{get:function(){return pr;}},extensions:{get:function(){return '';}},",
+  "binaryType:{get:function(){return bt;},set:function(v){if(v==='blob'||v==='arraybuffer')bt=v;}},",
+  "bufferedAmount:{get:function(){return buf;}},",
+  "close:{value:function(code,reason){if(st>=2)return;st=2;ch.port1.postMessage({op:'close',code:code==null?1000:code,reason:reason||''});}},",
+  "send:{value:function(data){if(st===0)throw new DOMException('State','InvalidStateError');var n=typeof data==='string'?new TextEncoder().encode(data).byteLength:(data&&data.byteLength)||0;if(st>=2){buf+=n;return;}ch.port1.postMessage({op:'send',data:data});buf+=n;}}});",
+  "return es;};",
+  "Object.assign(W,{CONNECTING:0,OPEN:1,CLOSING:2,CLOSED:3,prototype:OWS.prototype});",
+  "try{Object.defineProperty(globalThis,'WebSocket',{value:W,writable:true,configurable:true});}catch(_){globalThis.WebSocket=W;}",
+  "}catch(_){}})();",
+].join("");
+
+export function spliceChallengeWs(html: string, cspHeader?: string | null): string {
+  const nonce = extractCspNonce(html, cspHeader);
+  const open = nonce ? `<script nonce="${nonce}">` : "<script>";
+  return spliceTag(html, open + CHALLENGE_WS_SCRIPT + "</script>");
+}
+
 export function spliceChallengeFingerprint(
   html: string,
   fpDoc: string,

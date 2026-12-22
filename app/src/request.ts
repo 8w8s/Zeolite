@@ -16,7 +16,7 @@ import { planRange, ZL_RANGE_MAX } from "./range";
 import { applyEngineCors } from "./cors";
 import { classifyFailure, errorPage, type ErrorCategory } from "./errorpage";
 import { rewriteModuleWorkerImports } from "./worker-imports";
-import { deferredDocumentHop, decideTransport, isCdnCgiUrl, planJsServeOutcome, planResponseTransit, reasonOf, sniffsAsHtml, transitRecord, relayRecord, wispRecord, DOC_DESTS, JS_TRANSFORM_DESTS, rewriteRequiredDest, isChallengeMitigated, originOf, relabelChallengeZone, spliceChallengeFirewall, spliceChallengeFingerprint, CHALLENGE_ZONE_PATCH_CAP, type TransitDecision } from "./transit";
+import { deferredDocumentHop, decideTransport, isCdnCgiUrl, planJsServeOutcome, planResponseTransit, reasonOf, sniffsAsHtml, transitRecord, relayRecord, wispRecord, DOC_DESTS, JS_TRANSFORM_DESTS, rewriteRequiredDest, isChallengeMitigated, originOf, relabelChallengeZone, spliceChallengeFirewall, spliceChallengeFingerprint, spliceChallengeWs, CHALLENGE_ZONE_PATCH_CAP, type TransitDecision } from "./transit";
 import { loadPolicy, behaviorMatch, transportMatch, type CompiledPolicy } from "./policy";
 import { relayAvailable, relayFetch, requestRelayReRegister } from "./relayfetch";
 import { boundedBody, cssRewriteStream, isCss, isHtml, isJs, originPinningRelaxed, passthroughStream, rawFrom, recaptchaReleaseScript, rewriteJsBody, rewriteStream, scriptPinsOrigins, workerPrelude, type BoundedBody } from "./transform";
@@ -6448,28 +6448,25 @@ export function handleFetch(e: FetchEvent): void {
             resp.body &&
             e.request.method === "GET"
           ) {
-            const globalFpDoc = getFpScript();
-            const siteFp = globalFpDoc ? null : await siteProfileFor(target);
-            const fpDoc = globalFpDoc ?? siteFp?.script ?? null;
-            if (fpDoc) {
-              const fpClen = Number(resp.headers.get("content-length") ?? -1);
-              if (fpClen < 0 || fpClen <= CHALLENGE_ZONE_PATCH_CAP) {
+            const fpClen = Number(resp.headers.get("content-length") ?? -1);
+            if (fpClen < 0 || fpClen <= CHALLENGE_ZONE_PATCH_CAP) {
+              const globalFpDoc = getFpScript();
+              const siteFp = globalFpDoc ? null : await siteProfileFor(target);
+              const fpDoc = globalFpDoc ?? siteFp?.script ?? null;
+              const csp = resp.headers.get("content-security-policy");
+              const rawHtml = await resp.text();
+              let patched = spliceChallengeWs(rawHtml, csp);
+              if (fpDoc) {
                 const fpWrk = globalFpDoc ? getFpWorkerScript() : (siteFp?.workerScript ?? null);
-                const rawHtml = await resp.text();
-                const patched = spliceChallengeFingerprint(
-                  rawHtml,
-                  fpDoc,
-                  fpWrk,
-                  resp.headers.get("content-security-policy"),
-                );
+                patched = spliceChallengeFingerprint(patched, fpDoc, fpWrk, csp);
                 DIAG.stage(traceId, "REWRITE_STARTED", {
                   url: target,
                   message: "IDENTITY challenge document identity applied",
                 });
-                outHeaders.delete("content-length");
-                outHeaders.set("content-type", utf8ContentType(respCt));
-                return new Response(patched, { status: resp.status, headers: outHeaders });
               }
+              outHeaders.delete("content-length");
+              outHeaders.set("content-type", utf8ContentType(respCt));
+              return new Response(patched, { status: resp.status, headers: outHeaders });
             }
           }
           const dl = adoptResponse(

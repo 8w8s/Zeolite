@@ -534,7 +534,7 @@ describe("CDN_CGI_NATIVE challenge HTML fingerprint splicing", () => {
     expect(out.endsWith("<body>ok</body></html>")).toBe(true);
   });
 
-  it("leaves CDN_CGI_NATIVE HTML untouched when no fingerprint profile is set, and injects when active", async () => {
+  it("splices nonce-matched WebSocket bridge into CDN_CGI_NATIVE HTML in native mode, and adds fingerprint when active", async () => {
     initTransform(transformDeps());
     const target = "https://site.example/cdn-cgi/challenge-platform/h/g/turnstile/flexible?lang=auto";
     const reqUrl = ORIGIN + encodeDestLegacy(target);
@@ -560,7 +560,10 @@ describe("CDN_CGI_NATIVE challenge HTML fingerprint splicing", () => {
     transportMock.queue.push(new Response(raw, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } }));
     const resNative = await runFetch(req0, "c2");
     expect(resNative.status).toBe(200);
-    expect(await resNative.text()).toBe(raw);
+    const nativeBody = await resNative.text();
+    expect(nativeBody).toContain('<script nonce="N99">');
+    expect(nativeBody).toContain("zl:wsOpen");
+    expect(nativeBody).not.toContain(DEFAULT_PROFILE.userAgent);
 
     setFingerprint(DEFAULT_PROFILE);
     try {
