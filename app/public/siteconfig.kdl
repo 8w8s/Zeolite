@@ -55,7 +55,3 @@ site "roblox.com" {
 site "rokori.com" {
   location-origin "virtual"
 }
-
-site "challenges.cloudflare.com" {
-  location-origin "virtual"
-}

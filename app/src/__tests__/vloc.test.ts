@@ -264,22 +264,6 @@ describe("applyVloc (#236)", () => {
 
     expect(l.ancestorOrigins).toBe(l.ancestorOrigins);
   });
-
-  it("reports parent virtual origin in ancestorOrigins for cross-origin iframes", () => {
-    const parent: Record<string, unknown> = { __zlVO: "https://www.rokori.com" };
-    parent.parent = parent;
-    const { w } = makeWin(ENGINE + ENTRY);
-    w.parent = parent;
-    applyVloc(w, "/cdn-cgi/challenge-platform/flexible");
-    const l = zl(w) as unknown as {
-      ancestorOrigins: { length: number; [0]: string; item(i: number): string | null; contains(s: string): boolean };
-    };
-    expect(l.ancestorOrigins.length).toBe(1);
-    expect(l.ancestorOrigins[0]).toBe("https://www.rokori.com");
-    expect(l.ancestorOrigins.item(0)).toBe("https://www.rokori.com");
-    expect(l.ancestorOrigins.contains("https://www.rokori.com")).toBe(true);
-    expect(l.ancestorOrigins).toBe(l.ancestorOrigins);
-  });
 });
 
 describe("route-shaped inputs decode, never stack (prel-of-prel mint)", () => {

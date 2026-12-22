@@ -16,7 +16,7 @@ import { planRange, ZL_RANGE_MAX } from "./range";
 import { applyEngineCors } from "./cors";
 import { classifyFailure, errorPage, type ErrorCategory } from "./errorpage";
 import { rewriteModuleWorkerImports } from "./worker-imports";
-import { deferredDocumentHop, decideTransport, isCdnCgiUrl, isTurnstileHost, planJsServeOutcome, planResponseTransit, reasonOf, sniffsAsHtml, transitRecord, relayRecord, wispRecord, DOC_DESTS, JS_TRANSFORM_DESTS, rewriteRequiredDest, isChallengeMitigated, originOf, relabelChallengeZone, spliceChallengeFirewall, spliceChallengeFingerprint, spliceChallengeWs, CHALLENGE_ZONE_PATCH_CAP, type TransitDecision } from "./transit";
+import { deferredDocumentHop, decideTransport, isCdnCgiUrl, planJsServeOutcome, planResponseTransit, reasonOf, sniffsAsHtml, transitRecord, relayRecord, wispRecord, DOC_DESTS, JS_TRANSFORM_DESTS, rewriteRequiredDest, isChallengeMitigated, originOf, relabelChallengeZone, spliceChallengeFirewall, spliceChallengeFingerprint, spliceChallengeWs, CHALLENGE_ZONE_PATCH_CAP, type TransitDecision } from "./transit";
 import { loadPolicy, behaviorMatch, transportMatch, type CompiledPolicy } from "./policy";
 import { relayAvailable, relayFetch, requestRelayReRegister } from "./relayfetch";
 import { boundedBody, cssRewriteStream, isCss, isHtml, isJs, originPinningRelaxed, passthroughStream, rawFrom, recaptchaReleaseScript, rewriteJsBody, rewriteStream, scriptPinsOrigins, workerPrelude, type BoundedBody } from "./transform";
@@ -4878,7 +4878,7 @@ export function handleFetch(e: FetchEvent): void {
 
             traceDecision({ subsystem: "transport", rule: "adaptive-picker", original: dec.mode,
               result: plan.strategy + ":" + plan.evidence, resource: rtype, traceId });
-            const chNative = isCdnCgiUrl(target) && !isTurnstileHost(target);
+            const chNative = isCdnCgiUrl(target);
             transitRecord(traceId, target, dec);
 
             if (dec.mode === "RewriteFallback")
@@ -5902,7 +5902,7 @@ export function handleFetch(e: FetchEvent): void {
             result: plan.strategy + ":" + plan.evidence, resource: rtype, traceId });
           if (dec.mode === "NativeTransit" && dec.reason === "POLICY_NATIVE")
             traceDecision({ subsystem: "policy", rule: policyRule!.id, original: target, result: "native", resource: rtype, traceId });
-          const cdnCgiNative = isCdnCgiUrl(target) && !isTurnstileHost(target);
+          const cdnCgiNative = isCdnCgiUrl(target);
 
           if (dec.mode === "RewriteFallback")
             DIAG.stage(traceId, "TRANSPORT_FALLBACK", { url: target, message: dec.reason + (dec.ruleId ? " (policy " + dec.ruleId + ")" : "") });
