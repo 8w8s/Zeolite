@@ -50,6 +50,7 @@ site "youtube.com" {
 
 site "roblox.com" {
   location-origin "virtual"
+  perf-stack "on"
 }
 
 site "rokori.com" {

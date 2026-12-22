@@ -45,5 +45,19 @@ describe("error stacks never leak engine routes (#269)", () => {
     expect(out).not.toContain(route);
     expect(out).toContain("https://target.example/page:1:1");
   });
-});
 
+  it("strips undecodable keyed /zl/<token> prefix when route keys are absent in page realm", () => {
+    const prep = harness();
+    const out = prep(new FakeError(), [
+      site(
+        "https://engine.example/zl/AfqO85q9f5FEhmS1J7GX1Ebade3sQ31VrJxQwAj85wb0Bculznk/0099-Sentry.js",
+        "r",
+        6,
+        101552,
+      ),
+    ]);
+    expect(out).not.toContain("engine.example");
+    expect(out).not.toContain("/zl/");
+    expect(out).toContain("https://site.example/0099-Sentry.js:6:101552");
+  });
+});

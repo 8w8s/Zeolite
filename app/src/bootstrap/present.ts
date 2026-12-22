@@ -5,7 +5,7 @@ type Kind = "m" | "g" | "v";
 type Row = [Obj, string, Kind];
 type Shape = [string, number, string, string];
 
-const shapes = new Map<object, Map<string, Shape>>();
+const shapes = new WeakMap<object, Map<string, Shape>>();
 
 function walk(o: any, k: string): PropertyDescriptor | undefined {
   for (; o; o = Object.getPrototypeOf(o)) {

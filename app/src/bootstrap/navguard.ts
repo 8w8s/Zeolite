@@ -5,6 +5,8 @@ import { applyStorage } from "./storage";
 import { applySenderShim, isChallengePath } from "./postmsg";
 import { anchorVirtual, NativeURL } from "./anchorshim";
 import { embedPopup, popupFacade } from "./embedsync";
+import { installToString, nativeGetter } from "./native";
+import { presentSurface, snapshotSurface } from "./present";
 
 export const NAV = "/__zl_nav__";
 
@@ -635,13 +637,15 @@ export function applyNavGuard(
             }
             return r;
           };
-          (ng as AnyRecord).__zlRwArm = true;
+          const get = nativeGetter(prop, ng) ?? ng;
+          (get as AnyRecord).__zlRwArm = true;
           Object.defineProperty(IFR.prototype, prop, {
             configurable: true,
             enumerable: true,
-            get: ng,
+            get,
           });
         }
+        installToString(w);
       }
     } catch {
 
@@ -678,6 +682,7 @@ export function applyNavGuard(
     }
     GUARDED_DOCS.add(doc);
     try {
+      snapshotSurface(win);
       applyNavGuard(win, String(doc.baseURI ?? loc), engineOrigin);
 
       let routePath: string | undefined;
@@ -701,6 +706,7 @@ export function applyNavGuard(
         applyIsolation(win, CP, cst);
         applyCookie(site, (doc as unknown) as Document);
       }
+      presentSurface(win);
     } catch {
     }
   };

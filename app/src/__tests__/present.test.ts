@@ -1,3 +1,4 @@
+import { applyNavGuard } from "../bootstrap/navguard";
 import { describe, expect, it } from "vitest";
 import { installToString, nativeFn, nativeGetter, nativeSetter, nativeValue, unrewriteSource } from "../bootstrap/native";
 import { presentSurface, snapshotSurface } from "../bootstrap/present";
@@ -104,5 +105,45 @@ describe("native presentation", () => {
     expect(w.SharedWorker.name).toBe("SharedWorker");
     expect(isNative(w.Worker)).toBe(true);
     expect(isNative(w.SharedWorker)).toBe(true);
+  });
+
+  it("masks child-realm contentDocument and installs Function.prototype.toString on guardChild", () => {
+    const childFnProto = { toString: Function.prototype.toString };
+    const childIfrProto: Record<string, any> = { get contentDocument() { return null; } };
+    const childWin: Record<string, any> = {
+      Function: { prototype: childFnProto },
+      HTMLIFrameElement: { prototype: childIfrProto },
+      Document: { prototype: { write() {} } },
+      addEventListener() {},
+      removeEventListener() {},
+      location: { href: "about:blank", origin: "https://engine.test" },
+      document: { baseURI: "https://engine.test/" },
+    };
+    childWin.document.defaultView = childWin;
+    childWin.window = childWin;
+
+    const parentFnProto = { toString: Function.prototype.toString };
+    const parentIfrProto: Record<string, any> = { get contentDocument() { return childWin.document; } };
+    const parentWin: Record<string, any> = {
+      Function: { prototype: parentFnProto },
+      HTMLIFrameElement: { prototype: parentIfrProto },
+      Document: { prototype: { write() {} } },
+      location: { href: "https://engine.test/", origin: "https://engine.test" },
+      document: {},
+    };
+    parentWin.top = parentWin;
+    childWin.top = parentWin;
+
+    snapshotSurface(parentWin);
+    applyNavGuard(parentWin, "https://www.roblox.com/", "https://engine.test");
+    presentSurface(parentWin);
+
+    const frame = Object.assign(Object.create(parentIfrProto), { addEventListener() {} });
+    void frame.contentDocument;
+
+    const parentGet = Object.getOwnPropertyDescriptor(parentIfrProto, "contentDocument")!.get!;
+    const childGet = Object.getOwnPropertyDescriptor(childIfrProto, "contentDocument")!.get!;
+    expect(childFnProto.toString.call(parentGet)).toBe("function get contentDocument() { [native code] }");
+    expect(childFnProto.toString.call(childGet)).toBe("function get contentDocument() { [native code] }");
   });
 });

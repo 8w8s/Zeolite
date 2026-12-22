@@ -26,6 +26,7 @@ describe("location rewrite policy (#456)", () => {
     expect(locationPolicy(ruleFor(rules, "https://www.youtube.com/watch?v=jNQXAC9IVRw"))).toEqual({ mode: "legacy", maxBytes: 4 * 1024 * 1024 });
     expect(ruleFor(rules, "https://www.youtube.com/").locationOrigin).toBe("virtual");
     expect(ruleFor(rules, "https://www.roblox.com/").locationOrigin).toBe("virtual");
+    expect(ruleFor(rules, "https://www.roblox.com/").perfStack).toBe("on");
     expect(ruleFor(rules, "https://www.rokori.com/").locationOrigin).toBe("virtual");
     expect(ruleFor(rules, "https://creepjs.org/").literalRewrite).toBe("off");
     expect(ruleFor(rules, "https://www.creepjs.org/").literalRewrite).toBe("off");

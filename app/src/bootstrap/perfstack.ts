@@ -63,7 +63,11 @@ function makeRelabel(w: Record<string, unknown>): {
     if (eo === "" || vo === null || s.indexOf(eo) < 0) return s;
     return s.split(eo).join(vo);
   };
-  const frameOf = (u: string): string => core(u) ?? swap(u.slice(engineOrigin().length));
+  const stripKeyed = (rest: string): string => {
+    const km = /^\/(?:zl|j)\/[A-Za-z0-9_-]{16,}(\/.*)?$/.exec(rest);
+    return km ? km[1] || "/" : rest;
+  };
+  const frameOf = (u: string): string => core(u) ?? swap(stripKeyed(u.slice(engineOrigin().length)));
 
   const stackText = (rendered: string): string => {
     const eo = engineOrigin();
