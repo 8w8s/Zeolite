@@ -58,19 +58,22 @@ export function applyCookie(site: string, doc: Document = document): void {
  }
  return cur;
  },
- set: (v: string) => {
- const pair = v.split(";")[0];
+ set: (v: unknown) => {
+ const raw = String(v);
+ const pair = raw.split(";")[0];
  const eq = pair.indexOf("=");
+ if (eq === 0) return;
  const name = (eq > 0 ? pair.slice(0, eq) : pair).trim();
  if (!name) return;
  const val = eq > 0 ? pair.slice(eq + 1).trim() : "";
- const keep = (cur ? cur.split("; ") : []).filter(
- (p) => p.slice(0, p.indexOf("=")) !== name,
- );
+ const keep = (cur ? cur.split("; ") : []).filter((p) => {
+ const i = p.indexOf("=");
+ return (i < 0 ? p : p.slice(0, i)) !== name;
+ });
 
- if (!deletionShaped(v)) keep.push(name + "=" + val);
+ if (!deletionShaped(raw)) keep.push(name + "=" + val);
  cur = keep.join("; ");
- sy(v);
+ sy(raw);
  },
  });
  sy();

@@ -13,8 +13,11 @@ function noteFrameVO(keys: unknown, vo: unknown, voRoute: unknown): void {
   for (const k of keys) {
     if (typeof k !== "string" || !k) continue;
     if (frameVOs.size >= FRAME_VO_CAP && !frameVOs.has(k)) {
-      frameVOs.clear();
-      frameVORoutes.clear();
+      const oldest = frameVOs.keys().next().value;
+      if (oldest !== undefined) {
+        frameVOs.delete(oldest);
+        frameVORoutes.delete(oldest);
+      }
     }
     frameVOs.set(k, vo);
     if (typeof voRoute === "string" && voRoute && vo !== "https://challenges.cloudflare.com") frameVORoutes.set(k, voRoute);

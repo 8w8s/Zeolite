@@ -36,17 +36,22 @@ export function applyCookieStore(
     cur = next;
     if ((onchg === null && !subs.size) || prev === next) return;
     const of_ = (s: string): Array<[string, string]> =>
-      s ? (s.split("; ") as string[]).map((p) => [p.slice(0, p.indexOf("=")), p] as [string, string]) : [];
+      s
+        ? s.split("; ").map((p) => {
+            const i = p.indexOf("=");
+            return [i < 0 ? p : p.slice(0, i), i < 0 ? "" : p.slice(i + 1)] as [string, string];
+          })
+        : [];
     const a = of_(prev);
     const b = of_(next);
     const changed: Array<{ name: string; value: string }> = [];
     const deleted: Array<{ name: string; value: string }> = [];
-    for (const [n, p] of b) {
+    for (const [n, v] of b) {
       const old = a.find((e) => e[0] === n);
-      if (!old || old[1] !== p) changed.push({ name: n, value: p.slice(n.length + 1) });
+      if (!old || old[1] !== v) changed.push({ name: n, value: v });
     }
-    for (const [n, p] of a) {
-      if (!b.some((e) => e[0] === n)) deleted.push({ name: n, value: p.slice(n.length + 1) });
+    for (const [n, v] of a) {
+      if (!b.some((e) => e[0] === n)) deleted.push({ name: n, value: v });
     }
     if (!changed.length && !deleted.length) return;
     const ev: ChangeEv = { type: "change", changed, deleted };
@@ -113,7 +118,8 @@ export function applyCookieStore(
       const r = await send({ op: "getAll" });
       expectOk(r);
       const n = nameOf(name);
-      return (r.items ?? []).find((i) => i.name === n) ?? null;
+      const found = (r.items ?? []).find((i) => i.name === n);
+      return found ? norm(found) : null;
     },
     async getAll(name?: unknown): Promise<FacadeRecord[]> {
       const r = await send({ op: "getAll" });

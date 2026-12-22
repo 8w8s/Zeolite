@@ -85,11 +85,11 @@ const disp = (e: Event) => {
 };
       let done = false;
       /* terminal transition: state, exactly one close event, then the port goes */
-      const finish = (code: number, clean: boolean) => {
+      const finish = (code: number, clean: boolean, reason = "") => {
         if (done) return;
         done = true;
         wsState = 3;
-        disp(new CloseEvent("close", { code, wasClean: clean }));
+        disp(new CloseEvent("close", { code, wasClean: clean, reason }));
         q = q.then(() => {
           try {
             ch.port1.close();
@@ -103,6 +103,7 @@ const disp = (e: Event) => {
           data?: unknown;
           code?: number;
           clean?: boolean;
+          reason?: string;
           protocol?: string;
           bytes?: number;
         };
@@ -118,6 +119,12 @@ const disp = (e: Event) => {
             let data: unknown = m.data;
             if (binType === "arraybuffer" && data instanceof Blob) {
               data = await data.arrayBuffer();
+            } else if (binType === "blob" && (data instanceof ArrayBuffer || ArrayBuffer.isView(data))) {
+              const bytes =
+                data instanceof ArrayBuffer
+                  ? data
+                  : new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice();
+              data = new Blob([bytes]);
             }
             fire(new MessageEvent("message", { data, origin: u.origin }));
           });
@@ -132,7 +139,7 @@ const disp = (e: Event) => {
           disp(new Event("error"));
           finish(1006, false);
         } else if (m.ev === "close") {
-          finish(m.code ?? 1006, m.clean === true);
+          finish(m.code ?? 1006, m.clean === true, typeof m.reason === "string" ? m.reason : "");
         } else if ((m as { ok?: unknown }).ok === false) {
           if (done) return;
           disp(new Event("error"));
@@ -173,7 +180,7 @@ const disp = (e: Event) => {
             const normalized = validateWsClose(code, reason);
             if (wsState >= 2) return;
             wsState = 2;
-            ch.port1.postMessage({ op: "close", code: normalized.code ?? 1000, reason: normalized.reason });
+            ch.port1.postMessage({ op: "close", code: normalized.code, reason: normalized.reason });
           },
         },
         send: {

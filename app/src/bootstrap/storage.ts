@@ -50,9 +50,13 @@ function pageKeys(store: Storage): string[] {
  const LS = w[name] as Storage | undefined;
  if (!LS) { st.installed = false; continue; }
  const base = {
- getItem: (k: string) => LS.getItem(pre(k)),
- setItem: (k: string, v: string) => LS.setItem(pre(k), v),
- removeItem: (k: string) => LS.removeItem(pre(k)),
+ getItem: (k: string) => (HIDE.has(String(k)) ? null : LS.getItem(pre(k))),
+ setItem: (k: string, v: string) => {
+  if (!HIDE.has(String(k))) LS.setItem(pre(k), v);
+ },
+ removeItem: (k: string) => {
+  if (!HIDE.has(String(k))) LS.removeItem(pre(k));
+ },
  clear: () => {
   // engine guards and window.name survive a page clear()
   pageKeys(LS).forEach((k) => LS.removeItem(k));
@@ -84,7 +88,9 @@ function pageKeys(store: Storage): string[] {
   return true;
  },
  has: (t, p) =>
-  typeof p === "symbol" ? p in t : !HIDE.has(String(p)) && LS.getItem(pre(p)) !== null,
+  typeof p === "symbol" || p in t
+   ? p in t
+   : !HIDE.has(String(p)) && LS.getItem(pre(p)) !== null,
  ownKeys: () => pageKeys(LS).map((k) => k.slice(P.length)),
  getOwnPropertyDescriptor: (t, p) =>
   typeof p === "symbol"
