@@ -555,10 +555,17 @@ export function applyNavGuard(
         const D = w.Document as AnyRecord | undefined;
         const proto = D && (D.prototype as AnyRecord | undefined);
         if (proto && typeof proto.write === "function") {
-          const XHR = w.XMLHttpRequest ?? XMLHttpRequest;
+          const hasSwCtrl = (): boolean => {
+            try { return Boolean((w.navigator as AnyRecord | undefined)?.serviceWorker?.controller); } catch { return false; }
+          };
+          const pickXhr = () =>
+            hasSwCtrl()
+              ? (w.XMLHttpRequest ?? XMLHttpRequest)
+              : (typeof XMLHttpRequest === "function" ? XMLHttpRequest : w.XMLHttpRequest);
 
           const rwSync = (method: string, url: string, body: string | null): { status: number; text: string } | null => {
             try {
+              const XHR = pickXhr();
               const x = new XHR();
               x.open(method, url, false);
               if (body !== null) x.setRequestHeader("Content-Type", "text/plain; charset=utf-8");
@@ -588,9 +595,26 @@ export function applyNavGuard(
             if (!post || post.status !== 200) return m;
             return "<script" + attrs + ">" + rwEsc(post.text) + "</script>";
           };
+          const isEngineRoute = (u: string): boolean =>
+            u.startsWith("/zl/") || (!!engineOrigin && u.startsWith(engineOrigin + "/zl/"));
+          const rwLink = (m: string, attrs: string): string => {
+            const relM = /\brel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i.exec(attrs);
+            const rel = relM ? String(relM[1] ?? relM[2] ?? relM[3] ?? "") : "";
+            if (!/\bstylesheet\b/i.test(rel)) return m;
+            const hrefM = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i.exec(attrs);
+            const href = hrefM ? String(hrefM[1] ?? hrefM[2] ?? hrefM[3] ?? "").replace(/&amp;/g, "&") : "";
+            if (!href || !isEngineRoute(href)) return m;
+            const got = rwSync("GET", href, null);
+            if (!got || got.status !== 200) return m;
+            return "<style>" + got.text.replace(/<\/style/gi, "<\\/style") + "</style>";
+          };
           const rwChunk = (chunk: string): string => {
             try {
-              return chunk.replace(RW_SCRIPT_RE, (m, attrs, body) => rwScript(m, String(attrs), String(body)));
+              let out = chunk.replace(RW_SCRIPT_RE, (m, attrs, body) => rwScript(m, String(attrs), String(body)));
+              if (!hasSwCtrl() && /<link\b/i.test(out)) {
+                out = out.replace(/<link\b([^>]*)>/gi, (m, attrs) => rwLink(m, String(attrs)));
+              }
+              return out;
             } catch {
               return chunk;
             }
