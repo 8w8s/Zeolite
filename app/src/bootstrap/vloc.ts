@@ -30,6 +30,39 @@ const EMPTY_ANCESTOR_ORIGINS = Object.freeze({
   contains: (_s: string): boolean => false,
 });
 
+const ANCESTOR_CACHE = new WeakMap<object, { key: string; list: typeof EMPTY_ANCESTOR_ORIGINS }>();
+
+function ancestorOriginsFor(w: Record<string, unknown>): typeof EMPTY_ANCESTOR_ORIGINS {
+  const items: string[] = [];
+  try {
+    let p = w.parent as Record<string, unknown> | undefined;
+    let prev: unknown = w;
+    for (let i = 0; i < 8 && p && p !== prev; i++) {
+      const vo = p.__zlVO;
+      if (typeof vo !== "string" || !vo) break;
+      items.push(vo);
+      prev = p;
+      p = p.parent as Record<string, unknown> | undefined;
+    }
+  } catch {
+  }
+  if (items.length === 0) return EMPTY_ANCESTOR_ORIGINS;
+  const key = items.join("\0");
+  const hit = ANCESTOR_CACHE.get(w);
+  if (hit && hit.key === key) return hit.list;
+  const o: Record<string | number, unknown> = {
+    length: items.length,
+    item(i: number) { return i >= 0 && i < items.length ? items[i] : null; },
+    contains(s: string) { return items.includes(String(s)); },
+    [Symbol.iterator]() { return items[Symbol.iterator](); },
+  };
+  for (let i = 0; i < items.length; i++) o[i] = items[i];
+  const list = Object.freeze(o) as unknown as typeof EMPTY_ANCESTOR_ORIGINS;
+  ANCESTOR_CACHE.set(w, { key, list });
+  return list;
+}
+
+
 let vlocHook: ((virt: string) => void) | null = null;
 
 /* A page's own absolute URLs (a router that builds full hrefs, a
@@ -660,7 +693,7 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
     },
 
     get ancestorOrigins(): typeof EMPTY_ANCESTOR_ORIGINS {
-      return EMPTY_ANCESTOR_ORIGINS;
+      return ancestorOriginsFor(w);
     },
     assign(u: string): void {
       go(u, false);

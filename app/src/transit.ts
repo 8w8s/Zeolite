@@ -99,6 +99,14 @@ export function isCdnCgiUrl(target: string): boolean {
   }
 }
 
+export function isTurnstileHost(target: string): boolean {
+  try {
+    return new URL(target).hostname === "challenges.cloudflare.com";
+  } catch {
+    return false;
+  }
+}
+
 export function isChallengeMitigated(h: { get(name: string): string | null }): boolean {
 
   return (
@@ -435,7 +443,7 @@ export function planResponseTransit(
     evidence = "manual-policy";
   }
 
-  if (decision.mode === "RewriteFallback" && isCdnCgiUrl(target)) {
+  if (decision.mode === "RewriteFallback" && isCdnCgiUrl(target) && !isTurnstileHost(target)) {
     decision = { mode: "NativeTransit", reason: "CDN_CGI_NATIVE" };
     evidence = "challenge-namespace";
   }

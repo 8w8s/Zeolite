@@ -30,7 +30,7 @@ vi.mock("../rewriter_wasm/rewriter_wasm.js", () => {
   };
 });
 
-import { isCdnCgiUrl, isChallengeMitigated } from "../transit";
+import { decideTransport, isCdnCgiUrl, isChallengeMitigated, isTurnstileHost, planResponseTransit } from "../transit";
 import { initTransform, rewriteStream } from "../transform";
 import { initScript } from "../pageload";
 import type { TransformDeps } from "../transform";
@@ -133,5 +133,18 @@ describe("isChallengeMitigated (cf-mitigated challenge documents)", () => {
     expect(
       isChallengeMitigated({ get: (n: string) => (n.toLowerCase() === "cf-mitigated" ? "challenge" : n.toLowerCase() === "cf-ray" ? "8f44f9c24f07" : null) }),
     ).toBe(true);
+  });
+});
+
+describe("isTurnstileHost (challenges.cloudflare.com full-rewrite experiment)", () => {
+  it("routes challenges.cloudflare.com /cdn-cgi/ through RewriteFallback while keeping other hosts on CDN_CGI_NATIVE", () => {
+    const cfUrl = "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/ov2/av0/rch/x/0x4/flexible?lang=auto";
+    const otherUrl = "https://www.rokori.com/cdn-cgi/challenge-platform/scripts/precursor/main.js";
+    expect(isTurnstileHost(cfUrl)).toBe(true);
+    expect(isTurnstileHost(otherUrl)).toBe(false);
+    const cfPlan = planResponseTransit(decideTransport(cfUrl, "iframe"), "text/html", "iframe", cfUrl);
+    const otherPlan = planResponseTransit(decideTransport(otherUrl, "script"), "application/javascript", "script", otherUrl);
+    expect(cfPlan.decision.mode).toBe("RewriteFallback");
+    expect(otherPlan.decision).toEqual({ mode: "NativeTransit", reason: "CDN_CGI_NATIVE" });
   });
 });
