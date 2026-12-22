@@ -2703,7 +2703,17 @@ export function handleFetch(e: FetchEvent): void {
           let base = tok.b;
           try {
             const bu = new URL(tok.b, self.location.origin);
-            if (bu.origin === self.location.origin) base = decodeClientUrl(bu) ?? tok.b;
+            if (bu.origin === self.location.origin) {
+              const dec = decodeClientUrl(bu);
+              if (dec) {
+                base = dec;
+              } else {
+                const vurl = contextOf(VCTX, e.clientId)?.currentUrl;
+                if (vurl && new URL(vurl).origin !== self.location.origin) {
+                  base = new URL(bu.pathname + bu.search + bu.hash, vurl).href;
+                }
+              }
+            }
           } catch {  }
           return new Response(
             zlBwHead(currentPrefix(), tok.s, base) +

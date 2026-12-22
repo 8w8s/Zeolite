@@ -497,14 +497,17 @@ describe("docwrite realm gets the __zlLocation key via the /zl-rw/ body (#841)",
     expect(calls.some((c) => c.method === "GET" && c.url === cssUrl)).toBe(true);
   });
 
-  it("leaves /zl/ stylesheet links untouched when the subframe has an SW controller", () => {
+  it("inlines /zl/ stylesheet links even when controller is truthy, leaving non-/zl/ links untouched", () => {
     const cssUrl = ENGINE + "/zl/tok/current/human-captcha/challenge.css";
-    const calls = installXHR(() => ({ status: 200, text: ".btn{width:200px}" }));
+    const calls = installXHR((c) =>
+      c.url === cssUrl ? { status: 200, text: ".btn{width:200px}" } : { status: 404, text: "" },
+    );
     const { w, doc } = makeWin(true);
     w.navigator = { serviceWorker: { controller: {} } };
     applyNavGuard(w, LOC, ENGINE);
-    doc.proto.write(`<link rel="stylesheet" href="${cssUrl}">`);
-    expect(doc.written[0]).toContain(`<link rel="stylesheet" href="${cssUrl}">`);
-    expect(calls.length).toBe(0);
+    doc.proto.write(`<link rel="stylesheet" href="${cssUrl}"><link rel="stylesheet" href="https://cdn.example/a.css">`);
+    expect(doc.written[0]).toContain("<style>.btn{width:200px}</style>");
+    expect(doc.written[0]).toContain(`<link rel="stylesheet" href="https://cdn.example/a.css">`);
+    expect(calls.length).toBe(1);
   });
 });

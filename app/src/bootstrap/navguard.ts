@@ -555,13 +555,8 @@ export function applyNavGuard(
         const D = w.Document as AnyRecord | undefined;
         const proto = D && (D.prototype as AnyRecord | undefined);
         if (proto && typeof proto.write === "function") {
-          const hasSwCtrl = (): boolean => {
-            try { return Boolean((w.navigator as AnyRecord | undefined)?.serviceWorker?.controller); } catch { return false; }
-          };
           const pickXhr = () =>
-            hasSwCtrl()
-              ? (w.XMLHttpRequest ?? XMLHttpRequest)
-              : (typeof XMLHttpRequest === "function" ? XMLHttpRequest : w.XMLHttpRequest);
+            typeof XMLHttpRequest === "function" ? XMLHttpRequest : w.XMLHttpRequest;
 
           const rwSync = (method: string, url: string, body: string | null): { status: number; text: string } | null => {
             try {
@@ -611,7 +606,7 @@ export function applyNavGuard(
           const rwChunk = (chunk: string): string => {
             try {
               let out = chunk.replace(RW_SCRIPT_RE, (m, attrs, body) => rwScript(m, String(attrs), String(body)));
-              if (!hasSwCtrl() && /<link\b/i.test(out)) {
+              if (/<link\b/i.test(out)) {
                 out = out.replace(/<link\b([^>]*)>/gi, (m, attrs) => rwLink(m, String(attrs)));
               }
               return out;
