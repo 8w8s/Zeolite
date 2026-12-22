@@ -45,6 +45,7 @@ function makeRelabel(w: Record<string, unknown>): {
     const eo = engineOrigin();
     if (eo === "" || !u.startsWith(eo)) return u;
     const rest = u.slice(eo.length);
+    if (rest !== "" && !rest.startsWith("/") && !rest.startsWith("?") && !rest.startsWith("#")) return u;
     if (rest.startsWith("/")) {
       try {
         const decoded = decodePath(rest);
@@ -74,27 +75,34 @@ function makeRelabel(w: Record<string, unknown>): {
     if (eo === "" || rendered.indexOf(eo) < 0) return rendered;
     const out: string[] = [];
     for (const line of rendered.split("\n")) {
-      const at = line.indexOf(eo);
+      let at = line.indexOf(eo);
       if (at < 0) {
         out.push(line);
         continue;
       }
-      let end = at;
-      while (end < line.length && !/\s/.test(line[end])) end++;
-      let token = line.slice(at, end);
-      let suffix = "";
-      if (token.endsWith(")")) {
-        suffix = ")";
-        token = token.slice(0, -1);
+      let rebuilt = "";
+      let cursor = 0;
+      while (at >= 0) {
+        let end = at;
+        while (end < line.length && !/\s/.test(line[end])) end++;
+        let token = line.slice(at, end);
+        let suffix = "";
+        if (token.endsWith(")")) {
+          suffix = ")";
+          token = token.slice(0, -1);
+        }
+        let pos = "";
+        const pm = /(:\d+){1,2}$/.exec(token);
+        if (pm) {
+          pos = pm[0];
+          token = token.slice(0, token.length - pos.length);
+        }
+        const mapped = frameOf(token);
+        rebuilt += line.slice(cursor, at) + mapped + pos + suffix;
+        cursor = end;
+        at = line.indexOf(eo, cursor);
       }
-      let pos = "";
-      const pm = /(:\d+){1,2}$/.exec(token);
-      if (pm) {
-        pos = pm[0];
-        token = token.slice(0, token.length - pos.length);
-      }
-      const mapped = frameOf(token);
-      out.push(line.slice(0, at) + mapped + pos + suffix + line.slice(end));
+      out.push(rebuilt + line.slice(cursor));
     }
     return out.join("\n");
   };

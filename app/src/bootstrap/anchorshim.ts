@@ -97,15 +97,18 @@ function decodeBatch(
   fill?: (route: string, dest: string | null) => void,
 ): void {
   const uniq: string[] = [];
+  let overflow = false;
   for (const r of routes) {
     if (memo.has(r) || inflight.has(r)) continue;
-    inflight.add(r);
-    uniq.push(r);
     if (uniq.length >= BATCH_MAX + 1) {
+      overflow = true;
       break;
     }
+    inflight.add(r);
+    uniq.push(r);
   }
   if (!uniq.length) return;
+  const needMore = more || overflow;
   controlQuery({ type: "zl:decodeRoutes", routes: uniq }, data => {
     for (const r of uniq) inflight.delete(r);
     const d = (data ?? {}) as { ok?: boolean; dests?: unknown[] };
@@ -116,7 +119,7 @@ function decodeBatch(
       if (fill) fill(uniq[i], typeof dst === "string" ? dst : null);
     }
 
-    if (more) scheduleScan();
+    if (needMore) scheduleScan();
   });
 
 }

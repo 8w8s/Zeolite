@@ -54,6 +54,9 @@ export function applyIsolation(
                 ? (ev) => (l as EventListenerObject).handleEvent(ev)
                 : null;
           if (h) {
+            const sig =
+              !!o && typeof o === "object" ? (o as { signal?: AbortSignal }).signal : undefined;
+            if (sig?.aborted) return;
             const cap = capOf(o);
             let byCap = handlers.get(l);
             if (!byCap) {
@@ -61,8 +64,6 @@ export function applyIsolation(
               handlers.set(l, byCap);
             }
             if (!byCap.has(cap)) byCap.set(cap, { h, once: onceOf(o) });
-            const sig =
-              !!o && typeof o === "object" ? (o as { signal?: AbortSignal }).signal : undefined;
             if (sig) {
               try {
                 sig.addEventListener("abort", () => drop(l, cap));
@@ -73,14 +74,14 @@ export function applyIsolation(
             return;
           }
         }
-        add(t, l, o);
+        add.call(w, t, l, o);
       };
       const wrappedRem = (t: string, l: unknown, o?: unknown): void => {
         if (t === "storage") {
           drop(l, capOf(o));
           return;
         }
-        rem(t, l, o);
+        rem.call(w, t, l, o);
       };
 
       let interceptOk = true;
