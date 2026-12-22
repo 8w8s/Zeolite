@@ -6455,7 +6455,7 @@ export function handleFetch(e: FetchEvent): void {
               const fpDoc = globalFpDoc ?? siteFp?.script ?? null;
               const csp = resp.headers.get("content-security-policy");
               const rawHtml = await resp.text();
-              let patched = spliceChallengeWs(rawHtml, csp);
+              let patched = spliceChallengeWs(rawHtml, csp, fwd.get("referer"));
               if (fpDoc) {
                 const fpWrk = globalFpDoc ? getFpWorkerScript() : (siteFp?.workerScript ?? null);
                 patched = spliceChallengeFingerprint(patched, fpDoc, fpWrk, csp);
@@ -7958,7 +7958,23 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
     }
     else {
       const refererFallback = virtualRefererFallback(initiator);
-      if (refererFallback) out.set("referer", refererFallback);
+      if (refererFallback) {
+        let sameOriginValue = refererFallback;
+        try {
+          const refU = new URL(req.referrer, self.location.origin);
+          if (
+            refU.origin === self.location.origin &&
+            !refU.pathname.startsWith(NAV + "/") &&
+            !refU.pathname.startsWith(NAVH + "/") &&
+            queryHandleToken(refU.search) === null
+          ) {
+            sameOriginValue = new URL(refU.pathname + refU.search, refererFallback).href;
+          }
+        } catch {
+        }
+        const referer = refererForPolicy(req.referrerPolicy, initiator, target, sameOriginValue);
+        if (referer) out.set("referer", referer);
+      }
       else {
         const homeRefererValue = homeReferer(paneHome, target, self.location.origin);
         if (homeRefererValue) {

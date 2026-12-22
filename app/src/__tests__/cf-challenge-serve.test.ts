@@ -51,8 +51,9 @@ vi.mock("../rewriter_wasm/rewriter_wasm.js", () => {
 });
 
 import { handleFetch } from "../request";
+import { forwardedHeaders } from "../request";
 import { encodeDestLegacy } from "../codec";
-import { challengeZoneLabelScript, decideTransport, extractCspNonce, planResponseTransit, relabelChallengeZone, spliceChallengeFingerprint, spliceChallengeFirewall, CHALLENGE_FIREWALL_SCRIPT, CHALLENGE_ZONE_PATCH_CAP } from "../transit";
+import { challengeZoneLabelScript, decideTransport, extractCspNonce, planResponseTransit, relabelChallengeZone, spliceChallengeFingerprint, spliceChallengeWs, spliceChallengeFirewall, CHALLENGE_FIREWALL_SCRIPT, CHALLENGE_ZONE_PATCH_CAP } from "../transit";
 import { initTransform, type TransformDeps } from "../transform";
 import { setFingerprint, VCTX } from "../swstate";
 import { DEFAULT_PROFILE, fingerprintScript, workerFingerprintScript } from "../fingerprint";
@@ -615,5 +616,51 @@ describe("CF_CHALLENGE_VERBATIM fingerprint consistency", () => {
       if (prevSelf === undefined) delete (globalThis as Record<string, unknown>).self;
       else (globalThis as Record<string, unknown>).self = prevSelf;
     }
+  });
+});
+
+describe("CDN_CGI_NATIVE Referer and challenge WS/referrer masking", () => {
+  it("preserves full same-origin Referer for bare /cdn-cgi/ challenge frames and respects referrerPolicy", () => {
+    const prevSelf = (globalThis as Record<string, unknown>).self;
+    (globalThis as Record<string, unknown>).self = { location: new URL(ORIGIN + "/") };
+    try {
+      const bareRef = ORIGIN + "/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch0/0x4/flexible?lang=auto";
+      const init = "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turnstile/f/av0/rch0/0x4/flexible?lang=auto";
+      const sameOriginTarget = "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/fo/123";
+      const reqSame = new Request(ORIGIN + "/cdn-cgi/challenge-platform/h/g/fo/123", {
+        method: "POST",
+        referrer: bareRef,
+        referrerPolicy: "same-origin",
+      });
+      expect(forwardedHeaders(reqSame, sameOriginTarget, init).get("referer")).toBe(init);
+
+      const crossTarget = "https://other.example/beacon";
+      const reqCross = new Request(ORIGIN + "/x", {
+        method: "POST",
+        referrer: bareRef,
+        referrerPolicy: "same-origin",
+      });
+      expect(forwardedHeaders(reqCross, crossTarget, init).get("referer")).toBeNull();
+
+      const reqNoRef = new Request(ORIGIN + "/cdn-cgi/challenge-platform/h/g/fo/123", {
+        method: "POST",
+        referrer: bareRef,
+        referrerPolicy: "no-referrer",
+      });
+      expect(forwardedHeaders(reqNoRef, sameOriginTarget, init).get("referer")).toBeNull();
+    } finally {
+      if (prevSelf === undefined) delete (globalThis as Record<string, unknown>).self;
+      else (globalThis as Record<string, unknown>).self = prevSelf;
+    }
+  });
+
+  it("masks WebSocket via Proxy + toString and spoofs Document.prototype.referrer when provided", () => {
+    const html = "<!doctype html><html><head></head><body>ok</body></html>";
+    const out = spliceChallengeWs(html, "script-src 'nonce-N7'", "https://www.rokori.com/");
+    expect(out).toContain('<script nonce="N7">');
+    expect(out).toContain("new Proxy(OWS");
+    expect(out).toContain("Document.prototype,'referrer'");
+    expect(out).toContain("https://www.rokori.com/");
+    expect(out).toContain("function toString() { [native code] }");
   });
 });
