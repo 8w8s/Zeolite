@@ -123,7 +123,11 @@ export function pairsToHeaders(pairs: unknown): Headers | null {
     if (typeof name !== "string" || name.length === 0 || typeof value !== "string") {
       return null;
     }
-    out.set(name, value);
+    try {
+      out.append(name, value);
+    } catch {
+      return null;
+    }
   }
   return out;
 }

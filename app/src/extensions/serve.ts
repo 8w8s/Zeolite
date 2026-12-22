@@ -66,10 +66,11 @@ const MIME: Record<string, string> = {
   woff2: "font/woff2",
   ttf: "font/ttf",
   txt: "text/plain; charset=utf-8",
+  wasm: "application/wasm",
 };
 
 async function cssAssetResponse(rec: ExtensionRecord, bytes: Uint8Array, path: string): Promise<Response> {
-  if (path.slice(-4) !== ".css") return assetResponse(bytes, path);
+  if (path.slice(-4).toLowerCase() !== ".css") return assetResponse(bytes, path);
   const res = await recordI18n(rec, (p) => extensions.getResource(rec.id, p, { fromWeb: false }));
   return assetResponse(new TextEncoder().encode(substituteCss(new TextDecoder().decode(bytes), res)), path);
 }
