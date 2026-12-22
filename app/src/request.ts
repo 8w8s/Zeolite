@@ -8015,15 +8015,19 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
       if (navAccept) out.set("accept", navAccept);
     }
 
-    const personaMajor = /(?:Chrome|Chromium)\/(\d+)/.exec(profile.userAgent);
-    if (
-      req.credentials === "include" &&
-      out.get("sec-fetch-site") === "cross-site" &&
-      personaMajor &&
-      parseInt(personaMajor[1], 10) >= 133
-    ) {
-      out.set("sec-fetch-storage-access", "none");
-    }
+  }
+  const effectiveUa =
+    (profile && profile.matchUserAgent !== false ? profile.userAgent : null) ??
+    out.get("user-agent") ??
+    ((globalThis as { navigator?: { userAgent?: string } }).navigator?.userAgent ?? "");
+  const personaMajor = /(?:Chrome|Chromium)\/(\d+)/.exec(effectiveUa);
+  if (
+    req.credentials === "include" &&
+    out.get("sec-fetch-site") === "cross-site" &&
+    personaMajor &&
+    parseInt(personaMajor[1], 10) >= 133
+  ) {
+    out.set("sec-fetch-storage-access", "none");
   }
   return out;
 }

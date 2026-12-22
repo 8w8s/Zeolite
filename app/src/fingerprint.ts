@@ -347,6 +347,48 @@ export function chromeDeviceMemory(gb: number): number {
   return out;
 }
 
+function offscreenCanvasScript(seed: number): string {
+  return `\ntry {
+  var zlOSeed = ${seed};
+  function zlOPerturb(data) {
+    var n = data.length;
+    for (var k = 0; k < 4 && n; k++) {
+      var idx = (zlOSeed + k * 9973) % n;
+      data[idx] = (data[idx] + (((zlOSeed >>> (k * 3)) & 1) ? 1 : 255)) & 255;
+    }
+  }
+  var OOC = globalThis.OffscreenCanvas;
+  if (OOC && OOC.prototype) {
+    var zlOC2D = globalThis.OffscreenCanvasRenderingContext2D;
+    var zlOrigWGID = zlOC2D ? zlOC2D.prototype.getImageData : null;
+    var zlPerturbCanvas = function (c) {
+      try {
+        var ctx = c.getContext("2d");
+        if (!ctx || !c.width || !c.height) return null;
+        var img = zlOrigWGID ? zlOrigWGID.call(ctx, 0, 0, c.width, c.height) : ctx.getImageData(0, 0, c.width, c.height);
+        zlOPerturb(img.data);
+        var copy = new OOC(c.width, c.height);
+        copy.getContext("2d").putImageData(img, 0, 0);
+        return copy;
+      } catch (e) {
+        return null;
+      }
+    };
+    var origBlob = OOC.prototype.convertToBlob;
+    if (origBlob) OOC.prototype.convertToBlob = zlNat(function () { var cp = zlPerturbCanvas(this); return origBlob.apply(cp || this, arguments); }, "convertToBlob");
+    var origTIB = OOC.prototype.transferToImageBitmap;
+    if (origTIB) OOC.prototype.transferToImageBitmap = zlNat(function () { var cp = zlPerturbCanvas(this); var bm = origTIB.apply(cp || this, arguments); try { this.width = this.width; } catch (e) {} return bm; }, "transferToImageBitmap");
+    if (zlOC2D && zlOrigWGID) {
+      zlOC2D.prototype.getImageData = zlNat(function () {
+        var img = zlOrigWGID.apply(this, arguments);
+        zlOPerturb(img.data);
+        return img;
+      }, "getImageData");
+    }
+  }
+} catch (e) {}`;
+}
+
 export function fingerprintScript(p: FingerprintProfile): string {
   const parts: string[] = [];
   parts.push(`${PATCH_PRELUDE}${p.matchUserAgent === false ? "" : `prop(Navigator.prototype, "userAgent", function () { return ${JSON.stringify(p.userAgent)}; });
@@ -466,6 +508,7 @@ try {
     return img;
   }, "getImageData");
 } catch (e) {}`);
+  parts.push(offscreenCanvasScript(canvasSeedHash(p.canvasSeed)));
 
   parts.push(`})();`);
   return parts.join("\n");
@@ -511,53 +554,7 @@ prop(zlNav, "languages", function () { return ${JSON.stringify(p.languages)}; })
 } catch (e) {}`);
   }
 
-  parts.push(`\ntry {
-  var zlSeed = ${canvasSeedHash(p.canvasSeed)};
-  function zlPerturb(data) {
-    var n = data.length;
-    for (var k = 0; k < 4 && n; k++) {
-      var idx = (zlSeed + k * 9973) % n;
-      data[idx] = (data[idx] + (((zlSeed >>> (k * 3)) & 1) ? 1 : 255)) & 255;
-    }
-  }
-  var OOC = globalThis.OffscreenCanvas;
-  if (OOC && OOC.prototype) {
-    /* #98: same read-time fix as documents - perturb a fresh
-       OffscreenCanvas copy, never write back into the source. */
-    var zlOC2D = globalThis.OffscreenCanvasRenderingContext2D;
-    var zlOrigWGID = zlOC2D ? zlOC2D.prototype.getImageData : null;
-    var zlPerturbCanvas = function (c) {
-      try {
-        var ctx = c.getContext("2d");
-        if (!ctx || !c.width || !c.height) return null;
-        /* #224: pristine read, captured before the OC2D patch below. */
-        var img = zlOrigWGID ? zlOrigWGID.call(ctx, 0, 0, c.width, c.height) : ctx.getImageData(0, 0, c.width, c.height);
-        zlPerturb(img.data);
-        var copy = new OOC(c.width, c.height);
-        copy.getContext("2d").putImageData(img, 0, 0);
-        return copy;
-      } catch (e) {
-        return null;
-      }
-    };
-    var origBlob = OOC.prototype.convertToBlob;
-    if (origBlob) OOC.prototype.convertToBlob = zlNat(function () { var cp = zlPerturbCanvas(this); return origBlob.apply(cp || this, arguments); }, "convertToBlob");
-    var origTIB = OOC.prototype.transferToImageBitmap;
-    /* #225: native transferToImageBitmap clears the source canvas;
-       transferring from the copy must still clear the source (a
-       width reassignment resets the bitmap on both context types). */
-    if (origTIB) OOC.prototype.transferToImageBitmap = zlNat(function () { var cp = zlPerturbCanvas(this); var bm = origTIB.apply(cp || this, arguments); try { this.width = this.width; } catch (e) {} return bm; }, "transferToImageBitmap");
-    var OC2D = zlOC2D;
-    if (OC2D) {
-      var origGID = zlOrigWGID;
-      OC2D.prototype.getImageData = zlNat(function () {
-        var img = origGID.apply(this, arguments);
-        zlPerturb(img.data);
-        return img;
-      }, "getImageData");
-    }
-  }
-} catch (e) {}`);
+  parts.push(offscreenCanvasScript(canvasSeedHash(p.canvasSeed)));
 
   parts.push(`\n})();`);
   return parts.join("\n");

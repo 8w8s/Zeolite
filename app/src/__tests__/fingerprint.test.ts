@@ -424,4 +424,13 @@ describe("deviceMemory parity (#843)", () => {
       expect(s).not.toContain("return 32;");
     }
   });
+  it("perturbs OffscreenCanvas in both document and worker scripts with the same seed", () => {
+    const p = resolveProfile({ userAgent: DEFAULT_PROFILE.userAgent, canvasSeed: "parity-seed" });
+    const docS = fingerprintScript(p);
+    const wrkS = workerFingerprintScript(p);
+    expect(docS).toContain("globalThis.OffscreenCanvas");
+    expect(wrkS).toContain("globalThis.OffscreenCanvas");
+    expect(docS).toContain("convertToBlob");
+    expect(wrkS).toContain("convertToBlob");
+  });
 });

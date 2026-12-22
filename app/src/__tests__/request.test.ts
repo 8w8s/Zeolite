@@ -583,6 +583,15 @@ describe("Sec-Fetch-Storage-Access persona synthesis (Chrome 133+)", () => {
       ),
     ).toBe(null);
   });
+
+  it("synthesizes none in native mode when the request carries a Chrome 133+ User-Agent", () => {
+    setFingerprint(null);
+    const base = req("include");
+    const nativeReq = { ...base, headers: new Headers({ "user-agent": UA149 }) } as unknown as Request;
+    const out = forwardedHeaders(nativeReq, "https:" + "//cdn.other.example/x.js", "https:" + "//site.example/");
+    expect(out.get("sec-fetch-site")).toBe("cross-site");
+    expect(out.get("sec-fetch-storage-access")).toBe("none");
+  });
 });
 
 describe("redirect hop gates and cross-origin header scoping (#186, #194)", () => {

@@ -251,15 +251,16 @@ function challengeWorkerFpHook(fpWrk: string): string {
           var su = String(u);
           var raw = zlBlobs.get(su);
           if (raw) {
-            try {
-              var nu = zlOrigCreate.call(zlU, new zlB([zlWfp, raw], { type: "text/javascript" }));
-              var tt = globalThis.trustedTypes;
-              var pass = tt && tt.defaultPolicy && typeof tt.defaultPolicy.createScriptURL === "function"
-                ? tt.defaultPolicy.createScriptURL(nu)
-                : nu;
-              super(pass, opts);
-              return;
-            } catch (e) {}
+            var tt = globalThis.trustedTypes;
+            var hasDefault = !!(tt && tt.defaultPolicy && typeof tt.defaultPolicy.createScriptURL === "function");
+            if (typeof u === "string" || hasDefault) {
+              try {
+                var nu = zlOrigCreate.call(zlU, new zlB([zlWfp, raw], { type: "text/javascript" }));
+                var pass = hasDefault ? tt.defaultPolicy.createScriptURL(nu) : nu;
+                super(pass, opts);
+                return;
+              } catch (e) {}
+            }
           }
           super(u, opts);
         }

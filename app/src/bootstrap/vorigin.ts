@@ -92,17 +92,15 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
     const src = e.source;
 
     if (src && typeof src === "object" && (src as object) !== (w as object)) {
-      try {
-        if (typeof (src as Record<string, unknown>).__zlNativePM !== "function") {
-          patchRawChildPm(src as Record<string, unknown>, real);
-        }
-      } catch {  }
-
-      if (!rawIdentity) {
-        const px = childProxyByFrame(w, real, src);
-        if (px) {
-          def(e, "source", px);
-        }
+      const px = rawIdentity ? undefined : childProxyByFrame(w, real, src);
+      if (px) {
+        def(e, "source", px);
+      } else {
+        try {
+          if (typeof (src as Record<string, unknown>).__zlNativePM !== "function") {
+            patchRawChildPm(src as Record<string, unknown>, real);
+          }
+        } catch {  }
       }
     }
 

@@ -549,4 +549,26 @@ describe("virtual origin listener shim presents as native", () => {
     expect(add.length).toBe(2);
     expect(add.name).toBe("addEventListener");
   });
+
+  it("keeps child window.postMessage untouched when parent-side proxy handles message source", () => {
+    const { w, listeners } = fakeWindow();
+    stubController();
+    const nativePm = () => {};
+    const eng = (w.location as { origin: string }).origin;
+    const child: Record<string, unknown> = {
+      location: { origin: eng, href: eng + "/cdn-cgi/challenge-platform/h/g/turnstile/flexible" },
+      parent: w,
+      postMessage: nativePm,
+    };
+    child.window = child;
+    applyVirtualOrigin(w);
+    const seen: Array<{ source: unknown }> = [];
+    (w.addEventListener as (t: string, fn: (ev: unknown) => void) => void)("message", (ev) => {
+      seen.push(ev as { source: unknown });
+    });
+    const ev = { origin: eng, source: child, data: "hi" };
+    for (const fn of listeners.get("message") ?? []) fn(ev);
+    expect(child.postMessage).toBe(nativePm);
+    expect(seen[0]?.source).not.toBe(child);
+  });
 });

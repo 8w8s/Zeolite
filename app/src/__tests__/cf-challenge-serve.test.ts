@@ -530,6 +530,7 @@ describe("CDN_CGI_NATIVE challenge HTML fingerprint splicing", () => {
     expect(out).toContain(DEFAULT_PROFILE.userAgent);
     expect(out).toContain("createObjectURL");
     expect(out).toContain("Worker");
+    expect(out).toContain('typeof u === "string" || hasDefault');
     expect(out.endsWith("<body>ok</body></html>")).toBe(true);
   });
 
