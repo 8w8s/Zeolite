@@ -3,7 +3,7 @@ import { b64uDecode, b64uDecodeText, b64uEncode, buildNavHandleUrl, buildNavSetU
 import { navGet, navGetPath, navHit, navHitSync, navPut, navRootHitAllowed, type NavRec } from "./navstore";
 import { isProxiedClientId, markProxiedClient, senderIsHostPage } from "./cpgate";
 
-import { decodeBody, mapLocationHeader, mapRefreshHeader, stripHostile, utf8ContentType } from "./headers";
+import { decodeBody, mapLocationHeader, mapRefreshHeader, stripHostile, utf8ContentType, ZL_CONTENT_ENCODING } from "./headers";
 import { parseKdl } from "./kdl";
 import { applyExperimentalCsp } from "./csp-translation";
 import { cspClearClient, cspGate, cspSetClient, engineCspMarker, newCspRegistry, planEngineCsp } from "./csp-enforce";
@@ -471,6 +471,7 @@ function stripInternalHeaders(h: Headers): Headers {
   out.delete(ZL_CACHED_AT);
   out.delete(ZL_PAGE_BYTES);
   out.delete(ZL_FINAL_URL);
+  out.delete(ZL_CONTENT_ENCODING);
   out.delete(ZL_VARY);
   out.delete(ZL_VARY_VALUES);
   return out;
@@ -895,7 +896,7 @@ export function ifRangeAccepts(
 
 export async function rangeFromEntry(hit: Response, rangeHeader: string): Promise<Response | null> {
 
-  if (hit.headers.get("content-encoding")) return null;
+  if (hit.headers.get("content-encoding") || hit.headers.get(ZL_CONTENT_ENCODING)) return null;
 
   const announced = Number(hit.headers.get("content-length") ?? "");
   if (Number.isFinite(announced) && announced > ZL_RANGE_MAX) return null;
@@ -1025,7 +1026,9 @@ export async function pageCacheStore(
   try {
     const cache = await caches.open(bk.cache);
     const index = await pageCacheIndex(cache, bk.index);
+    const contentEncoding = resp.headers.get("content-encoding") ?? resp.headers.get(ZL_CONTENT_ENCODING);
     const storedHeaders = stripHostile(resp.headers);
+    if (contentEncoding) storedHeaders.set(ZL_CONTENT_ENCODING, contentEncoding);
     applyEngineCors(storedHeaders, self.location.origin, req.credentials);
     const cu = new URL(req.url);
     const croute = decodePath(cu.pathname);

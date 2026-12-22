@@ -1,5 +1,7 @@
 import { encodeDest } from "./codec";
 
+export const ZL_CONTENT_ENCODING = "x-zl-content-encoding";
+
 export const HOSTILE = [
   "content-security-policy",
   "content-security-policy-report-only",
@@ -14,6 +16,7 @@ export const HOSTILE = [
 
   "content-encoding",
   "content-length",
+  ZL_CONTENT_ENCODING,
 
   "link",
   "content-location",

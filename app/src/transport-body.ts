@@ -70,6 +70,7 @@ export async function frameStreamBody(init: { headers?: HeadersInit | null; body
 }
 
 import { DIAG } from "./diag";
+import { ZL_CONTENT_ENCODING } from "./headers";
 
 export const TRANSPORT_BODY_BOUND = 8 * 1024 * 1024;
 
@@ -126,6 +127,7 @@ export function decodeTransportResponse(resp: Response): Response {
     const h = new Headers(resp.headers);
     h.delete("content-encoding");
     h.delete("content-length");
+    h.set(ZL_CONTENT_ENCODING, enc);
     const out = new Response(stream, { status: resp.status, statusText: resp.statusText, headers: h });
     const raw = (resp as Response & { rawHeaders?: unknown }).rawHeaders;
     if (Array.isArray(raw)) {
@@ -147,6 +149,7 @@ export function stripDecodedFraming(resp: Response): Response {
   const h = new Headers(resp.headers);
   h.delete("content-encoding");
   h.delete("content-length");
+  h.set(ZL_CONTENT_ENCODING, enc);
   const out = new Response(resp.body, { status: resp.status, statusText: resp.statusText, headers: h });
   const raw = (resp as Response & { rawHeaders?: unknown }).rawHeaders;
   if (Array.isArray(raw)) {

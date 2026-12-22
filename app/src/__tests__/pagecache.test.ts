@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { stripDecodedFraming } from "../transport-body";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { gate, transport } = vi.hoisted(() => {
@@ -326,6 +327,31 @@ describe("pageCacheMatch Range on rewritable types (#204)", () => {
     expect(hit.status).toBe(206);
     expect(hit.headers.get("content-range")).toBe("bytes 0-1/16");
     expect(await hit.text()).toBe("01");
+  });
+
+  it("bypasses Range after storing an encoded response (#920)", async () => {
+    let entry: Response | undefined;
+    const fake = {
+      match: async () => entry ? entry.clone() : null,
+      delete: async () => true,
+      put: async (_req: Request, resp: Response) => {
+        entry = new Response(await resp.arrayBuffer(), { status: resp.status, headers: resp.headers });
+      },
+      keys: async () => [] as Request[],
+    };
+    (globalThis as { caches?: unknown }).caches = { open: async () => fake };
+    (globalThis as { self?: unknown }).self = { location: { origin: "https://zl.test" } };
+    const req = new Request("https://e.example/encoded");
+    const decoded = stripDecodedFraming(new Response("0123456789abcdef", {
+      headers: {
+        "content-type": "application/octet-stream",
+        "content-encoding": "gzip",
+        "cache-control": "max-age=60",
+      },
+    }));
+    const stored = await pageCacheStore(req, decoded, true);
+    expect(stored).not.toBeNull();
+    expect(await pageCacheMatch(new Request(req.url, { headers: { range: "bytes=0-1" } }))).toBeNull();
   });
 });
 
