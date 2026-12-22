@@ -1,12 +1,11 @@
 # Zeolite
 
-```text
+```
   _____              ___ __     
 /__  /  ___  ____  / (_) /____ 
   / /  / _ \/ __ \/ / / __/ _ \
  / /__/  __/ /_/ / / / /_/  __/
 /____/\___/\____/_/_/\__/\___/ 
-
 ```
 
 **A standalone interception and proxy engine for browser-based hosts.**
