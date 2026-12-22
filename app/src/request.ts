@@ -5892,6 +5892,25 @@ export function handleFetch(e: FetchEvent): void {
 
           void applyOnResponse(plugins, target, resp.status, outHeaders);
 
+          if (e.request.method === "HEAD") {
+            netLogPush({
+              method: e.request.method, traceId,
+              path: internalUrl,
+              dest: target,
+              status: resp.status,
+              ms: Date.now() - t0,
+              bytes: Number(resp.headers.get("content-length") ?? -1),
+              verdict: plugins?.length ? "pass:" + plugins.length : undefined,
+              rtype: classifyRtype(dest, resp.headers.get("content-type") ?? ""),
+              transport: "NativeTransit",
+              finalDest,
+              detail: mkDetail(resp),
+            });
+            WEBREQ.completed({ ...wrDetailsFinal, statusCode: resp.status });
+            if (resp.status === 304) return surfaceNotModified(outHeaders);
+            return new Response(null, { status: resp.status, headers: outHeaders });
+          }
+
           const plan = planResponseTransit(decision, resp.headers.get("content-type") ?? "", dest, target, policyRule, resp.headers);
           const dec = plan.decision;
           if (experimentalEnabled("adaptiveTransit"))
@@ -6092,12 +6111,6 @@ export function handleFetch(e: FetchEvent): void {
                 return new Response(null, { status: 302, headers: { location: navLoc } });
               }
             }
-          }
-
-          if (e.request.method === "HEAD") {
-            WEBREQ.completed({ ...wrDetailsFinal, statusCode: resp.status });
-            if (resp.status === 304) return surfaceNotModified(outHeaders);
-            return new Response(null, { status: resp.status, headers: outHeaders });
           }
 
           if (DOC_DESTS.has(dest) && (isHtml(resp) || respCt === "") && resp.body && !cdnCgiNative && dec.mode === "RewriteFallback") {

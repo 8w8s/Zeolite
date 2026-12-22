@@ -42,6 +42,7 @@ allow "perimeterx.net"
 allow "play.google.com" { types "fetch" }
 // Sign-in gen204 beacons: BotGuard scoring consumes them.
 allow "accounts.google.com" { types "fetch" "image" }
+allow "ecsv2.roblox.com" { types "fetch" "image" }
 
 allow "googlevideo.com"
 allow "x.com" { types "fetch" }
