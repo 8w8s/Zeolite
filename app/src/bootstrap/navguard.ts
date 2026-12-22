@@ -303,6 +303,38 @@ export function applyNavGuard(
     safe(() => guardProp(IFR.prototype, "srcdoc", "sync", false, (_el, v) => rewireSrcdoc(v)));
     safe(() => guardAttr(IFR.prototype, "srcdoc", "sync", false, (_el, v) => rewireSrcdoc(v)));
     safe(() => guardAttr(IFR.prototype, "sandbox", "sync", false, (_el, v) => ensureSwSandbox(v)));
+    safe(() => {
+      const sd = Object.getOwnPropertyDescriptor(IFR.prototype, "sandbox");
+      const DTL = w.DOMTokenList as AnyRecord | undefined;
+      const sbLists = new WeakSet<object>();
+      if (sd && (sd.get || sd.set)) {
+        Object.defineProperty(IFR.prototype, "sandbox", {
+          configurable: true,
+          enumerable: true,
+          get(this: AnyRecord) {
+            const list = sd.get ? sd.get.call(this) : undefined;
+            if (list && typeof list === "object") sbLists.add(list as object);
+            return list;
+          },
+          set(this: AnyRecord, v: unknown) {
+            if (sd.set) sd.set.call(this, typeof v === "string" ? ensureSwSandbox(v) : v);
+          },
+        });
+      }
+      if (DTL && DTL.prototype && typeof (DTL.prototype as AnyRecord).add === "function") {
+        const origAdd = (DTL.prototype as AnyRecord).add as (...a: string[]) => void;
+        (DTL.prototype as AnyRecord).add = function (this: AnyRecord, ...tokens: string[]) {
+          if (
+            sbLists.has(this) &&
+            tokens.some((t) => /^allow-scripts$/i.test(String(t))) &&
+            !tokens.some((t) => /^allow-same-origin$/i.test(String(t)))
+          ) {
+            return origAdd.apply(this, [...tokens, "allow-same-origin"]);
+          }
+          return origAdd.apply(this, tokens);
+        };
+      }
+    });
 
     let ing = false;
     for (const prop of ["contentWindow", "contentDocument"]) {

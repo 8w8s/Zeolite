@@ -322,9 +322,11 @@ describe("applyRelay blob worker wrapping (#537)", () => {
     await withFakes(async (log) => {
       log.preludeFails = true;
       zlBwPreludeClearForTests();
-      G.fetch = (() =>
-        Promise.resolve(new Response("PRELUDE-WARM self.__zlPreludeInit=1;", { status: 200 }))
-      ) as unknown as typeof fetch;
+      const fetchUrls: string[] = [];
+      G.fetch = ((u: string) => {
+        fetchUrls.push(String(u));
+        return Promise.resolve(new Response("PRELUDE-WARM self.__zlPreludeInit=1;", { status: 200 }));
+      }) as unknown as typeof fetch;
       const w: Record<string, unknown> = {
         Worker: FakeWorkerCtor,
         SharedWorker: FakeSharedWorkerCtor,
@@ -340,7 +342,10 @@ describe("applyRelay blob worker wrapping (#537)", () => {
       new W("blob:https://engine.host/a");
       const src = String((log.blobs[0].parts as string[])[0]);
       expect(src).toBe("PRELUDE-WARM self.__zlPreludeInit=1;\nWK-SRC" + REV);
-      const c = decodeURIComponent(log.xhrUrls[1].split("?c=")[1]);
+      expect(log.xhrUrls.filter((u) => u.indexOf("/zl-bw/") >= 0)).toEqual([]);
+      const warm = fetchUrls.find((u) => u.indexOf("v.example") >= 0);
+      expect(warm).toBeDefined();
+      const c = decodeURIComponent(String(warm).split("?c=")[1]);
       expect(JSON.parse(c)).toEqual({ s: "tok", b: "https://v.example/dir/page" });
     });
   });

@@ -6094,6 +6094,12 @@ export function handleFetch(e: FetchEvent): void {
             }
           }
 
+          if (e.request.method === "HEAD") {
+            WEBREQ.completed({ ...wrDetailsFinal, statusCode: resp.status });
+            if (resp.status === 304) return surfaceNotModified(outHeaders);
+            return new Response(null, { status: resp.status, headers: outHeaders });
+          }
+
           if (DOC_DESTS.has(dest) && (isHtml(resp) || respCt === "") && resp.body && !cdnCgiNative && dec.mode === "RewriteFallback") {
             curStage = "UPSTREAM_RESPONSE";
             // buffer first so a mid-body cut can retry

@@ -193,10 +193,18 @@ export const zlWrapWorkerUrl = (
  if (text === null) return null;
  const kind = o && o.type === "module" ? "module" : "classic";
  const preludeUrl = zlBwUrl(origin, site, base);
- let preludeText = zlBwPreludeText(preludeUrl);
- if (preludeText === null && base !== pageUrl) {
-
-  preludeText = zlBwPreludeText(zlBwUrl(origin, site, pageUrl));
+ const pagePreludeUrl = base !== pageUrl ? zlBwUrl(origin, site, pageUrl) : null;
+ let preludeText =
+  zlBwPreludeCache.get(preludeUrl) ??
+  (pagePreludeUrl ? zlBwPreludeCache.get(pagePreludeUrl) : undefined) ??
+  null;
+ if (preludeText !== null) {
+  if (pagePreludeUrl && !zlBwPreludeCache.has(preludeUrl)) void zlBwPreludeWarm(preludeUrl);
+ } else {
+  preludeText = zlBwPreludeText(preludeUrl);
+  if (preludeText === null && pagePreludeUrl) {
+   preludeText = zlBwPreludeText(pagePreludeUrl);
+  }
  }
  const src = preludeText !== null
   ? zlBlobWrapInlineSource(preludeText, text)
