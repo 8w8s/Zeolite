@@ -226,7 +226,14 @@ try {
  const ctl0 = swc();
  const b0 = zlVbaseOf(w, pageUrl);
  if (ctl0 && typeof ctl0.scriptURL === "string" && b0) {
-  void zlBwPreludeWarm(zlBwUrl(new URL(ctl0.scriptURL).origin, site, b0));
+  const o0 = new URL(ctl0.scriptURL).origin;
+  void zlBwPreludeWarm(zlBwUrl(o0, site, b0));
+  queueMicrotask(() => {
+   try {
+    const b1 = zlVbaseOf(w, pageUrl);
+    if (b1 && b1 !== b0) void zlBwPreludeWarm(zlBwUrl(o0, site, b1));
+   } catch {  }
+  });
  }
 } catch {  }
 

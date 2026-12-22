@@ -1276,3 +1276,25 @@ describe("framed popups never open a real window (#323)", () => {
     expect(posted).toEqual([{ lb: "navigate", data: { href: REAL, newTab: true } }]);
   });
 });
+
+describe("iframe sandbox allow-same-origin preservation", () => {
+  it("appends allow-same-origin when allow-scripts is set via setAttribute", () => {
+    const attrs: Record<string, string> = {};
+    const proto: Record<string, any> = {
+      setAttribute(n: string, v: string) { attrs[n.toLowerCase()] = v; },
+      getAttribute(n: string) { return attrs[n.toLowerCase()] ?? null; },
+    };
+    const w: Record<string, any> = {
+      HTMLIFrameElement: { prototype: proto },
+      document: {},
+    };
+    applyNavGuard(w, "https://www.roblox.com/", "https://engine.test");
+    const el = Object.create(proto);
+    el.setAttribute("sandbox", "allow-scripts allow-forms");
+    expect(attrs["sandbox"]).toBe("allow-scripts allow-forms allow-same-origin");
+    el.setAttribute("sandbox", "");
+    expect(attrs["sandbox"]).toBe("");
+    el.setAttribute("sandbox", "allow-scripts allow-same-origin");
+    expect(attrs["sandbox"]).toBe("allow-scripts allow-same-origin");
+  });
+});

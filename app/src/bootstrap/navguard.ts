@@ -291,10 +291,18 @@ export function applyNavGuard(
     }
     return out + rewireSrcdocText(v.slice(last));
   };
+  /* Opaque sandbox frames (allow-scripts without allow-same-origin) lose SW
+     control in Chromium so engine-rewritten iframe routes 404/503; keep them
+     same-origin when scripts are already permitted. */
+  const ensureSwSandbox = (v: string): string =>
+    /\ballow-scripts\b/i.test(v) && !/\ballow-same-origin\b/i.test(v)
+      ? v + " allow-same-origin"
+      : v;
   const IFR = w.HTMLIFrameElement as AnyRecord | undefined;
   if (IFR) {
     safe(() => guardProp(IFR.prototype, "srcdoc", "sync", false, (_el, v) => rewireSrcdoc(v)));
     safe(() => guardAttr(IFR.prototype, "srcdoc", "sync", false, (_el, v) => rewireSrcdoc(v)));
+    safe(() => guardAttr(IFR.prototype, "sandbox", "sync", false, (_el, v) => ensureSwSandbox(v)));
 
     let ing = false;
     for (const prop of ["contentWindow", "contentDocument"]) {
@@ -785,7 +793,10 @@ export function applyNavGuard(
         }
       }
 
-      if (tag === "IFRAME") attr("srcdoc", rewireSrcdoc);
+      if (tag === "IFRAME") {
+        attr("sandbox", ensureSwSandbox);
+        attr("srcdoc", rewireSrcdoc);
+      }
 
       guardChild(el);
     };
