@@ -97,9 +97,12 @@ pub fn rewrite_svg_paint(value: &str, enc: &dyn Fn(&str) -> String) -> String {
                     })
                 })
             }
-            _ => value[inner_start..]
-                .find(')')
-                .map(|cpos| (value[inner_start..inner_start + cpos].trim(), inner_start + cpos + 1)),
+            _ => value[inner_start..].find(')').map(|cpos| {
+                (
+                    value[inner_start..inner_start + cpos].trim(),
+                    inner_start + cpos + 1,
+                )
+            }),
         };
 
         let Some((url, end)) = parsed else {

@@ -26,14 +26,20 @@ fn time_token(tok: &str) -> Option<(i64, i64, i64)> {
     }
     let rest = &tok[n1 + 1..];
     let (minute, n2) = leading_digits(rest, 2);
-    if n2 == 0 || rest.as_bytes().get(n2) != Some(&b':') {
+    if n2 == 0 {
         return None;
     }
-    let sec_part = &rest[n2 + 1..];
-    let (second, n3) = leading_digits(sec_part, 2);
-    if n3 == 0 || digit_at(sec_part, n3) {
-        return None;
-    }
+    let tail = &rest[n2..];
+    let second = match tail.strip_prefix(':') {
+        Some(sec_part) => {
+            let (sec, n3) = leading_digits(sec_part, 2);
+            if n3 == 0 {
+                return None;
+            }
+            sec
+        }
+        None => 0,
+    };
     Some((hour, minute, second))
 }
 
@@ -104,6 +110,7 @@ pub fn parse_cookie_date(s: &str) -> Option<i64> {
     let (mut day, mut month, mut year) = (-1i64, -1i64, -1i64);
     let (mut found_time, mut found_day, mut found_month, mut found_year) =
         (false, false, false, false);
+    let mut overflow_day: i64 = 0;
     for tok in s.split(is_delim) {
         if tok.is_empty() {
             continue;
@@ -124,6 +131,10 @@ pub fn parse_cookie_date(s: &str) -> Option<i64> {
                     found_day = true;
                     continue;
                 }
+                if overflow_day == 0 && (60..=99).contains(&d) {
+                    overflow_day = d;
+                    continue;
+                }
             }
         }
         if !found_month {
@@ -139,6 +150,13 @@ pub fn parse_cookie_date(s: &str) -> Option<i64> {
                 found_year = true;
                 continue;
             }
+        }
+    }
+
+    if overflow_day > 0 && day == -1 {
+        day = overflow_day - 1;
+        if (1..=31).contains(&day) {
+            found_day = true;
         }
     }
     if !found_time || !found_day || !found_month || !found_year {
