@@ -103,8 +103,19 @@ export function childProxyByFrame(w: AnyRecord, real: string, src: unknown): Any
     if (p === w || p?.window === w) return mintChildProxy(real, src);
     const seen = new Set<object>();
     const find = (root: AnyRecord): AnyRecord | undefined => {
+      const ifP = (w.HTMLIFrameElement as { prototype?: object } | undefined)?.prototype;
+      const frP = (w.HTMLFrameElement as { prototype?: object } | undefined)?.prototype;
+      const ifG = ifP ? Object.getOwnPropertyDescriptor(ifP, "contentWindow")?.get : undefined;
+      const frG = frP ? Object.getOwnPropertyDescriptor(frP, "contentWindow")?.get : undefined;
       for (const el of root.querySelectorAll("iframe,frame") as Iterable<AnyRecord>) {
-        try { if (el.contentWindow?.window === src) return mintChildProxy(real, src); } catch {}
+        try {
+          const cw = (ifP && ifG && Object.prototype.isPrototypeOf.call(ifP, el)
+            ? ifG.call(el)
+            : frP && frG && Object.prototype.isPrototypeOf.call(frP, el)
+              ? frG.call(el)
+              : el.contentWindow) as AnyRecord | null | undefined;
+          if (cw?.window === src) return mintChildProxy(real, src);
+        } catch {}
       }
       for (const el of root.querySelectorAll("*") as Iterable<AnyRecord>) {
         let sr: unknown;

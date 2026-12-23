@@ -105,6 +105,7 @@ interface RewriterMod {
   setImportMetaDest?(dest: string | null): void;
 
   rewriteGlobalsSentinel?(js: string): string;
+  rewriteGlobalsDynamic?(js: string, frame: boolean, sentinel: boolean): string;
 
   globalsStats?(): string;
 
@@ -654,6 +655,16 @@ export function recaptchaReleaseScript(url: string | undefined | null): boolean 
   }
 }
 
+const DYNAMIC_GLOBALS_HOST_RE = /(?:^|\.)(?:px-cdn\.net|px-cloud\.net|perimeterx\.net|humansecurity\.com)$/i;
+export function dynamicGlobalsScript(url: string | undefined | null): boolean {
+  if (!url) return false;
+  try {
+    return DYNAMIC_GLOBALS_HOST_RE.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
 export async function rewriteJsBody(js: string, base: string, pageBase?: string, relaxPinnedLiteral = false, frame = false): Promise<string> {
   const mod = await rewriter();
 
@@ -661,6 +672,7 @@ export async function rewriteJsBody(js: string, base: string, pageBase?: string,
   const policy = resolveLocationPolicy(pageBase, ownerRule);
 
   const sentinel = ownerRule.evalRewrite === "on" && !!pageBase && bscframeDoc(pageBase);
+  const dynamic = dynamicGlobalsScript(base);
 
   const metaDest = ownerRule.importMetaOrigin === "virtual" ? destOriginOf(pageBase ?? base) : null;
   const withMetaDest = <T>(fn: () => T): T => {
@@ -696,7 +708,9 @@ export async function rewriteJsBody(js: string, base: string, pageBase?: string,
       if (pooled.globalsFailed >= 0) reportGlobalsFailed(pooled.globalsFailed);
       let out = pooled.out;
 
-      if (sentinel && typeof mod.rewriteGlobalsSentinel === "function") {
+      if (dynamic && typeof mod.rewriteGlobalsDynamic === "function") {
+        try { out = mod.rewriteGlobalsDynamic(out, frame, sentinel); } catch {  }
+      } else if (sentinel && typeof mod.rewriteGlobalsSentinel === "function") {
         try { out = mod.rewriteGlobalsSentinel(out); } catch {  }
       }
       return out;
@@ -727,7 +741,9 @@ export async function rewriteJsBody(js: string, base: string, pageBase?: string,
       reportGlobals(mod);
     }
 
-    if (sentinel && typeof mod.rewriteGlobalsSentinel === "function") {
+    if (dynamic && typeof mod.rewriteGlobalsDynamic === "function") {
+      try { out = mod.rewriteGlobalsDynamic(out, frame, sentinel); } catch {  }
+    } else if (sentinel && typeof mod.rewriteGlobalsSentinel === "function") {
       try { out = mod.rewriteGlobalsSentinel(out); } catch {  }
     }
     return out;

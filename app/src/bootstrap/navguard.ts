@@ -725,12 +725,33 @@ export function applyNavGuard(
 
     }
   };
+  const iframeProto = (w.HTMLIFrameElement as { prototype?: object } | undefined)?.prototype;
+  const frameProto = (w.HTMLFrameElement as { prototype?: object } | undefined)?.prototype;
+  const etProto = (w.EventTarget as { prototype?: AnyRecord } | undefined)?.prototype;
+  const nativeAddListener = typeof etProto?.addEventListener === "function" ? etProto.addEventListener : null;
+  const nativeFrameDoc = iframeProto ? Object.getOwnPropertyDescriptor(iframeProto, "contentDocument")?.get : undefined;
+  const nativeFrameWin = iframeProto ? Object.getOwnPropertyDescriptor(iframeProto, "contentWindow")?.get : undefined;
+  const nativeFDoc = frameProto ? Object.getOwnPropertyDescriptor(frameProto, "contentDocument")?.get : undefined;
+  const nativeFWin = frameProto ? Object.getOwnPropertyDescriptor(frameProto, "contentWindow")?.get : undefined;
+  const readFrameProp = (el: AnyRecord, prop: "contentDocument" | "contentWindow"): AnyRecord | undefined => {
+    if (iframeProto && Object.prototype.isPrototypeOf.call(iframeProto, el)) {
+      const g = prop === "contentDocument" ? nativeFrameDoc : nativeFrameWin;
+      if (g) return g.call(el) as AnyRecord | undefined;
+    }
+    if (frameProto && Object.prototype.isPrototypeOf.call(frameProto, el)) {
+      const g = prop === "contentDocument" ? nativeFDoc : nativeFWin;
+      if (g) return g.call(el) as AnyRecord | undefined;
+    }
+    return el[prop] as AnyRecord | undefined;
+  };
   const guardChild = (el: AnyRecord): void => {
-    if (typeof el.addEventListener !== "function") return;
+    const useNativeAdd = !!(nativeAddListener && etProto && Object.prototype.isPrototypeOf.call(etProto, el));
+    if (!useNativeAdd && typeof el.addEventListener !== "function") return;
     if (!loadHooked.has(el)) {
       loadHooked.add(el);
       try {
-        el.addEventListener("load", () => guardChild(el));
+        if (useNativeAdd) nativeAddListener.call(el, "load", () => guardChild(el));
+        else el.addEventListener("load", () => guardChild(el));
       } catch {
 
       }
@@ -738,11 +759,11 @@ export function applyNavGuard(
 
     let doc: AnyRecord | undefined;
     try {
-      doc = el.contentDocument as AnyRecord | undefined;
+      doc = readFrameProp(el, "contentDocument");
     } catch {
       return;
     }
-    const win = (doc?.defaultView ?? el.contentWindow) as AnyRecord | undefined;
+    const win = (doc?.defaultView ?? readFrameProp(el, "contentWindow")) as AnyRecord | undefined;
     try {
       if (isChallengePath(doc?.baseURI) || isChallengePath(win?.location?.href)) return;
       if (win) armRwRealm(win, engineOrigin);

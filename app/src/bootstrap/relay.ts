@@ -166,7 +166,18 @@ export const zlBlobWrapInlineSource = (preludeText: string, text: string): strin
 const zlVbaseOf = (w: Record<string, unknown>, pageUrl: string): string => {
  const vo = w.__zlVO;
  const vp = (w.__ZL as { vpath?: unknown } | undefined)?.vpath;
- return typeof vo === "string" && vo && typeof vp === "string" && vp[0] === "/" ? vo + vp : pageUrl;
+ if (typeof vo === "string" && vo) {
+  if (typeof vp === "string" && vp[0] === "/") return vo + vp;
+  const vh = (w.__zl as { href?: unknown } | undefined)?.href;
+  if (typeof vh === "string" && vh.startsWith(vo)) return vh;
+  try {
+   const u = new URL(pageUrl);
+   if (!u.pathname.startsWith("/j/") && !u.pathname.startsWith("/zl/")) {
+    return vo + u.pathname + u.search + u.hash;
+   }
+  } catch {}
+ }
+ return pageUrl;
 };
 
 export const zlWrapWorkerUrl = (
