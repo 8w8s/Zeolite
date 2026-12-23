@@ -54,7 +54,7 @@ function scan(): void {
     const batch = new Set<string>();
     const rows: Array<[AnyRecord, string, string]> = [];
     let more = false;
-    for (const [sel, attrName] of [["a[href],area[href]", "href"], ["script[src],iframe[src]", "src"]] as const) {
+    for (const [sel, attrName] of [["a[href],area[href],link[href]", "href"], ["script[src],iframe[src],img[src]", "src"]] as const) {
       for (const n of doc.querySelectorAll(sel) as Iterable<AnyRecord>) {
         const g = nativeGetAttr ?? n.getAttribute;
         let a: string;
@@ -169,14 +169,14 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
   proto.getAttribute = function (this: AnyRecord, n: string) {
     const v = O.call(this, n);
     const low = String(n).toLowerCase();
-    if (((low === "href" && /^(a|area)$/i.test(this.tagName)) || (low === "src" && /^(script|iframe)$/i.test(this.tagName))) && v !== null) {
+    if (((low === "href" && /^(a|area|link)$/i.test(this.tagName)) || (low === "src" && /^(script|iframe|img)$/i.test(this.tagName))) && v !== null) {
       const e = elMemo.get(this);
       return (e && e.attr === v ? e.dest : memo.get(v)) || v;
     }
     return v;
   };
 
-  for (const C of [(w as AnyRecord).HTMLScriptElement, (w as AnyRecord).HTMLIFrameElement]) {
+  for (const C of [(w as AnyRecord).HTMLScriptElement, (w as AnyRecord).HTMLIFrameElement, (w as AnyRecord).HTMLImageElement]) {
     const sp = C?.prototype;
     const sd = sp && Object.getOwnPropertyDescriptor(sp, "src");
     if (!sd?.get || !sd.configurable) continue;
@@ -187,6 +187,26 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
         const raw = natGet.call(this);
         if (!raw) return raw;
         const d = elMemo.get(this)?.dest || anchorVirtual(raw);
+        if (d) return d;
+        const vo = (w as AnyRecord).__zlVO;
+        const orig = (w as AnyRecord).location?.origin;
+        return typeof vo === "string" && vo && orig && raw.startsWith(orig + "/") && !routeShaped(raw)
+          ? vo + raw.slice(orig.length)
+          : raw;
+      },
+    });
+  }
+
+  const ssProto = (w as AnyRecord).StyleSheet?.prototype;
+  const ssDesc = ssProto && Object.getOwnPropertyDescriptor(ssProto, "href");
+  if (ssDesc?.get && ssDesc.configurable) {
+    const natHref = ssDesc.get as (this: AnyRecord) => string | null;
+    Object.defineProperty(ssProto, "href", {
+      ...ssDesc,
+      get(this: AnyRecord): string | null {
+        const raw = natHref.call(this);
+        if (!raw) return raw;
+        const d = anchorVirtual(raw);
         if (d) return d;
         const vo = (w as AnyRecord).__zlVO;
         const orig = (w as AnyRecord).location?.origin;

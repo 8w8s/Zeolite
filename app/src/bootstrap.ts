@@ -114,7 +114,31 @@ if (ZL.locationOrigin === "virtual") {
       try { sw.addEventListener("controllerchange", () => hold(sw.controller)); } catch {}
     }
     const NP = (w as { Navigator?: { prototype?: Record<string, unknown> } }).Navigator?.prototype;
-    if (NP && "serviceWorker" in NP) delete NP.serviceWorker;
+    if (NP && "serviceWorker" in NP) {
+      const SWC = (w as { ServiceWorkerContainer?: { prototype?: object } }).ServiceWorkerContainer?.prototype;
+      const inert: Record<string, unknown> = SWC ? Object.create(SWC) : {};
+      const never = new Promise<never>(() => {});
+      const ro = (k: string, v: unknown) => {
+        try { Object.defineProperty(inert, k, { value: v, configurable: true, enumerable: true }); } catch {}
+      };
+      ro("controller", null);
+      ro("ready", never);
+      ro("oncontrollerchange", null);
+      ro("onmessage", null);
+      ro("onmessageerror", null);
+      ro("register", nativeFn(() => Promise.reject(new DOMException("ServiceWorker registration is not supported", "SecurityError")), "register", 1));
+      ro("getRegistration", nativeFn(() => Promise.resolve(undefined), "getRegistration", 0));
+      ro("getRegistrations", nativeFn(() => Promise.resolve([]), "getRegistrations", 0));
+      ro("addEventListener", nativeFn(() => {}, "addEventListener", 2));
+      ro("removeEventListener", nativeFn(() => {}, "removeEventListener", 2));
+      ro("dispatchEvent", nativeFn(() => false, "dispatchEvent", 1));
+      ro("startMessages", nativeFn(() => {}, "startMessages", 0));
+      try {
+        Object.defineProperty(NP, "serviceWorker", { configurable: true, enumerable: true, get() { return inert; } });
+      } catch {
+        delete NP.serviceWorker;
+      }
+    }
     const cs = document.currentScript;
     for (const s of Array.from(document.scripts)) {
       if (s === cs) { s.remove(); break; }

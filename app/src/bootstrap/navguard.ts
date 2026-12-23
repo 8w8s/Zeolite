@@ -189,10 +189,8 @@ export function applyNavGuard(
         if (rw !== undefined) return rw;
         const n = d.get!.call(this);
 
-        if (mode === "swap") {
-          const v = anchorVirtual(n);
-          if (v !== undefined) return v;
-        }
+        const v = anchorVirtual(n);
+        if (v !== undefined) return v;
         return n;
       },
       set(this: AnyRecord, v: string) {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { dynamicGlobalsScript } from "../transform";
 import { applyNavGuard } from "../bootstrap/navguard";
 import { childProxyByFrame } from "../bootstrap/postmsg";
@@ -170,6 +170,88 @@ describe("PerimeterX / HUMAN proxy leak fixes", () => {
       if (origWLP) Object.defineProperty(G, "WorkerLocation", origWLP); else delete G.WorkerLocation;
       URL.revokeObjectURL = origRevoke;
       delete G.__zl;
+    }
+  });
+});
+
+describe("link, StyleSheet, and img DOM virtualization", () => {
+  it("decodes proxy routes on link[href], StyleSheet.href, and img[src]", async () => {
+    
+    vi.resetModules();
+    const { applyAnchorShim } = await import("../bootstrap/anchorshim");
+    const routeCss = "https://engine.host/zl/AbCdEfGhIjKlMnOpQrStUvWx";
+    const routeImg = "https://engine.host/zl/ZyXwVuTsRqPoNmLkJiHgFeDc";
+    const realCss = "https://css.rbxcdn.com/app.css";
+    const realImg = "https://images.rbxcdn.com/logo.png";
+
+    
+    delete (globalThis as any).__zlSwCtl;
+    vi.stubGlobal("navigator", {
+        serviceWorker: {
+          controller: {
+            postMessage(msg: { type?: string; routes?: string[] }, ports: MessagePort[]) {
+              if (msg?.type === "zl:decodeRoutes" && ports?.[0]) {
+                const dests = (msg.routes || []).map((r) =>
+                  r === routeCss ? realCss : r === routeImg ? realImg : null,
+                );
+                ports[0].postMessage({ ok: true, dests });
+              }
+            },
+          },
+        },
+    });
+
+    try {
+      class FakeElement {
+        tagName: string;
+        _attrs: Record<string, string>;
+        constructor(tag: string, attrs: Record<string, string>) {
+          this.tagName = tag;
+          this._attrs = attrs;
+        }
+        getAttribute(n: string): string | null {
+          return this._attrs[n] ?? null;
+        }
+      }
+      class FakeImg extends FakeElement {
+        get src() { return this._attrs.src || ""; }
+      }
+      class FakeStyleSheet {
+        _href: string;
+        constructor(h: string) { this._href = h; }
+        get href(): string | null { return this._href; }
+      }
+
+      const linkEl = new FakeElement("LINK", { href: routeCss });
+      const imgEl = new FakeImg("IMG", { src: routeImg });
+      const sheet = new FakeStyleSheet(routeCss);
+
+      const fakeWin: Record<string, unknown> = {
+        __zlVO: "https://www.roblox.com",
+        location: { href: "https://engine.host/zl/page", origin: "https://engine.host" },
+        Element: FakeElement,
+        HTMLImageElement: FakeImg,
+        StyleSheet: FakeStyleSheet,
+        document: {
+          readyState: "complete",
+          documentElement: {},
+          querySelectorAll(sel: string) {
+            if (sel.includes("link[href]")) return [linkEl];
+            if (sel.includes("img[src]")) return [imgEl];
+            return [];
+          },
+        },
+      };
+
+      applyAnchorShim(fakeWin);
+      await new Promise((r) => setTimeout(r, 400));
+
+      expect(linkEl.getAttribute("href")).toBe(realCss);
+      expect(imgEl.getAttribute("src")).toBe(realImg);
+      expect(imgEl.src).toBe(realImg);
+      expect(sheet.href).toBe(realCss);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

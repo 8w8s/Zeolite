@@ -43,10 +43,13 @@ function rows(w: Obj): Row[] {
   add(P("HTMLIFrameElement"), "src srcdoc contentWindow contentDocument", "setAttribute");
   add(P("HTMLMetaElement"), "content");
   add(P("HTMLScriptElement"), "src integrity", "setAttribute");
+  add(P("HTMLLinkElement"), "href integrity", "setAttribute");
+  add(P("HTMLImageElement"), "src");
+  add(P("StyleSheet"), "href");
   add(P("HTMLFormElement"), "action", "submit requestSubmit setAttribute");
   add(P("Document"), "URL documentURI baseURI referrer domain", "write writeln");
   add(P("Location"), "", "reload");
-  add(P("Navigator"), "webdriver");
+  add(P("Navigator"), "webdriver serviceWorker");
   add(P("XMLHttpRequest"), "", "open setRequestHeader send abort");
   add(w.document, "cookie referrer");
   add(w.trustedTypes, "", "createPolicy");
