@@ -8,6 +8,15 @@ import { initCookiesWasmGlue, type CookiesWasmCore } from "./cookieswasm";
 
 export type SameSite = "strict" | "lax" | "none";
 
+function parseWasmJson<T>(raw: string, fallback: T): T {
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+
 export type SameSitePolicy = "off" | "approx";
 
 export type JarConflictRule = "import-wins" | "keep-existing" | "keep-newest";
@@ -1085,7 +1094,7 @@ export function cookieHeaderFor(requestUrl: string, ctx?: CookieRequestContext):
 
     const namespace = namespaceForClient(ctx?.clientId);
     if (namespace === UNBOUND_GLOBAL_NAMESPACE) return null;
-    const r = JSON.parse(wasmCore.matchRequest(namespace, requestUrl, Date.now())) as { matched: Cookie[]; purged: Cookie[] };
+    const r = parseWasmJson<{ matched: Cookie[]; purged: Cookie[] }>(wasmCore.matchRequest(namespace, requestUrl, Date.now()), { matched: [], purged: [] });
     if (r.purged.length) schedulePersist();
     const matched = r.matched.filter((c) => sameSiteAllows(c, u, ctx));
     return matched.length ? matched.map((c) => c.name + "=" + c.value).join("; ") : null;
@@ -1132,7 +1141,7 @@ function matchDocumentCookies(pageUrl: string, clientId?: string): Cookie[] {
 
   if (namespace === UNBOUND_GLOBAL_NAMESPACE) return [];
   if (wasmCore) {
-    return JSON.parse(wasmCore.matchDocument(namespace, pageUrl, Date.now())) as Cookie[];
+    return parseWasmJson<Cookie[]>(wasmCore.matchDocument(namespace, pageUrl, Date.now()), []);
   }
   const matched: Cookie[] = [];
   for (const [key, list] of jars) {
@@ -1302,7 +1311,7 @@ export function jarSnapshot(clientId?: string): Map<string, Cookie[]> {
   const out = new Map<string, Cookie[]>();
   const namespace = namespaceForClient(clientId);
   if (wasmCore) {
-    const entries = JSON.parse(wasmCore.exportNs(namespace)) as Array<[string, Cookie[]]>;
+    const entries = parseWasmJson<Array<[string, Cookie[]]>>(wasmCore.exportNs(namespace), []);
     for (const [id, list] of entries) out.set(id, list.map((c) => ({ ...c })));
     return out;
   }
@@ -1340,8 +1349,8 @@ export function jarEnumeration(clientId?: string): JarProfileView[] {
   const activeNamespace = namespaceForClient(clientId);
   if (wasmCore) {
     const all: Array<[string, Array<[string, Cookie[]]>]> = clientId
-      ? [[activeNamespace, JSON.parse(wasmCore.exportNs(activeNamespace)) as Array<[string, Cookie[]]>]]
-      : Object.entries(JSON.parse(wasmCore.exportAll()) as Record<string, Array<[string, Cookie[]]>>);
+      ? [[activeNamespace, parseWasmJson<Array<[string, Cookie[]]>>(wasmCore.exportNs(activeNamespace), [])]]
+      : Object.entries(parseWasmJson<Record<string, Array<[string, Cookie[]]>>>(wasmCore.exportAll(), {}));
     for (const [ns, entries] of all) {
       const pid = profileNameForNamespace(ns);
       let m = byProfile.get(pid);
@@ -1386,7 +1395,7 @@ export function jarDefaultEnumeration(): JarProfileView[] {
   if (wasmCore) {
     const views: JarOriginView[] = [];
     let count = 0;
-    const entries = JSON.parse(wasmCore.exportNs(PROFILE_DEFAULT)) as Array<[string, Cookie[]]>;
+    const entries = parseWasmJson<Array<[string, Cookie[]]>>(wasmCore.exportNs(PROFILE_DEFAULT), []);
     for (const [id, list] of entries) {
       count += list.length;
       views.push({ origin: originById.get(id) ?? null, id, cookies: list.map((c) => ({ ...c })) });
@@ -1434,17 +1443,14 @@ export function jarClearScope(
     let jarsCleared = 0;
     let cookiesCleared = 0;
     if (id === null) {
-      const cleared = JSON.parse(wasmCore.clearNs(namespace)) as { jars: number; cookies: number };
+      const cleared = parseWasmJson<{ jars: number; cookies: number }>(wasmCore.clearNs(namespace), { jars: 0, cookies: 0 });
       jarsCleared = cleared.jars;
       cookiesCleared = cleared.cookies;
     } else {
 
       const host = parseUrl(String(origin))?.host ?? null;
       if (host !== null) {
-        const cleared = JSON.parse(wasmCore.clearScoped(namespace, host)) as {
-          jars: number;
-          cookies: number;
-        };
+        const cleared = parseWasmJson<{ jars: number; cookies: number; matched?: number; removed?: number }>(wasmCore.clearScoped(namespace, host), { jars: 0, cookies: 0 });
         jarsCleared = cleared.jars;
         cookiesCleared = cleared.cookies;
       } else {
@@ -1536,13 +1542,13 @@ export async function jarPersist(): Promise<void> {
 
   noteEvictions(
     wasmCore
-      ? (JSON.parse(wasmCore.sweep(PROFILE_DEFAULT, Date.now())) as Cookie[])
+      ? parseWasmJson<Cookie[]>(wasmCore.sweep(PROFILE_DEFAULT, Date.now()), [])
       : sweepJarLimits(PROFILE_DEFAULT),
     PROFILE_DEFAULT,
   );
   const db = await openDb();
   const entries: Array<[string, Cookie[]]> = wasmCore
-    ? (JSON.parse(wasmCore.exportNs(PROFILE_DEFAULT)) as Array<[string, Cookie[]]>)
+    ? parseWasmJson<Array<[string, Cookie[]]>>(wasmCore.exportNs(PROFILE_DEFAULT), [])
     : ([...jars].filter(([k]) => !k.includes(SEP)) as Array<[string, Cookie[]]>);
   await idbPut(db, STORE_COOKIES, "jar", entries);
 
@@ -1697,7 +1703,7 @@ export function jarMerge(
       const list = entry[1].filter(isStoredCookie);
       if (list.length) clean.push([entry[0], list]);
     }
-    const r = JSON.parse(wasmCore.mergeNs(namespace, JSON.stringify(clean), rule)) as { jars: number; cookies: number; conflicts: number };
+    const r = parseWasmJson<{ jars: number; cookies: number; conflicts: number }>(wasmCore.mergeNs(namespace, JSON.stringify(clean), rule), { jars: 0, cookies: 0, conflicts: 0 });
     runPersist().catch(persistDiag);
     return r;
   }

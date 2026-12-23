@@ -100,8 +100,7 @@ impl Profile {
         if is_deletion {
             let mut removed_cookie: Option<Cookie> = None;
             let mut removed_any = false;
-            for key in self.keys() {
-                let list = self.buckets.get_mut(&key).unwrap();
+            for list in self.buckets.values_mut() {
                 list.retain(|c| {
                     if same(c) && !(from_script && c.http_only) {
                         if removed_cookie
@@ -146,7 +145,9 @@ impl Profile {
         let mut stored = fresh.clone();
         match target {
             Some((tkey, tidx)) => {
-                stored.created = existing_created.unwrap();
+                if let Some(created) = existing_created {
+                    stored.created = created;
+                }
                 for key in self.keys() {
                     if key == tkey {
                         continue;
@@ -155,7 +156,11 @@ impl Profile {
                         list.retain(|c| !same(c));
                     }
                 }
-                self.buckets.get_mut(&tkey).unwrap()[tidx] = stored.clone();
+                if let Some(list) = self.buckets.get_mut(&tkey) {
+                    if let Some(slot) = list.get_mut(tidx) {
+                        *slot = stored.clone();
+                    }
+                }
             }
             None => {
                 self.buckets
@@ -176,8 +181,7 @@ impl Profile {
         let protected = |c: &Cookie| protect.is_some_and(|p| same_identity(p, c));
         let live = |c: &Cookie| c.expires == 0 || c.expires > now;
         let mut removed: Vec<Cookie> = Vec::new();
-        for key in self.keys() {
-            let list = self.buckets.get_mut(&key).unwrap();
+        for list in self.buckets.values_mut() {
             list.retain(|c| {
                 if live(c) {
                     true
@@ -249,8 +253,7 @@ impl Profile {
 
     pub fn match_request(&mut self, request: &Origin, now: i64) -> (Vec<Cookie>, Vec<Cookie>) {
         let mut purged: Vec<Cookie> = Vec::new();
-        for key in self.keys() {
-            let list = self.buckets.get_mut(&key).unwrap();
+        for list in self.buckets.values_mut() {
             list.retain(|c| {
                 if c.expires == 0 || c.expires > now {
                     true
@@ -299,8 +302,7 @@ impl Profile {
 
     pub fn remove_identities(&mut self, ids: &[CookieIdentity]) -> usize {
         let mut removed = 0usize;
-        for key in self.keys() {
-            let list = self.buckets.get_mut(&key).unwrap();
+        for list in self.buckets.values_mut() {
             list.retain(|c| {
                 if ids.iter().any(|i| {
                     i.name == c.name
@@ -390,15 +392,18 @@ impl Profile {
                 match hit {
                     Some((k, idx)) => {
                         conflicts += 1;
-                        let jar = self.buckets.get_mut(&k).unwrap();
-                        match rule {
-                            MergeRule::ImportWins => jar[idx] = c.clone(),
-                            MergeRule::KeepNewest => {
-                                if c.created > jar[idx].created {
-                                    jar[idx] = c.clone();
+                        if let Some(jar) = self.buckets.get_mut(&k) {
+                            if let Some(slot) = jar.get_mut(idx) {
+                                match rule {
+                                    MergeRule::ImportWins => *slot = c.clone(),
+                                    MergeRule::KeepNewest => {
+                                        if c.created > slot.created {
+                                            *slot = c.clone();
+                                        }
+                                    }
+                                    MergeRule::KeepExisting => {}
                                 }
                             }
-                            MergeRule::KeepExisting => {}
                         }
                         if !touched.contains(&k) {
                             touched.push(k);

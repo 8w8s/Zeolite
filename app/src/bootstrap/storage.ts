@@ -50,12 +50,12 @@ function pageKeys(store: Storage): string[] {
  const LS = w[name] as Storage | undefined;
  if (!LS) { st.installed = false; continue; }
  const base = {
- getItem: (k: string) => (HIDE.has(String(k)) ? null : LS.getItem(pre(k))),
+ getItem: (k: string) => LS.getItem(pre(k)),
  setItem: (k: string, v: string) => {
-  if (!HIDE.has(String(k))) LS.setItem(pre(k), v);
+  LS.setItem(pre(k), v);
  },
  removeItem: (k: string) => {
-  if (!HIDE.has(String(k))) LS.removeItem(pre(k));
+  LS.removeItem(pre(k));
  },
  clear: () => {
   // engine guards and window.name survive a page clear()
