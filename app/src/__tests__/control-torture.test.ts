@@ -911,6 +911,19 @@ describe("D10. zl:docCookie port (#35/#534)", () => {
     await handleControlEvent(ev.ev, mkDeps());
     expect(ev.posted).toEqual([{ ok: false, error: "bad zl:docCookie" }]);
   });
+
+  it("post-redirect VCTX targetOrigin takes precedence over stale pre-redirect client.url", async () => {
+    const cid = "redirect-roblox-1";
+    establishContext(VCTX, cid, "https://www.roblox.com/login", "window", true);
+    const ev = mkEvent(
+      ORIGIN + encodeDest("https://roblox.com/"),
+      { type: "zl:docCookie", set: "_pxttld=1; Domain=www.roblox.com; Path=/" },
+      { sourceId: cid },
+    );
+    await handleControlEvent(ev.ev, mkDeps());
+    expect(ev.posted[0]).toMatchObject({ ok: true });
+    expect((ev.posted[0] as { cookie: string }).cookie).toContain("_pxttld=1");
+  });
 });
 
 describe("D11. zl:wsOpen dark branches", () => {

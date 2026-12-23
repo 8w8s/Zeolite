@@ -5628,7 +5628,9 @@ export function handleFetch(e: FetchEvent): void {
           }
 
           releaseHopSpool();
-          resp = withBodyStallDeadline(resp, BODY_STALL_DEADLINE_MS, traceId, target);
+          if (e.request.method !== "HEAD" && resp.status !== 204 && resp.status !== 205 && resp.status !== 304) {
+            resp = withBodyStallDeadline(resp, BODY_STALL_DEADLINE_MS, traceId, target);
+          }
           curStage = "UPSTREAM_RESPONSE";
 
           const refetchFinalHop = (): Promise<Response> =>
@@ -5996,6 +5998,7 @@ export function handleFetch(e: FetchEvent): void {
           void applyOnResponse(plugins, target, resp.status, outHeaders);
 
           if (e.request.method === "HEAD") {
+            void resp.body?.cancel().catch(() => {});
             netLogPush({
               method: e.request.method, traceId,
               path: internalUrl,

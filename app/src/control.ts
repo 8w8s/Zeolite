@@ -333,10 +333,11 @@ function senderOrigin(e: ExtendableMessageEvent): string | null {
     before giving up on the header. */
 async function senderSiteOrigin(e: ExtendableMessageEvent): Promise<string | null> {
   const engineOrigin = self.location.origin;
-  const direct = senderOrigin(e);
-  if (direct !== null && direct !== engineOrigin) return direct;
   const srcId = (e.source as { id?: string } | null)?.id;
   let home: string | null = srcId ? contextOf(VCTX, srcId)?.targetOrigin ?? null : null;
+  if (home !== null && home !== engineOrigin) return home;
+  const direct = senderOrigin(e);
+  if (direct !== null && direct !== engineOrigin) return direct;
   if (!home && srcId) home = (await rehydrateClientContext(srcId))?.targetOrigin ?? null;
   for (const cand of [home, verifiedPageUrl(e)]) {
     if (!cand) continue;
@@ -1096,7 +1097,12 @@ case "zl:tracing":
     }
     case "zl:docCookie": {
 
-      const origin = senderOrigin(e) ?? realmOriginFor((e.source as { id?: string } | null)?.id);
+      const docCid = (e.source as { id?: string } | null)?.id;
+      const vctxOrigin = docCid ? contextOf(VCTX, docCid)?.targetOrigin : undefined;
+      const origin =
+        (vctxOrigin && vctxOrigin !== self.location.origin ? vctxOrigin : null) ??
+        senderOrigin(e) ??
+        realmOriginFor(docCid);
       if (!port || !origin) {
         reply({ ok: false, error: "bad zl:docCookie" });
         break;
