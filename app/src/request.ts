@@ -1828,7 +1828,7 @@ export async function persistRoute(prefix: string): Promise<void> {
           (coiEnabled() ? "#true" : "#false") +
           (altEndpoint() ? " wisp-endpoint " + JSON.stringify(altEndpoint()) : "") +
           (primaryWispOverrideValue() ? " wisp-primary " + JSON.stringify(primaryWispOverrideValue()) : "") +
-          (transportProfile() === "menura" ? " wisp-transport " + JSON.stringify("menura") : ""),
+          " wisp-transport " + JSON.stringify(transportProfile()),
       ),
     );
   } catch {

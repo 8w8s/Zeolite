@@ -44,7 +44,7 @@ export function httpsUpgraded(dest: string, enabled: boolean): string {
 
 export type TransportProfile = "wisp" | "menura";
 
-let transportProfileValue: TransportProfile = "wisp";
+let transportProfileValue: TransportProfile = "menura";
 
 export function transportProfile(): TransportProfile {
   return transportProfileValue;

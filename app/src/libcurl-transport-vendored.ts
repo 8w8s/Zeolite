@@ -59,9 +59,9 @@ export function bustWispUrl(url: string, generation: number): string {
 export type TransportEngine = "libcurl" | "epoxy";
 
 const ENGINE_DEFAULT: TransportEngine =
-  ((globalThis as typeof globalThis & { __ZL_TRANSPORT__?: string }).__ZL_TRANSPORT__ === "epoxy")
-    ? "epoxy"
-    : "libcurl";
+  ((globalThis as typeof globalThis & { __ZL_TRANSPORT__?: string }).__ZL_TRANSPORT__ === "libcurl")
+    ? "libcurl"
+    : "epoxy";
 
 let engine: TransportEngine = ENGINE_DEFAULT;
 
@@ -300,6 +300,8 @@ export function setEpoxyIdentityVoice(v: number | null): void {
   epoxyVoiceFallbackArmed = false;
   epoxyClient = null;
   epoxyInitPromise = null;
+  altEpoxyClient = null;
+  altEpoxyInitPromise = null;
 }
 
 export function setEpoxyUserAgent(ua: unknown): void {
@@ -309,6 +311,8 @@ export function setEpoxyUserAgent(ua: unknown): void {
   epoxyVoiceFallbackArmed = false;
   epoxyClient = null;
   epoxyInitPromise = null;
+  altEpoxyClient = null;
+  altEpoxyInitPromise = null;
 }
 
 async function loadEpoxyModule(): Promise<EpoxyModule> {
@@ -678,10 +682,14 @@ export function reset(): void {
   initPromise = null;
   epoxyClient = null;
   epoxyInitPromise = null;
+  altEpoxyClient = null;
+  altEpoxyInitPromise = null;
 }
 
 let altClient: LibcurlClientLike | null = null;
 let altInitPromise: Promise<void> | null = null;
+let altEpoxyClient: EpoxyFetchClient | null = null;
+let altEpoxyInitPromise: Promise<void> | null = null;
 let altUrl: string | null = null;
 
 let altGeneration = 0;
@@ -696,6 +704,8 @@ export function altRegister(url: string): void {
   altGeneration++;
   altClient = null;
   altInitPromise = null;
+  altEpoxyClient = null;
+  altEpoxyInitPromise = null;
 }
 
 export function altConfigured(): boolean {
@@ -715,6 +725,8 @@ export function altReset(): void {
   altGeneration++;
   altClient = null;
   altInitPromise = null;
+  altEpoxyClient = null;
+  altEpoxyInitPromise = null;
 }
 
 async function ensureAlt(): Promise<LibcurlClientLike> {
@@ -983,7 +995,57 @@ export function libcurlResponse(res: TransferrableResponse): Response {
   return decodeTransportResponse(stripDecodedFraming(resp));
 }
 
+async function ensureAltEpoxy(): Promise<EpoxyFetchClient> {
+  if (altEpoxyClient) return altEpoxyClient;
+  const url = altUrl;
+  if (!url) throw new Error("zeolite: wisp route without an announced public endpoint (zl:wispRegister)");
+  if (!altEpoxyInitPromise) {
+    altEpoxyInitPromise = (async () => {
+      const mod = await loadEpoxyModule();
+      if (!mod.init || !mod.EpoxyClient || !mod.EpoxyClientOptions) {
+        throw new Error("zeolite: epoxy bundle exports incomplete (init/EpoxyClient/EpoxyClientOptions)");
+      }
+      await mod.init({ module_or_path: await fetchWithPrecache(epoxyWasmUrl()) });
+      const options = new mod.EpoxyClientOptions();
+      options.wisp_v2 = true;
+      if (epoxyUserAgent) options.user_agent = epoxyUserAgent;
+      options.identity = effectiveEpoxyIdentity();
+      altEpoxyClient = new mod.EpoxyClient(url, options);
+    })();
+    altEpoxyInitPromise = altEpoxyInitPromise.catch((e) => {
+      altEpoxyInitPromise = null;
+      throw e;
+    });
+  }
+  await altEpoxyInitPromise;
+  if (!altEpoxyClient) throw new Error(EPOXY_MISSING);
+  return altEpoxyClient;
+}
+
+function epoxyResponse(res: Response & { rawHeaders?: unknown }, init?: RequestInit): Response {
+  const pairs = epoxyRawHeadersToPairs(res.rawHeaders);
+  const h = new Headers();
+  for (const [k, v] of pairs) h.append(k, v);
+  const reqMethod = (init?.method ?? "GET").toUpperCase();
+  const nullBody = reqMethod === "HEAD" || res.status === 204 || res.status === 304;
+  if (nullBody && res.body && typeof (res.body as ReadableStream).cancel === "function") {
+    void (res.body as ReadableStream).cancel().catch(() => {});
+  }
+  const resp = new Response(nullBody ? null : (res.body as BodyInit | null), {
+    status: res.status,
+    statusText: res.statusText,
+    headers: h,
+  });
+  (resp as Response & { rawHeaders?: RawHeaders }).rawHeaders = pairs;
+  return decodeTransportResponse(stripDecodedFraming(resp));
+}
+
 export async function altFetch(url: string, init?: RequestInit): Promise<Response> {
+  if (engine === "epoxy") {
+    const c = await ensureAltEpoxy();
+    const res = (await c.fetch(url, epoxyFetchOptions(init))) as Response & { rawHeaders?: unknown };
+    return epoxyResponse(res, init);
+  }
   const c = await ensureAlt();
   const method = (init?.method ?? "GET").toUpperCase();
   const headers: RawHeaders = [];
@@ -1184,16 +1246,7 @@ export async function fetch(url: string, init?: RequestInit): Promise<Response> 
       res = await clientFetch();
     }
 
-    const pairs = epoxyRawHeadersToPairs((res as Response & { rawHeaders?: unknown }).rawHeaders);
-    const h = new Headers();
-    for (const [k, v] of pairs) h.append(k, v);
-    const resp = new Response(res.body as BodyInit | null, {
-      status: res.status,
-      statusText: res.statusText,
-      headers: h,
-    });
-    (resp as Response & { rawHeaders?: RawHeaders }).rawHeaders = pairs;
-    return decodeTransportResponse(stripDecodedFraming(resp));
+    return epoxyResponse(res, init);
   }
   if (!client) throw new Error("zeolite: transport not initialized (call init first)");
   const c = client;

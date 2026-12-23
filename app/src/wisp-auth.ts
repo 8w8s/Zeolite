@@ -34,7 +34,7 @@ const enc = new TextEncoder();
 
 let cred: { endpoint: string; user: string; password: string; secure: boolean } | null = null;
 let lastOutcome: WispAuthOutcome | null = null;
-let menuraProfile = false;
+let menuraProfile = true;
 let lastRelayExts: number[] = [];
 let nativeEarly = false;
 // Relay sockets that negotiated NATIVE; the flag stays on while any is open.

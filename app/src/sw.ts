@@ -4,7 +4,7 @@ import { initCookiesWasm, jarLoad } from "./cookies";
 import { DL } from "./downloads";
 
 import { stampNetGeneration } from "./netlog";
-import { initTransport, wispTransport } from "./transport";
+import { epoxyVoiceDefaultForUserAgent, initTransport, setEpoxyIdentityVoice, setEpoxyUserAgent, wispTransport } from "./transport";
 import { configureGhostery } from "./ghostery";
 
 import { initTransform, prewarmRewriter } from "./transform";
@@ -38,6 +38,11 @@ declare const self: ServiceWorkerGlobalScope;
 startLoopLag();
 
 initTransport({ setDegraded: setEngineDegraded });
+const bootUa = self.navigator?.userAgent ?? "";
+if (bootUa) {
+  setEpoxyUserAgent(bootUa);
+  setEpoxyIdentityVoice(epoxyVoiceDefaultForUserAgent(bootUa));
+}
 
 configureGhostery((input, init) => {
   const dest = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
