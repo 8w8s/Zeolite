@@ -245,7 +245,12 @@ export function configureGhostery(fetcher: typeof fetch): void {
     const request = typeof Request !== "undefined" && input instanceof Request ? input : null;
     const rawUrl =
       typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    const url = new URL(rawUrl);
+    let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    throw new TypeError("invalid ghostery list URL");
+  }
     const method = (init?.method ?? request?.method ?? "GET").toUpperCase();
     if (
       url.origin !== LISTS_ORIGIN ||

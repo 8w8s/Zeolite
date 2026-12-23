@@ -106,5 +106,9 @@ export async function decryptSession(passphrase: string, blob: unknown): Promise
   } catch {
     throw new Error("wrong passphrase or corrupted blob");
   }
-  return JSON.parse(dec.decode(pt));
+  try {
+    return JSON.parse(dec.decode(pt));
+  } catch {
+    throw new Error("session payload is not valid JSON");
+  }
 }

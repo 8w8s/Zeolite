@@ -83,9 +83,15 @@ export class GuestRegistrationRegistry {
     } catch {
       return null;
     }
+    let resolvedClient: string;
+    try {
+      resolvedClient = new URL(clientUrl, ownerPageUrl).href;
+    } catch {
+      return null;
+    }
     let best: GuestRegistrationIdentity | null = null;
     for (const rec of this.byKey.values()) {
-      if (rec.origin !== origin || !guestScopeMatches(rec.scope, new URL(clientUrl, ownerPageUrl).href)) continue;
+      if (rec.origin !== origin || !guestScopeMatches(rec.scope, resolvedClient)) continue;
       if (!best || rec.scope.length > best.scope.length) best = rec;
     }
     return best ? { ...best } : null;

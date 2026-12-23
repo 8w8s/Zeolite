@@ -58,5 +58,14 @@ export function startUpdateChecks(): void {
     }
   };
   check();
-  setInterval(check, CHECK_MS);
+  updateTimer = setInterval(check, CHECK_MS);
+}
+
+let updateTimer: ReturnType<typeof setInterval> | null = null;
+
+export function stopUpdateChecks(): void {
+  if (updateTimer) {
+    clearInterval(updateTimer);
+    updateTimer = null;
+  }
 }

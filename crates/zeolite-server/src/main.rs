@@ -76,18 +76,38 @@ async fn main() {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--port" => {
-                let value = args.next().expect("--port requires a value");
-                cfg.port = value.parse().expect("invalid --port value");
+                let Some(value) = args.next() else {
+                    eprintln!("--port requires a value");
+                    std::process::exit(2);
+                };
+                match value.parse() {
+                    Ok(p) => cfg.port = p,
+                    Err(_) => {
+                        eprintln!("invalid --port value: {value}");
+                        std::process::exit(2);
+                    }
+                }
             }
             "--static" => {
-                cfg.static_dir = args.next().expect("--static requires a value");
+                let Some(v) = args.next() else {
+                    eprintln!("--static requires a value");
+                    std::process::exit(2);
+                };
+                cfg.static_dir = v;
             }
             "--bind" => {
-                cfg.bind = args.next().expect("--bind requires a value");
+                let Some(v) = args.next() else {
+                    eprintln!("--bind requires a value");
+                    std::process::exit(2);
+                };
+                cfg.bind = v;
             }
             "--config" => {
                 // Consumed by config_path before this loop; skip here.
-                let _ = args.next().expect("--config requires a value");
+                if args.next().is_none() {
+                    eprintln!("--config requires a value");
+                    std::process::exit(2);
+                }
             }
             other => {
                 eprintln!("unexpected argument: {other}");

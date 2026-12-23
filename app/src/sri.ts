@@ -125,6 +125,7 @@ function attrOf(tag: string, name: string): string | null {
   let re = ATTR_RE.get(name);
   if (!re) {
     re = new RegExp("(?:^|\\s)" + name + '\\s*=\\s*("([^"]*)"|\'([^\']*)\'|([^\\s>]+))', "i");
+    if (ATTR_RE.size >= 128) ATTR_RE.clear();
     ATTR_RE.set(name, re);
   }
   const m = tag.match(re);

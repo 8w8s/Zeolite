@@ -264,6 +264,7 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
     return ZL_EVENT_STUBS[key];
   }
   for (var ens in ZL_EVENT_NAMES) {
+    if (!Object.prototype.hasOwnProperty.call(ZL_EVENT_NAMES, ens)) continue;
     if (!browser[ens]) browser[ens] = {};
     for (var eni = 0; eni < ZL_EVENT_NAMES[ens].length; eni++) {
       var evn = ZL_EVENT_NAMES[ens][eni];

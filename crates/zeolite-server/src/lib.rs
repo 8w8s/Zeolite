@@ -34,12 +34,12 @@ pub struct Window {
 
 impl Window {
     fn get(&self) -> u32 {
-        *self.credits.lock().expect("window lock")
+        *self.credits.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn grant(&self, n: u32) {
         {
-            let mut g = self.credits.lock().expect("window lock");
+            let mut g = self.credits.lock().unwrap_or_else(|e| e.into_inner());
 
             *g = n;
         }
@@ -47,7 +47,7 @@ impl Window {
     }
 
     fn take(&self) -> bool {
-        let mut g = self.credits.lock().expect("window lock");
+        let mut g = self.credits.lock().unwrap_or_else(|e| e.into_inner());
         if *g == 0 {
             return false;
         }
@@ -2117,7 +2117,10 @@ async fn spawn_udp_relay(sess: &mut Session, stream_id: u32, port: u16, hostname
 }
 
 pub async fn send_packet(tx: &WsTx, pkt: &Packet) -> Result<(), mpsc::error::SendError<Message>> {
-    let frame = encode_packet(pkt).expect("#620: connect hostname exceeds the u8 length prefix");
+    let Ok(frame) = encode_packet(pkt) else {
+        tracing::warn!("dropping wisp packet with oversized hostname");
+        return Ok(());
+    };
     let mut out = BytesMut::with_capacity(5 + frame.payload.len());
     frame.encode_into(&mut out);
     tx.send(Message::Binary(out.to_vec().into())).await

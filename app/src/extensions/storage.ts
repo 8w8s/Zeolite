@@ -103,7 +103,11 @@ function freeze(v: unknown): { ok: boolean; json: string } {
 }
 
 function thaw(json: string): StorageValue {
-  return JSON.parse(json) as StorageValue;
+  try {
+    return JSON.parse(json) as StorageValue;
+  } catch {
+    return undefined as unknown as StorageValue;
+  }
 }
 
 export class ExtensionStorageArea {

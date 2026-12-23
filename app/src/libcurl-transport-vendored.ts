@@ -99,7 +99,7 @@ export function stripEsmExports(src: string, metaUrl: string): string {
 export function inlineDataImports(src: string): string {
   return src.replace(
     /import\s*\{[^}]*\}\s*from\s*(["'])data:text\/javascript;base64,([A-Za-z0-9+/=]*)\1\s*;?/g,
-    (_match: string, _quote: string, b64: string) => atob(b64),
+    (_match: string, _quote: string, b64: string) => { try { return atob(b64); } catch { return _match; } },
   );
 }
 

@@ -254,7 +254,7 @@ const httpExempt = new Set<string>();
 
 export function httpExemptAdd(dest: string): void {
   const h = hostOf(dest);
-  if (h) httpExempt.add(h);
+  if (h) { if (httpExempt.size >= 1024) { const f = httpExempt.values().next().value; if (f !== undefined) httpExempt.delete(f); } httpExempt.add(h); }
 }
 
 export function httpExemptHas(dest: string): boolean {

@@ -1885,7 +1885,7 @@ function opacityDowngrade(e: FetchEvent, seam: string, dest: string): void {
   }
   const key = seam + " " + site;
   if (opacityDowngrades.has(key)) return;
-  opacityDowngrades.add(key);
+  if (opacityDowngrades.size >= 1024) { const f = opacityDowngrades.values().next().value; if (f !== undefined) opacityDowngrades.delete(f); } opacityDowngrades.add(key);
   const tid = DIAG.trace(e.resultingClientId || e.clientId);
   DIAG.emit({
     traceId: tid,
@@ -6983,7 +6983,12 @@ export function virtualRecaptchaCo(target: string, referrer: string, engineOrigi
     return target;
   }
   const port = vu.port ? "" : vu.protocol === "https:" ? ":443" : ":80";
-  const co = btoa(vu.origin + port).replace(/=+$/, (p) => ".".repeat(p.length));
+  let co: string;
+  try {
+    co = btoa(vu.origin + port).replace(/=+$/, (p) => ".".repeat(p.length));
+  } catch {
+    return target;
+  }
   return u.href.replace(m[0], m[1] + "co=" + co);
 }
 
@@ -7544,7 +7549,7 @@ function pageParamRe(key: string): RegExp {
   let re = PAGE_PARAM_RE.get(key);
   if (!re) {
     re = new RegExp("([?&])" + key + "=([^&]*)");
-    PAGE_PARAM_RE.set(key, re);
+    if (PAGE_PARAM_RE.size >= 256) PAGE_PARAM_RE.clear(); PAGE_PARAM_RE.set(key, re);
   }
   return re;
 }

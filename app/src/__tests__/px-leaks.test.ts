@@ -80,12 +80,12 @@ describe("PerimeterX / HUMAN proxy leak fixes", () => {
     }
     try {
       G.addEventListener = () => {};
-      G.navigator = {
+      Object.defineProperty(G, "navigator", { value: {
         serviceWorker: {
           controller: { scriptURL: "https://engine.host/sw.js", postMessage() {} },
           addEventListener() {},
         },
-      };
+      }, configurable: true, writable: true });
       G.fetch = (u: string) => {
         fetchUrls.push(String(u));
         return Promise.resolve(new Response("PRELUDE self.__zlPreludeInit=1;", { status: 200 }));
@@ -102,7 +102,7 @@ describe("PerimeterX / HUMAN proxy leak fixes", () => {
       expect(c).toEqual({ s: "tok", b: "https://ic.px-cloud.net/bd/sync.html?v=123#456|1" });
     } finally {
       G.fetch = origFetch;
-      G.navigator = origNav;
+      Object.defineProperty(G, "navigator", { value: origNav, configurable: true, writable: true });
       G.addEventListener = origAdd;
     }
   });

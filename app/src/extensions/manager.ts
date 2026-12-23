@@ -226,7 +226,12 @@ export class ExtensionManager {
     const files = await this.storedFiles(id);
     const mbytes = files.get("manifest.json");
     if (!mbytes) throw new Error("zeolite: stored package lost its manifest");
-    const mraw: Record<string, unknown> = JSON.parse(new TextDecoder().decode(mbytes));
+    let mraw: Record<string, unknown>;
+  try {
+    mraw = JSON.parse(new TextDecoder().decode(mbytes));
+  } catch {
+    throw new Error("extension manifest.json is not valid JSON");
+  }
     const { ok, parsed, diags } = parseManifest(mraw);
     if (!ok || parsed === null) {
       rec.state = "error";

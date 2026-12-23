@@ -88,10 +88,14 @@ export class ZeoliteEngine {
     }
 
     const key = "zl:disabled-sites";
-    const cur = new Set(JSON.parse(localStorage.getItem(key) ?? "[]") as string[]);
-    if (enabled) cur.delete(site);
-    else cur.add(site);
-    localStorage.setItem(key, JSON.stringify([...cur]));
+    try {
+      const raw = JSON.parse(localStorage.getItem(key) ?? "[]");
+      const cur = new Set<string>(Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : []);
+      if (enabled) cur.delete(site);
+      else cur.add(site);
+      localStorage.setItem(key, JSON.stringify([...cur]));
+    } catch {
+    }
   }
 
   async teardown(): Promise<void> {
@@ -105,8 +109,11 @@ export class ZeoliteEngine {
         setTimeout(resolve, 3000);
       });
     }
-    localStorage.removeItem("zl:origins");
-    localStorage.removeItem("zl:disabled-sites");
+    try {
+      localStorage.removeItem("zl:origins");
+      localStorage.removeItem("zl:disabled-sites");
+    } catch {
+    }
   }
 
   private post(msg: unknown): Promise<{ ok: boolean; error?: string }> {

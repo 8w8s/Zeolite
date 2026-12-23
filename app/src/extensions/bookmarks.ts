@@ -217,7 +217,7 @@ export class BookmarkRegistry {
     const index = Math.max(0, Math.min(details.index ?? siblings.length, siblings.length));
     let nodeId = "";
     do {
-      nodeId = "bm" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+      nodeId = "bm" + (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID().replace(/-/g, "").slice(0, 12) : Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4));
     } while (r.nodes.has(nodeId));
     const now = Date.now();
     const stored: StoredNode = {

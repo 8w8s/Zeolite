@@ -424,7 +424,10 @@ export function applyNavGuard(
     const href = d ?? (/^https?:\/\//i.test(String(v)) ? String(v) : "");
     try {
       if (framed) {
-        if (href) (w.parent as AnyRecord).postMessage({ lb: "navigate", data: { href, newTab: true } }, "*");
+        if (href) {
+          const locOrig = (w.location as AnyRecord | undefined)?.origin; const targetOrigin = (typeof locOrig === "string" && locOrig !== "null") ? locOrig : "*";
+          (w.parent as AnyRecord).postMessage({ lb: "navigate", data: { href, newTab: true } }, targetOrigin);
+        }
       } else if (typeof OW === "function") {
         (OW as AnyRecord).call(w, rewire(v), "_blank", "noopener");
       }

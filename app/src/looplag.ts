@@ -30,6 +30,13 @@ export function startLoopLag() {
   timer = setInterval(tick, PERIOD);
 }
 
+export function stopLoopLag() {
+  if (timer) {
+    clearInterval(timer);
+    timer = null;
+  }
+}
+
 export function loopLagStats() {
   return lagStatsFrom(ring);
 }

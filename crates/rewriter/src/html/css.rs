@@ -375,7 +375,10 @@ fn push_image_set(out: &mut String, s: &str, open_end: usize, enc: &dyn Fn(&str)
     let mut candidate = true;
     while i < b.len() {
         if b[i] == b'\'' || b[i] == b'"' {
-            let end = scan_string(b, i, 0).expect("complete image-set string");
+            let Ok(end) = scan_string(b, i, 0) else {
+                out.push_str(&s[i..]);
+                break;
+            };
             let original = &s[i..end];
             if candidate && depth == 1 {
                 let logical = css_unescape(&s[i + 1..end - 1]);
@@ -402,7 +405,11 @@ fn push_image_set(out: &mut String, s: &str, open_end: usize, enc: &dyn Fn(&str)
             continue;
         }
         if i + 1 < b.len() && b[i] == b'/' && b[i + 1] == b'*' {
-            let end = i + 2 + s[i + 2..].find("*/").expect("complete image-set comment") + 2;
+            let Some(rel_end) = s[i + 2..].find("*/") else {
+                out.push_str(&s[i..]);
+                break;
+            };
+            let end = i + 2 + rel_end + 2;
             out.push_str(&s[i..end]);
             i = end;
             continue;

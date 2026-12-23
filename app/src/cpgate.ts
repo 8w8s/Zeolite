@@ -88,7 +88,7 @@ export function senderIsHostPage(url: string, origin: string): boolean {
 const proxiedClients = new Set<string>();
 
 export function markProxiedClient(id: string | undefined | null): void {
-  if (typeof id === "string" && id !== "") proxiedClients.add(id);
+  if (typeof id === "string" && id !== "") { if (proxiedClients.size >= 2048) { const first = proxiedClients.values().next().value; if (first !== undefined) proxiedClients.delete(first); } proxiedClients.add(id); }
 }
 
 export function isProxiedClientId(id: string | undefined | null): boolean {
