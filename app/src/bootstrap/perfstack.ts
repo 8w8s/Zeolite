@@ -141,6 +141,16 @@ function relabelEntry(e: unknown, relabel: Relabel, navHref: () => string): unkn
   return new Proxy(e as object, {
     get(t, p) {
       if (p === "name") return r;
+      if (p === "toJSON") {
+        const fn = Reflect.get(t, "toJSON", t);
+        if (typeof fn !== "function") return fn;
+        return () => {
+          const obj = Reflect.apply(fn as () => unknown, t, []);
+          return obj && typeof obj === "object"
+            ? { ...(obj as Record<string, unknown>), name: r }
+            : obj;
+        };
+      }
       const v = Reflect.get(t, p, t);
       return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
     },

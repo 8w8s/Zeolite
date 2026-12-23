@@ -77,4 +77,28 @@ describe("perfstack proxy receiver (#708 Illegal invocation)", () => {
     expect(p.getFileName()).toBe(`${VO}/x-web/assets/receiver.js`);
     expect(p.size).toBe(0);
   });
+
+  it("getEntries*: toJSON and JSON.stringify relabel name instead of leaking engine origin", () => {
+    const entry = Object.assign(makeEntry(), {
+      toJSON() {
+        return { name: this.name, entryType: "resource", duration: 12 };
+      },
+    });
+    const w: Record<string, unknown> = {
+      location: { origin: ENGINE },
+      __zlVO: VO,
+      performance: {
+        getEntries: () => [entry],
+        getEntriesByName: () => [entry],
+        getEntriesByType: () => [entry],
+      },
+    };
+    applyPerfStackShim(w);
+    const perf = w.performance as { getEntries(): Array<Entry & { toJSON(): { name: string; duration: number } }> };
+    const p = perf.getEntries()[0];
+    expect(p.toJSON().name).toBe(`${VO}/x-web/assets/receiver.js`);
+    expect(p.toJSON().duration).toBe(12);
+    expect(JSON.stringify(p)).not.toContain(ENGINE);
+    expect(JSON.stringify(p)).toContain(`${VO}/x-web/assets/receiver.js`);
+  });
 });
