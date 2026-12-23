@@ -64,9 +64,10 @@ type TokenVerdict =
   | { ok: false; unverifiable: true };
 
 function parseToken(tok: string): TokenVerdict {
-  if (IGNORED_KEYWORDS.has(tok)) return { ok: false, ignore: true };
-  if (tok === "'self'") return { ok: true, src: { k: "self" } };
-  if (tok === "'strict-dynamic'" || tok === "'allow'" || tok.startsWith("'nonce-"))
+  const lower = tok.toLowerCase();
+  if (IGNORED_KEYWORDS.has(lower)) return { ok: false, ignore: true };
+  if (lower === "'self'") return { ok: true, src: { k: "self" } };
+  if (lower === "'strict-dynamic'" || lower === "'allow'" || lower.startsWith("'nonce-"))
     return { ok: false, unverifiable: true };
   if (tok === "*") return { ok: true, src: { k: "any" } };
 

@@ -243,7 +243,7 @@ export class WsBridge {
       port.postMessage({ ev: "close", code: 1006, clean: false });
       port.close();
     }
-    if (this.openMs > 0 && this.conns.get(port) === conn) {
+    if (this.openMs > 0 && this.conns.get(port) === conn && !conn.ready) {
 
       conn.openDeadline = setTimeout(() => {
         if (this.conns.get(port) !== conn || conn.ready) return;

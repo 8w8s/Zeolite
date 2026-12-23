@@ -38,6 +38,7 @@ describe("deletionShaped (#534)", () => {
   });
   it("detects a past Expires and keeps a future one", () => {
     expect(deletionShaped("b=; Expires=Thu, 01 Jan 1970 00:00:00 GMT")).toBe(true);
+    expect(deletionShaped("b=1; Max-Age=3600; Expires=Thu, 01 Jan 1970 00:00:00 GMT")).toBe(false);
     expect(deletionShaped("b=; Expires=Fri, 01 Jan 2100 00:00:00 GMT")).toBe(false);
   });
   it("treats a plain write and an unparsable date as not a deletion", () => {

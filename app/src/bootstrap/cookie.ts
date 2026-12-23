@@ -13,7 +13,7 @@ export function deletionShaped(v: string): boolean {
       if (!Number.isNaN(t)) expires = t;
     }
   }
-  if (maxAge !== null && maxAge <= 0) return true;
+  if (maxAge !== null) return maxAge <= 0;
   return expires !== null && expires <= Date.now();
 }
 
