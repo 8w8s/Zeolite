@@ -13,7 +13,7 @@ export function markNative<T extends object>(fn: T, name: string): T {
 
 function stripCall(s: string, prefix: string, open: number): string {
   for (let i = s.indexOf(prefix); i >= 0; i = s.indexOf(prefix)) {
-    let d = open, j = i + prefix.length, q = "", esc = false;
+    let d = open, j = i + prefix.length, q = "", esc = false, innerEnd = -1;
     while (j < s.length && d > 0) {
       const ch = s[j++];
       if (q) {
@@ -22,10 +22,14 @@ function stripCall(s: string, prefix: string, open: number): string {
         else if (ch === q) q = "";
       } else if (ch === "'" || ch === '"' || ch === "`") q = ch;
       else if (ch === "(") d++;
-      else if (ch === ")") d--;
+      else if (ch === ")") {
+        d--;
+        if (open === 2 && d === 1 && innerEnd < 0) innerEnd = j - 1;
+      }
     }
     if (d) break;
-    s = s.slice(0, i) + s.slice(i + prefix.length, j - open) + s.slice(j);
+    const end = innerEnd >= 0 ? innerEnd : j - open;
+    s = s.slice(0, i) + s.slice(i + prefix.length, end) + s.slice(j);
   }
   return s;
 }

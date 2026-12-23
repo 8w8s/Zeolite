@@ -90,6 +90,12 @@ describe("native presentation", () => {
     expect(FakeFn.prototype.toString.call(FakeFn.prototype.toString)).toBe("function toString() { [native code] }");
     expect(
       unrewriteSource('function x(o,k){return o[__zlP((k))]&&o[Symbol.for("__zlEval")](__zlRG(k))}'),
+    );
+    expect(
+      unrewriteSource('function x(o,k){return o[__zlP((k),o)]}'),
+    ).toBe('function x(o,k){return o[k]}');
+    expect(
+      unrewriteSource('function x(o,k){return o[__zlP((k))]&&o[Symbol.for("__zlEval")](__zlRG(k))}'),
     ).toBe("function x(o,k){return o[k]&&o.eval(k)}");
   });
 

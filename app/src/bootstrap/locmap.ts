@@ -81,8 +81,10 @@ export function applyLocMap(w: Record<string, unknown>): void {
       }
     }
     O.defineProperty(w, "__zlP", {
-      value: (k: unknown): unknown =>
-        k === "location" ? KEY : k === "top" ? KEY_TOP : k === "parent" ? KEY_PAR : k === "eval" ? KEY_EVAL : k,
+      value: function (k: unknown, o?: unknown): unknown {
+        if (arguments.length > 1 && o !== w && o !== doc) return k;
+        return k === "location" ? KEY : k === "top" ? KEY_TOP : k === "parent" ? KEY_PAR : k === "eval" ? KEY_EVAL : k;
+      },
       configurable: true,
       enumerable: false,
     });

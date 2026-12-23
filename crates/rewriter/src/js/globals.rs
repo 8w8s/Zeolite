@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -88,7 +89,7 @@ pub fn rewrite_eval_calls(js: &str) -> String {
         return js.to_string();
     };
     let semantic = SemanticBuilder::new().build(&program).semantic;
-    let mut edits: Vec<(usize, usize, &'static str)> = Vec::new();
+    let mut edits: Vec<(usize, usize, Cow<'static, str>)> = Vec::new();
     let mut walker = EvalWalker {
         semantic: &semantic,
         edits: &mut edits,
@@ -132,7 +133,7 @@ fn window_eval_receiver(e: &Expression<'_>) -> bool {
 
 struct EvalWalker<'a> {
     semantic: &'a Semantic<'a>,
-    edits: &'a mut Vec<(usize, usize, &'static str)>,
+    edits: &'a mut Vec<(usize, usize, Cow<'static, str>)>,
 }
 
 impl<'a> Visit<'a> for EvalWalker<'a> {
@@ -164,8 +165,8 @@ impl<'a> Visit<'a> for EvalWalker<'a> {
             } else {
                 let span = first.span();
                 let (s, e) = (span.start as usize, span.end as usize);
-                self.edits.push((s, s, RG_OPEN));
-                self.edits.push((e, e, ")"));
+                self.edits.push((s, s, Cow::Borrowed(RG_OPEN)));
+                self.edits.push((e, e, Cow::Borrowed(")")));
             }
         }
         walk::walk_call_expression(self, it);
@@ -251,7 +252,7 @@ fn collect(
     sentinel: bool,
     dynamic: bool,
     run_eval: bool,
-) -> Option<Vec<(usize, usize, &'static str)>> {
+) -> Option<Vec<(usize, usize, Cow<'static, str>)>> {
     let allocator = Allocator::default();
     let program = crate::js::parse_module_or_script(&allocator, js)?;
     let built = SemanticBuilder::new().build(&program);
@@ -415,7 +416,7 @@ struct Walker<'a, 's> {
     native_targets: HashSet<Span>,
     delete_targets: HashSet<Span>,
     shorthand: HashSet<Span>,
-    edits: Vec<(usize, usize, &'static str)>,
+    edits: Vec<(usize, usize, Cow<'static, str>)>,
 }
 
 impl<'a, 's> Visit<'a> for Walker<'a, 's> {
@@ -472,8 +473,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                         } else {
                             VLOC
                         };
-                        self.edits
-                            .push((id.span.start as usize, id.span.end as usize, repl));
+                        self.edits.push((id.span.start as usize, id.span.end as usize, Cow::Borrowed(repl)));
                     }
                 }
             }
@@ -485,8 +485,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                     && self.native_span_contains(m.span) =>
             {
                 if let Some(t) = self.native_target_covering(m.span) {
-                    self.edits
-                        .push((t.start as usize, t.end as usize, ANTFRAME_SINK));
+                    self.edits.push((t.start as usize, t.end as usize, Cow::Borrowed(ANTFRAME_SINK)));
                 }
             }
             AstKind::StaticMemberExpression(m) if m.property.name.as_str() == "location" => {
@@ -496,8 +495,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                         && self.unshadowed_global(obj)
                         && !self.native_targets.contains(&m.span)
                     {
-                        self.edits
-                            .push((m.span.start as usize, m.span.end as usize, VLOC));
+                        self.edits.push((m.span.start as usize, m.span.end as usize, Cow::Borrowed(VLOC)));
                     } else if self.frame
                         && !self.sentinel
                         && matches!(obj.name.as_str(), "top" | "parent")
@@ -506,18 +504,15 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                         && !self.native_span_contains(m.span)
                     {
                         self.edits.push((
-                            obj.span.start as usize,
-                            obj.span.start as usize,
-                            ANC_LOC_OPEN,
-                        ));
+                            obj.span.start as usize, obj.span.start as usize, Cow::Borrowed(ANC_LOC_OPEN,
+                        )));
                         self.edits
-                            .push((obj.span.end as usize, m.span.end as usize, ")"));
+                            .push((obj.span.end as usize, m.span.end as usize, Cow::Borrowed(")")));
                     } else if !RECEIVERS.contains(&obj.name.as_str())
                         && !m.optional
                         && !self.native_targets.contains(&m.span)
                     {
-                        self.edits
-                            .push((obj.span.end as usize, m.span.end as usize, ZLPL_BRACKET));
+                        self.edits.push((obj.span.end as usize, m.span.end as usize, Cow::Borrowed(ZLPL_BRACKET)));
                     }
                 } else if self.frame
                     && !self.sentinel
@@ -526,13 +521,11 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                     && !self.native_span_contains(m.span)
                 {
                     let os = m.object.span();
-                    self.edits
-                        .push((os.start as usize, os.start as usize, ANC_LOC_OPEN));
-                    self.edits.push((os.end as usize, m.span.end as usize, ")"));
+                    self.edits.push((os.start as usize, os.start as usize, Cow::Borrowed(ANC_LOC_OPEN)));
+                    self.edits.push((os.end as usize, m.span.end as usize, Cow::Borrowed(")")));
                 } else if !m.optional && !self.native_targets.contains(&m.span) {
                     let oe = m.object.span();
-                    self.edits
-                        .push((oe.end as usize, m.span.end as usize, ZLPL_BRACKET));
+                    self.edits.push((oe.end as usize, m.span.end as usize, Cow::Borrowed(ZLPL_BRACKET)));
                 }
             }
 
@@ -545,8 +538,8 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
             {
                 let l = b.left.span();
                 let r = b.right.span();
-                self.edits.push((l.start as usize, l.end as usize, "self"));
-                self.edits.push((r.start as usize, r.end as usize, "self"));
+                self.edits.push((l.start as usize, l.end as usize, Cow::Borrowed("self")));
+                self.edits.push((r.start as usize, r.end as usize, Cow::Borrowed("self")));
             }
             AstKind::StaticMemberExpression(m)
                 if self.sentinel
@@ -558,8 +551,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                         && self.unshadowed_global(obj)
                         && !self.native_span_contains(m.span)
                     {
-                        self.edits
-                            .push((m.span.start as usize, m.span.end as usize, ANC));
+                        self.edits.push((m.span.start as usize, m.span.end as usize, Cow::Borrowed(ANC)));
                     }
                 }
             }
@@ -574,8 +566,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
             {
                 if let Expression::Identifier(obj) = &m.object {
                     if WINDOW_CLASS.contains(&obj.name.as_str()) && self.unshadowed_global(obj) {
-                        self.edits
-                            .push((m.span.start as usize, m.span.end as usize, "self"));
+                        self.edits.push((m.span.start as usize, m.span.end as usize, Cow::Borrowed("self")));
                     }
                 }
             }
@@ -585,8 +576,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
             {
                 if let Expression::Identifier(obj) = &m.object {
                     if obj.name.as_str() == "document" && self.unshadowed_global(obj) {
-                        self.edits
-                            .push((m.span.start as usize, m.span.end as usize, DOC_URL));
+                        self.edits.push((m.span.start as usize, m.span.end as usize, Cow::Borrowed(DOC_URL)));
                     }
                 }
             }
@@ -596,8 +586,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
             {
                 if let Expression::Identifier(obj) = &m.object {
                     if obj.name.as_str() == "document" && self.unshadowed_global(obj) {
-                        self.edits
-                            .push((m.span.start as usize, m.span.end as usize, DOC_BASE));
+                        self.edits.push((m.span.start as usize, m.span.end as usize, Cow::Borrowed(DOC_BASE)));
                     }
                 }
             }
@@ -607,8 +596,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
             {
                 if let Expression::Identifier(obj) = &m.object {
                     if obj.name.as_str() == "document" && self.unshadowed_global(obj) {
-                        self.edits
-                            .push((m.span.start as usize, m.span.end as usize, DOC_DOMAIN));
+                        self.edits.push((m.span.start as usize, m.span.end as usize, Cow::Borrowed(DOC_DOMAIN)));
                     }
                 }
             }
@@ -621,8 +609,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                     if matches!(obj.name.as_str(), "window" | "self" | "globalThis")
                         && self.unshadowed_global(obj)
                     {
-                        self.edits
-                            .push((m.span.start as usize, m.span.end as usize, VLOC_ORIGIN));
+                        self.edits.push((m.span.start as usize, m.span.end as usize, Cow::Borrowed(VLOC_ORIGIN)));
                     }
                 }
             }
@@ -639,8 +626,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                     "top" => ZLTOP_BRACKET,
                     _ => ZLPAR_BRACKET,
                 };
-                self.edits
-                    .push((oe.end as usize, m.span.end as usize, repl));
+                self.edits.push((oe.end as usize, m.span.end as usize, Cow::Borrowed(repl)));
             }
             AstKind::ComputedMemberExpression(m) => {
                 if let Some(key) = fold_computed_key(&m.expression) {
@@ -653,10 +639,8 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                                     && !self.native_targets.contains(&m.span)
                                 {
                                     self.edits.push((
-                                        m.span.start as usize,
-                                        m.span.end as usize,
-                                        VLOC,
-                                    ));
+                                        m.span.start as usize, m.span.end as usize, Cow::Borrowed(VLOC,
+                                    )));
                                 } else if self.frame
                                     && !self.sentinel
                                     && matches!(obj.name.as_str(), "top" | "parent")
@@ -665,24 +649,20 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                                     && !self.native_span_contains(m.span)
                                 {
                                     self.edits.push((
-                                        obj.span.start as usize,
-                                        obj.span.start as usize,
-                                        ANC_LOC_OPEN,
-                                    ));
+                                        obj.span.start as usize, obj.span.start as usize, Cow::Borrowed(ANC_LOC_OPEN,
+                                    )));
                                     self.edits.push((
                                         obj.span.end as usize,
                                         m.span.end as usize,
-                                        ")",
+                                        Cow::Borrowed(")"),
                                     ));
                                 } else if !RECEIVERS.contains(&obj.name.as_str())
                                     && !m.optional
                                     && !self.native_targets.contains(&m.span)
                                 {
                                     self.edits.push((
-                                        m.expression.span().start as usize,
-                                        m.expression.span().end as usize,
-                                        ZLPL_KEY,
-                                    ));
+                                        m.expression.span().start as usize, m.expression.span().end as usize, Cow::Borrowed(ZLPL_KEY,
+                                    )));
                                 }
                             } else if self.frame
                                 && !self.sentinel
@@ -692,17 +672,13 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                             {
                                 let os = m.object.span();
                                 self.edits.push((
-                                    os.start as usize,
-                                    os.start as usize,
-                                    ANC_LOC_OPEN,
-                                ));
-                                self.edits.push((os.end as usize, m.span.end as usize, ")"));
+                                    os.start as usize, os.start as usize, Cow::Borrowed(ANC_LOC_OPEN,
+                                )));
+                                self.edits.push((os.end as usize, m.span.end as usize, Cow::Borrowed(")")));
                             } else if !m.optional && !self.native_targets.contains(&m.span) {
                                 self.edits.push((
-                                    m.expression.span().start as usize,
-                                    m.expression.span().end as usize,
-                                    ZLPL_KEY,
-                                ));
+                                    m.expression.span().start as usize, m.expression.span().end as usize, Cow::Borrowed(ZLPL_KEY,
+                                )));
                             }
                         }
                         "URL" | "documentURI" => {
@@ -712,10 +688,8 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                                     && !self.native_targets.contains(&m.span)
                                 {
                                     self.edits.push((
-                                        m.span.start as usize,
-                                        m.span.end as usize,
-                                        DOC_URL,
-                                    ));
+                                        m.span.start as usize, m.span.end as usize, Cow::Borrowed(DOC_URL,
+                                    )));
                                 }
                             }
                         }
@@ -726,10 +700,8 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                                     && !self.native_targets.contains(&m.span)
                                 {
                                     self.edits.push((
-                                        m.span.start as usize,
-                                        m.span.end as usize,
-                                        DOC_BASE,
-                                    ));
+                                        m.span.start as usize, m.span.end as usize, Cow::Borrowed(DOC_BASE,
+                                    )));
                                 }
                             }
                         }
@@ -740,10 +712,8 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                                     && !self.native_targets.contains(&m.span)
                                 {
                                     self.edits.push((
-                                        m.span.start as usize,
-                                        m.span.end as usize,
-                                        VLOC_ORIGIN,
-                                    ));
+                                        m.span.start as usize, m.span.end as usize, Cow::Borrowed(VLOC_ORIGIN,
+                                    )));
                                 }
                             }
                         }
@@ -756,10 +726,8 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                                     && !self.native_targets.contains(&m.span)
                                 {
                                     self.edits.push((
-                                        m.span.start as usize,
-                                        m.span.end as usize,
-                                        DOC_DOMAIN,
-                                    ));
+                                        m.span.start as usize, m.span.end as usize, Cow::Borrowed(DOC_DOMAIN,
+                                    )));
                                 }
                             }
                         }
@@ -771,10 +739,8 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                                     && !self.native_span_contains(m.span)
                                 {
                                     self.edits.push((
-                                        m.span.start as usize,
-                                        m.span.end as usize,
-                                        ANC,
-                                    ));
+                                        m.span.start as usize, m.span.end as usize, Cow::Borrowed(ANC,
+                                    )));
                                 }
                             }
                         }
@@ -787,10 +753,8 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                                     && !self.edit_covered(m.span)
                                 {
                                     self.edits.push((
-                                        m.span.start as usize,
-                                        m.span.end as usize,
-                                        "self",
-                                    ));
+                                        m.span.start as usize, m.span.end as usize, Cow::Borrowed("self",
+                                    )));
                                 }
                             }
                         }
@@ -813,10 +777,13 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                     )
                 {
                     let es = m.expression.span();
-                    self.edits
-                        .push((es.start as usize, es.start as usize, ZLP_OPEN));
-                    self.edits
-                        .push((es.end as usize, es.end as usize, ZLP_CLOSE));
+                    let close: Cow<'static, str> = match &m.object {
+                        Expression::Identifier(id) => Cow::Owned(format!("),{})", id.name)),
+                        Expression::ThisExpression(_) => Cow::Borrowed("),this)"),
+                        _ => Cow::Borrowed(ZLP_CLOSE),
+                    };
+                    self.edits.push((es.start as usize, es.start as usize, Cow::Borrowed(ZLP_OPEN)));
+                    self.edits.push((es.end as usize, es.end as usize, close));
                 }
             }
             _ => {}
@@ -1910,7 +1877,7 @@ mod origin_tests {
         );
         assert_eq!(
             out,
-            "var a=o[__zlP((k))];var b=o[0];delete o[k];var c=p[Symbol.for(\"__zlEval\")](x);var d=eval(__zlRG(y));"
+            "var a=o[__zlP((k),o)];var b=o[0];delete o[k];var c=p[Symbol.for(\"__zlEval\")](x);var d=eval(__zlRG(y));"
         );
     }
 }

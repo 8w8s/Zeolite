@@ -110,6 +110,9 @@ describe("locmap alias dispatch (#726 residual wave)", () => {
     expect(run("__zlP('other')")).toBe("other");
     expect(run("globalThis[__zlP('top')] === globalThis")).toBe(true);
     expect(run("globalThis[__zlP('parent')] === globalThis")).toBe(true);
+    expect(run("__zlP('location', globalThis) === Symbol.for('__zlLocation')")).toBe(true);
+    expect(run("__zlP('location', Object.create(null))")).toBe("location");
+    expect(run("__zlP('location', new Proxy({}, {}))")).toBe("location");
     expect(run("Object.getOwnPropertySymbols(Object.prototype).length")).toBe(0);
   });
 
