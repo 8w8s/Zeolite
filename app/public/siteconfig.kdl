@@ -56,3 +56,8 @@ site "roblox.com" {
 site "rokori.com" {
   location-origin "virtual"
 }
+
+site "px-cloud.net" {
+  location-origin "virtual"
+  perf-stack "on"
+}
