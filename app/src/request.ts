@@ -2007,7 +2007,7 @@ async function navsetRedirect(e: FetchEvent, url: URL): Promise<Response> {
     return Promise.resolve(bad("tail is not a URL"));
   }
   if (queryHandlePathShaped(tailUrl.pathname)) return Promise.resolve(bad("tail path is handle-shaped"));
-  const cid = e.clientId || e.resultingClientId || "";
+  const cid = e.resultingClientId || e.clientId || "";
   const rec: NavRec = {
     token: h as string,
     exp: Date.now() + NAVH_TTL_MS,
@@ -2015,10 +2015,7 @@ async function navsetRedirect(e: FetchEvent, url: URL): Promise<Response> {
     origin,
     at: Date.now(),
   };
-  const puts = [navPut(cid, tailUrl, rec)];
-  if (e.resultingClientId && e.resultingClientId !== cid) puts.push(navPut(e.resultingClientId, tailUrl, rec));
-
-  await Promise.all(puts);
+  await navPut(cid, tailUrl, rec);
   return new Response(null, {
     status: 302,
     headers: { location: tailUrl.pathname + tailUrl.search + tailUrl.hash },
@@ -2612,7 +2609,8 @@ export function handleFetch(e: FetchEvent): void {
     armVctxPending(e.resultingClientId || e.clientId);
   }
 
-  const syncNavHit = navHitSync(navCid, url);
+  const syncResHit = navResultingCid ? navHitSync(navResultingCid, url) : null;
+  const syncNavHit = syncResHit?.own ? syncResHit : navHitSync(navCid, url);
   let stTok = syncNavHit && (!rootDocument || syncNavHit.own) ? syncNavHit.rec.token : null;
   let cookieClientId = inheritJarClient(
     e.clientId || undefined,
@@ -2901,7 +2899,8 @@ export function handleFetch(e: FetchEvent): void {
 
       if (stTok === null) {
         if (rootDocument) {
-          const hit = await navHit(navCid, url);
+          const resHit = navResultingCid ? await navHit(navResultingCid, url) : null;
+          const hit = resHit?.own ? resHit : await navHit(navCid, url);
           if (hit && navRootHitAllowed(hit, e.clientId || "", navResultingCid, navReplacesCid)) {
             if (hit.own) {
               stTok = hit.rec.token;
@@ -2922,7 +2921,7 @@ export function handleFetch(e: FetchEvent): void {
             }
           }
         } else {
-          stTok = (await navGet(navCid, url))?.token ?? null;
+          stTok = ((navResultingCid ? await navGet(navResultingCid, url) : null) ?? (await navGet(navCid, url)))?.token ?? null;
         }
       }
       if (stTok !== null && decodeNavHandle(stTok) === null) {
@@ -2931,7 +2930,7 @@ export function handleFetch(e: FetchEvent): void {
           const fresh = encodeNavHandle(exp.destination, NAVH_TTL_MS, exp.rootClientId);
           if (fresh !== null) {
             stTok = fresh;
-            const cid0 = e.clientId || e.resultingClientId || "";
+            const cid0 = e.resultingClientId || e.clientId || "";
             navPut(cid0, url, { token: fresh, exp: Date.now() + NAVH_TTL_MS, root: exp.rootClientId, origin: exp.destination, at: Date.now() });
           }
         }

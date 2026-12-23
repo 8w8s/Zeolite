@@ -233,6 +233,44 @@ describe("clean root navigation ownership", () => {
     expect(mintedTopLevelNav(ev, new URL(ORIGIN + "/"))).toBe(false);
   });
 
+  it("iframe navsetRedirect to / does not poison the parent shell clientId on top-level reload", async () => {
+    const token = encodeNavHandle(DEST_ORIGIN, NAVH_TTL_MS, "shell-1")!;
+    const navset = mkEvent("/zlsw/navset?h=" + encodeURIComponent(token) + "&u=" + b64uEncode(new TextEncoder().encode("/")), {
+      clientId: "shell-1",
+      resultingClientId: "pane-1",
+      destination: "iframe",
+    });
+    handleFetch(navset.ev);
+    const redir = await navset.armed[0]!;
+    expect(redir.status).toBe(302);
+    expect(redir.headers.get("location")).toBe("/");
+
+    // Iframe follows the 302 to / and must load the proxied site
+    const paneLoad = mkEvent("/", {
+      clientId: "shell-1",
+      resultingClientId: "pane-1",
+      destination: "iframe",
+    });
+    handleFetch(paneLoad.ev);
+    await paneLoad.armed[0]!;
+    expect(transportMock.urls).toEqual([DEST_ORIGIN + "/"]);
+
+    // Now user reloads the top-level Xylene shell tab (shell-1) at /
+    transportMock.urls = [];
+    fetchMock.calls = [];
+    const shellReload = mkEvent("/", {
+      clientId: "shell-1",
+      resultingClientId: "shell-1-new",
+      replacesClientId: "shell-1",
+      destination: "document",
+    });
+    handleFetch(shellReload.ev);
+    const served = await shellReload.armed[0]!;
+    expect(transportMock.urls).toEqual([]);
+    expect(await served.text()).toBe("host");
+    expect(fetchMock.calls).toContain(ORIGIN + "/");
+  });
+
   it("never lets a nested pane root record hijack a shell reload of / even with shell clientId", async () => {
     await seed("pane-1", "pane-1");
     const { ev, armed } = mkEvent("/", {

@@ -148,7 +148,8 @@ function cleanRootDocument(e: FetchEvent, url: URL): boolean {
 }
 
 function attributedNavRecord(e: FetchEvent, url: URL): boolean {
-  const hit = navHitSync(e.clientId || e.resultingClientId || "", url);
+  const resHit = e.resultingClientId ? navHitSync(e.resultingClientId, url) : null;
+  const hit = resHit?.own ? resHit : navHitSync(e.clientId || e.resultingClientId || "", url);
   if (!hit) return false;
   if (!cleanRootDocument(e, url)) return true;
   const replaces = (e as FetchEvent & { replacesClientId?: string }).replacesClientId || "";
