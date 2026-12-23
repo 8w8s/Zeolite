@@ -42,7 +42,7 @@ describe("decodeTransportResponse (#843 wire accept-encoding)", () => {
     expect(await decodeTransportResponse(r).text()).toBe("deflated payload");
   });
 
-  it("passes a br body through untouched when the runtime cannot decode brotli", async () => {
+  it("throws for a br body when the runtime cannot decode brotli", () => {
     const RealDS = globalThis.DecompressionStream;
     vi.stubGlobal("DecompressionStream", function (fmt: string) {
       if (fmt !== "gzip" && fmt !== "deflate") throw new Error("unsupported format");
@@ -50,10 +50,9 @@ describe("decodeTransportResponse (#843 wire accept-encoding)", () => {
     });
     const r = new Response("br-bytes", { headers: { "content-encoding": "br", "content-length": "8" } }) as RawResp;
     r.rawHeaders = [["content-encoding", "br"]];
-    const out = decodeTransportResponse(r) as RawResp;
-    expect(out.headers.get("content-encoding")).toBe("br");
-    expect(out.rawHeaders).toEqual([["content-encoding", "br"]]);
-    expect(await out.text()).toBe("br-bytes");
+    expect(() => decodeTransportResponse(r)).toThrow("unsupported content encoding: br");
+    expect(r.headers.get("content-encoding")).toBe("br");
+    expect(r.rawHeaders).toEqual([["content-encoding", "br"]]);
   });
 
   it("passes an unencoded body through untouched", async () => {
@@ -170,7 +169,7 @@ describe("forwardedHeaders accept-encoding (#843)", () => {
   });
 });
 
-describe("wire accept-encoding is the full Chrome set; decode follows runtime support", () => {
+describe("wire accept-encoding is the full Chrome set; unsupported decode fails honestly", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
@@ -202,12 +201,10 @@ describe("wire accept-encoding is the full Chrome set; decode follows runtime su
     expect(await decodeTransportResponse(rz).text()).toBe("zstd:hey");
   });
 
-  it("advertises the full set even when decode lacks br/zstd", async () => {
+  it("advertises the full set but throws when zstd decode is unavailable", () => {
     vi.stubGlobal("DecompressionStream", fakeDS(["gzip", "deflate"]));
     expect(acceptEncodingValue()).toBe("gzip, deflate, br, zstd");
-    const rb = new Response("hello", { headers: { "content-encoding": "br" } });
-    const out = decodeTransportResponse(rb);
-    expect(out.headers.get("content-encoding")).toBe("br");
-    expect(await out.text()).toBe("hello");
+    const rz = new Response("hey", { headers: { "content-encoding": "zstd" } });
+    expect(() => decodeTransportResponse(rz)).toThrow("unsupported content encoding: zstd");
   });
 });

@@ -112,9 +112,12 @@ export function acceptEncodingValue(): string {
 }
 
 export function decodeTransportResponse(resp: Response): Response {
+  const enc = (resp.headers.get("content-encoding") ?? "").trim().toLowerCase();
+  const fmt = decompressFormat(enc);
+  if (enc && enc !== "identity" && !fmt && resp.body) {
+    throw new Error("zeolite: unsupported content encoding: " + enc);
+  }
   try {
-    const enc = (resp.headers.get("content-encoding") ?? "").trim().toLowerCase();
-    const fmt = decompressFormat(enc);
     if (!fmt) return resp;
     if (!resp.body) return resp;
     let stream: ReadableStream<Uint8Array>;
