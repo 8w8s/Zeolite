@@ -107,6 +107,16 @@ export function poolStats(): { workers: number; ready: number; inFlight: number;
   return { workers: recs.length, ready: recs.filter((r) => r.ready && !r.dead).length, inFlight, inFlightBytes };
 }
 
+let warmedOnce = false;
+export function warmRewritePool(target = 1): void {
+  if (warmedOnce) return;
+  warmedOnce = true;
+  const want = Math.max(0, Math.min(target, POOL_MAX_WORKERS));
+  while (recs.length < want && governorAllows(recs.length, inFlightBytes)) {
+    if (!spawnWorker()) break;
+  }
+}
+
 function spawnWorker(): Rec | null {
   const W = (globalThis as { Worker?: new (url: string, opts?: { type?: string }) => Worker }).Worker;
   if (typeof W !== "function") return null;

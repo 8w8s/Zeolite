@@ -90,6 +90,7 @@ import { CS_ROUTE, EXT_ROUTE, WEBNAV, WEBREQ, wrTabFor, wrType, extensions, reso
 import { memoClear, memoMatch, memoRemember } from "./memo";
 import { cacheReason, cacheServed, cacheReasonsClear } from "./cachereasons";
 import { BucketUsageIndex, ZL_PRETRANSFORMED, matchesPretransformed, pretransformedTag, streamRangeSlice } from "./stream-cache";
+import { warmRewritePool } from "./rewrite-pool";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -565,6 +566,13 @@ export function cacheTtl(headers: Headers, capMs = 24 * 60 * 60 * 1000): number 
   return ZL_DEFAULT_TTL;
 }
 
+export function staleWhileRevalidateMs(headers: Headers, capMs = 24 * 60 * 60 * 1000): number {
+  const cc = (headers.get("cache-control") ?? "").toLowerCase();
+  if (/\bno-store\b|\bno-cache\b|\bmust-revalidate\b/.test(cc)) return 0;
+  const m = /(?:^|[,\s])stale-while-revalidate=(\d+)/.exec(cc);
+  return m ? Math.min(Number(m[1]) * 1000, capMs) : 0;
+}
+
 export function varyFields(headers: Headers): string[] {
   return (headers.get("vary") ?? "")
     .split(",")
@@ -849,11 +857,13 @@ export async function pageCacheMatch(
     cacheReason("match:revalidated");
     return await revalidateBeforeUse(req, hit, context);
   }
-  if (!ttl) {
+  const swrMs = staleWhileRevalidateMs(hit.headers);
+  const ageMs = Date.now() - at;
+  if (!ttl && !(swrMs > 0 && ageMs < swrMs)) {
     cacheReason("match:no-ttl");
     return null;
   }
-  if (Date.now() - at >= ttl) {
+  if (ageMs >= ttl) {
     cacheReason("match:stale");
 
     const refreshKey = JSON.stringify([req.url, context.clientId ?? "", req.credentials, context.initiator ?? ""]);
@@ -6288,6 +6298,7 @@ export function handleFetch(e: FetchEvent): void {
               }
               curStage = "REWRITE_STARTED";
               DIAG.stage(traceId, "REWRITE_STARTED", { url: target, message: "html rewrite stream wired (direct)" });
+              warmRewritePool(1);
               if (e.request.mode === "navigate" && signInDiagHost(target)) {
                 DIAG.emit({ traceId, requestId: traceId, category: "NAVIGATION", severity: "warning", cause: "proxy", stage: "RESPONSE_RECEIVED", message: "doc nav served (direct rewrite stream) status=" + resp.status + " ms=" + (Date.now() - t0) + " transport=" + dec.mode, url: target });
               }

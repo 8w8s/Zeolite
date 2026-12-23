@@ -76,8 +76,7 @@ pub fn rewrite_globals_sentinel(js: &str) -> String {
 }
 
 pub fn rewrite_globals_dynamic(js: &str, frame: bool, sentinel: bool) -> String {
-    let out = rewrite_with_reason_inner(js, MAX_BYTES, frame, sentinel, true).0;
-    rewrite_eval_calls(&out)
+    rewrite_with_reason_full(js, MAX_BYTES, frame, sentinel, true, true).0
 }
 
 pub fn rewrite_eval_calls(js: &str) -> String {
@@ -193,25 +192,36 @@ pub(crate) fn rewrite_with_reason_inner(
     sentinel: bool,
     dynamic: bool,
 ) -> (String, &'static str) {
+    rewrite_with_reason_full(js, cap, frame, sentinel, dynamic, false)
+}
+
+pub(crate) fn rewrite_with_reason_full(
+    js: &str,
+    cap: usize,
+    frame: bool,
+    sentinel: bool,
+    dynamic: bool,
+    run_eval: bool,
+) -> (String, &'static str) {
     // (document.URL) and the bracket form (document["URL"]);
 
     if js.len() > cap.min(MAX_BYTES) {
         return (js.to_string(), "size-cap");
     }
-    if !dynamic
-        && !(js.contains("location")
-            || js.contains("documentURI")
-            || js.contains("baseURI")
-            || js.contains("origin")
-            || js.contains("domain")
-            || (js.contains("document") && js.contains("URL"))
-
-            // sentinel path: bare reads stay native
-            || ((!frame || sentinel) && (js.contains("top") || js.contains("parent"))))
-    {
+    let has_static_candidate = js.contains("location")
+        || js.contains("documentURI")
+        || js.contains("baseURI")
+        || js.contains("origin")
+        || js.contains("domain")
+        || (js.contains("document") && js.contains("URL"))
+        // sentinel path: bare reads stay native
+        || ((!frame || sentinel) && (js.contains("top") || js.contains("parent")));
+    let has_dynamic_candidate = dynamic && js.contains('[');
+    let has_eval_candidate = run_eval && js.contains("eval");
+    if !(has_static_candidate || has_dynamic_candidate || has_eval_candidate) {
         return (js.to_string(), "no-candidate");
     }
-    let Some(edits) = collect(js, frame, sentinel, dynamic) else {
+    let Some(edits) = collect(js, frame, sentinel, dynamic, has_eval_candidate) else {
         FAILED.fetch_add(1, Ordering::Relaxed);
         return (js.to_string(), "parse-failure");
     };
@@ -240,6 +250,7 @@ fn collect(
     frame: bool,
     sentinel: bool,
     dynamic: bool,
+    run_eval: bool,
 ) -> Option<Vec<(usize, usize, &'static str)>> {
     let allocator = Allocator::default();
     let program = crate::js::parse_module_or_script(&allocator, js)?;
@@ -264,6 +275,13 @@ fn collect(
         edits: Vec::new(),
     };
     w.visit_program(&program);
+    if run_eval {
+        let mut ew = EvalWalker {
+            semantic: &semantic,
+            edits: &mut w.edits,
+        };
+        ew.visit_program(&program);
+    }
     w.edits.sort_by_key(|(s, e, _)| (*s, *e));
     Some(w.edits)
 }

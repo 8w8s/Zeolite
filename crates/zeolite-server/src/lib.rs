@@ -12,7 +12,7 @@ use axum::{
 };
 use bytes::BytesMut;
 use futures::{SinkExt, StreamExt};
-use kdl::{KdlDocument, KdlNode, KdlValue};
+use zeolite_config::{parse_kdl, KdlNode, KdlValue};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -501,15 +501,13 @@ impl Config {
 
 impl Config {
     pub fn from_kdl(text: &str) -> Result<Self, String> {
-        let doc = text
-            .parse::<KdlDocument>()
-            .map_err(|e| format!("invalid KDL: {e}"))?;
+        let nodes = parse_kdl(text).map_err(|e| format!("invalid KDL: {e}"))?;
         let mut cfg = Self::default();
         let mut password = None;
         let mut key_hex = None;
         let mut key_user = None;
-        for node in doc.nodes() {
-            match node.name().value() {
+        for node in &nodes {
+            match node.name.as_str() {
                 "bind" => cfg.bind = kdl_string(node, "bind")?,
                 "port" => cfg.port = kdl_u16(node, "port", 1)?,
                 "static" => cfg.static_dir = kdl_string(node, "static")?,
@@ -561,14 +559,8 @@ impl Config {
     }
 }
 
-fn kdl_args(node: &KdlNode) -> Vec<&KdlValue> {
-    let mut out = Vec::new();
-    for entry in node.entries() {
-        if entry.name().is_none() {
-            out.push(entry.value());
-        }
-    }
-    out
+fn kdl_args(node: &KdlNode) -> &[KdlValue] {
+    &node.args
 }
 
 fn kdl_string(node: &KdlNode, name: &str) -> Result<String, String> {
@@ -576,9 +568,9 @@ fn kdl_string(node: &KdlNode, name: &str) -> Result<String, String> {
 }
 
 fn kdl_opt_string(node: &KdlNode, name: &str) -> Result<Option<String>, String> {
-    match kdl_args(node).first().copied() {
+    match kdl_args(node).first() {
         None => Ok(None),
-        Some(KdlValue::String(s)) if !s.is_empty() => Ok(Some(s.clone())),
+        Some(KdlValue::Str(s)) if !s.is_empty() => Ok(Some(s.clone())),
         Some(_) => Err(format!("`{name}` expects a non-empty string")),
     }
 }
@@ -587,7 +579,7 @@ fn kdl_strings(node: &KdlNode, name: &str) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
     for arg in kdl_args(node) {
         match arg {
-            KdlValue::String(s) if !s.is_empty() => out.push(s.clone()),
+            KdlValue::Str(s) if !s.is_empty() => out.push(s.clone()),
             _ => return Err(format!("`{name}` expects strings")),
         }
     }
@@ -595,8 +587,15 @@ fn kdl_strings(node: &KdlNode, name: &str) -> Result<Vec<String>, String> {
 }
 
 fn kdl_int(node: &KdlNode, name: &str, min: i128) -> Result<i128, String> {
-    match kdl_args(node).first().copied() {
-        Some(KdlValue::Integer(i)) if *i >= min => Ok(*i),
+    match kdl_args(node).first() {
+        Some(KdlValue::Num(n)) if n.is_finite() && n.fract() == 0.0 => {
+            let i = *n as i128;
+            if i >= min {
+                Ok(i)
+            } else {
+                Err(format!("`{name}` expects an integer >= {min}"))
+            }
+        }
         _ => Err(format!("`{name}` expects an integer >= {min}")),
     }
 }
@@ -622,25 +621,18 @@ fn kdl_secs(node: &KdlNode, name: &str) -> Result<Duration, String> {
 }
 
 fn kdl_auth_field(node: &KdlNode, key: &str) -> Option<String> {
-    if let Some(children) = node.children() {
-        for child in children.nodes() {
-            if child.name().value() == key {
-                if let Some(KdlValue::String(s)) = kdl_args(child).first().copied() {
-                    if !s.is_empty() {
-                        return Some(s.clone());
-                    }
-                }
-            }
-        }
-    }
-    for entry in node.entries() {
-        let Some(n) = entry.name() else { continue };
-        if n.value() == key {
-            if let KdlValue::String(s) = entry.value() {
+    for child in &node.children {
+        if child.name == key {
+            if let Some(KdlValue::Str(s)) = kdl_args(child).first() {
                 if !s.is_empty() {
                     return Some(s.clone());
                 }
             }
+        }
+    }
+    if let Some(KdlValue::Str(s)) = node.prop(key) {
+        if !s.is_empty() {
+            return Some(s.clone());
         }
     }
     None

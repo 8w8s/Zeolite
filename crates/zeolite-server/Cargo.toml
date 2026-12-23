@@ -25,7 +25,7 @@ tower-http = { version = "0.7", features = ["fs"] }
 bytes = { workspace = true }
 ed25519-dalek = { version = "3", features = ["rand_core"] }
 futures = { version = "0.3" }
-kdl = "6"
+zeolite-config = { path = "../config" }
 tracing = "0.1"
 thiserror = "2"
 # Pinned upstream DNS (privacy: Quad9 by default, Cloudflare optional,
