@@ -89,6 +89,7 @@ import { spoolBody, spoolFromReader, SpoolHandle, SpoolUnavailableError } from "
 import { CS_ROUTE, EXT_ROUTE, WEBNAV, WEBREQ, wrTabFor, wrType, extensions, resolveContentScripts, rootedPageGrant, serveExtensionAsset, serveRootedExtPage, DNR, HISTORY } from "./extensions";
 import { memoClear, memoMatch, memoRemember } from "./memo";
 import { cacheReason, cacheServed, cacheReasonsClear } from "./cachereasons";
+import { BucketUsageIndex, ZL_PRETRANSFORMED, matchesPretransformed, pretransformedTag, streamRangeSlice } from "./stream-cache";
 
 declare const self: ServiceWorkerGlobalScope;
 
@@ -473,6 +474,7 @@ function stripInternalHeaders(h: Headers): Headers {
   out.delete(ZL_FINAL_URL);
   out.delete(ZL_VARY);
   out.delete(ZL_VARY_VALUES);
+  out.delete(ZL_PRETRANSFORMED);
   return out;
 }
 const ZL_DEFAULT_TTL = 10 * 60 * 1000;
@@ -528,6 +530,7 @@ export async function syncCacheGeneration(): Promise<void> {
     await caches.delete(ZL_ASSETS);
     await caches.delete(ZL_ASSET_INDEX);
     memoClear();
+    bucketUsageIndexes = new WeakMap();
     await gen.put(ZL_GEN_KEY, new Response(ZEOLITE_BASE_VERSION));
   } catch {
 
@@ -536,6 +539,18 @@ export async function syncCacheGeneration(): Promise<void> {
 
 type PageCacheUsage = { bytes: number; lastUsed: number; client?: string };
 const pageCacheUsage = new Map<string, PageCacheUsage>();
+let bucketUsageIndexes = new WeakMap<Cache, BucketUsageIndex>();
+function bucketIndexFor(cache: Cache): BucketUsageIndex {
+  let idx = bucketUsageIndexes.get(cache);
+  if (!idx) {
+    idx = new BucketUsageIndex();
+    bucketUsageIndexes.set(cache, idx);
+  }
+  return idx;
+}
+function pretransformedKey(kind: "js" | "css", base: string, extra = ""): string {
+  return pretransformedTag([ZEOLITE_BASE_VERSION, currentPrefix(), kind, base, extra]);
+}
 let pageCacheReservedBytes = 0;
 let pageCacheMutation: Promise<void> = Promise.resolve();
 
@@ -688,6 +703,7 @@ function touchPageCache(req: Request, hit: Response, cache: Cache, bk: ZlBucket)
     const index = await pageCacheIndex(cache, bk.index);
     const old = await pageCacheUsageFor(req, cache, index, bk, hit);
     await writePageCacheUsage(req, index, old.fields, { ...old.usage, lastUsed: now }, bk);
+    bucketUsageIndexes.get(cache)?.touch(old.identity, now);
   }).catch(() => {});
 }
 
@@ -723,18 +739,33 @@ async function deletePageCacheEntry(req: Request, cache: Cache, index: Cache | n
       }
     }
     pageCacheUsage.delete(identity);
+    bucketUsageIndexes.get(cache)?.delete(identity);
   });
 }
 
 async function reservePageCacheSpace(req: Request, cache: Cache, index: Cache | null, fields: string[], bytes: number, bk: ZlBucket, clientId?: string): Promise<boolean> {
   return withPageCacheMutation(async () => {
     if (pageCacheDisabled) return false;
+    const bIdx = bucketIndexFor(cache);
     const keys = await cache.keys();
-    const rows = await Promise.all(keys.map(async (key) => ({ key, ...(await pageCacheUsageFor(key, cache, index, bk)) })));
+    if (!bIdx.isHydrated() || keys.length !== bIdx.size()) {
+      const rows = await Promise.all(keys.map(async (key) => {
+        const info = await pageCacheUsageFor(key, cache, index, bk);
+        return { identity: info.identity, key, bytes: info.usage.bytes, lastUsed: info.usage.lastUsed, client: info.usage.client };
+      }));
+      bIdx.hydrate(rows);
+    }
     const identity = pageCacheIdentity(req, fields, bk);
-    const candidates = rows.filter((row) => row.identity !== identity)
-      .sort((a, b) => a.usage.lastUsed - b.usage.lastUsed || a.key.url.localeCompare(b.key.url));
-    const evict = async (victim: (typeof candidates)[number]): Promise<boolean> => {
+    const victims = bIdx.selectEvictions({
+      excludeIdentity: identity,
+      incomingBytes: bytes,
+      reservedBytes: pageCacheReservedBytes,
+      limit: bk.limit,
+      totalMax: bk.totalMax,
+      clientId,
+      clientCap: clientId ? Math.ceil(bk.totalMax / ZL_CLIENT_SHARE) : undefined,
+    });
+    for (const victim of victims) {
       let removed = false;
       try { removed = await cache.delete(victim.key); } catch {  }
       if (!removed) {
@@ -754,31 +785,12 @@ async function reservePageCacheSpace(req: Request, cache: Cache, index: Cache | 
         }
       }
       pageCacheUsage.delete(victim.identity);
-      const at = candidates.indexOf(victim);
-      if (at >= 0) candidates.splice(at, 1);
-      return true;
-    };
-
-    if (clientId) {
-      const clientCap = Math.ceil(bk.totalMax / ZL_CLIENT_SHARE);
-      const own = candidates.filter((row) => row.usage.client === clientId)
-        .sort((a, b) => a.usage.lastUsed - b.usage.lastUsed || a.key.url.localeCompare(b.key.url));
-      let clientBytes = own.reduce((total, row) => total + row.usage.bytes, 0);
-      while (clientBytes + bytes > clientCap && own.length) {
-        const victim = own.shift()!;
-        if (!(await evict(victim))) return false;
-        clientBytes -= victim.usage.bytes;
-      }
+      bIdx.delete(victim.identity);
     }
-    let count = candidates.length;
-    let totalBytes = pageCacheReservedBytes + bytes + candidates.reduce((total, row) => total + row.usage.bytes, 0);
-    while (count + 1 > bk.limit || totalBytes > bk.totalMax) {
-      const victim = candidates.shift();
-      if (!victim) return false;
-      if (!(await evict(victim))) return false;
-      count--;
-      totalBytes -= victim.usage.bytes;
-    }
+    const replacing = pageCacheUsage.get(identity);
+    const projectedCount = bIdx.size() - (replacing ? 1 : 0);
+    const projectedTotal = bIdx.bytes() - (replacing ? replacing.bytes : 0) + pageCacheReservedBytes + bytes;
+    if (projectedCount + 1 > bk.limit || projectedTotal > bk.totalMax) return false;
     pageCacheReservedBytes += bytes;
     return true;
   });
@@ -916,8 +928,24 @@ export async function rangeFromEntry(hit: Response, rangeHeader: string): Promis
 
   if (hit.headers.get("content-encoding")) return null;
 
-  const announced = Number(hit.headers.get("content-length") ?? "");
+  const clRaw = hit.headers.get("content-length");
+  const announced = clRaw !== null && /^\d+$/.test(clRaw) ? Number(clRaw) : NaN;
   if (Number.isFinite(announced) && announced > ZL_RANGE_MAX) return null;
+  if (Number.isFinite(announced) && announced > 0 && hit.body) {
+    const plan = planRange(rangeHeader, announced);
+    if (plan.kind === "bypass") return null;
+    const headers = stripInternalHeaders(hit.headers);
+    if (plan.kind === "unsatisfiable") {
+      headers.set("content-range", `bytes */${announced}`);
+      headers.delete("content-length");
+      return new Response(null, { status: 416, headers });
+    }
+    const len = plan.end - plan.start + 1;
+    headers.set("content-range", `bytes ${plan.start}-${plan.end}/${announced}`);
+    headers.set("content-length", String(len));
+    headers.set("accept-ranges", "bytes");
+    return new Response(streamRangeSlice(hit.body, plan.start, plan.end), { status: 206, headers });
+  }
   const body = new Uint8Array(await hit.arrayBuffer());
   if (body.byteLength > ZL_RANGE_MAX) return null;
   const plan = planRange(rangeHeader, body.byteLength);
@@ -1074,7 +1102,9 @@ export async function pageCacheStore(
     stored.headers.set(ZL_PAGE_BYTES, String(reserveBytes));
     if (finalUrl) stored.headers.set(ZL_FINAL_URL, finalUrl);
     await cache.put(req, stored);
-    await writePageCacheUsage(req, index, fields, { bytes: bodyBytes, lastUsed: Date.now(), ...(clientId ? { client: clientId } : {}) }, bk);
+    const nowStored = Date.now();
+    await writePageCacheUsage(req, index, fields, { bytes: bodyBytes, lastUsed: nowStored, ...(clientId ? { client: clientId } : {}) }, bk);
+    bucketIndexFor(cache).record({ identity: pageCacheIdentity(req, fields, bk), key: req, bytes: bodyBytes, lastUsed: nowStored, ...(clientId ? { client: clientId } : {}) });
 
     return keepView ? new Response(resp.body, { status: 200, headers: stripInternalHeaders(storedHeaders) }) : stored;
   } catch {
@@ -1535,6 +1565,7 @@ export async function pageCacheClear(): Promise<void> {
         if (index) for (const k of await index.keys()) await index.delete(k);
       }
       pageCacheUsage.clear();
+      bucketUsageIndexes = new WeakMap();
     });
   } catch {
   }
@@ -5030,6 +5061,9 @@ export function handleFetch(e: FetchEvent): void {
                 );
               }
               hitHeaders.set("content-type", utf8ContentType(hitCt));
+              if (matchesPretransformed(hit.headers, pretransformedKey("css", cacheRewriteBase(hit, target)))) {
+                return new Response(hit.body, { status: hit.status, headers: hitHeaders });
+              }
               return new Response(cssRewriteStream(hit.body, cacheRewriteBase(hit, target), hitCt), {
                 status: hit.status,
                 headers: hitHeaders,
@@ -5048,6 +5082,18 @@ export function handleFetch(e: FetchEvent): void {
                 e.request.destination === "script"
                   ? sriExpectation(SRI, e.clientId, target)
                   : undefined;
+              if (!jsExp) {
+                const hitRuleFast = ruleFor(await siteRules(), target);
+                const fastTag = pretransformedKey(
+                  "js",
+                  cacheRewriteBase(hit, target),
+                  `${hitRuleFast.literalRewrite ?? ""}|${!!contextOf(VCTX, e.clientId)?.subframe ? 1 : 0}`,
+                );
+                if (matchesPretransformed(hit.headers, fastTag)) {
+                  hitHeaders.set("content-type", utf8ContentType(jsCt));
+                  return new Response(hit.body, { status: hit.status, headers: hitHeaders });
+                }
+              }
               const hitBuf = await hit.arrayBuffer();
               if (jsExp) {
 
@@ -6084,10 +6130,12 @@ export function handleFetch(e: FetchEvent): void {
           const policyNativeJs = dec.mode === "NativeTransit" && dec.reason === "POLICY_NATIVE";
           const scriptServe =
             JS_TRANSFORM_DESTS.has(e.request.destination) && isJs(resp, e.request.destination) && !!resp.body && !policyNativeJs && !cdnCgiNative;
+          const cssServe = isCss(resp) && !!resp.body && !cdnCgiNative;
           if (
             e.request.method === "GET" &&
             !workerServe &&
             !scriptServe &&
+            !cssServe &&
             !(DOC_DESTS.has(dest) && (respCt === "" || dec.mode === "NativeTransit"))
           ) {
             void pageCacheStore(e.request, resp.clone(), false, finalDest, cookieClientId);
@@ -6161,30 +6209,112 @@ export function handleFetch(e: FetchEvent): void {
           }
 
           if (DOC_DESTS.has(dest) && (isHtml(resp) || respCt === "") && resp.body && !cdnCgiNative && dec.mode === "RewriteFallback") {
-            curStage = "UPSTREAM_RESPONSE";
-            // buffer first so a mid-body cut can retry
-            const bbD = await withLargeBodyGate(resp, () =>
-              boundedBodyWithMidbodyRetry(resp, refetchFinalHop, traceId, target));
-            curStage = "REWRITE_STARTED";
-            DIAG.stage(traceId, "REWRITE_STARTED", { url: target, message: "html rewrite stream wired" });
-            if (e.request.mode === "navigate" && signInDiagHost(target)) {
-              DIAG.emit({ traceId, requestId: traceId, category: "NAVIGATION", severity: "warning", cause: "proxy", stage: "RESPONSE_RECEIVED", message: "doc nav served (rewrite stream) status=" + resp.status + " ms=" + (Date.now() - t0) + " transport=" + dec.mode, url: target });
-            }
+            const isBscSentinel = bscframeDoc(String(finalDest ?? target));
             let docBody: ReadableStream<Uint8Array>;
-            if (bbD.over) {
-              netLogAnnotateRewrite(traceId, "doc-body-cap");
-              docBody = passthroughStream(null, bbD.head, bbD.rest);
+            let bbD: Awaited<ReturnType<typeof boundedBodyWithMidbodyRetry>> | null = null;
+            if (!isBscSentinel && respCt !== "") {
+              // Peek up to 16 KB before committing to streaming so early mid-body
+              // upstream cuts (e.g. curl 18) still retry once and fall back to an
+              // honest 502, while larger HTML pages stream progressively into
+              // rewriteStream() as soon as the <head> window arrives.
+              const HTML_HEAD_PEEK = 16 * 1024;
+              const readHeadOrStream = async (
+                src: ReadableStream<Uint8Array>,
+              ): Promise<ReadableStream<Uint8Array>> => {
+                const reader = src.getReader();
+                const head: Uint8Array[] = [];
+                let got = 0;
+                let done = false;
+                try {
+                  while (got < HTML_HEAD_PEEK) {
+                    const step = await reader.read();
+                    if (step.done) {
+                      done = true;
+                      break;
+                    }
+                    if (step.value && step.value.byteLength > 0) {
+                      head.push(step.value);
+                      got += step.value.byteLength;
+                    }
+                  }
+                } catch (err) {
+                  try { await reader.cancel(); } catch {}
+                  throw err;
+                }
+                if (done) {
+                  reader.releaseLock();
+                  return new ReadableStream<Uint8Array>({
+                    start(ctrl) {
+                      for (const c of head) ctrl.enqueue(c);
+                      ctrl.close();
+                    },
+                  });
+                }
+                let hi = 0;
+                return new ReadableStream<Uint8Array>({
+                  async pull(ctrl) {
+                    if (hi < head.length) {
+                      ctrl.enqueue(head[hi++]!);
+                      return;
+                    }
+                    const step = await reader.read();
+                    if (step.done) {
+                      ctrl.close();
+                      return;
+                    }
+                    if (step.value && step.value.byteLength > 0) {
+                      ctrl.enqueue(step.value);
+                    }
+                  },
+                  cancel(reason) {
+                    return reader.cancel(reason);
+                  },
+                });
+              };
+              curStage = "UPSTREAM_RESPONSE";
+              try {
+                docBody = await readHeadOrStream(resp.body);
+              } catch (firstErr) {
+                if (refetchFinalHop && !e.request.signal?.aborted) {
+                  const retryResp = await refetchFinalHop();
+                  if (retryResp && retryResp.body) {
+                    docBody = await readHeadOrStream(retryResp.body);
+                  } else {
+                    throw firstErr;
+                  }
+                } else {
+                  throw firstErr;
+                }
+              }
+              curStage = "REWRITE_STARTED";
+              DIAG.stage(traceId, "REWRITE_STARTED", { url: target, message: "html rewrite stream wired (direct)" });
+              if (e.request.mode === "navigate" && signInDiagHost(target)) {
+                DIAG.emit({ traceId, requestId: traceId, category: "NAVIGATION", severity: "warning", cause: "proxy", stage: "RESPONSE_RECEIVED", message: "doc nav served (direct rewrite stream) status=" + resp.status + " ms=" + (Date.now() - t0) + " transport=" + dec.mode, url: target });
+              }
             } else {
-              const bytes = bbD.bytes;
-              docBody = new ReadableStream<Uint8Array>({
-                start(c) {
-                  if (bytes.byteLength > 0) c.enqueue(bytes);
-                  c.close();
-                },
-              });
+              curStage = "UPSTREAM_RESPONSE";
+              bbD = await withLargeBodyGate(resp, () =>
+                boundedBodyWithMidbodyRetry(resp, refetchFinalHop, traceId, target));
+              curStage = "REWRITE_STARTED";
+              DIAG.stage(traceId, "REWRITE_STARTED", { url: target, message: "html rewrite stream wired" });
+              if (e.request.mode === "navigate" && signInDiagHost(target)) {
+                DIAG.emit({ traceId, requestId: traceId, category: "NAVIGATION", severity: "warning", cause: "proxy", stage: "RESPONSE_RECEIVED", message: "doc nav served (rewrite stream) status=" + resp.status + " ms=" + (Date.now() - t0) + " transport=" + dec.mode, url: target });
+              }
+              if (bbD.over) {
+                netLogAnnotateRewrite(traceId, "doc-body-cap");
+                docBody = passthroughStream(null, bbD.head, bbD.rest);
+              } else {
+                const bytes = bbD.bytes;
+                docBody = new ReadableStream<Uint8Array>({
+                  start(c) {
+                    if (bytes.byteLength > 0) c.enqueue(bytes);
+                    c.close();
+                  },
+                });
+              }
+              hintFromBody(bbD, String(finalDest ?? target));
             }
-            hintFromBody(bbD, String(finalDest ?? target));
-            if (bscframeDoc(String(finalDest ?? target))) {
+            if (isBscSentinel && bbD) {
               noteSentinelRealm(e.clientId, e.resultingClientId);
               const preview = bbD.over
                 ? "over cap"
@@ -6271,16 +6401,29 @@ export function handleFetch(e: FetchEvent): void {
             DIAG.stage(traceId, "REWRITE_STARTED", { url: target, message: "css rewrite stream wired" });
             traceDecision({ subsystem: "rewriter", rule: "css", original: target, result: "streaming", resource: rtype, traceId });
             outHeaders.set("content-type", utf8ContentType(respCt));
-            return new Response(
-              cssRewriteStream(resp.body, finalDest ?? target, respCt, () => {
-                DIAG.stage(traceId, "REWRITE_COMPLETED", { url: target, category: "REWRITE" });
-                WEBREQ.completed({ ...wrDetailsFinal, statusCode: resp.status });
-              }),
-              {
-                status: resp.status,
-                headers: outHeaders,
-              },
-            );
+            const cssStream = cssRewriteStream(resp.body, finalDest ?? target, respCt, () => {
+              DIAG.stage(traceId, "REWRITE_COMPLETED", { url: target, category: "REWRITE" });
+              WEBREQ.completed({ ...wrDetailsFinal, statusCode: resp.status });
+            });
+            if (e.request.method === "GET") {
+              const [pageCss, cacheCss] = cssStream.tee();
+              const cssCacheHeaders = new Headers(resp.headers);
+              cssCacheHeaders.set("content-type", utf8ContentType(respCt));
+              cssCacheHeaders.delete("content-length");
+              cssCacheHeaders.set(ZL_PRETRANSFORMED, pretransformedKey("css", finalDest ?? target));
+              void pageCacheStore(
+                e.request,
+                new Response(cacheCss, { status: resp.status, headers: cssCacheHeaders }),
+                false,
+                finalDest,
+                cookieClientId,
+              );
+              return new Response(pageCss, { status: resp.status, headers: outHeaders });
+            }
+            return new Response(cssStream, {
+              status: resp.status,
+              headers: outHeaders,
+            });
           }
           if (isWorkerDestination(e.request.destination) && resp.body) {
 
@@ -6425,8 +6568,20 @@ export function handleFetch(e: FetchEvent): void {
 
             outHeaders.set("content-type", utf8ContentType(respCt));
             const out = new Response(src, { status: resp.status, headers: outHeaders });
-            if (e.request.method === "GET")
-              void pageCacheStore(e.request, out.clone(), false, finalDest, cookieClientId);
+            if (e.request.method === "GET") {
+              const jsCacheHeaders = new Headers(outHeaders);
+              jsCacheHeaders.set(
+                ZL_PRETRANSFORMED,
+                pretransformedKey("js", finalDest ?? target, `${rule.literalRewrite ?? ""}|${!!ctx?.subframe ? 1 : 0}`),
+              );
+              void pageCacheStore(
+                e.request,
+                new Response(src, { status: resp.status, headers: jsCacheHeaders }),
+                false,
+                finalDest,
+                cookieClientId,
+              );
+            }
             return out;
           }
           WEBREQ.completed({ ...wrDetailsFinal, statusCode: resp.status });

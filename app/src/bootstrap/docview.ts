@@ -101,8 +101,8 @@ export function applyDocView(w: Record<string, unknown>): void {
           const cur = (overriddenDomain ?? zl.hostname).toLowerCase();
           if (s && (s === cur || cur.endsWith("." + s))) {
             overriddenDomain = s;
+            return;
           }
-          return;
         }
         try {
           natSet?.call(this, s);

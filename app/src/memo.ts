@@ -15,7 +15,7 @@ const MEMO_TTL_MS = 30_000;
 const MEMO_ENTRY_MAX = 1024 * 1024;
 const MEMO_TOTAL_MAX = 32 * 1024 * 1024;
 const MEMO_ENTRIES_MAX = 512;
-const MEMO_DESTS = new Set(["script", "style", "font", "image"]);
+const MEMO_DESTS = new Set(["script", "style", "font"]);
 // A content-hashed name that calls itself immutable cannot change under that
 // URL, so the 30 s window is the wrong bound for it.
 const MEMO_IMMUTABLE_TTL_MS = 30 * 60_000;
