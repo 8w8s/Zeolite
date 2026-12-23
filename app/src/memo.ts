@@ -12,10 +12,10 @@
 // so it must not import either of them back.
 
 const MEMO_TTL_MS = 30_000;
-const MEMO_ENTRY_MAX = 512 * 1024;
-const MEMO_TOTAL_MAX = 24 * 1024 * 1024;
+const MEMO_ENTRY_MAX = 1024 * 1024;
+const MEMO_TOTAL_MAX = 32 * 1024 * 1024;
 const MEMO_ENTRIES_MAX = 512;
-const MEMO_DESTS = new Set(["script", "style", "font"]);
+const MEMO_DESTS = new Set(["script", "style", "font", "image"]);
 // A content-hashed name that calls itself immutable cannot change under that
 // URL, so the 30 s window is the wrong bound for it.
 const MEMO_IMMUTABLE_TTL_MS = 30 * 60_000;
@@ -110,6 +110,7 @@ async function readMemoBody(resp: Response, cap: number): Promise<Uint8Array | n
   } catch {
     return null;
   }
+  if (chunks.length === 1) return chunks[0];
   const out = new Uint8Array(total);
   let at = 0;
   for (const chunk of chunks) {

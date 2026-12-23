@@ -11,7 +11,7 @@ export const POOL_MEMORY_BUDGET = 192 * 1024 * 1024;
 
 export const WORKER_WASM_MEM = 32 * 1024 * 1024;
 
-export const POOL_MIN_BYTES = 128 * 1024;
+export const POOL_MIN_BYTES = 32 * 1024;
 
 export interface PoolJobFlags {
   locationMode: string;
