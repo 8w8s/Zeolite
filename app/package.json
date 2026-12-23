@@ -21,7 +21,6 @@
     "whatwg-url": "^17.3.1"
   },
   "dependencies": {
-    "@ghostery/adblocker": "2.20.3",
-    "tldts": "^7.6.6"
+    "@ghostery/adblocker": "2.20.3"
   }
 }

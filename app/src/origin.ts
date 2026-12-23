@@ -1,6 +1,6 @@
 import { decodeClientUrl, recoverPath, unwrapDest } from "./codec";
 import { clientHintsForUa, formatUaBrands, truthFullVersion, type UaIdentity } from "./useragent";
-import { getDomain } from "tldts";
+import { getDomain } from "./psl";
 
 export interface VirtualOriginHeaders {
   origin?: string;

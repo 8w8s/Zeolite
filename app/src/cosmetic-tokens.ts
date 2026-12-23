@@ -1,4 +1,4 @@
-import { getDomain } from "tldts";
+import { getDomain } from "./psl";
 import { DIAG } from "./diag";
 import { decodeClientUrl } from "./codec";
 import { allowlistedHostFor, isRulesEnabled, loadRules, siteOverrideFor } from "./rules";

@@ -3,7 +3,7 @@ import { DIAG } from "./diag";
 import { traceDecision } from "./tracing";
 import { openDb, idbGet, idbPut, STORE_COOKIES } from "./extensions/idb";
 
-import { getDomain, getPublicSuffix } from "tldts";
+import { getDomain, getPublicSuffix } from "./psl";
 import { initCookiesWasmGlue, type CookiesWasmCore } from "./cookieswasm";
 
 export type SameSite = "strict" | "lax" | "none";
