@@ -12,7 +12,6 @@ use axum::{
 };
 use bytes::BytesMut;
 use futures::{SinkExt, StreamExt};
-use zeolite_config::{parse_kdl, KdlNode, KdlValue};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -23,6 +22,7 @@ use tokio::sync::{mpsc, Notify};
 use wisp_core::extension::{motd_server, password_auth_server, ExtensionId};
 use wisp_core::{encode_packet, CloseReason, Frame, Packet, ServerHandshake, StreamKind};
 use wisp_extensions::{KeyAuth, PasswordAuth};
+use zeolite_config::{parse_kdl, KdlNode, KdlValue};
 
 type WsTx = mpsc::Sender<Message>;
 
