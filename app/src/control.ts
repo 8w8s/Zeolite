@@ -8,7 +8,7 @@ import { armNavLoopBypass } from "./navloop";
 import { handleCosmeticTokens } from "./cosmetic-tokens";
 
 import { isStrictPrivacy, setStrictPrivacy, STRICT_REFUSED } from "./privacy";
-import { GUEST_SCRIPT_MAX, guestRegisterHost, guestSpawn, guestTerminate, guestTerminateAll, guestUnregister, requestGuestHost, type GuestPortLike } from "./kernel/guests/executor";
+import { GUEST_SCRIPT_MAX, guestPostMessage, guestRegisterHost, guestRequestUpdate, guestSpawn, guestTerminate, guestTerminateAll, guestUnregister, requestGuestHost, type GuestPortLike } from "./kernel/guests/executor";
 
 import { canonicalGuestRegistration } from "./kernel/guests/registration";
 import { buildDoctor, doctorKdl, observeDoctorBoot, probeDoctorAssets } from "./doctor";
@@ -167,6 +167,8 @@ export interface ControlMessage {
     | "zl:guestTerminate"
     | "zl:guestRegister"
     | "zl:guestUnregister"
+    | "zl:guestUpdate"
+    | "zl:guestMessage"
     | "zl:wispRegister"
     | "zl:wispPrimary"
     | "zl:fingerprint"
@@ -654,6 +656,36 @@ export async function dispatchCore(msg: ControlMessage, ctx: CoreCtx): Promise<v
       try {
         const identity = canonicalGuestRegistration(guPage, gr.scriptURL, gr.scope);
         guestUnregister(identity.origin, identity.scope, identity.scriptURL, reply);
+      } catch (err) {
+        reply({ ok: false, error: err instanceof TypeError ? err.message : String(err) });
+      }
+      break;
+    }
+    case "zl:guestUpdate": {
+      const gr = msg as unknown as { scriptURL?: unknown; scope?: unknown };
+      const guPage = verifiedPageUrl(e);
+      if (!guPage || typeof gr.scriptURL !== "string" || typeof gr.scope !== "string") {
+        reply({ ok: false, error: "guest update needs a verified page, script URL and scope" });
+        break;
+      }
+      try {
+        const identity = canonicalGuestRegistration(guPage, gr.scriptURL, gr.scope);
+        guestRequestUpdate(identity.origin, identity.scope, identity.scriptURL, reply);
+      } catch (err) {
+        reply({ ok: false, error: err instanceof TypeError ? err.message : String(err) });
+      }
+      break;
+    }
+    case "zl:guestMessage": {
+      const gr = msg as unknown as { scriptURL?: unknown; scope?: unknown; data?: unknown };
+      const guPage = verifiedPageUrl(e);
+      if (!guPage || typeof gr.scriptURL !== "string" || typeof gr.scope !== "string") {
+        reply({ ok: false, error: "guest message needs a verified page, script URL and scope" });
+        break;
+      }
+      try {
+        const identity = canonicalGuestRegistration(guPage, gr.scriptURL, gr.scope);
+        guestPostMessage(identity.origin, identity.scope, identity.scriptURL, gr.data, reply);
       } catch (err) {
         reply({ ok: false, error: err instanceof TypeError ? err.message : String(err) });
       }
@@ -1876,7 +1908,7 @@ export async function handleControlEvent(
 
 // the dispatch and the registry can never drift apart.
 export const CORE_CONTROL_TYPES: ReadonlySet<string> = new Set([
-  "zl:ping", "zl:config", "zl:wispAuth", "zl:mint", "zl:decodeRoutes", "zl:navHandle", "zl:navRecord", "zl:pageError", "zl:pageReload", "zl:shimError", "zl:adblock", "zl:rules", "zl:jarProfile", "zl:getJars", "zl:clearJar", "zl:transport", "zl:tracing", "zl:getTracing", "zl:siteRoute", "zl:wsOpen", "zl:docCookie", "zl:cosmeticTokens", "zl:spa404", "zl:railProbe", "zl:envProbe", "zl:dlIntent", "zl:getVirtualOrigin", "zl:embedderOrigin", "zl:getEmbedder", "zl:learnEmbedder", "zl:fingerprint", "zl:recordStart", "zl:recordStop", "zl:find", "zl:downloads", "zl:cancelDownload", "zl:pauseDownload", "zl:resumeDownload", "zl:saveDownload", "zl:exportSession", "zl:importSession", "zl:sameSite", "zl:teardown", "zl:getNetLog", "zl:getDiag", "zl:doctor", "zl:exportDiagnostics", "zl:captchaTrace", "zl:domInspect", "zl:eruda", "zl:privacy", "zl:loadState", "zl:relayRegister", "zl:rwPoolRegister", "zl:reloadBypass", "zl:navLoopBypass", "zl:topSite", "zl:topChrome", "zl:wispRegister", "zl:wispPrimary", "zl:guestHost", "zl:guestSpawn", "zl:guestTerminate", "zl:guestRegister", "zl:guestUnregister", "zl:wantLazy",
+  "zl:ping", "zl:config", "zl:wispAuth", "zl:mint", "zl:decodeRoutes", "zl:navHandle", "zl:navRecord", "zl:pageError", "zl:pageReload", "zl:shimError", "zl:adblock", "zl:rules", "zl:jarProfile", "zl:getJars", "zl:clearJar", "zl:transport", "zl:tracing", "zl:getTracing", "zl:siteRoute", "zl:wsOpen", "zl:docCookie", "zl:cosmeticTokens", "zl:spa404", "zl:railProbe", "zl:envProbe", "zl:dlIntent", "zl:getVirtualOrigin", "zl:embedderOrigin", "zl:getEmbedder", "zl:learnEmbedder", "zl:fingerprint", "zl:recordStart", "zl:recordStop", "zl:find", "zl:downloads", "zl:cancelDownload", "zl:pauseDownload", "zl:resumeDownload", "zl:saveDownload", "zl:exportSession", "zl:importSession", "zl:sameSite", "zl:teardown", "zl:getNetLog", "zl:getDiag", "zl:doctor", "zl:exportDiagnostics", "zl:captchaTrace", "zl:domInspect", "zl:eruda", "zl:privacy", "zl:loadState", "zl:relayRegister", "zl:rwPoolRegister", "zl:reloadBypass", "zl:navLoopBypass", "zl:topSite", "zl:topChrome", "zl:wispRegister", "zl:wispPrimary", "zl:guestHost", "zl:guestSpawn", "zl:guestTerminate", "zl:guestRegister", "zl:guestUnregister", "zl:guestUpdate", "zl:guestMessage", "zl:wantLazy",
 ]);
 
 export function messageListener(deps: ControlDeps) {
