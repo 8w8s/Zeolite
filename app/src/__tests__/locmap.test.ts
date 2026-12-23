@@ -116,4 +116,48 @@ describe("locmap alias dispatch (#726 residual wave)", () => {
     expect(run("Object.getOwnPropertySymbols(Object.prototype).length")).toBe(0);
   });
 
+
+  it("isolates cross-origin parent and top with SecurityError while preserving postMessage", () => {
+    const sent: unknown[] = [];
+    const parentWin: Record<string, unknown> = {
+      __zl: { href: "https://www.roblox.com/" },
+      __zlVO: "https://www.roblox.com",
+      document: { cookie: "secret=1" },
+      closed: false,
+      length: 1,
+      postMessage: (msg: unknown, origin: unknown) => sent.push([msg, origin]),
+    };
+    parentWin.parent = parentWin;
+    const { g, run } = realm({
+      __zl: { href: "https://ic.px-cloud.net/bd/sync.html" },
+      __zlVO: "https://ic.px-cloud.net",
+      parent: parentWin,
+    });
+    applyLocMap(g);
+    expect(run("globalThis[__zlP('parent')] !== globalThis")).toBe(true);
+    expect(run("globalThis[__zlP('parent')] === globalThis[__zlP('top')]")).toBe(true);
+    expect(run("globalThis[__zlP('parent')].closed")).toBe(false);
+    expect(run("globalThis[__zlP('parent')].length")).toBe(1);
+    run("globalThis[__zlP('parent')].postMessage('hi', 'https://www.roblox.com')");
+    expect(sent).toEqual([["hi", "https://www.roblox.com"]]);
+    expect(() => run("globalThis[__zlP('parent')].document")).toThrow(/SecurityError|Blocked a frame/);
+    expect(() => run("globalThis[__zlP('top')].document")).toThrow(/SecurityError|Blocked a frame/);
+    expect(() => run("globalThis[__zlP('parent')].location.href")).toThrow(/SecurityError|Blocked a frame/);
+  });
+
+  it("keeps same-origin parent directly accessible", () => {
+    const parentWin: Record<string, unknown> = {
+      __zl: { href: "https://www.roblox.com/" },
+      __zlVO: "https://www.roblox.com",
+      document: { title: "Roblox" },
+    };
+    parentWin.parent = parentWin;
+    const { g, run } = realm({
+      __zl: { href: "https://www.roblox.com/sub" },
+      __zlVO: "https://www.roblox.com",
+      parent: parentWin,
+    });
+    applyLocMap(g);
+    expect(run("globalThis[__zlP('parent')].document.title")).toBe("Roblox");
+  });
 });

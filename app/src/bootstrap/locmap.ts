@@ -38,10 +38,104 @@ export function applyLocMap(w: Record<string, unknown>): void {
   } catch {
   }
 
+  const xoCache = new WeakMap<object, unknown>();
+  const secErr = (): Error => {
+    const vo = typeof w.__zlVO === "string" ? w.__zlVO : "";
+    const msg = `Blocked a frame with origin "${vo}" from accessing a cross-origin frame.`;
+    const DE = (w.DOMException ?? globalThis.DOMException) as (new (m?: string, n?: string) => Error) | undefined;
+    if (typeof DE === "function") return new DE(msg, "SecurityError");
+    const e = new Error(msg);
+    e.name = "SecurityError";
+    return e;
+  };
+  const XO_WIN_KEYS = ["blur", "close", "closed", "focus", "frames", "length", "location", "opener", "parent", "postMessage", "self", "top", "window"];
+  const XO_LOC_KEYS = ["href", "replace"];
+  const isCrossOrigin = (target: Record<string, unknown>): boolean => {
+    try {
+      const a = w.__zlVO;
+      const b = target.__zlVO;
+      return typeof a === "string" && a.length > 0 && typeof b === "string" && b.length > 0 && a !== b;
+    } catch {
+      return false;
+    }
+  };
+  const xoLocation = (target: Record<string, unknown>): unknown =>
+    new Proxy({}, {
+      get(_t, prop) {
+        if (prop === "replace") {
+          return (u: string) => {
+            const loc = (target.__zl ?? target.location) as { replace?: (s: string) => void } | undefined;
+            loc?.replace?.(u);
+          };
+        }
+        if (prop === "then" || prop === Symbol.toStringTag || prop === Symbol.hasInstance || prop === Symbol.isConcatSpreadable) return undefined;
+        throw secErr();
+      },
+      set(_t, prop, v) {
+        if (prop === "href") {
+          const loc = (target.__zl ?? target.location) as { href?: unknown } | undefined;
+          if (loc) loc.href = v;
+          return true;
+        }
+        throw secErr();
+      },
+      ownKeys: () => XO_LOC_KEYS,
+      getOwnPropertyDescriptor(_t, prop) {
+        if (prop === "href") return { configurable: true, enumerable: false, get: () => { throw secErr(); }, set: () => {} };
+        if (prop === "replace") return { configurable: true, enumerable: false, writable: false, value: () => {} };
+        throw secErr();
+      },
+    });
+  const wrapCrossOrigin = (target: Record<string, unknown>): unknown => {
+    if (!isCrossOrigin(target)) return target;
+    const cached = xoCache.get(target);
+    if (cached) return cached;
+    let locPx: unknown;
+    const px: unknown = new Proxy({}, {
+      get(_t, prop) {
+        if (prop === "postMessage") return target.postMessage;
+        if (prop === "closed" || prop === "length") return target[prop];
+        if (prop === "self" || prop === "window" || prop === "frames") return px;
+        if (prop === "parent") return wrapAncParent(target);
+        if (prop === "top") return wrapTop();
+        if (prop === "opener") {
+          const op = target.opener as Record<string, unknown> | null | undefined;
+          return op && typeof op === "object" ? wrapCrossOrigin(op) : null;
+        }
+        if (prop === "location") return (locPx ??= xoLocation(target));
+        if (prop === "blur" || prop === "close" || prop === "focus") {
+          const fn = target[prop];
+          return typeof fn === "function" ? (...a: unknown[]) => Reflect.apply(fn, target, a) : undefined;
+        }
+        if (prop === "then" || prop === Symbol.toStringTag || prop === Symbol.hasInstance || prop === Symbol.isConcatSpreadable) return undefined;
+        throw secErr();
+      },
+      set() {
+        throw secErr();
+      },
+      ownKeys: () => XO_WIN_KEYS,
+      getOwnPropertyDescriptor(_t, prop) {
+        if (typeof prop === "string" && XO_WIN_KEYS.includes(prop)) {
+          return { configurable: true, enumerable: false, writable: false, value: undefined };
+        }
+        throw secErr();
+      },
+    });
+    xoCache.set(target, px);
+    return px;
+  };
+  const wrapAncParent = (cur: Record<string, unknown>): unknown => {
+    try {
+      const p = cur.parent as Record<string, unknown> | undefined;
+      if (p && (p as object) !== (cur as object) && "__zl" in p) return wrapCrossOrigin(p);
+    } catch {
+    }
+    return wrapCrossOrigin(cur);
+  };
   const wrapParent = (): unknown => {
     try {
       const p = w.parent as Record<string, unknown> | undefined;
-      if (p && (p as object) !== (w as object) && "__zl" in p) return p;
+      if (p && (p as object) !== (w as object) && "__zl" in p) return wrapCrossOrigin(p);
     } catch {
     }
     return w;
@@ -57,7 +151,7 @@ export function applyLocMap(w: Record<string, unknown>): void {
         break;
       }
     }
-    return cur;
+    return cur === w ? w : wrapCrossOrigin(cur);
   };
 
   const symProps: Array<[symbol, string, () => unknown]> = [
