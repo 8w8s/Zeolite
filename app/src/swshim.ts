@@ -3,6 +3,7 @@ import { NativeURL } from "./bootstrap/anchorshim";
 export interface VirtualWorker extends EventTarget {
   scriptURL: string;
   state: string;
+  postMessage(data: unknown): void;
 }
 
 export interface VirtualRegistration extends EventTarget {
@@ -10,6 +11,7 @@ export interface VirtualRegistration extends EventTarget {
   waiting: VirtualWorker | null;
   installing: VirtualWorker | null;
   active: VirtualWorker | null;
+  update(): Promise<VirtualRegistration>;
   unregister(): Promise<boolean>;
 }
 
@@ -34,6 +36,8 @@ export interface SwShimDeps {
   decodeRoutes?: (routes: string[]) => Promise<(string | null)[] | null>;
   forwardRegister?: (payload: Record<string, unknown>) => Promise<{ ok?: boolean; error?: string } | null>;
   forwardUnregister?: (payload: Record<string, unknown>) => Promise<{ ok?: boolean; error?: string } | null>;
+  forwardUpdate?: (payload: Record<string, unknown>) => Promise<{ ok?: boolean; error?: string } | null>;
+  forwardMessage?: (payload: Record<string, unknown>) => Promise<{ ok?: boolean; error?: string } | null>;
 }
 
 function scopeFor(pageUrl: string, scope: string | undefined, scriptHref: string): string {
@@ -88,7 +92,7 @@ const readyWaiters = new Set<{
 function settleReadyWaiters(): void {
   for (const w of Array.from(readyWaiters)) {
     void readyVirtualBase(w.pageUrl, w.deps).then((b) => {
-      const reg = b ? swShimGet(w.store, b) : undefined;
+      const reg = b ? swShimGet(w.store, b, undefined, w.deps) : undefined;
       if (reg) {
         readyWaiters.delete(w);
         w.resolve(reg);
@@ -139,12 +143,23 @@ function registration(
   const worker = Object.assign(new EventTarget(), {
     scriptURL,
     state: settled ? "activated" : "installing",
+    postMessage: (data: unknown) => {
+      const payload = { type: "zl:guestMessage", scriptURL, scope, data };
+      if (deps?.forwardMessage) void deps.forwardMessage(payload).catch(() => null);
+      else guestForward(payload);
+    },
   }) as VirtualWorker;
   const reg = Object.assign(new EventTarget(), {
     scope,
     waiting: null,
     installing: settled ? null : worker,
     active: settled ? worker : null,
+    update: async () => {
+      const payload = { type: "zl:guestUpdate", scriptURL, scope };
+      if (deps?.forwardUpdate) await deps.forwardUpdate(payload).catch(() => null);
+      else guestForward(payload);
+      return reg;
+    },
     unregister: async () => {
       if (deps?.forwardUnregister) {
         const result = await deps.forwardUnregister({
@@ -317,7 +332,8 @@ export function swShimApply(
   const nativeCtlGet: (() => unknown) | undefined = pd && typeof pd.get === "function" ? () => pd.get!.call(c) : undefined;
   const recapture = (): void => {
     try {
-      const live = nativeCtlGet ? nativeCtlGet() : c.controller;
+      if (!nativeCtlGet) return;
+      const live = nativeCtlGet();
       guestCtl = live && typeof (live as { postMessage?: unknown }).postMessage === "function"
         ? (live as { postMessage(m: unknown): void })
         : null;
@@ -337,6 +353,88 @@ export function swShimApply(
   };
   try {
     (c as { addEventListener?: (t: string, l: () => void) => void }).addEventListener?.("controllerchange", recapture);
+  } catch {
+  }
+
+  // Unwrap zl:guestClientMessage into a clean virtual-origin MessageEvent and
+  // hide internal zl:* engine SW messages from proxied page listeners.
+  try {
+    const rawAdd = typeof (c as { addEventListener?: unknown }).addEventListener === "function"
+      ? ((c as { addEventListener: Function }).addEventListener).bind(c)
+      : null;
+    const rawRem = typeof (c as { removeEventListener?: unknown }).removeEventListener === "function"
+      ? ((c as { removeEventListener: Function }).removeEventListener).bind(c)
+      : null;
+    if (rawAdd && rawRem) {
+      const wrapped = new WeakMap<object, EventListener>();
+      const wrapMsg = (fn: EventListenerOrEventListenerObject): EventListener => {
+        const existing = wrapped.get(fn as object);
+        if (existing) return existing;
+        const handler: EventListener = (ev: Event) => {
+          const d = (ev as MessageEvent).data as Record<string, unknown> | null | undefined;
+          const b = shimPageBase(pageUrl);
+          const vo = originOf(b);
+          const eo = deps && deps.engineOrigin;
+          if (eo && vo && vo !== eo && d && typeof d === "object" && typeof d.type === "string" && d.type.startsWith("zl:")) {
+            if (d.type !== "zl:guestClientMessage") return;
+            if (typeof d.origin === "string" && d.origin !== vo) return;
+            const reg = swShimGet(store, b, typeof d.scope === "string" ? d.scope : undefined, deps);
+            let synthetic: Event;
+            if (typeof MessageEvent === "function") {
+              synthetic = new MessageEvent("message", { data: d.data, origin: vo });
+              try {
+                Object.defineProperty(synthetic, "source", { value: reg?.active ?? null, configurable: true });
+              } catch {}
+            } else {
+              synthetic = { type: "message", data: d.data, origin: vo, source: reg?.active ?? null } as unknown as Event;
+            }
+            if (typeof fn === "function") fn.call(c, synthetic);
+            else if (fn && typeof fn.handleEvent === "function") fn.handleEvent(synthetic);
+            return;
+          }
+          if (typeof fn === "function") fn.call(c, ev);
+          else if (fn && typeof fn.handleEvent === "function") fn.handleEvent(ev);
+        };
+        wrapped.set(fn as object, handler);
+        return handler;
+      };
+      Object.defineProperty(c, "addEventListener", {
+        configurable: true,
+        writable: true,
+        value: (type: string, listener: EventListenerOrEventListenerObject | null, opts?: boolean | AddEventListenerOptions) => {
+          if (type === "message" && listener) return rawAdd(type, wrapMsg(listener), opts);
+          return rawAdd(type, listener, opts);
+        },
+      });
+      Object.defineProperty(c, "removeEventListener", {
+        configurable: true,
+        writable: true,
+        value: (type: string, listener: EventListenerOrEventListenerObject | null, opts?: boolean | AddEventListenerOptions) => {
+          if (type === "message" && listener) {
+            const w = wrapped.get(listener as object);
+            return rawRem(type, w ?? listener, opts);
+          }
+          return rawRem(type, listener, opts);
+        },
+      });
+      let onMsgFn: ((this: ServiceWorkerContainer, ev: MessageEvent) => unknown) | null = null;
+      let onMsgWrapped: EventListener | null = null;
+      Object.defineProperty(c, "onmessage", {
+        configurable: true,
+        get: () => onMsgFn,
+        set: (fn: ((this: ServiceWorkerContainer, ev: MessageEvent) => unknown) | null) => {
+          if (onMsgWrapped) {
+            rawRem("message", onMsgWrapped);
+            onMsgWrapped = null;
+          }
+          onMsgFn = typeof fn === "function" ? fn : null;
+          if (onMsgFn) {
+            onMsgWrapped = wrapMsg(onMsgFn as unknown as EventListener);
+            rawAdd("message", onMsgWrapped);
+          }
+        },
+      });
+    }
   } catch {
   }
 
@@ -360,7 +458,10 @@ export function swShimApply(
           if (!eo) return live;
           const b = shimPageBase(pageUrl);
           const o = originOf(b);
-          if (o && o !== eo) return null;
+          if (o && o !== eo) {
+            const reg = swShimGet(store, b, undefined, deps);
+            return reg?.active ?? null;
+          }
           return live;
         },
       });
@@ -392,7 +493,15 @@ export function swShimApply(
         putStoredRecord(store, rec);
         guestForward({ type: "zl:guestRegister", scriptURL: rec.scriptURL, scope: rec.scope });
       }
-      return registration(rec.scriptURL, rec.scope, store, false, deps);
+      const r = registration(rec.scriptURL, rec.scope, store, false, deps);
+      try {
+        r.installing?.addEventListener("statechange", () => {
+          if (r.active && typeof (c as { dispatchEvent?: (e: Event) => boolean }).dispatchEvent === "function") {
+            (c as { dispatchEvent: (e: Event) => boolean }).dispatchEvent(new Event("controllerchange"));
+          }
+        });
+      } catch {}
+      return r;
     })();
   }) as unknown;
   c.getRegistration = ((s?: string) => {
@@ -414,7 +523,7 @@ export function swShimApply(
 
       get: () =>
         readyVirtualBase(pageUrl, deps).then((b) => {
-          const reg = b ? swShimGet(store, b) : undefined;
+          const reg = b ? swShimGet(store, b, undefined, deps) : undefined;
           if (reg) return Promise.resolve(reg);
           return new Promise<VirtualRegistration>((resolve) => {
             readyWaiters.add({ store, pageUrl, deps, resolve });

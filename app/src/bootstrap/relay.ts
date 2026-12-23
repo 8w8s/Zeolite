@@ -359,11 +359,7 @@ addEventListener("message", windowRelay);
   swShimApply(
     NS as object,
     { get: () => LS.getItem(K), set: (v: string) => LS.setItem(K, v), clear: () => LS.removeItem(K) },
-    () => {
-      const vo = w.__zlVO;
-      const vp = (w.__ZL as { vpath?: unknown } | undefined)?.vpath;
-      return typeof vo === "string" && vo && typeof vp === "string" && vp[0] === "/" ? vo + vp : pageUrl;
-    },
+    () => zlVbaseOf(w, pageUrl),
     {
       engineOrigin: swEngOrigin,
       baseWaitMs: 2000,
@@ -374,6 +370,8 @@ addEventListener("message", windowRelay);
         }),
       forwardRegister: (payload) => swQuery(payload, 30000),
       forwardUnregister: (payload) => swQuery(payload, 5000),
+      forwardUpdate: (payload) => swQuery(payload, 30000),
+      forwardMessage: (payload) => swQuery(payload, 5000),
     },
   );
  }

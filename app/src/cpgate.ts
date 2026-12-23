@@ -26,6 +26,8 @@ export const PAGE_MESSAGES: ReadonlySet<string> = new Set([
 
   "zl:guestRegister",
   "zl:guestUnregister",
+  "zl:guestUpdate",
+  "zl:guestMessage",
 
   "zl:spa404",
 
