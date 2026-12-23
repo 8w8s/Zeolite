@@ -1,5 +1,6 @@
 import { canonicalGuestRegistration, guestScopeMatches } from "./registration";
 import { DIAG } from "../../diag";
+import { fnv1a } from "../../bootstrap/siteid";
 
 const guestKey = (origin: string, scope: string): string => origin + "\0" + scope;
 
@@ -118,7 +119,8 @@ interface GuestRecord {
 export type GuestListener = (origin: string, data: unknown) => void;
 
 export function guestHarness(scope: string, scriptURL: string): string {
-  const meta = JSON.stringify({ scope, scriptURL });
+  let bc = "zl:bc:"; try { bc = "zl:" + fnv1a(new URL(scriptURL).origin) + ":"; } catch {}
+  const meta = JSON.stringify({ scope, scriptURL, bc });
   return (
     '"use strict";(function(){' +
     "var ZL=" + meta + ";"
@@ -206,7 +208,7 @@ export function guestHarness(scope: string, scriptURL: string): string {
     'def("skipWaiting",function(){return Promise.resolve();});' +
     'def("origin",ZL_O);' +
     'def("location",{href:ZL_U.href,origin:ZL_O,protocol:ZL_U.protocol,host:ZL_U.host,hostname:ZL_U.hostname,port:ZL_U.port,pathname:ZL_U.pathname,search:ZL_U.search,hash:ZL_U.hash,toString:function(){return ZL_U.href;}});' +
-    'if(typeof BroadcastChannel==="function"){var OBC=BroadcastChannel;def("BroadcastChannel",function(n){var raw=String(n);var ch=new OBC("zl:bc:"+ZL_O+":"+raw);try{Object.defineProperty(ch,"name",{value:raw,configurable:true});}catch(e){}return ch;});}' +
+    'if(typeof BroadcastChannel==="function"){var OBC=BroadcastChannel;def("BroadcastChannel",function(n){var raw=String(n);var ch=new OBC(ZL.bc+raw);try{Object.defineProperty(ch,"name",{value:raw,configurable:true});}catch(e){}return ch;});}' +
     "})();\n"
   );
 }
@@ -667,6 +669,16 @@ export class GuestKernel {
       bad("GET or HEAD fetch cannot carry a body");
       return;
     }
+    const crossOrigin = u.origin !== g.origin;
+    if (crossOrigin) {
+      if (method !== "GET" && method !== "HEAD" && method !== "POST") {
+        bad("CORS blocked cross-origin guest fetch method");
+        return;
+      }
+      if (!Object.keys(headers).some((k) => k.toLowerCase() === "origin")) {
+        headers["Origin"] = g.origin;
+      }
+    }
     if (!this.netFetch) {
       bad("engine fetch bridge unavailable");
       return;
@@ -701,6 +713,20 @@ export class GuestKernel {
         if (typeof r.body === "string" && r.body.length > GUEST_FETCH_BODY_MAX) {
           bad("response above the size cap");
           return;
+        }
+        if (crossOrigin) {
+          const rh = r.headers ?? {};
+          let acao = "";
+          for (const [hk, hv] of Object.entries(rh)) {
+            if (hk.toLowerCase() === "access-control-allow-origin") {
+              acao = String(hv).trim();
+              break;
+            }
+          }
+          if (acao !== "*" && acao !== g.origin) {
+            bad("CORS blocked cross-origin guest fetch");
+            return;
+          }
         }
         guest.postMessage({
           zl: "guestNetFetchResult",
