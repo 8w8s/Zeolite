@@ -105,12 +105,19 @@ export function installWorkerPrelude(route: string): void {
   setScheme(prefix);
 
   const base = typeof G.__ZL_WORKER_BASE__ === "string" ? G.__ZL_WORKER_BASE__ : "";
-  const workerUrl = base || (decodePath(route) ?? G.location?.href ?? "");
+  const rawHref = G.location?.href ?? "";
   const engineOrigin = G.location?.origin ?? "";
+  const workerUrl = base || (decodePath(route) ?? rawHref);
+  const site = G.__ZL_SITE__ ?? siteToken(workerUrl);
+
+  // Strip setup globals so self enumeration cannot see Zeolite markers.
+  for (const k of ["__ZL_PREFIX__", "__ZL_SITE__", "__ZL_WORKER_BASE__", "__zlPreludeInit"]) {
+    try { delete (globalThis as Record<string, unknown>)[k]; } catch {}
+  }
 
   // Worker module chunks rewritten by rewriteJsBody read __zl for location.
   try {
-    const wu = new URL(workerUrl || G.location?.href || "about:blank");
+    const wu = new URL(workerUrl || rawHref || "about:blank");
     const zl = {
       href: wu.href,
       origin: wu.origin,
@@ -123,11 +130,119 @@ export function installWorkerPrelude(route: string): void {
       hash: wu.hash,
       toString: () => wu.href,
     };
-    Object.defineProperty(globalThis, "__zl", { value: zl, configurable: true });
+    Object.defineProperty(globalThis, "__zl", { value: zl, configurable: true, enumerable: false });
+
+    if (wu.origin && wu.origin !== "null" && engineOrigin && wu.origin !== engineOrigin) {
+      const isBlob = rawHref.startsWith("blob:" + engineOrigin + "/");
+      const vBlobHref = isBlob ? "blob:" + wu.origin + rawHref.slice(("blob:" + engineOrigin).length) : "";
+      const vLoc: Record<string, string> = isBlob
+        ? {
+            href: vBlobHref,
+            origin: wu.origin,
+            protocol: "blob:",
+            host: "",
+            hostname: "",
+            port: "",
+            pathname: wu.origin + rawHref.slice(("blob:" + engineOrigin).length),
+            search: "",
+            hash: "",
+          }
+        : {
+            href: wu.href,
+            origin: wu.origin,
+            protocol: wu.protocol,
+            host: wu.host,
+            hostname: wu.hostname,
+            port: wu.port,
+            pathname: wu.pathname,
+            search: wu.search,
+            hash: wu.hash,
+          };
+
+      try {
+        Object.defineProperty(globalThis, "origin", {
+          get: () => wu.origin,
+          configurable: true,
+          enumerable: true,
+        });
+      } catch {}
+
+      const WLP = (globalThis as { WorkerLocation?: { prototype?: Record<string, unknown> } }).WorkerLocation?.prototype;
+      const locObj = G.location;
+      if (WLP && locObj) {
+        for (const prop of ["href", "origin", "protocol", "host", "hostname", "port", "pathname", "search", "hash"]) {
+          const desc = Object.getOwnPropertyDescriptor(WLP, prop);
+          if (desc?.configurable && typeof desc.get === "function") {
+            const natGet = desc.get;
+            const val = vLoc[prop];
+            try {
+              Object.defineProperty(WLP, prop, {
+                configurable: true,
+                enumerable: desc.enumerable,
+                get(this: unknown) {
+                  return this === locObj ? val : natGet.call(this);
+                },
+              });
+            } catch {}
+          }
+        }
+        try {
+          const natToStr = WLP.toString as (() => string) | undefined;
+          Object.defineProperty(WLP, "toString", {
+            configurable: true,
+            writable: true,
+            value(this: unknown) {
+              return this === locObj ? vLoc.href : natToStr ? natToStr.call(this) : String(this);
+            },
+          });
+        } catch {}
+      }
+
+      if (isBlob && G.URL && typeof G.URL.revokeObjectURL === "function") {
+        const natRevoke = G.URL.revokeObjectURL.bind(G.URL);
+        try {
+          G.URL.revokeObjectURL = (u: string) => natRevoke(u === vBlobHref ? rawHref : u);
+        } catch {}
+      }
+
+      const Err = (globalThis as { Error?: ErrorConstructor & { prepareStackTrace?: unknown } }).Error;
+      if (Err) {
+        try {
+          const scrub = (s: string): string => {
+            let out = isBlob ? s.split(rawHref).join(vBlobHref) : s;
+            if (out.includes(engineOrigin)) out = out.split(engineOrigin).join(wu.origin);
+            return out;
+          };
+          const natPrep = Err.prepareStackTrace as ((e: Error, sites: unknown[]) => string) | undefined;
+          Err.prepareStackTrace = (err: Error, sites: Array<{ getFileName?: () => unknown }>): string => {
+            if (typeof natPrep === "function") return scrub(String(natPrep(err, sites)));
+            const head = err.name ? (err.message ? `${err.name}: ${err.message}` : err.name) : String(err);
+            return head + sites.map((cs) => `
+    at ${scrub(String(cs))}`).join("");
+          };
+        } catch {}
+      }
+    }
+
+    const hideKey = (k: unknown): boolean => typeof k !== "string" || (!k.startsWith("__zl") && !k.startsWith("__ZL"));
+    const wrapOwn = (holder: Record<string, unknown> | undefined, name: string): void => {
+      const nat = holder?.[name] as ((t: unknown) => unknown[]) | undefined;
+      if (typeof nat !== "function") return;
+      try {
+        Object.defineProperty(holder!, name, {
+          configurable: true,
+          writable: true,
+          value(t: unknown) {
+            const out = nat(t);
+            return t === globalThis && Array.isArray(out) ? out.filter(hideKey) : out;
+          },
+        });
+      } catch {}
+    };
+    wrapOwn(Object as unknown as Record<string, unknown>, "getOwnPropertyNames");
+    wrapOwn(Reflect as unknown as Record<string, unknown>, "ownKeys");
   } catch {
   }
-
-  const site = G.__ZL_SITE__ ?? siteToken(workerUrl);
   applyWorkerStorage(globalThis, "zl:" + site + ":");
 
   if (typeof G.importScripts === "function") {

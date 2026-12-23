@@ -106,4 +106,70 @@ describe("PerimeterX / HUMAN proxy leak fixes", () => {
       G.addEventListener = origAdd;
     }
   });
+
+  it("virtualizes Worker self.origin, WorkerLocation, Error.stack, and hides __ZL globals in Blob Workers", async () => {
+    const G = globalThis as Record<string, unknown>;
+    const origLoc = Object.getOwnPropertyDescriptor(G, "location");
+    const origOrigin = Object.getOwnPropertyDescriptor(G, "origin");
+    const origWLP = Object.getOwnPropertyDescriptor(G, "WorkerLocation");
+    const origRevoke = URL.revokeObjectURL;
+    const origPrep = (Error as unknown as { prepareStackTrace?: unknown }).prepareStackTrace;
+    const origGOPN = Object.getOwnPropertyNames;
+    const origOwnKeys = Reflect.ownKeys;
+
+    const rawBlob = "blob:https://engine.host/1111-2222";
+    const revoked: string[] = [];
+    class FakeWorkerLocation {
+      get href() { return rawBlob; }
+      get origin() { return "https://engine.host"; }
+      get protocol() { return "blob:"; }
+      get host() { return ""; }
+      get hostname() { return ""; }
+      get port() { return ""; }
+      get pathname() { return "https://engine.host/1111-2222"; }
+      get search() { return ""; }
+      get hash() { return ""; }
+      toString() { return this.href; }
+    }
+    const loc = new FakeWorkerLocation();
+    try {
+      Object.defineProperty(G, "WorkerLocation", { value: FakeWorkerLocation, configurable: true, writable: true });
+      Object.defineProperty(G, "location", { value: loc, configurable: true, writable: true });
+      Object.defineProperty(G, "origin", { get: () => "https://engine.host", configurable: true });
+      URL.revokeObjectURL = (u: string) => { revoked.push(u); };
+      (Error as unknown as { prepareStackTrace?: unknown }).prepareStackTrace = undefined;
+      G.__ZL_PREFIX__ = "/zl/";
+      G.__ZL_SITE__ = "tok";
+      G.__ZL_WORKER_BASE__ = "https://ic.px-cloud.net/bd/sync.html";
+
+      const mod = await import("../worker-prelude");
+      mod.installWorkerPrelude("");
+
+      expect(G.origin).toBe("https://ic.px-cloud.net");
+      expect(loc.href).toBe("blob:https://ic.px-cloud.net/1111-2222");
+      expect(loc.origin).toBe("https://ic.px-cloud.net");
+      expect(loc.pathname).toBe("https://ic.px-cloud.net/1111-2222");
+      expect(loc.toString()).toBe("blob:https://ic.px-cloud.net/1111-2222");
+      expect(Object.getOwnPropertyNames(G).filter((k) => k.startsWith("__zl") || k.startsWith("__ZL"))).toEqual([]);
+      expect(Reflect.ownKeys(G).filter((k) => typeof k === "string" && (k.startsWith("__zl") || k.startsWith("__ZL")))).toEqual([]);
+
+      (G.URL as { revokeObjectURL: (u: string) => void }).revokeObjectURL(loc.href);
+      expect(revoked).toEqual([rawBlob]);
+
+      const prep = (Error as unknown as { prepareStackTrace?: (e: Error, s: unknown[]) => string }).prepareStackTrace;
+      expect(typeof prep).toBe("function");
+      const scrubbed = prep!(new Error("probe"), [{ toString: () => `${rawBlob}:10:5` }]);
+      expect(scrubbed).toContain("blob:https://ic.px-cloud.net/1111-2222:10:5");
+      expect(scrubbed).not.toContain("engine.host");
+    } finally {
+      Object.defineProperty(Object, "getOwnPropertyNames", { value: origGOPN, configurable: true, writable: true });
+      Object.defineProperty(Reflect, "ownKeys", { value: origOwnKeys, configurable: true, writable: true });
+      (Error as unknown as { prepareStackTrace?: unknown }).prepareStackTrace = origPrep;
+      if (origLoc) Object.defineProperty(G, "location", origLoc); else delete G.location;
+      if (origOrigin) Object.defineProperty(G, "origin", origOrigin); else delete G.origin;
+      if (origWLP) Object.defineProperty(G, "WorkerLocation", origWLP); else delete G.WorkerLocation;
+      URL.revokeObjectURL = origRevoke;
+      delete G.__zl;
+    }
+  });
 });
