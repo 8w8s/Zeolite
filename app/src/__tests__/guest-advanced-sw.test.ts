@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { swShimApply, type SwShimStore } from "../swshim.js";
-import { guestHarness } from "../kernel/guests/executor.js";
+import { GuestKernel, guestHarness, type GuestPortLike } from "../kernel/guests/executor.js";
 import { PAGE_MESSAGES } from "../cpgate.js";
+import { fnv1a } from "../bootstrap/siteid.js";
 
 function memStore(): SwShimStore {
   let raw: string | null = null;
@@ -14,6 +15,21 @@ function memStore(): SwShimStore {
       raw = null;
     },
   };
+}
+
+function fakePort(): GuestPortLike & { sent: unknown[]; deliver: (d: unknown) => void } {
+  const p: GuestPortLike & { sent: unknown[]; deliver: (d: unknown) => void } = {
+    sent: [],
+    onmessage: null,
+    postMessage(d: unknown) {
+      p.sent.push(d);
+    },
+    close() {},
+    deliver(d: unknown) {
+      p.onmessage?.({ data: d });
+    },
+  };
+  return p;
 }
 
 describe("guest SW security isolation and advanced APIs", () => {
@@ -44,7 +60,6 @@ describe("guest SW security isolation and advanced APIs", () => {
       forwardRegister: async () => ({ ok: true }),
     });
 
-    // Before registration, controller is null on virtualized origin (never leaks real engine SW)
     expect(container.controller).toBeNull();
 
     let ctlChanged = false;
@@ -59,20 +74,16 @@ describe("guest SW security isolation and advanced APIs", () => {
     const reg = await register("/sw.js");
     await new Promise((r) => setTimeout(r, 25));
 
-    // After activation, controller returns the site's active VirtualWorker
     expect(container.controller).not.toBeNull();
     expect(container.controller).not.toBe(realCtl);
     expect(ctlChanged).toBe(true);
 
-    // VirtualWorker.postMessage forwards zl:guestMessage
     reg.active!.postMessage({ hello: "sw" });
     expect(posted.some((m) => (m as Record<string, unknown>).type === "zl:guestMessage")).toBe(true);
 
-    // VirtualRegistration.update() forwards zl:guestUpdate
     await reg.update();
     expect(posted.some((m) => (m as Record<string, unknown>).type === "zl:guestUpdate")).toBe(true);
 
-    // Incoming zl:guestClientMessage is unwrapped cleanly; internal zl:* & wrong-origin are dropped
     const received: MessageEvent[] = [];
     (container.addEventListener as (t: string, fn: (e: MessageEvent) => void) => void)("message", (e) => {
       received.push(e);
@@ -91,16 +102,71 @@ describe("guest SW security isolation and advanced APIs", () => {
     expect(received[0].origin).toBe("https://app.example");
   });
 
+  it("enforces CORS on cross-origin guestNetFetch and filters clients.matchAll to same origin", async () => {
+    const k = new GuestKernel(() => 1000);
+    const host = fakePort();
+    const guest = fakePort();
+    k.registerHost(host);
+    k.wireClients(() => [
+      { id: "c1", url: "https://app.example/home", kind: "window" },
+      { id: "c2", url: "https://bank.example/secret", kind: "window" },
+    ]);
+    k.wireFetch(async (req): Promise<{ status: number; headers: Record<string, string>; body: string }> => {
+      if (req.url.startsWith("https://bank.example/")) {
+        return { status: 200, headers: { "content-type": "application/json" }, body: '{"bal":999}' };
+      }
+      return {
+        status: 200,
+        headers: { "access-control-allow-origin": "https://app.example" },
+        body: "ok",
+      };
+    });
+
+    k.spawn(
+      { pageUrl: "https://app.example/", scriptURL: "https://app.example/sw.js", script: "self.onfetch=()=>{};" },
+      () => {},
+    );
+    const spawnMsg = host.sent[0] as { id: number; origin: string; scope: string };
+    host.deliver({ kind: "zl:guestSpawned", id: spawnMsg.id, origin: spawnMsg.origin, scope: spawnMsg.scope, port: guest });
+
+    // clients.matchAll must only return same-origin client c1
+    guest.sent.length = 0;
+    guest.deliver({ zl: "guestControl", op: "matchAll", id: 1 });
+    const clRes = guest.sent.find((m) => (m as { zl?: string }).zl === "guestClientsResult") as { clients: Array<{ id: string }> };
+    expect(clRes.clients.map((c) => c.id)).toEqual(["c1"]);
+
+    // Cross-origin fetch without ACAO is blocked
+    guest.sent.length = 0;
+    guest.deliver({ zl: "guestNetFetch", id: 2, url: "https://bank.example/me", method: "GET", headers: {}, body: null });
+    await new Promise((r) => setTimeout(r, 15));
+    const blocked = guest.sent.find((m) => (m as { id?: number }).id === 2) as { ok: boolean; error?: string };
+    expect(blocked.ok).toBe(false);
+    expect(blocked.error).toContain("CORS");
+
+    // Cross-origin fetch with matching ACAO succeeds
+    guest.deliver({ zl: "guestNetFetch", id: 3, url: "https://cdn.example/data.txt", method: "GET", headers: {}, body: null });
+    await new Promise((r) => setTimeout(r, 15));
+    const allowed = guest.sent.find((m) => (m as { id?: number }).id === 3) as { ok: boolean; body?: string };
+    expect(allowed.ok).toBe(true);
+    expect(allowed.body).toBe("ok");
+
+    // Cross-origin non-simple method (DELETE) is rejected before hitting upstream
+    guest.deliver({ zl: "guestNetFetch", id: 4, url: "https://cdn.example/item", method: "DELETE", headers: {}, body: null });
+    const delBlocked = guest.sent.find((m) => (m as { id?: number }).id === 4) as { ok: boolean; error?: string };
+    expect(delBlocked.ok).toBe(false);
+  });
+
   it("gates zl:guestMessage and zl:guestUpdate as page-callable control messages", () => {
     expect(PAGE_MESSAGES.has("zl:guestMessage")).toBe(true);
     expect(PAGE_MESSAGES.has("zl:guestUpdate")).toBe(true);
   });
 
-  it("guestHarness virtualizes self.origin/location, scopes BroadcastChannel, and wires advanced SW APIs", () => {
+  it("guestHarness virtualizes self.origin/location, aligns BroadcastChannel prefix with page isolation, and wires advanced SW APIs", () => {
     const src = guestHarness("https://app.example/", "https://app.example/sw.js");
     expect(src).toContain('def("origin"');
     expect(src).toContain('def("location"');
-    expect(src).toContain('"zl:bc:"+ZL_O+":"');
+    expect(src).toContain('"bc":"zl:' + fnv1a("https://app.example") + ':"');
+    expect(src).toContain("new OBC(ZL.bc+raw)");
     expect(src).toContain("add:function(req)");
     expect(src).toContain("addAll:function(reqs)");
     expect(src).toContain("blob:function()");

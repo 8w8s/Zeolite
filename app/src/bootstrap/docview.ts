@@ -86,8 +86,9 @@ export function applyDocView(w: Record<string, unknown>): void {
     const natGet = hit.get;
     const natSet = hit.d.set as ((this: object, v: string) => void) | undefined;
     try {
+      let overriddenDomain: string | null = null;
       const domGet = function (this: object): string {
-        if (this === doc) return zl.hostname;
+        if (this === doc) return overriddenDomain ?? zl.hostname;
         try {
           return String(natGet.call(this));
         } catch {
@@ -95,8 +96,14 @@ export function applyDocView(w: Record<string, unknown>): void {
         }
       };
       const domSet = function (this: object, v: string): void {
-        const s = String(v);
-        if (this === doc && (s === zl.hostname || zl.hostname.endsWith("." + s))) return;
+        const s = String(v).trim().toLowerCase();
+        if (this === doc) {
+          const cur = (overriddenDomain ?? zl.hostname).toLowerCase();
+          if (s && (s === cur || cur.endsWith("." + s))) {
+            overriddenDomain = s;
+          }
+          return;
+        }
         try {
           natSet?.call(this, s);
         } catch {

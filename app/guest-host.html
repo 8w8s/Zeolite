@@ -86,11 +86,11 @@
           var key = workerKey(origin, scope);
           terminate(origin, scope);
           try {
-            var worker = new Worker(
-              URL.createObjectURL(new Blob([d.script], { type: "text/javascript" }))
-            );
+            var blobUrl = URL.createObjectURL(new Blob([d.script], { type: "text/javascript" }));
+            var worker = new Worker(blobUrl);
             var channel = new MessageChannel();
             worker.onerror = function (e) {
+              try { URL.revokeObjectURL(blobUrl); } catch (_) {}
               post({
                 kind: "zl:guestError",
                 origin: origin,
@@ -100,7 +100,7 @@
               });
             };
             worker.postMessage({ zl: "harnessPort" }, [channel.port1]);
-            workers.set(key, { worker: worker, id: id });
+            workers.set(key, { worker: worker, id: id, blobUrl: blobUrl });
             post(
               { kind: "zl:guestSpawned", origin: origin, scope: scope, id: id, port: channel.port2 },
               [channel.port2]
@@ -115,6 +115,7 @@
           var record = workers.get(key);
           if (record && (requestedId == null || record.id === Number(requestedId))) {
             record.worker.terminate();
+            if (record.blobUrl) { try { URL.revokeObjectURL(record.blobUrl); } catch (_) {} }
             workers.delete(key);
           }
           if (record || requestedId != null) {

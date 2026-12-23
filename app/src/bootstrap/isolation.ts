@@ -135,7 +135,8 @@ export function applyIsolation(
             storageArea: area,
           };
           try {
-            init.url = (w.location as Location | undefined)?.href ?? "";
+            const vh = (w.__zl as { href?: unknown } | undefined)?.href;
+            init.url = (typeof vh === "string" && vh) ? vh : ((w.location as Location | undefined)?.href ?? "");
           } catch {
             init.url = "";
           }

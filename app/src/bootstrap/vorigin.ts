@@ -194,6 +194,12 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
 
       const label = (verbatim && href && frameVORoutes.get(href)) || svo;
       def(e, "origin", label);
+    } else if (
+      typeof own === "string" &&
+      own &&
+      (w.__ZL as { locationOrigin?: unknown } | undefined)?.locationOrigin === "virtual"
+    ) {
+      def(e, "origin", own);
     }
 
     return ev;
