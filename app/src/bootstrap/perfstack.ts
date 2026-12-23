@@ -5,6 +5,7 @@ type Relabel = (u: string) => string | null;
 function makeRelabel(w: Record<string, unknown>): {
   entry: Relabel;
   frame: (u: string) => string;
+  navHref: () => string;
   text: (s: string) => string;
   stack: (s: string) => string;
 } {
@@ -106,20 +107,32 @@ function makeRelabel(w: Record<string, unknown>): {
     }
     return out.join("\n");
   };
+  const navHref = (): string => {
+    try {
+      const z = w.__zl as { href?: unknown } | undefined;
+      if (z && typeof z.href === "string" && z.href !== "") return z.href;
+    } catch {
+    }
+    return swap("/");
+  };
   return {
     entry: core,
     frame: frameOf,
+    navHref,
     text,
     stack: stackText,
   };
 }
 
-function relabelEntry(e: unknown, relabel: Relabel): unknown {
+function relabelEntry(e: unknown, relabel: Relabel, navHref: () => string): unknown {
   if (!e || typeof e !== "object") return e;
   const name = (e as { name?: unknown }).name;
   if (typeof name !== "string") return e;
-  const r = relabel(name);
-  if (r === null) return null;
+  let r = relabel(name);
+  if (r === null) {
+    if ((e as { entryType?: unknown }).entryType === "navigation") r = navHref();
+    else return null;
+  }
   if (r === name) return e;
   return new Proxy(e as object, {
     get(t, p) {
@@ -130,7 +143,7 @@ function relabelEntry(e: unknown, relabel: Relabel): unknown {
   });
 }
 
-function relabelList(list: unknown, relabel: Relabel): unknown {
+function relabelList(list: unknown, relabel: Relabel, navHref: () => string): unknown {
   if (!list || typeof list !== "object") return list;
   const natGet = (list as { getEntries?: unknown }).getEntries;
   if (typeof natGet !== "function") return list;
@@ -139,7 +152,7 @@ function relabelList(list: unknown, relabel: Relabel): unknown {
       if (p === "getEntries") {
         return () =>
           (Reflect.apply(natGet as (...a: unknown[]) => unknown, t, []) as unknown[])
-            .map((e) => relabelEntry(e, relabel))
+            .map((e) => relabelEntry(e, relabel, navHref))
             .filter((e) => e !== null);
       }
       const v = Reflect.get(t, p, t);
@@ -164,7 +177,7 @@ export function applyPerfStackShim(w: Record<string, unknown>): void {
   } catch {
     return;
   }
-  const { entry: relabel, frame, text: scrubText, stack: scrubStack } = makeRelabel(w);
+  const { entry: relabel, frame, navHref, text: scrubText, stack: scrubStack } = makeRelabel(w);
 
   const perf = w.performance as Record<string, unknown> | undefined;
   if (perf) {
@@ -176,7 +189,7 @@ export function applyPerfStackShim(w: Record<string, unknown>): void {
           value: function (this: unknown, ...args: unknown[]) {
             const out = Reflect.apply(nat as (...a: unknown[]) => unknown, this, args);
             return Array.isArray(out)
-              ? out.map((e) => relabelEntry(e, relabel)).filter((e) => e !== null)
+              ? out.map((e) => relabelEntry(e, relabel, navHref)).filter((e) => e !== null)
               : out;
           },
           writable: true,
@@ -192,7 +205,7 @@ export function applyPerfStackShim(w: Record<string, unknown>): void {
     const wrapCb = (cb: unknown): unknown => {
       if (typeof cb !== "function") return cb;
       return function (this: unknown, list: unknown, obs: unknown) {
-        return (cb as (...a: unknown[]) => unknown).call(this, relabelList(list, relabel), obs);
+        return (cb as (...a: unknown[]) => unknown).call(this, relabelList(list, relabel, navHref), obs);
       };
     };
     const wrapped = new Proxy(PO as (...a: unknown[]) => unknown, {

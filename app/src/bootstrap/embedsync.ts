@@ -330,7 +330,7 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
     iconInflight.add(href);
     void (async () => {
       const ac = new AbortController();
-      const timer = setTimeout(() => ac.abort(), 8000);
+      const timer = setTimeout(() => ac.abort(), 20000);
       try {
         const res = await fetch(href, { credentials: "omit", cache: "no-store", signal: ac.signal });
         if (!res.ok) throw 0;
@@ -340,7 +340,7 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
         if (bytes.byteLength === 0 || bytes.byteLength > 400000) throw 0;
         iconCache.set(href, { mime, bytes });
       } catch {
-        iconCache.set(href, null);
+        if (!ac.signal.aborted) iconCache.set(href, null);
       } finally {
         clearTimeout(timer);
         iconBusy = false;

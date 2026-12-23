@@ -181,3 +181,31 @@ describe("perf stack text never names the engine origin", () => {
     expect(rendered).not.toContain("engine.example");
   });
 });
+
+describe("navigation timing entries on keyed routes are preserved", () => {
+  it("relabels a keyed /zl/ navigation entry to the virtual URL instead of dropping it", () => {
+    const nav = {
+      name: `${ENGINE}/zl/AVeT0uG0tCBwzFC1hCq4ZL0jW8DXOIC6HPtqcg4Kbv5o`,
+      entryType: "navigation",
+      responseEnd: 42,
+      domContentLoadedEventEnd: 88,
+    };
+    const perf = {
+      getEntries: () => [nav],
+      getEntriesByName: (n: string) => [nav].filter((e) => e.name === n),
+      getEntriesByType: (t: string) => (t === "navigation" ? [nav] : []),
+    };
+    const w: Record<string, unknown> = {
+      location: { origin: ENGINE },
+      __zlVO: "https://ic.px-cloud.net",
+      __zl: { href: "https://ic.px-cloud.net/bd/sync.html?v=1" },
+      performance: perf,
+      Error,
+    };
+    applyPerfStackShim(w);
+    const out = (w.performance as { getEntriesByType(t: string): Array<{ name: string; responseEnd: number }> }).getEntriesByType("navigation");
+    expect(out).toHaveLength(1);
+    expect(out[0].name).toBe("https://ic.px-cloud.net/bd/sync.html?v=1");
+    expect(out[0].responseEnd).toBe(42);
+  });
+});
