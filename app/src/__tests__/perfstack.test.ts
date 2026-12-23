@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { applyPerfStackShim } from "../bootstrap/perfstack";
+import { recordMinted } from "../bootstrap/mint";
 import { b64uEncode } from "../codec";
 
 const ENGINE = "https://engine.example";
@@ -207,5 +208,58 @@ describe("navigation timing entries on keyed routes are preserved", () => {
     expect(out).toHaveLength(1);
     expect(out[0].name).toBe("https://ic.px-cloud.net/bd/sync.html?v=1");
     expect(out[0].responseEnd).toBe(42);
+  });
+});
+
+describe("getEntriesByName and keyed minted cross-origin routes", () => {
+  it("resolves getEntriesByName against virtual URLs and preserves serverTiming", () => {
+    const mintedPath = "/zl/MINTED_TOKEN_TEST_1234567890";
+    const crossDest = "https://fst-ec.px-cloud.net/?id=abc-123";
+    recordMinted(mintedPath, crossDest);
+
+    const sameOriginEntry = {
+      name: `${ENGINE}/bd/auditor.js?v=1`,
+      entryType: "resource",
+      serverTiming: [{ name: "timings", description: "signed-payload" }],
+      responseEnd: 55,
+    };
+    const crossOriginEntry = {
+      name: `${ENGINE}${mintedPath}`,
+      entryType: "resource",
+      responseEnd: 120,
+    };
+    const entries = [sameOriginEntry, crossOriginEntry];
+    const perf = {
+      getEntries: () => entries.slice(),
+      getEntriesByName: (n: string) => entries.filter((e) => e.name === n),
+      getEntriesByType: (t: string) => entries.filter((e) => e.entryType === t),
+    };
+    const w: Record<string, unknown> = {
+      location: { origin: ENGINE },
+      __zlVO: "https://ic.px-cloud.net",
+      performance: perf,
+      Error,
+    };
+    applyPerfStackShim(w);
+
+    const p = w.performance as {
+      getEntriesByName(n: string, t?: string): Array<{ name: string; serverTiming?: Array<{ description: string }>; responseEnd: number }>;
+      getEntriesByType(t: string): Array<{ name: string }>;
+    };
+
+    const bySame = p.getEntriesByName("https://ic.px-cloud.net/bd/auditor.js?v=1");
+    expect(bySame).toHaveLength(1);
+    expect(bySame[0].name).toBe("https://ic.px-cloud.net/bd/auditor.js?v=1");
+    expect(bySame[0].serverTiming?.[0].description).toBe("signed-payload");
+
+    const byCross = p.getEntriesByName(crossDest, "resource");
+    expect(byCross).toHaveLength(1);
+    expect(byCross[0].name).toBe(crossDest);
+    expect(byCross[0].responseEnd).toBe(120);
+
+    expect(p.getEntriesByType("resource").map((e) => e.name)).toEqual([
+      "https://ic.px-cloud.net/bd/auditor.js?v=1",
+      crossDest,
+    ]);
   });
 });

@@ -6,6 +6,19 @@ type AnyRecord = Record<string, any>;
 
 const MINT_MEMO_CAP = 256;
 const memo = new Map<string, Promise<string | null>>();
+const minted = new Map<string, string>();
+
+export function recordMinted(route: string, dest: string): void {
+  if (minted.size >= MINT_MEMO_CAP) {
+    const oldest = minted.keys().next();
+    if (!oldest.done) minted.delete(oldest.value);
+  }
+  minted.set(route, dest);
+}
+
+export function lookupMinted(route: string): string | null {
+  return minted.get(route) ?? null;
+}
 
 export function mintRoute(dest: string, nav = false, timeout = 5000): Promise<string | null> {
 
@@ -28,8 +41,8 @@ export function mintRoute(dest: string, nav = false, timeout = 5000): Promise<st
   }
   memo.set(key, p);
   p.then((route) => {
-
-    if (!route && memo.get(key) === p) memo.delete(key);
+    if (route) recordMinted(route, dest);
+    else if (memo.get(key) === p) memo.delete(key);
   });
   return p;
 }

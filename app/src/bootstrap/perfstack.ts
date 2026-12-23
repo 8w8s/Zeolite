@@ -1,4 +1,5 @@
 import { decodePath, engineOwnedPath } from "../codec";
+import { lookupMinted } from "./mint";
 
 type Relabel = (u: string) => string | null;
 
@@ -54,6 +55,9 @@ function makeRelabel(w: Record<string, unknown>): {
       } catch {
 
       }
+
+      const minted = lookupMinted(rest);
+      if (minted) return navResolved(minted);
 
       if (engineOwnedPath(rest)) return null;
     }
@@ -147,13 +151,31 @@ function relabelList(list: unknown, relabel: Relabel, navHref: () => string): un
   if (!list || typeof list !== "object") return list;
   const natGet = (list as { getEntries?: unknown }).getEntries;
   if (typeof natGet !== "function") return list;
+  const natByType = (list as { getEntriesByType?: unknown }).getEntriesByType;
+  const mapEntries = (raw: unknown): unknown =>
+    Array.isArray(raw)
+      ? raw.map((e) => relabelEntry(e, relabel, navHref)).filter((e) => e !== null)
+      : raw;
   return new Proxy(list as object, {
     get(t, p) {
       if (p === "getEntries") {
-        return () =>
-          (Reflect.apply(natGet as (...a: unknown[]) => unknown, t, []) as unknown[])
-            .map((e) => relabelEntry(e, relabel, navHref))
-            .filter((e) => e !== null);
+        return () => mapEntries(Reflect.apply(natGet as (...a: unknown[]) => unknown, t, []));
+      }
+      if (p === "getEntriesByType" && typeof natByType === "function") {
+        return (type: unknown) =>
+          mapEntries(Reflect.apply(natByType as (...a: unknown[]) => unknown, t, [type]));
+      }
+      if (p === "getEntriesByName") {
+        return (name: unknown, type?: unknown) => {
+          const raw =
+            type !== undefined && typeof natByType === "function"
+              ? Reflect.apply(natByType as (...a: unknown[]) => unknown, t, [type])
+              : Reflect.apply(natGet as (...a: unknown[]) => unknown, t, []);
+          const mapped = mapEntries(raw);
+          if (!Array.isArray(mapped)) return mapped;
+          const want = String(name);
+          return mapped.filter((e) => (e as { name?: unknown }).name === want);
+        };
       }
       const v = Reflect.get(t, p, t);
       return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
@@ -181,8 +203,13 @@ export function applyPerfStackShim(w: Record<string, unknown>): void {
 
   const perf = w.performance as Record<string, unknown> | undefined;
   if (perf) {
-    for (const m of ["getEntries", "getEntriesByName", "getEntriesByType"]) {
-      const nat = perf[m];
+    const natGetEntries = perf.getEntries;
+    const natGetEntriesByType = perf.getEntriesByType;
+    const natGetEntriesByName = perf.getEntriesByName;
+    for (const [m, nat] of [
+      ["getEntries", natGetEntries],
+      ["getEntriesByType", natGetEntriesByType],
+    ] as const) {
       if (typeof nat !== "function") continue;
       try {
         Object.defineProperty(perf, m, {
@@ -191,6 +218,28 @@ export function applyPerfStackShim(w: Record<string, unknown>): void {
             return Array.isArray(out)
               ? out.map((e) => relabelEntry(e, relabel, navHref)).filter((e) => e !== null)
               : out;
+          },
+          writable: true,
+          configurable: true,
+        });
+      } catch {
+      }
+    }
+    if (typeof natGetEntriesByName === "function") {
+      try {
+        Object.defineProperty(perf, "getEntriesByName", {
+          value: function (this: unknown, name: unknown, type?: unknown) {
+            const raw =
+              type !== undefined && typeof natGetEntriesByType === "function"
+                ? Reflect.apply(natGetEntriesByType as (...a: unknown[]) => unknown, this, [type])
+                : typeof natGetEntries === "function"
+                  ? Reflect.apply(natGetEntries as (...a: unknown[]) => unknown, this, [])
+                  : Reflect.apply(natGetEntriesByName as (...a: unknown[]) => unknown, this, [name, type]);
+            if (!Array.isArray(raw)) return raw;
+            const want = String(name);
+            return raw
+              .map((e) => relabelEntry(e, relabel, navHref))
+              .filter((e) => e !== null && (e as { name?: unknown }).name === want);
           },
           writable: true,
           configurable: true,
