@@ -1,0 +1,18 @@
+{
+  "name": "zeolite-wiki",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "vite build && node build-docs.mjs",
+    "check": "node build-docs.mjs --check-only"
+  },
+  "dependencies": {
+    "@m3e/web": "^2.9.2"
+  },
+  "devDependencies": {
+    "highlight.js": "^11.11.1",
+    "marked": "^15.0.12",
+    "vite": "^6.3.5"
+  }
+}

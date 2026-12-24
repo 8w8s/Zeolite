@@ -19,3 +19,7 @@ suite/e2e/node_modules/
 # run created node_modules/.vite and an unscoped git add -A swept it
 # into this branch).
 /node_modules/
+
+# Wiki site build artifacts
+site/node_modules/
+site/dist/

@@ -1,0 +1,91 @@
+{
+  "site": {
+    "title": "Zeolite Wiki",
+    "tagline": "Standalone interception and proxy engine for browser-based hosts",
+    "seedColor": "#1F6E72",
+    "repoUrl": "https://github.com/8w8s/Zeolite"
+  },
+  "sections": [
+    {
+      "id": "start",
+      "label": "Start Here",
+      "icon": "explore",
+      "description": "What Zeolite is, how to embed it, and honest limits.",
+      "docs": [
+        { "slug": "overview", "title": "What is Zeolite?", "summary": "Architecture, layers, request lifecycle, and quick start." },
+        { "slug": "integration-guide", "title": "Integration Guide", "summary": "How to embed Zeolite cleanly in a browser host." },
+        { "slug": "engine-adapter", "title": "Engine Adapter", "summary": "Host-to-engine contract and control channel." },
+        { "slug": "matrix", "title": "Support Matrix", "summary": "Feature-by-feature breakdown of what ships today." },
+        { "slug": "limitations", "title": "Known Limitations", "summary": "Honest gaps, browser constraints, and edge cases." },
+        { "slug": "versioning", "title": "Versioning", "summary": "Release naming and compatibility policy." }
+      ]
+    },
+    {
+      "id": "engine",
+      "label": "Core Engine",
+      "icon": "memory",
+      "description": "Interception, rewriting, pass-through rules, workers, and WebSockets.",
+      "docs": [
+        { "slug": "interception", "title": "Interception & Rules", "summary": "Request/response interception seams and rule matching." },
+        { "slug": "hybrid-location-rewrite", "title": "Hybrid Location Rewrite", "summary": "Per-site gated AST rewriting for location reads." },
+        { "slug": "passthrough", "title": "NativeTransit Pass-Through", "summary": "Invariants when traffic bypasses rewriting." },
+        { "slug": "policy", "title": "Compatibility Policy", "summary": "How the transit layer classifies hosts and routes." },
+        { "slug": "workers", "title": "Workers & Service Workers", "summary": "Dedicated worker and guest service worker isolation." },
+        { "slug": "websocket", "title": "WebSocket Proxying", "summary": "WebSocket tunneling over Wisp TCP streams." }
+      ]
+    },
+    {
+      "id": "transport",
+      "label": "Transport",
+      "icon": "hub",
+      "description": "Wisp v2.1 lifecycle, authentication, and safe relay deployment.",
+      "docs": [
+        { "slug": "transport-lifecycle", "title": "Transport Lifecycle", "summary": "Delivery certainty, retry rules, and Wisp session state." },
+        { "slug": "wisp-auth-client", "title": "Wisp Auth Client", "summary": "Wisp v2.1 password authentication from the browser." },
+        { "slug": "trusted-egress-deploy", "title": "Trusted Egress Deploy", "summary": "Hardened deployment guide for zeolite-server." }
+      ]
+    },
+    {
+      "id": "security",
+      "label": "Privacy & Security",
+      "icon": "shield",
+      "description": "Virtual origins, cookies, storage, fingerprinting, and security model.",
+      "docs": [
+        { "slug": "cookies", "title": "Virtual Origins & Cookies", "summary": "Per-origin RFC 6265 cookie jars and isolation." },
+        { "slug": "storage", "title": "Storage Virtualization", "summary": "Partitioned localStorage, IndexedDB, and Cache API." },
+        { "slug": "session", "title": "Session Export & Import", "summary": "Encrypted portable snapshots of site state." },
+        { "slug": "security", "title": "Security Review", "summary": "Threat model, SSRF defenses, and audit findings." },
+        { "slug": "fingerprint", "title": "Fingerprinting Resistance", "summary": "Consistent profile data and UA/header mirroring." },
+        { "slug": "fingerprint-surfaces", "title": "Fingerprint Surfaces", "summary": "Inventory of every controlled fingerprint surface." },
+        { "slug": "filter-compat", "title": "Filter-List Compatibility", "summary": "What adblock filter syntax Zeolite honors." }
+      ]
+    },
+    {
+      "id": "features",
+      "label": "Extensibility",
+      "icon": "extension",
+      "description": "Plugins, WebExtension APIs, downloads, error pages, and recording.",
+      "docs": [
+        { "slug": "plugins", "title": "Plugin API", "summary": "Static plugin registry and host extension hooks." },
+        { "slug": "firefox-api-gaps", "title": "Firefox API Gaps", "summary": "Member-by-member WebExtension API coverage." },
+        { "slug": "experimental-flags", "title": "Experimental Flags", "summary": "Opt-in host configuration flags." },
+        { "slug": "downloads", "title": "Downloads", "summary": "Streamed, cancellable attachment download registry." },
+        { "slug": "error-pages", "title": "Error Pages", "summary": "Proxied navigation error surfaces and recovery." },
+        { "slug": "recording", "title": "Session Recording", "summary": "Deterministic session capture and replay." }
+      ]
+    },
+    {
+      "id": "ops",
+      "label": "Diagnostics",
+      "icon": "troubleshoot",
+      "description": "Doctor, debugger, network inspector, tracing, and performance.",
+      "docs": [
+        { "slug": "doctor", "title": "Zeolite Doctor", "summary": "Read-only host health and configuration diagnostics." },
+        { "slug": "compatibility-debugger", "title": "Compatibility Debugger", "summary": "Request-scoped debugging for broken sites." },
+        { "slug": "network-inspector", "title": "Network Inspector", "summary": "Host devtools page for inspecting proxied traffic." },
+        { "slug": "tracing", "title": "Rewrite Tracing", "summary": "Opt-in rewrite trace ring and DIAG feed." },
+        { "slug": "performance", "title": "Performance Profile", "summary": "Artifact sizes, WASM overhead, and benchmarks." }
+      ]
+    }
+  ]
+}
