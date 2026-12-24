@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en" data-base="/Zeolite/">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Plugin API | Zeolite Wiki</title>
+  <meta name="description" content="Static plugin registry and host extension hooks." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Roboto+Flex:opsz,wght@8..144,400..800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0" rel="stylesheet" />
+  <link rel="stylesheet" href="/Zeolite/assets/wiki.css" />
+  <script type="module" src="/Zeolite/assets/wiki.js"></script>
+</head>
+<body>
+  <m3e-theme id="wiki-theme" color="#1F6E72" scheme="auto" contrast="standard" density="0" motion="expressive">
+    <div id="read-progress" class="read-progress" aria-hidden="true"></div>
+    <header class="topbar">
+      <div class="topbar-left">
+        <m3e-icon-button id="mobile-nav-btn" class="mobile-only" aria-label="Toggle navigation menu" aria-expanded="false">
+          <m3e-icon name="menu"></m3e-icon>
+        </m3e-icon-button>
+        <a class="brand" href="/Zeolite/">
+          <span class="brand-mark">Zl</span>
+          <span>Zeolite</span>
+          <span class="brand-version">3.4.2</span>
+        </a>
+      </div>
+      <div class="topbar-right">
+        <button class="search-trigger-btn" type="button" data-open-search aria-label="Search documentation">
+          <m3e-icon name="search"></m3e-icon>
+          <span>Search</span>
+          <span class="search-kbd">/</span>
+        </button>
+        <m3e-icon-button aria-label="Appearance settings">
+          <m3e-icon name="palette"></m3e-icon>
+          <m3e-menu-trigger for="theme-menu"></m3e-menu-trigger>
+        </m3e-icon-button>
+        <m3e-menu id="theme-menu">
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-color="#1F6E72">Zeolite Teal</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#2A7B5F">Malachite Green</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#6A4C93">Amethyst Quartz</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#465D75">Obsidian Slate</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-scheme="auto">System theme</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-scheme="light">Light theme</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-scheme="dark">Dark theme</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-contrast="standard">Standard contrast</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-contrast="medium">Medium contrast</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-contrast="high">High contrast</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-density="0">Default density</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-density="-2">Compact density</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+        </m3e-menu>
+        <m3e-button variant="tonal" href="https://github.com/8w8s/Zeolite" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </m3e-button>
+      </div>
+    </header>
+
+    <div id="mobile-backdrop" class="mobile-backdrop"></div>
+    <nav id="mobile-drawer" class="mobile-drawer" aria-label="Mobile documentation navigation">
+      
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
+<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
+<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
+<a class="sidebar-link" href="/Zeolite/docs/matrix/">Support Matrix</a>
+<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
+<a class="sidebar-link" href="/Zeolite/docs/versioning/">Versioning</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Core Engine</div>
+        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
+<a class="sidebar-link" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
+<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
+<a class="sidebar-link" href="/Zeolite/docs/policy/">Compatibility Policy</a>
+<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
+<a class="sidebar-link" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Transport</div>
+        <a class="sidebar-link" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
+<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
+<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Privacy &amp; Security</div>
+        <a class="sidebar-link" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
+<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
+<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
+<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
+<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensibility</div>
+        <a class="sidebar-link active" href="/Zeolite/docs/plugins/">Plugin API</a>
+<a class="sidebar-link" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
+<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
+<a class="sidebar-link" href="/Zeolite/docs/downloads/">Downloads</a>
+<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
+<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Diagnostics</div>
+        <a class="sidebar-link" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
+<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
+<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
+<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
+<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
+      </div>
+    </nav>
+
+    <div class="shell">
+      <div class="rail-wrap">
+    <m3e-nav-rail aria-label="Documentation sections" mode="compact">
+      <m3e-nav-item href="/Zeolite/">
+        <m3e-icon slot="icon" name="home"></m3e-icon>
+        Home
+      </m3e-nav-item>
+      
+        <m3e-nav-item href="/Zeolite/docs/overview/">
+          <m3e-icon slot="icon" name="explore"></m3e-icon>
+          Start
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/interception/">
+          <m3e-icon slot="icon" name="memory"></m3e-icon>
+          Core
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/transport-lifecycle/">
+          <m3e-icon slot="icon" name="hub"></m3e-icon>
+          Transport
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/cookies/">
+          <m3e-icon slot="icon" name="shield"></m3e-icon>
+          Privacy
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/plugins/" selected>
+          <m3e-icon slot="icon" name="extension"></m3e-icon>
+          Extensibility
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/doctor/">
+          <m3e-icon slot="icon" name="troubleshoot"></m3e-icon>
+          Diagnostics
+        </m3e-nav-item>
+    </m3e-nav-rail></div>
+      
+    <aside class="sidebar" aria-label="Documentation navigation">
+      
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
+<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
+<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
+<a class="sidebar-link" href="/Zeolite/docs/matrix/">Support Matrix</a>
+<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
+<a class="sidebar-link" href="/Zeolite/docs/versioning/">Versioning</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Core Engine</div>
+        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
+<a class="sidebar-link" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
+<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
+<a class="sidebar-link" href="/Zeolite/docs/policy/">Compatibility Policy</a>
+<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
+<a class="sidebar-link" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Transport</div>
+        <a class="sidebar-link" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
+<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
+<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Privacy &amp; Security</div>
+        <a class="sidebar-link" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
+<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
+<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
+<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
+<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensibility</div>
+        <a class="sidebar-link active" href="/Zeolite/docs/plugins/">Plugin API</a>
+<a class="sidebar-link" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
+<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
+<a class="sidebar-link" href="/Zeolite/docs/downloads/">Downloads</a>
+<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
+<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Diagnostics</div>
+        <a class="sidebar-link" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
+<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
+<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
+<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
+<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
+      </div>
+    </aside>
+    <main class="main-area">
+      <article class="article-col">
+        <div class="doc-section-label">Extensibility</div>
+        <div class="prose"><h1 id="plugin-api">Plugin API</h1>
+<p>Chromium does not support dynamic <code>import()</code> inside the service worker, so plugins are compiled into the service worker bundle at build time through static imports. The registry lives in <code>app/src/plugins/registry.ts</code>; there is no runtime script loading from external origins or paths. A <code>plugins</code> entry naming an unregistered module is ignored and emits one <code>UNSUPPORTED</code> diagnostic per worker lifetime (a throwing <code>register()</code> degrades the same way with a <code>RUNTIME</code> warning).</p>
+<p>A plugin is a TypeScript module in <code>app/src/plugins/</code> that exports <code>register(hooks)</code>, listed in a site&#39;s <code>plugins</code> child node in <code>siteconfig.kdl</code> and added to the registry:</p>
+<div class="code-block">
+    <div class="code-block-header">
+      <span>kdl</span>
+      <m3e-icon-button class="code-copy-btn" aria-label="Copy code">
+        <m3e-icon name="content_copy"></m3e-icon>
+      </m3e-icon-button>
+    </div>
+    <pre><code class="hljs">site &quot;example.com&quot; {
+  plugins &quot;sample-observer&quot;
+}</code></pre>
+  </div>
+<div class="code-block">
+    <div class="code-block-header">
+      <span>ts</span>
+      <m3e-icon-button class="code-copy-btn" aria-label="Copy code">
+        <m3e-icon name="content_copy"></m3e-icon>
+      </m3e-icon-button>
+    </div>
+    <pre><code class="hljs"><span class="hljs-comment">// app/src/plugins/sample-observer.ts</span>
+<span class="hljs-keyword">import</span> <span class="hljs-keyword">type</span> { <span class="hljs-title class_">PluginHooks</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&quot;../plugins&quot;</span>;
+<span class="hljs-keyword">import</span> { <span class="hljs-variable constant_">DIAG</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&quot;../diag&quot;</span>;
+
+<span class="hljs-keyword">export</span> <span class="hljs-keyword">function</span> <span class="hljs-title function_">register</span>(<span class="hljs-params"><span class="hljs-attr">hooks</span>: <span class="hljs-title class_">PluginHooks</span></span>) {
+  hooks.<span class="hljs-title function_">onRequest</span>(<span class="hljs-function">(<span class="hljs-params">{ url, headers }</span>) =&gt;</span> {
+    <span class="hljs-keyword">if</span> (url.<span class="hljs-title function_">startsWith</span>(<span class="hljs-string">&quot;https://example.com&quot;</span>)) {
+      <span class="hljs-keyword">return</span> { <span class="hljs-attr">headers</span>: { ...headers, <span class="hljs-string">&quot;x-plugin&quot;</span>: <span class="hljs-string">&quot;demo&quot;</span> } };
+    }
+  });
+  hooks.<span class="hljs-title function_">onResponse</span>(<span class="hljs-function">(<span class="hljs-params">{ url, status }</span>) =&gt;</span> {
+    <span class="hljs-variable constant_">DIAG</span>.<span class="hljs-title function_">emit</span>({ <span class="hljs-attr">category</span>: <span class="hljs-string">&quot;RUNTIME&quot;</span>, <span class="hljs-attr">severity</span>: <span class="hljs-string">&quot;info&quot;</span>, <span class="hljs-attr">message</span>: <span class="hljs-string">&quot;saw &quot;</span> + status + <span class="hljs-string">&quot; &quot;</span> + url });
+  });
+}</code></pre>
+  </div>
+<h2 id="contract">Contract</h2>
+<ul>
+<li><code>onRequest({ url, headers })</code> runs after header surgery and is awaited before the upstream send. Return <code>{ headers }</code> to replace request headers, or return <code>undefined</code> to leave them unchanged.</li>
+<li><code>onResponse({ url, status, headers })</code> is a best-effort observer: header edits are ignored, the engine fires it without awaiting, and a throwing hook is isolated from the request path. It runs after hostile headers are stripped and cannot delay a response.</li>
+<li><code>register(hooks)</code> runs once per plugin per worker lifetime; the resolved hook set is memoized.</li>
+<li>Hooks cannot read or rewrite bodies. Plugins are header and decision points; body rewriting belongs to the rewriter.</li>
+<li>Plugin code must not touch engine storage, the Wisp connection, or the rewriter directly.</li>
+</ul>
+<h2 id="scope-and-limits">Scope and limits</h2>
+<p>A plugin only sees requests for sites whose rule lists it, using the real destination URL rather than the engine-local path. It cannot cancel a request (use a <code>block</code> rule) or inject scripts (use an <code>inject</code> rule).</p>
+<h2 id="first-party-signed-modules-experimental">First-party signed modules (experimental)</h2>
+<p>Alongside the static registry, Zeolite includes an experimental signed-module runtime: a host can install a first-party module bundle via <code>zl:modulesInstall</code>, stored in IndexedDB. Each bundle carries a manifest (id, version, engine range, typed permissions, entry and file hashes) and an Ed25519 signature verified against a compiled-in signer key behind the host-only control gate. At boot, the engine re-verifies every installed module and fails closed if verification fails. <code>zl:modulesRevoke</code> unbinds a module or quarantines a signer key (<code>keyId</code>), and <code>zl:modulesList</code> returns installed summaries. Stream hooks (<code>onResponseStream</code>), host management UI, and <code>storage:site</code> / <code>spoof:configure</code> grants remain unimplemented.</p>
+<h2 id="deployment">Deployment</h2>
+<p>Static plugins ship inside <code>sw.js</code> through the Vite build: add the module, register it in <code>app/src/plugins/registry.ts</code>, rebuild, and publish <code>dist</code>. Files served under <code>/plugins/</code> are not dynamically loaded.</p>
+</div>
+        <nav class="doc-pager" aria-label="Pagination">
+    <a class="pager-card pager-prev" href="/Zeolite/docs/filter-compat/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Previous</span><span class="pager-title">Filter-List Compatibility</span></div></m3e-card></a>
+    <a class="pager-card pager-next" href="/Zeolite/docs/firefox-api-gaps/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Next</span><span class="pager-title">Firefox API Gaps</span></div></m3e-card></a>
+  </nav>
+      </article>
+      <aside class="toc-col" aria-label="On this page">
+        <div class="toc-title">On this page</div>
+        <a class="toc-link depth-2" href="#contract">Contract</a>
+<a class="toc-link depth-2" href="#scope-and-limits">Scope and limits</a>
+<a class="toc-link depth-2" href="#first-party-signed-modules-experimental">First-party signed modules (experimental)</a>
+<a class="toc-link depth-2" href="#deployment">Deployment</a>
+      </aside>
+    </main>
+    </div>
+
+    <m3e-dialog id="search-dialog" dismissible close-label="Close search">
+      <span slot="header">Search documentation</span>
+      <div class="search-input-wrap">
+        <m3e-icon name="search"></m3e-icon>
+        <input id="search-input" class="search-input" type="search" placeholder="Search pages, APIs, flags, or concepts..." autocomplete="off" />
+      </div>
+      <div id="search-results" class="search-results"></div>
+    </m3e-dialog>
+  </m3e-theme>
+</body>
+</html>

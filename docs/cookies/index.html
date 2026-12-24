@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="en" data-base="/Zeolite/">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Virtual Origins &amp; Cookies | Zeolite Wiki</title>
+  <meta name="description" content="Per-origin RFC 6265 cookie jars and isolation." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Roboto+Flex:opsz,wght@8..144,400..800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0" rel="stylesheet" />
+  <link rel="stylesheet" href="/Zeolite/assets/wiki.css" />
+  <script type="module" src="/Zeolite/assets/wiki.js"></script>
+</head>
+<body>
+  <m3e-theme id="wiki-theme" color="#1F6E72" scheme="auto" contrast="standard" density="0" motion="expressive">
+    <div id="read-progress" class="read-progress" aria-hidden="true"></div>
+    <header class="topbar">
+      <div class="topbar-left">
+        <m3e-icon-button id="mobile-nav-btn" class="mobile-only" aria-label="Toggle navigation menu" aria-expanded="false">
+          <m3e-icon name="menu"></m3e-icon>
+        </m3e-icon-button>
+        <a class="brand" href="/Zeolite/">
+          <span class="brand-mark">Zl</span>
+          <span>Zeolite</span>
+          <span class="brand-version">3.4.2</span>
+        </a>
+      </div>
+      <div class="topbar-right">
+        <button class="search-trigger-btn" type="button" data-open-search aria-label="Search documentation">
+          <m3e-icon name="search"></m3e-icon>
+          <span>Search</span>
+          <span class="search-kbd">/</span>
+        </button>
+        <m3e-icon-button aria-label="Appearance settings">
+          <m3e-icon name="palette"></m3e-icon>
+          <m3e-menu-trigger for="theme-menu"></m3e-menu-trigger>
+        </m3e-icon-button>
+        <m3e-menu id="theme-menu">
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-color="#1F6E72">Zeolite Teal</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#2A7B5F">Malachite Green</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#6A4C93">Amethyst Quartz</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#465D75">Obsidian Slate</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-scheme="auto">System theme</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-scheme="light">Light theme</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-scheme="dark">Dark theme</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-contrast="standard">Standard contrast</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-contrast="medium">Medium contrast</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-contrast="high">High contrast</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-density="0">Default density</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-density="-2">Compact density</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+        </m3e-menu>
+        <m3e-button variant="tonal" href="https://github.com/8w8s/Zeolite" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </m3e-button>
+      </div>
+    </header>
+
+    <div id="mobile-backdrop" class="mobile-backdrop"></div>
+    <nav id="mobile-drawer" class="mobile-drawer" aria-label="Mobile documentation navigation">
+      
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
+<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
+<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
+<a class="sidebar-link" href="/Zeolite/docs/matrix/">Support Matrix</a>
+<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
+<a class="sidebar-link" href="/Zeolite/docs/versioning/">Versioning</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Core Engine</div>
+        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
+<a class="sidebar-link" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
+<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
+<a class="sidebar-link" href="/Zeolite/docs/policy/">Compatibility Policy</a>
+<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
+<a class="sidebar-link" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Transport</div>
+        <a class="sidebar-link" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
+<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
+<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Privacy &amp; Security</div>
+        <a class="sidebar-link active" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
+<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
+<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
+<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
+<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensibility</div>
+        <a class="sidebar-link" href="/Zeolite/docs/plugins/">Plugin API</a>
+<a class="sidebar-link" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
+<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
+<a class="sidebar-link" href="/Zeolite/docs/downloads/">Downloads</a>
+<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
+<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Diagnostics</div>
+        <a class="sidebar-link" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
+<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
+<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
+<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
+<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
+      </div>
+    </nav>
+
+    <div class="shell">
+      <div class="rail-wrap">
+    <m3e-nav-rail aria-label="Documentation sections" mode="compact">
+      <m3e-nav-item href="/Zeolite/">
+        <m3e-icon slot="icon" name="home"></m3e-icon>
+        Home
+      </m3e-nav-item>
+      
+        <m3e-nav-item href="/Zeolite/docs/overview/">
+          <m3e-icon slot="icon" name="explore"></m3e-icon>
+          Start
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/interception/">
+          <m3e-icon slot="icon" name="memory"></m3e-icon>
+          Core
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/transport-lifecycle/">
+          <m3e-icon slot="icon" name="hub"></m3e-icon>
+          Transport
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/cookies/" selected>
+          <m3e-icon slot="icon" name="shield"></m3e-icon>
+          Privacy
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/plugins/">
+          <m3e-icon slot="icon" name="extension"></m3e-icon>
+          Extensibility
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/doctor/">
+          <m3e-icon slot="icon" name="troubleshoot"></m3e-icon>
+          Diagnostics
+        </m3e-nav-item>
+    </m3e-nav-rail></div>
+      
+    <aside class="sidebar" aria-label="Documentation navigation">
+      
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
+<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
+<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
+<a class="sidebar-link" href="/Zeolite/docs/matrix/">Support Matrix</a>
+<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
+<a class="sidebar-link" href="/Zeolite/docs/versioning/">Versioning</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Core Engine</div>
+        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
+<a class="sidebar-link" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
+<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
+<a class="sidebar-link" href="/Zeolite/docs/policy/">Compatibility Policy</a>
+<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
+<a class="sidebar-link" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Transport</div>
+        <a class="sidebar-link" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
+<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
+<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Privacy &amp; Security</div>
+        <a class="sidebar-link active" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
+<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
+<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
+<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
+<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensibility</div>
+        <a class="sidebar-link" href="/Zeolite/docs/plugins/">Plugin API</a>
+<a class="sidebar-link" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
+<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
+<a class="sidebar-link" href="/Zeolite/docs/downloads/">Downloads</a>
+<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
+<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Diagnostics</div>
+        <a class="sidebar-link" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
+<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
+<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
+<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
+<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
+      </div>
+    </aside>
+    <main class="main-area">
+      <article class="article-col">
+        <div class="doc-section-label">Privacy &amp; Security</div>
+        <div class="prose"><h1 id="zeolite-virtual-origins-cookies-phase-4-1-4-boride">Zeolite virtual origins + cookies (Phase 4, 1.4 Boride)</h1>
+<p>The engine owns one cookie store, <code>app/src/cookies.ts</code>, partitioned by
+the virtual-origin registry. Every proxied request the service worker
+initiates carries a <code>Cookie</code> header assembled from this store, and
+every proxied response&#39;s <code>Set-Cookie</code> headers are captured into it
+before the page ever sees them.</p>
+<h2 id="virtual-origin-registry">Virtual-origin registry</h2>
+<p><code>registerOrigin(origin)</code> maps each target origin to its
+Zeolite-internal representation:</p>
+<ul>
+<li>a collision-free internal id (hex encoding of the canonical origin), and</li>
+<li>the codec path base (the engine-local encoding of the origin).</li>
+</ul>
+<p>The jar stores cookie records under these ids.</p>
+<h2 id="cookie-admission-rfc-6265">Cookie admission (RFC 6265)</h2>
+<p><code>applySetCookie(responseUrl, headers)</code> parses every <code>Set-Cookie</code> header
+of a response and admits each cookie with:</p>
+<ul>
+<li><code>Domain</code>: stored with the leading dot stripped; a cookie is rejected
+when its Domain does not scope the response host (domain-match).
+Dotless domains that are not the host itself are refused, and the
+public suffix list (tldts) refuses any Domain that is itself a
+public suffix: <code>Domain=com</code>, <code>Domain=co.uk</code>, <code>Domain=github.io</code>.</li>
+<li><code>Path</code>: defaults to the RFC 6265 default-path (the response path&#39;s
+directory); request matching is RFC 6265 path-match.</li>
+<li><code>Secure</code>: admitted only from a secure response origin (https, or a
+loopback host such as <code>localhost</code>, #191); a Secure cookie set over
+plain http is refused. Attach is https-only with NO loopback
+exception: a pinned #191 deviation, stricter than browsers (Chrome
+does send Secure cookies to <a href="http://localhost" target="_blank" rel="noopener noreferrer">http://localhost</a>); the same gate hides
+Secure cookies from <code>document.cookie</code> on a loopback page. The
+admission side keeps the loopback grant, so the two halves
+intentionally differ.</li>
+<li>Name prefixes (#191, RFC 6265bis 4.1.3, case-INSENSITIVE, matching
+what Chrome and Firefox ship): <code>__Secure-</code>
+needs <code>Secure</code>; <code>__Host-</code> needs <code>Secure</code>, <code>Path=/</code> and no <code>Domain</code>
+attribute (host-only). A set that breaks these is refused, including
+a deletion, so a sibling subdomain cannot plant a <code>__Host-</code> cookie
+over the real one.</li>
+<li><code>HttpOnly</code>: stored; there is no page-side cookie exposure to enforce
+it against yet.</li>
+<li><code>SameSite</code>: parsed and stored. Enforced only through the opt-in
+policy knob (below). The spec rule <code>SameSite=None</code> requires <code>Secure</code>
+is enforced as a hard gate regardless of the knob.</li>
+<li>host-only cookies (no Domain attribute) attach only to the exact
+response host, never to subdomains.</li>
+<li><code>Max-Age</code> / <code>Expires</code>: when <code>Max-Age</code> is present it alone fixes
+the expiry (RFC 6265 5.3) - a stale <code>Expires</code> never turns a live
+<code>Max-Age</code> into a deletion; browsers keep the cookie for
+delta-seconds. Otherwise <code>max-age&lt;=0</code> or a past <code>Expires</code> deletes
+the matching cookie (same name, domain, host-only flag and path);
+a session cookie has neither attribute and never expires.</li>
+<li>Cookie identity is name + domain + host-only flag + path (RFC 6265
+5.3 step 11) - which origin bucket a copy physically sits in (the
+scheme, port or admitting subdomain it arrived through) is not part
+of it. Re-admission replaces the identity wherever it lives in the
+profile (keeping the original creation time), and a deletion
+retires every copy: a <code>Max-Age=0</code> arriving via the other scheme, a
+different port or a sibling subdomain still kills the cookie, so no
+zombie copy survives a logout. Host-only and Domain cookies of the
+same name stay distinct identities and both attach.</li>
+</ul>
+<h2 id="request-assembly">Request assembly</h2>
+<p><code>cookieHeaderFor(requestUrl, ctx?)</code> returns the <code>Cookie</code> header value for
+a request: every cookie whose domain, path and Secure attributes match,
+ordered by longest path first, then earliest creation. Null when
+nothing matches. The optional context carries the request initiator
+and whether it is a top-level navigation; it feeds the SameSite knob.</p>
+<p>The service worker attaches this as the final cookie write on every
+outgoing proxied request, and drops the browser&#39;s engine-origin
+<code>Cookie</code> header: engine-origin cookies never leak upstream, and rule
+or interceptor header modifications cannot leak another origin&#39;s
+cookies.</p>
+<h2 id="samesite-policy-knob-2-2-arsenide">SameSite policy knob (2.2 Arsenide)</h2>
+<p><code>setSameSitePolicy</code> (control message <code>zl:sameSite { policy }</code>) turns
+SameSite enforcement on. Off by default. Under <code>&quot;approx&quot;</code>:</p>
+<ul>
+<li>the cookie&#39;s effective policy is its attribute, <code>null</code> meaning lax
+(the browser default);</li>
+<li><code>SameSite=None</code> always attaches (admission already required Secure);</li>
+<li>the site context is the request initiator recovered from the
+referrer: same-site (or unknown) initiator attaches everything;</li>
+<li>cross-site initiator drops strict, and allows lax only on
+top-level SAFE-method navigations (a cross-site POST navigation
+carries no Lax cookies, matching 6265bis; the old Lax+POST grace
+is gone in browsers).</li>
+<li>there is no cookie partitioning (no CHIPS <code>Partitioned</code> attribute,
+no per-top-level-site partition key) and no third-party cookie
+blocking model: with the policy off (the default) every matching
+cookie attaches on every request, cross-site included. Real
+browsers partition third-party cookies and block them in several
+default modes; the engine is deliberately more permissive so
+proxied logins work, at the cost of browser-parity privacy.</li>
+</ul>
+<p>This is an approximation, honestly: every proxied request is
+engine-initiated, the engine only sees the referrer. The
+site-for-cookies computation itself is exact: the registrable domain
+via the public suffix list (tldts, private-section suffixes included),
+the same site key browsers use. Requests the SW follows across
+redirect hops keep the original initiator context.</p>
+<p>Since #534 the key is schemeful: scheme plus registrable domain, so a
+secure origin and a plain-HTTP origin sharing a registrable domain are
+cross-site for SameSite decisions, matching the modern browsers&#39;
+schemeful same-site definition.</p>
+<h2 id="redirect-hops-2-2-arsenide">Redirect hops (2.2 Arsenide)</h2>
+<p>The transport&#39;s fetch adapter surfaces 3xx responses instead of
+following them, so the SW follows the hop chain itself: every hop&#39;s
+<code>Set-Cookie</code> is captured against the hop URL, 303 (and POST on
+301/302) continues as GET, and 307/308 replay the method. A hop whose
+one-shot stream body cannot replay, a hop past the cap (10), or a 3xx
+without a resolvable Location is surfaced to the page with its
+Location mapped to an engine route (its Set-Cookie is still captured).</p>
+<h2 id="jar-profiles-zl-jarprofile">Jar profiles (zl:jarProfile)</h2>
+<p>The host app selects a profile for its own service-worker client and
+proxied frames. It can use the durable shared <code>default</code> profile or a
+throwaway session profile (incognito isolation, the client-side
+equivalent of the server engine&#39;s per-sid <code>lb_inc</code> jar):</p>
+<div class="code-block">
+    <div class="code-block-header">
+      <span>text</span>
+      <m3e-icon-button class="code-copy-btn" aria-label="Copy code">
+        <m3e-icon name="content_copy"></m3e-icon>
+      </m3e-icon-button>
+    </div>
+    <pre><code class="hljs">{ type: &quot;zl:jarProfile&quot;, profile: &quot;inc:&lt;session-id&gt;&quot; }   // switch
+{ type: &quot;zl:jarProfile&quot;, profile: null }                 // back to default</code></pre>
+  </div>
+<ul>
+<li>Session-profile cookies are in-memory only: they are never written
+to IndexedDB, and they are dropped the moment the host switches
+back to the default profile (or any other profile).</li>
+<li>Admission, request assembly, <code>document.cookie</code> reads/writes, the
+session-export snapshot and import (replace and merge) all operate
+on the active profile only; the export format is unchanged (records
+stay keyed by bare origin id).</li>
+<li>The host profile is bound to its service-worker client id. Proxied
+frame clients inherit that host root from <code>FetchEvent.clientId</code> and
+<code>resultingClientId</code>; the opaque handle carries an authenticated,
+encrypted host-root binding for recovery after a worker restart.
+The first navigation also has a short-lived, one-use association in
+case the browser supplies an empty <code>clientId</code>. Random handle suffixes
+keep simultaneous windows from colliding.</li>
+<li>Root/profile bindings are SW runtime state. They reset on worker
+restart; temporary cookies are intentionally not restored. An
+already-open frame recovers its root from the authenticated handle
+after restart, even after the navigation TTL expires. Until the host
+re-sends its profile, that frame fails closed without cookies. Old
+handles minted before this binding was added, and legacy routes
+without a binding, remain cookie-free after restart until
+re-navigation. The host re-sends its profile on boot, on the
+incognito toggle and on <code>controllerchange</code>.</li>
+<li>Malformed profile input (non-string, empty, over 64 chars, or
+containing the key separator) falls back to <code>default</code>, and the
+reply reports the effective profile.</li>
+<li>Two app windows may hold different profiles at the same time. A
+non-default jar namespace includes both the host root id and profile
+label, so equal labels do not merge windows&#39; cookies. The page cache
+remains shared, and any request in a non-default profile bypasses it.
+The first request after this upgrade removes the pre-isolation page
+cache, since its entries had no reliable client-profile context. The discard itself is
+best-effort: a context without a deletable caches surface skips it
+and never fails the fetch.</li>
+</ul>
+<h2 id="session-import-modes-2-2-arsenide">Session import modes (2.2 Arsenide)</h2>
+<p><code>zl:importSession</code> accepts <code>mode: &quot;replace&quot;</code> (default, the 1.7
+behavior) or <code>mode: &quot;merge&quot;</code> with <code>rule: &quot;import-wins&quot; | &quot;keep-existing&quot; | &quot;keep-newest&quot;</code>. Merge mode adds imported cookies
+into the live jars; a conflict (same name + domain + hostOnly + path)
+is resolved by the rule, <code>keep-newest</code> comparing the <code>created</code>
+timestamps. Malformed records are dropped, never admitted. Import
+keys must be bare origin ids: a key carrying the profile separator is
+refused outright, because it would forge a namespaced record no
+request can reach but <code>zl:getJars</code> would show as a phantom profile no
+<code>zl:clearJar</code> can remove. The reply carries honest counts:
+<code>{ jars, cookies, conflicts }</code>.</p>
+<h2 id="jar-enumeration-scoped-clear-41">Jar enumeration + scoped clear (#41)</h2>
+<p><code>zl:getJars</code> enumerates only the requesting host window&#39;s active jar
+profile, with its per-origin cookie records:</p>
+<div class="code-block">
+    <div class="code-block-header">
+      <span>text</span>
+      <m3e-icon-button class="code-copy-btn" aria-label="Copy code">
+        <m3e-icon name="content_copy"></m3e-icon>
+      </m3e-icon-button>
+    </div>
+    <pre><code class="hljs">{ type: &quot;zl:getJars&quot; }</code></pre>
+  </div>
+<p>The reply carries <code>{ ok, active, profiles }</code>; each profile is
+<code>{ profile, active, cookies, origins: [{ origin, id, cookies }] }</code>.
+<code>origin</code> is the real target origin when the engine knows it (the
+registry plus an id -&gt; origin record persisted alongside the jar);
+<code>null</code> when only the internal id survived. The caller cannot enumerate
+another host window&#39;s temporary profile. Its active profile is always
+present, empty or not.</p>
+<p><code>zl:clearJar</code> clears the active profile (or a named one), or one
+origin inside it:</p>
+<div class="code-block">
+    <div class="code-block-header">
+      <span>text</span>
+      <m3e-icon-button class="code-copy-btn" aria-label="Copy code">
+        <m3e-icon name="content_copy"></m3e-icon>
+      </m3e-icon-button>
+    </div>
+    <pre><code class="hljs">{ type: &quot;zl:clearJar&quot; }                                   // active jar
+{ type: &quot;zl:clearJar&quot;, profile: &quot;inc:&lt;session-id&gt;&quot; }      // named jar
+{ type: &quot;zl:clearJar&quot;, origin: &quot;https://a.example&quot; }      // one origin</code></pre>
+  </div>
+<p>The reply carries honest counts (<code>{ ok, jars, cookies }</code>). Malformed
+input is refused, not coerced: unlike <code>zl:jarProfile</code>, a destructive
+clear never falls back to the default profile on garbage. A named
+session profile is resolved only inside the requesting window&#39;s root.
+Clearing the default jar persists (debounced like every jar write);
+session-profile clears touch memory only.</p>
+<p>Both messages are host-only, and so is the rest of the control plane
+beyond the page-facing messages (<code>zl:docCookie</code>, <code>zl:wsOpen</code>,
+<code>zl:ext</code>, <code>zl:ping</code>): proxied pages are service-worker clients too,
+and a target site must never read another origin&#39;s cookies or drive
+engine state, so senders on proxied routes (or nav markers) are
+refused outright.</p>
+<h2 id="set-cookie-surgery">Set-Cookie surgery</h2>
+<p><code>set-cookie</code> and <code>set-cookie2</code> are stripped from every response the
+page sees (the hostile-header list). The page runs at the engine
+origin; letting it execute <code>Set-Cookie</code> would write target-site
+cookies into the engine-origin cookie store. Capture happens before
+the strip, and the inspector detail record keeps the Set-Cookie names
+(values are never stored, per the diagnostics redaction rules).</p>
+<h2 id="isolation-hard-gate">Isolation hard gate</h2>
+<p>A cookie is admitted only when its Domain scopes the response host,
+and attached only when its own attributes match the request host and
+path. There is no API to read another origin&#39;s jar, and no code path
+that bypasses the domain-match check: unrelated target origins are
+isolated by construction.</p>
+<h2 id="persistence">Persistence</h2>
+<p>The whole jar is one record in IndexedDB (service workers have no
+localStorage; the extension subsystem&#39;s idb helper is reused, DB
+version 3 carries the <code>cookies</code> and <code>downloads</code> stores). Writes are
+debounced; the SW restores the jar on activate. The persisted records
+are untrusted storage: a malformed cookie record is dropped, and a
+malformed origin row is skipped without aborting the rest of the
+restore (one corrupt row must not empty the jar - the next persist
+would then overwrite the durable record and lose every cookie).
+<code>zl:teardown</code> clears it: cookies do not survive an engine switch.</p>
+<h2 id="storage-limits-rfc-6265-6-1-598">Storage limits (RFC 6265 6.1) (#598)</h2>
+<p>The jar enforces the classic browser storage budgets, per jar profile
+(the durable <code>default</code> record and each in-memory session profile
+enforce their own budget; a hostile origin in one profile can never
+consume another profile&#39;s pool):</p>
+<ul>
+<li><strong>4096 bytes per cookie</strong> (name + value, UTF-8). An oversized
+cookie is refused whole (<code>rejected: &quot;size&quot;</code>), the browser behavior
+for a too-large Set-Cookie; deletions are never size-gated.</li>
+<li><strong>180 live cookies per stored Domain</strong> (Chromium parity,
+kDomainMaxCookies = 180; the old 50 was stricter than every shipping
+browser). &quot;Per domain&quot; counts by the cookie&#39;s stored Domain (the
+host for host-only cookies, the Domain attribute otherwise) -
+exactly the granularity one origin&#39;s write power reaches, since a
+page can only scope cookies to its own host or a parent domain.</li>
+<li><strong>3300 live cookies per profile</strong> across all domains (Chromium
+kMaxCookies = 3300; Firefox uses 3000).</li>
+</ul>
+<p>Eviction order (deterministic, documented): expired cookies first,
+then soonest expiry-time first with session cookies (no expiry)
+last, ties broken by earliest creation-time first. An admission
+never evicts the identity it just stored; if the profile is over a
+cap after that store, the next-best candidates go. Per-domain
+overflow therefore never drops another domain&#39;s cookies, and the
+per-domain cap bounds what one origin can contribute before global
+enforcement ever runs.</p>
+<p>Eviction is pure RFC 6265 6.1 order (expiry, then creation); the jar
+keeps no last-access field, so Chromium&#39;s recency protection from
+global purge (kSafeFromGlobalPurgeDays) is not modeled - a documented
+residual, not a correctness bug.</p>
+<p>Enforcement runs after every admission and again at persist time, so
+the durable record stays bounded even when an over-cap jar reached
+memory through a host import or an older engine&#39;s restore.
+Evictions surface exactly like real deletions: one jar-change record
+per cookie (the extensions bridge maps that onto a
+<code>cookies.onChanged</code> removed event) and one <code>COOKIE</code> diag event
+(<code>browser_limit</code>).</p>
+<h2 id="cookiestore-facade-grammar-599">cookieStore facade grammar (#599)</h2>
+<p>The cookieStore facade (the <code>zl:docCookie</code> control channel&#39;s
+structured ops) validates page-supplied fields at the boundary:
+<code>name</code> against the RFC 6265 cookie-name token grammar, <code>value</code>
+against cookie-octets, and a supplied <code>path</code> against <code>;</code>/control
+characters (the same attribute-smuggle vector). Invalid input
+rejects the page promise with <code>TypeError</code>, the platform behavior for
+invalid cookieStore names/values - a crafted value can no longer
+smuggle <code>Domain</code>/<code>Secure</code>/<code>Path</code>/<code>Max-Age</code> attributes past the
+facade&#39;s documented host-only promise, and a <code>delete</code> with a name
+that cannot round-trip rejects loudly instead of silently no-oping.
+<code>;</code> is neither a token char nor a cookie-octet, which is the tested
+invariant that makes attribute smuggling impossible through the
+serializer. <code>document.cookie</code> keeps the platform&#39;s silent-drop
+behavior for the same inputs.</p>
+<h2 id="extension-cookies-api-42">Extension cookies API (#42)</h2>
+<p><code>browser.cookies.*</code> inside an extension (get/getAll/set/remove) reads
+and writes the durable shared <code>default</code> jar, not a parallel store.
+The shared extension background does not carry a trustworthy host
+window identity, so it cannot read a private-window jar. The <code>cookies</code>
+permission mounts the namespace; every call additionally requires a
+host permission matching the target URL (the webRequest gate). Reads
+use RFC 6265 domain/path/secure/expiry matching and return Firefox-
+shaped Cookie views. Writes go through
+<code>documentCookieWrite</code>, so the isolation, domain and SameSite gates
+apply once, centrally; a rejected set resolves <code>null</code>. Honest gaps:
+HttpOnly is visible to reads but cannot be minted by <code>set</code> (a script
+context cannot create it), jar records whose origin string is
+unknown cannot be permission-checked and stay invisible, and
+<code>cookies.onChanged</code> is not implemented.</p>
+<h2 id="challenge-handoff-anubis-52">Challenge handoff (Anubis) (#52)</h2>
+<p>The engine is challenge-DETECT only: it never solves a proof-of-work
+challenge and never fakes one. What it provides is the cookie handoff
+surface:</p>
+<ol>
+<li>The challenge page runs inside the proxied frame; the user (or a
+future solve verb) solves it in-context.</li>
+<li>The solve posts to the Anubis pass-challenge endpoint
+(<code>/.within.website/x/cmd/anubis/api/pass-challenge</code>).</li>
+<li>The response&#39;s <code>Set-Cookie</code> is captured by ordinary jar admission
+(<code>applySetCookie</code>), persisted in the per-origin jar.</li>
+<li>Every later upstream request to that host replays the jar
+(<code>cookieHeaderFor</code>), so subsequent navigations skip the challenge.</li>
+</ol>
+<p>When the response URL is the pass-challenge endpoint, the SW emits a
+diag event (category <code>CHALLENGE</code>, cause <code>challenge</code>, stage
+<code>UPSTREAM_RESPONSE</code>); hosts can watch it through <code>zl:getDiag</code>.</p>
+<p>One wrinkle the engine owns: the challenge page&#39;s return URL is
+rewritten into an engine route like every other URL literal, so the
+pass-challenge request carries <code>redir</code> pointing at the engine origin,
+which upstream anubis deployments reject
+(<code>redirect_domain_not_allowed</code>) - the challenge UI then fails right
+after completing. The SW repairs this at the request seam: when the
+target is the pass-challenge endpoint and its <code>redir</code> is a decodable
+engine route, the route is decoded and the query rebuilt with the
+plaintext upstream page URL (<code>passChallengeRedirFixed</code> in
+<code>app/src/codec.ts</code>, mirroring the server-side bridge), and the repair
+is logged as a <code>CHALLENGE</code> diag event (stage <code>REQUEST_INTERCEPTED</code>).
+Cookies still flow through the ordinary jar admission above; the
+repair only fixes where the challenge redirects.</p>
+<h2 id="honest-limits">Honest limits</h2>
+<ul>
+<li>The challenge interstitial itself is not detected: there is no
+body-marker scanning, so a challenge whose solve never reaches the
+pass-challenge endpoint produces no CHALLENGE event.</li>
+<li>An unsolvable challenge stays unsolved: the handoff surface only
+captures and replays cookies; it never claims solve support.</li>
+<li>Redirect hops are followed by the SW itself (the transport surfaces
+3xx), so <code>Set-Cookie</code> on intermediate hops is captured (2.2). A hop
+the SW cannot follow (307/308 with a one-shot stream body, or past
+the 10-hop cap) is surfaced to the page with a mapped Location; its
+<code>Set-Cookie</code> is captured before that.</li>
+<li>SameSite is enforced only through the opt-in knob, and the site
+context is an approximation (see the knob section).</li>
+<li><code>document.cookie</code> IS virtualized by the bootstrap: page scripts read
+and write a per-origin view over the <code>zl:docCookie</code> channel, backed
+by this jar (the page never touches the engine-origin cookie store).</li>
+<li>The transport (libcurl) may hold cookies internally; this jar is
+the engine&#39;s authoritative Cookie source for requests it initiates,
+and the session-export seam (<code>docs/engine-adapter.md</code>) still probes
+the transport defensively.</li>
+</ul>
+<h2 id="status">Status</h2>
+<p>Implemented (1.4 Boride; SameSite knob, hop capture and merge-mode
+import added in 2.2 Arsenide; jar profiles added on the
+deep-integration line; enumeration and scoped clear in #41; the
+extension cookies bridge in #42). Tested in
+<code>app/src/__tests__/cookies.test.ts</code> (admission, matching, deletion,
+isolation, ordering, persistence, SameSite knob, merge mode),
+<code>app/src/__tests__/cookies-oracle.test.ts</code> and
+<code>app/src/__tests__/cookies-torture.test.ts</code> (seeded differential
+fuzz against tough-cookie with every deviation classified, plus
+deterministic edge cases: identity across origin buckets, expiry
+precedence, persistence corruption, import-key injection, capacity
+policy (#598) and facade grammar (#599)), <code>app/src/__tests__/jar-profiles.test.ts</code> (profile
+isolation, persistence, document.cookie, import scoping) and
+<code>app/src/extensions/__tests__/cookies.test.ts</code> (bridge semantics).</p>
+<p>Legacy hash cookie ids migrate through the persisted origin map (#465).
+Cookie jar ids are independent of the short page-side storage token.</p>
+<h2 id="profile-recovery-471">Profile recovery (#471)</h2>
+<p>Profile snapshots are written serially. Restoration merges untouched roots
+before a new snapshot is saved, so a host window rebinding during startup
+cannot erase another window&#39;s session profile. Fresh trusted assignments win
+over older stored assignments.</p>
+<p>If profile storage cannot be read or its snapshot is malformed, unidentified
+clients receive no cookies and cannot write into the durable jar. A trusted
+host must rebind their root first. The uncertainty marker survives later
+saves and restarts; rebinding one host never authorizes unrelated clients.</p>
+<p>A hung profile-store read (a Cache Storage open or match that never
+settles) cannot wedge the fetch gate: the profile restore rides the same
+pre-engine deadline as the legacy-cache discard and client-root recovery
+steps, so past the bound the fetch proceeds on the identical fail-closed
+default an unreadable snapshot already uses.</p>
+<p>Cache refreshes and blocking revalidation use the normal transport policy.
+Redirect and final response cookies are admitted through the requesting
+client&#39;s profile, subject to Request.credentials. Background refreshes from
+different clients or credential contexts are not coalesced (#466/#467).</p>
+<h2 id="the-wasm-jar-arm-614">The wasm jar arm (#614)</h2>
+<p>The RFC 6265 semantics live in Rust: crates/cookies (parsing, the 5.4
+matchers, jar bookkeeping, per-origin caps, profiles) behind
+crates/cookies-wasm, a wasm-bindgen registry keyed by cookie namespace.
+The service worker brings the arm live at boot (initCookiesWasm in
+cookies.ts): the glue module is statically imported and lazily
+instantiated, the tldts public-suffix predicate is injected (it fails
+closed: an unset or throwing predicate means every Domain attribute is
+refused), and the live TS jars are cut over in one synchronous handoff,
+grouped by namespace.</p>
+<p>Everything else stays TS-side on purpose: IndexedDB persistence,
+profile assignment, the origin registry, the facade surfaces, and the
+SameSite policy gate. Every jar seam branches on the live wasm core
+and keeps its TS body verbatim as the fail-safe fallback, so a missing,
+older, or failed wasm module can never regress jar behavior: a failed
+init emits one DIAG row (SERVICE_WORKER) and every seam keeps answering
+through the TS body.</p>
+<p>Honest divergences while both arms exist:</p>
+<ul>
+<li>The wasm request-match purges expired cookies only in the active
+namespace; the TS body purges across every namespace it walks.
+Session jars are in-memory either way, so the durable record is
+unaffected.</li>
+<li>Merge rules are shared verbatim (import-wins, keep-newest,
+keep-existing) and tested in both arms.</li>
+<li>Rejection reasons are TS strings, mirrored one-to-one; the DIAG rows
+for wasm rejections are emitted by cookies.ts, so observable
+diagnostics never depend on which arm is live.</li>
+</ul>
+</div>
+        <nav class="doc-pager" aria-label="Pagination">
+    <a class="pager-card pager-prev" href="/Zeolite/docs/trusted-egress-deploy/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Previous</span><span class="pager-title">Trusted Egress Deploy</span></div></m3e-card></a>
+    <a class="pager-card pager-next" href="/Zeolite/docs/storage/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Next</span><span class="pager-title">Storage Virtualization</span></div></m3e-card></a>
+  </nav>
+      </article>
+      <aside class="toc-col" aria-label="On this page">
+        <div class="toc-title">On this page</div>
+        <a class="toc-link depth-2" href="#virtual-origin-registry">Virtual-origin registry</a>
+<a class="toc-link depth-2" href="#cookie-admission-rfc-6265">Cookie admission (RFC 6265)</a>
+<a class="toc-link depth-2" href="#request-assembly">Request assembly</a>
+<a class="toc-link depth-2" href="#samesite-policy-knob-2-2-arsenide">SameSite policy knob (2.2 Arsenide)</a>
+<a class="toc-link depth-2" href="#redirect-hops-2-2-arsenide">Redirect hops (2.2 Arsenide)</a>
+<a class="toc-link depth-2" href="#jar-profiles-zl-jarprofile">Jar profiles (zl:jarProfile)</a>
+<a class="toc-link depth-2" href="#session-import-modes-2-2-arsenide">Session import modes (2.2 Arsenide)</a>
+<a class="toc-link depth-2" href="#jar-enumeration-scoped-clear-41">Jar enumeration + scoped clear (#41)</a>
+<a class="toc-link depth-2" href="#set-cookie-surgery">Set-Cookie surgery</a>
+<a class="toc-link depth-2" href="#isolation-hard-gate">Isolation hard gate</a>
+<a class="toc-link depth-2" href="#persistence">Persistence</a>
+<a class="toc-link depth-2" href="#storage-limits-rfc-6265-6-1-598">Storage limits (RFC 6265 6.1) (#598)</a>
+<a class="toc-link depth-2" href="#cookiestore-facade-grammar-599">cookieStore facade grammar (#599)</a>
+<a class="toc-link depth-2" href="#extension-cookies-api-42">Extension cookies API (#42)</a>
+<a class="toc-link depth-2" href="#challenge-handoff-anubis-52">Challenge handoff (Anubis) (#52)</a>
+<a class="toc-link depth-2" href="#honest-limits">Honest limits</a>
+<a class="toc-link depth-2" href="#status">Status</a>
+<a class="toc-link depth-2" href="#profile-recovery-471">Profile recovery (#471)</a>
+<a class="toc-link depth-2" href="#the-wasm-jar-arm-614">The wasm jar arm (#614)</a>
+      </aside>
+    </main>
+    </div>
+
+    <m3e-dialog id="search-dialog" dismissible close-label="Close search">
+      <span slot="header">Search documentation</span>
+      <div class="search-input-wrap">
+        <m3e-icon name="search"></m3e-icon>
+        <input id="search-input" class="search-input" type="search" placeholder="Search pages, APIs, flags, or concepts..." autocomplete="off" />
+      </div>
+      <div id="search-results" class="search-results"></div>
+    </m3e-dialog>
+  </m3e-theme>
+</body>
+</html>

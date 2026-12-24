@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en" data-base="/Zeolite/">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Support Matrix | Zeolite Wiki</title>
+  <meta name="description" content="Feature-by-feature breakdown of what ships today." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Roboto+Flex:opsz,wght@8..144,400..800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0" rel="stylesheet" />
+  <link rel="stylesheet" href="/Zeolite/assets/wiki.css" />
+  <script type="module" src="/Zeolite/assets/wiki.js"></script>
+</head>
+<body>
+  <m3e-theme id="wiki-theme" color="#1F6E72" scheme="auto" contrast="standard" density="0" motion="expressive">
+    <div id="read-progress" class="read-progress" aria-hidden="true"></div>
+    <header class="topbar">
+      <div class="topbar-left">
+        <m3e-icon-button id="mobile-nav-btn" class="mobile-only" aria-label="Toggle navigation menu" aria-expanded="false">
+          <m3e-icon name="menu"></m3e-icon>
+        </m3e-icon-button>
+        <a class="brand" href="/Zeolite/">
+          <span class="brand-mark">Zl</span>
+          <span>Zeolite</span>
+          <span class="brand-version">3.4.2</span>
+        </a>
+      </div>
+      <div class="topbar-right">
+        <button class="search-trigger-btn" type="button" data-open-search aria-label="Search documentation">
+          <m3e-icon name="search"></m3e-icon>
+          <span>Search</span>
+          <span class="search-kbd">/</span>
+        </button>
+        <m3e-icon-button aria-label="Appearance settings">
+          <m3e-icon name="palette"></m3e-icon>
+          <m3e-menu-trigger for="theme-menu"></m3e-menu-trigger>
+        </m3e-icon-button>
+        <m3e-menu id="theme-menu">
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-color="#1F6E72">Zeolite Teal</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#2A7B5F">Malachite Green</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#6A4C93">Amethyst Quartz</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#465D75">Obsidian Slate</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-scheme="auto">System theme</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-scheme="light">Light theme</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-scheme="dark">Dark theme</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-contrast="standard">Standard contrast</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-contrast="medium">Medium contrast</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-contrast="high">High contrast</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-density="0">Default density</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-density="-2">Compact density</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+        </m3e-menu>
+        <m3e-button variant="tonal" href="https://github.com/8w8s/Zeolite" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </m3e-button>
+      </div>
+    </header>
+
+    <div id="mobile-backdrop" class="mobile-backdrop"></div>
+    <nav id="mobile-drawer" class="mobile-drawer" aria-label="Mobile documentation navigation">
+      
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
+<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
+<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
+<a class="sidebar-link active" href="/Zeolite/docs/matrix/">Support Matrix</a>
+<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
+<a class="sidebar-link" href="/Zeolite/docs/versioning/">Versioning</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Core Engine</div>
+        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
+<a class="sidebar-link" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
+<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
+<a class="sidebar-link" href="/Zeolite/docs/policy/">Compatibility Policy</a>
+<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
+<a class="sidebar-link" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Transport</div>
+        <a class="sidebar-link" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
+<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
+<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Privacy &amp; Security</div>
+        <a class="sidebar-link" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
+<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
+<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
+<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
+<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensibility</div>
+        <a class="sidebar-link" href="/Zeolite/docs/plugins/">Plugin API</a>
+<a class="sidebar-link" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
+<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
+<a class="sidebar-link" href="/Zeolite/docs/downloads/">Downloads</a>
+<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
+<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Diagnostics</div>
+        <a class="sidebar-link" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
+<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
+<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
+<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
+<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
+      </div>
+    </nav>
+
+    <div class="shell">
+      <div class="rail-wrap">
+    <m3e-nav-rail aria-label="Documentation sections" mode="compact">
+      <m3e-nav-item href="/Zeolite/">
+        <m3e-icon slot="icon" name="home"></m3e-icon>
+        Home
+      </m3e-nav-item>
+      
+        <m3e-nav-item href="/Zeolite/docs/overview/" selected>
+          <m3e-icon slot="icon" name="explore"></m3e-icon>
+          Start
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/interception/">
+          <m3e-icon slot="icon" name="memory"></m3e-icon>
+          Core
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/transport-lifecycle/">
+          <m3e-icon slot="icon" name="hub"></m3e-icon>
+          Transport
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/cookies/">
+          <m3e-icon slot="icon" name="shield"></m3e-icon>
+          Privacy
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/plugins/">
+          <m3e-icon slot="icon" name="extension"></m3e-icon>
+          Extensibility
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/doctor/">
+          <m3e-icon slot="icon" name="troubleshoot"></m3e-icon>
+          Diagnostics
+        </m3e-nav-item>
+    </m3e-nav-rail></div>
+      
+    <aside class="sidebar" aria-label="Documentation navigation">
+      
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
+<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
+<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
+<a class="sidebar-link active" href="/Zeolite/docs/matrix/">Support Matrix</a>
+<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
+<a class="sidebar-link" href="/Zeolite/docs/versioning/">Versioning</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Core Engine</div>
+        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
+<a class="sidebar-link" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
+<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
+<a class="sidebar-link" href="/Zeolite/docs/policy/">Compatibility Policy</a>
+<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
+<a class="sidebar-link" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Transport</div>
+        <a class="sidebar-link" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
+<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
+<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Privacy &amp; Security</div>
+        <a class="sidebar-link" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
+<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
+<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
+<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
+<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensibility</div>
+        <a class="sidebar-link" href="/Zeolite/docs/plugins/">Plugin API</a>
+<a class="sidebar-link" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
+<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
+<a class="sidebar-link" href="/Zeolite/docs/downloads/">Downloads</a>
+<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
+<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Diagnostics</div>
+        <a class="sidebar-link" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
+<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
+<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
+<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
+<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
+      </div>
+    </aside>
+    <main class="main-area">
+      <article class="article-col">
+        <div class="doc-section-label">Start Here</div>
+        <div class="prose"><h1 id="support-and-limitation-matrix">Support and limitation matrix</h1>
+<p>Every row states what ships today, verified against the codebase and test suite.</p>
+<ul>
+<li><strong>supported</strong>: implemented, wired through the service worker or server, and covered by tests.</li>
+<li><strong>partial</strong>: implemented with documented limitations.</li>
+<li><strong>not supported</strong>: absent by design, not faked.</li>
+</ul>
+<div class="table-wrap"><table><thead><tr><th>Feature</th><th>Status</th><th>Notes and limits</th></tr></thead><tbody><tr><td>CSP translation + engine enforcement</td><td>partial</td><td>Upstream CSP/CSP-RO headers and meta tags are stripped by default. Behind the opt-in <code>cspTranslation</code> flag, a deny-only subset (<code>object</code>, <code>base-uri</code>, <code>form-action</code>, <code>worker</code>, <code>frame</code>, <code>child &#39;none&#39;</code>) is browser-enforced, while origin/path/<code>&#39;self&#39;</code> source lists are enforced at the fetch seam (<code>app/src/csp-enforce.ts</code>) against decoded upstream URLs. Nonce/hash/<code>strict-dynamic</code>, report-only, inline/eval, and cache-hit documents are ungated (see <a href="/Zeolite/docs/limitations/">Known Limitations</a>).</td></tr><tr><td>Subresource integrity</td><td>partial</td><td>The rewriter strips <code>integrity</code> attributes and verifies fresh script/stylesheet subresources over raw upstream bytes (SHA-256/384/512) before transforms, blocking tampered bodies with 500 <code>no-store</code> + <code>x-zl-sri</code>. Registry is memory-only per client; cached transformed scripts record without blocking.</td></tr><tr><td>Import maps</td><td>partial</td><td>The WASM rewriter rewrites import map values to engine routes (256 KiB parse cap) so page modules resolve natively. The engine also tracks each document&#39;s merged import map to emulate bare-specifier resolution for module workers at the serve seam (up to 8 MiB worker body cap).</td></tr><tr><td>Streaming HTML rewriting</td><td>supported</td><td>Chunked through a <code>TransformStream</code> with no full-body buffering. Raw <code>&lt;script&gt;</code>/<code>&lt;style&gt;</code> blocks are bounded by a 2 MiB <code>RAW_PASS_CAP</code>, switching to verbatim passthrough fail-open above the cap.</td></tr><tr><td>Streaming CSS rewriting</td><td>supported</td><td><code>url()</code> references rewritten. Inline <code>&lt;style&gt;</code> blocks rewrite inside the HTML stream; standalone stylesheets stream chunk by chunk.</td></tr><tr><td>JS rewriting</td><td>partial</td><td>Rust/WASM <code>JsRewriter</code> runs on scripts and inline handlers. Token-level decisions surface to opt-in tracing as fixed-vocabulary <code>(pass, decision, count)</code> tuples with zero page data.</td></tr><tr><td>Frame-buster neutralization</td><td>supported</td><td><code>js::antiframe</code> folds framed-detection guards and sinks <code>top.location</code> writes into <code>self.zl_antiframe</code> on every script body and inline event handler.</td></tr><tr><td>Opaque URL passthrough</td><td>supported</td><td><code>blob:</code> and <code>data:</code> URLs are never rewritten; <code>isOpaqueUrl</code> guards the fetch path.</td></tr><tr><td>Nested-route unwrap at decode</td><td>supported</td><td>Decoded destinations that are themselves engine routes are unwrapped (bounded to 8 layers) before transport.</td></tr><tr><td>Rotatable route prefix (<code>b64u</code> only)</td><td>supported</td><td><code>zl:config</code> rotates the route prefix at runtime and persists across service worker restarts. Only <code>b64u</code> is accepted.</td></tr><tr><td>Range-aware page cache</td><td>supported</td><td>Stored 200 entries answer <code>Range</code> requests with 206 slices. <code>Vary</code> responses store normalized selecting headers (<code>Vary: *</code> stays uncacheable). Entry cap is strictly bounded.</td></tr><tr><td>Conditional revalidation</td><td>supported</td><td>Stored entries retain <code>ETag</code>/<code>Last-Modified</code> validators, send <code>If-None-Match</code>/<code>If-Modified-Since</code>, and refresh on 304. <code>no-cache</code> entries revalidate before every use; <code>no-store</code> is never stored.</td></tr><tr><td>Escaped same-origin fetch reroute</td><td>partial</td><td>Same-origin non-asset requests from a rewritten page reroute against the origin recovered from the request referrer. Requests without a decodable referrer pass through.</td></tr><tr><td>Cross-origin subresource routing</td><td>supported</td><td>Foreign-origin <code>http(s)</code> requests from proxied clients route through the full pipeline (SSRF, header surgery, cookie jar, rewriter, netLog). CORS preflights are answered locally by the engine.</td></tr><tr><td>Wisp v2.1 transport</td><td>supported</td><td>All proxied traffic rides the Wisp hop with client-side TLS termination (<code>libcurl</code> WASM or <code>epoxy</code> rustls/hyper), including close-delimited empty-body response handling.</td></tr><tr><td>Runtime WebSocket bridge</td><td>supported</td><td>Page WebSockets bridge through the service worker with per-origin <code>Origin</code>, jar cookies, and UA. Stalled opens fail cleanly after 20 s with code 1006.</td></tr><tr><td><code>ws://</code> WebSocket targets</td><td>supported</td><td>Passed through as plaintext over the Wisp tunnel without forcing <code>wss://</code>.</td></tr><tr><td>WebRTC (<code>RTCPeerConnection</code>)</td><td>not supported</td><td>Deleted by the bootstrap navguard (including <code>webkitRTCPeerConnection</code>) because ICE/STUN negotiates direct peer paths that bypass the proxy. Reported via <code>zl:ping</code> as <code>webrtc: &quot;unavailable&quot;</code>.</td></tr><tr><td>Virtual origins + per-origin cookie jars</td><td>partial</td><td>RFC 6265 parsing (<code>Domain</code>, <code>Path</code>, <code>Secure</code>, <code>HttpOnly</code>, <code>SameSite</code>). Redirect-hop <code>Set-Cookie</code> headers are captured up to 10 hops. <code>SameSite</code> enforcement is opt-in via <code>zl:sameSite</code>.</td></tr><tr><td><code>document.cookie</code> virtualization</td><td>partial</td><td>Per-origin, synced to the service worker over a transferred port with jar pushes on <code>Set-Cookie</code>. Direct local JS cookie deletions are eventually consistent.</td></tr><tr><td><code>localStorage</code> / <code>sessionStorage</code> scoping</td><td>supported</td><td>Scoped per virtual origin using the same FNV1a36 site id as cookie jars.</td></tr><tr><td>IndexedDB virtualization</td><td>supported</td><td>Database names prefixed per virtual origin via <code>defineProperty</code> shims; <code>databases()</code> filters and strips prefixes where supported by the host browser.</td></tr><tr><td>Cache API virtualization</td><td>supported</td><td><code>open</code>, <code>delete</code>, <code>has</code>, <code>keys</code>, and <code>match</code> scoped per virtual origin via <code>defineProperty</code> shims.</td></tr><tr><td>Storage event isolation</td><td>supported</td><td>Re-dispatches only same-virtual-site <code>storage</code> events with stripped keys and scoped <code>storageArea</code>.</td></tr><tr><td><code>BroadcastChannel</code> isolation</td><td>supported</td><td>Channels move onto site-prefixed names while keeping the page&#39;s visible <code>.name</code>.</td></tr><tr><td><code>window.name</code> scoping</td><td>supported</td><td>Scoped through site-scoped <code>sessionStorage</code> while seeding frame element names for named-frame lookups.</td></tr><tr><td><code>cookieStore</code></td><td>facade</td><td>Promise-based facade over <code>zl:docCookie</code> omitting <code>HttpOnly</code> records and ignoring page-supplied <code>Domain</code>. Not available inside workers.</td></tr><tr><td><code>postMessage</code> cross-window origin</td><td>partial</td><td>Virtual sites share the real engine origin in <code>event.origin</code>; control-plane <code>zl:</code> messages never ride <code>postMessage</code>. Nested frame <code>event.source</code> identity converges with <code>iframe.contentWindow</code>.</td></tr><tr><td>Adaptive rewriting and recovery</td><td>opt-in</td><td>Off by default (<code>adaptive-transit</code> / <code>adaptiveTransit</code>). Tracks bounded per-origin literal-pass throw counts (512 origins, 7-day TTL) and skips only the literal pass on corroborated failures on subsequent navigations.</td></tr><tr><td>Worker virtualization</td><td>supported</td><td>Dedicated, shared, module, and page-created <code>blob:</code> workers receive the worker prelude (<code>importScripts</code> routing, WebSocket bridge, fingerprint profile, and module specifier rewriting).</td></tr><tr><td>Navigation escape boundary</td><td>partial by platform</td><td>Navguard shims anchors, forms, <code>setAttribute</code>, parser insertions, and open shadow roots. <code>location.href</code>/<code>assign()</code>/<code>replace()</code> writes, closed shadow roots, and sandboxed cross-origin child frames remain outside page-side reach without a privileged host hook (see <a href="/Zeolite/docs/integration-guide/">Integration Guide</a>).</td></tr><tr><td>Engine-route CORS surgery</td><td>supported</td><td>Upstream <code>Access-Control-*</code> headers are replaced with engine-origin CORS facts (<code>*</code> uncredentialed, engine origin + credentials when credentialed).</td></tr><tr><td><code>srcdoc</code> iframe subresources</td><td>supported</td><td><code>srcdoc</code> HTML is rewritten like nested HTML. On modern Chromium builds where <code>about:srcdoc</code> is a service worker client, subresources ride the engine end to end. <code>about:blank</code> documents written via <code>document.write</code> bypass the service worker.</td></tr><tr><td><code>srcset</code> <code>data:</code> candidates</td><td>supported</td><td>Opaque <code>data:</code> candidates stay byte-exact while <code>http(s)</code> candidates rewrite to engine routes.</td></tr><tr><td>Engine error page</td><td>supported</td><td>Failed navigations return a minimal engine-owned error page with category (<code>dns</code>, <code>tls</code>, <code>timeout</code>, <code>blocked</code>, <code>route</code>, <code>stream</code>), retry button, and <code>zl-error</code> metadata without printing target URLs.</td></tr><tr><td>Service worker registration for proxied sites</td><td>partial</td><td><code>register()</code> spawns an isolated guest realm in a <code>DedicatedWorker</code> with <code>install</code>/<code>activate</code>/<code>fetch</code> events, 5 s <code>waitUntil</code> budget, bridged <code>fetch()</code>, and session-scoped caches. Limits: 250 ms fetch dispatch budget, no <code>clients.matchAll()</code>, no <code>controller</code>/<code>controllerchange</code>, no push, and no page messaging (see <a href="/Zeolite/docs/workers/">Workers</a>).</td></tr><tr><td>Download registry</td><td>supported</td><td>Counting passthrough with filename detection, cancellation, and IndexedDB persistence across service worker restarts. No resume.</td></tr><tr><td>Session export/import</td><td>supported</td><td>AES-256-GCM + PBKDF2-SHA256 (120k iterations) with <code>replace</code> and <code>merge</code> import modes.</td></tr><tr><td>Fingerprinting resistance</td><td>partial</td><td>Consistent profile across navigator, screen, Date/Intl, canvas, and WebGL in documents and workers, mirrored onto upstream headers. Fixed-offset timezone with no DST simulation.</td></tr><tr><td>Session recording + replay</td><td>supported</td><td>Deterministic <code>zlRecord</code> artifacts comparing reachability, status class, URL shape, WebSocket lifecycle, and cookie-jar shape. Bodies and secrets are never recorded.</td></tr><tr><td>Opt-in rewrite tracing</td><td>supported</td><td>512-decision ring with zero allocation when off.</td></tr><tr><td>Network inspector</td><td>supported</td><td>256-entry ring with delta polling and request initiator labels.</td></tr><tr><td>Diagnostics</td><td>supported</td><td>512 events, 256 trace references, one trace ID per request, automatic secret redaction.</td></tr><tr><td>SSRF / destination protection</td><td>supported</td><td>Local names blocked pre-DNS; resolved IPs re-checked pre-connect (loopback, private, link-local, metadata, ULA blocked).</td></tr><tr><td>WebExtension compatibility</td><td>partial</td><td>Runtime for content scripts, storage, tabs, messaging, alarms, permissions, webNavigation, webRequest, management, menus, scripting, browsingData, declarativeNetRequest, and bookmarks. Member-by-member status in <a href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>.</td></tr><tr><td>Extension background pages (MV2)</td><td>partial</td><td>Inline and external classic scripts execute in document order in the background sandbox without a DOM.</td></tr><tr><td>Embedded <code>window.open</code> returns</td><td>partial</td><td>Routed popups return an opaque facade (<code>pid</code>, <code>close()</code>, <code>focus()</code>, <code>postMessage()</code>) when an embedder is registered, or <code>null</code> when fail-closed.</td></tr><tr><td>SPA routing</td><td>supported</td><td>Covered by client runtime and unit tests.</td></tr></tbody></table></div>
+<p>Bounded rings by design: 256 network-log entries, 512 tracing decisions, 512 diagnostic events, and a 512 KB interception body cap (<code>BODY_LIMIT</code> in <code>intercept.ts</code>).</p>
+<h2 id="hybrid-location-policy">Hybrid location policy</h2>
+<p>SiteConfig <code>legacy</code>, <code>hybrid</code>, and <code>off</code> controls share owner-page policy across inline and external scripts with bounded AST work and reason diagnostics. See <a href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>.</p>
+</div>
+        <nav class="doc-pager" aria-label="Pagination">
+    <a class="pager-card pager-prev" href="/Zeolite/docs/engine-adapter/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Previous</span><span class="pager-title">Engine Adapter</span></div></m3e-card></a>
+    <a class="pager-card pager-next" href="/Zeolite/docs/limitations/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Next</span><span class="pager-title">Known Limitations</span></div></m3e-card></a>
+  </nav>
+      </article>
+      <aside class="toc-col" aria-label="On this page">
+        <div class="toc-title">On this page</div>
+        <a class="toc-link depth-2" href="#hybrid-location-policy">Hybrid location policy</a>
+      </aside>
+    </main>
+    </div>
+
+    <m3e-dialog id="search-dialog" dismissible close-label="Close search">
+      <span slot="header">Search documentation</span>
+      <div class="search-input-wrap">
+        <m3e-icon name="search"></m3e-icon>
+        <input id="search-input" class="search-input" type="search" placeholder="Search pages, APIs, flags, or concepts..." autocomplete="off" />
+      </div>
+      <div id="search-results" class="search-results"></div>
+    </m3e-dialog>
+  </m3e-theme>
+</body>
+</html>

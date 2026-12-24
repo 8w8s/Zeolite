@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en" data-base="/Zeolite/">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Firefox API Gaps | Zeolite Wiki</title>
+  <meta name="description" content="Member-by-member WebExtension API coverage." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Roboto+Flex:opsz,wght@8..144,400..800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0" rel="stylesheet" />
+  <link rel="stylesheet" href="/Zeolite/assets/wiki.css" />
+  <script type="module" src="/Zeolite/assets/wiki.js"></script>
+</head>
+<body>
+  <m3e-theme id="wiki-theme" color="#1F6E72" scheme="auto" contrast="standard" density="0" motion="expressive">
+    <div id="read-progress" class="read-progress" aria-hidden="true"></div>
+    <header class="topbar">
+      <div class="topbar-left">
+        <m3e-icon-button id="mobile-nav-btn" class="mobile-only" aria-label="Toggle navigation menu" aria-expanded="false">
+          <m3e-icon name="menu"></m3e-icon>
+        </m3e-icon-button>
+        <a class="brand" href="/Zeolite/">
+          <span class="brand-mark">Zl</span>
+          <span>Zeolite</span>
+          <span class="brand-version">3.4.2</span>
+        </a>
+      </div>
+      <div class="topbar-right">
+        <button class="search-trigger-btn" type="button" data-open-search aria-label="Search documentation">
+          <m3e-icon name="search"></m3e-icon>
+          <span>Search</span>
+          <span class="search-kbd">/</span>
+        </button>
+        <m3e-icon-button aria-label="Appearance settings">
+          <m3e-icon name="palette"></m3e-icon>
+          <m3e-menu-trigger for="theme-menu"></m3e-menu-trigger>
+        </m3e-icon-button>
+        <m3e-menu id="theme-menu">
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-color="#1F6E72">Zeolite Teal</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#2A7B5F">Malachite Green</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#6A4C93">Amethyst Quartz</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#465D75">Obsidian Slate</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-scheme="auto">System theme</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-scheme="light">Light theme</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-scheme="dark">Dark theme</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-contrast="standard">Standard contrast</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-contrast="medium">Medium contrast</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-contrast="high">High contrast</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-density="0">Default density</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-density="-2">Compact density</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+        </m3e-menu>
+        <m3e-button variant="tonal" href="https://github.com/8w8s/Zeolite" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </m3e-button>
+      </div>
+    </header>
+
+    <div id="mobile-backdrop" class="mobile-backdrop"></div>
+    <nav id="mobile-drawer" class="mobile-drawer" aria-label="Mobile documentation navigation">
+      
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
+<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
+<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
+<a class="sidebar-link" href="/Zeolite/docs/matrix/">Support Matrix</a>
+<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
+<a class="sidebar-link" href="/Zeolite/docs/versioning/">Versioning</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Core Engine</div>
+        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
+<a class="sidebar-link" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
+<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
+<a class="sidebar-link" href="/Zeolite/docs/policy/">Compatibility Policy</a>
+<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
+<a class="sidebar-link" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Transport</div>
+        <a class="sidebar-link" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
+<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
+<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Privacy &amp; Security</div>
+        <a class="sidebar-link" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
+<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
+<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
+<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
+<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensibility</div>
+        <a class="sidebar-link" href="/Zeolite/docs/plugins/">Plugin API</a>
+<a class="sidebar-link active" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
+<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
+<a class="sidebar-link" href="/Zeolite/docs/downloads/">Downloads</a>
+<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
+<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Diagnostics</div>
+        <a class="sidebar-link" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
+<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
+<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
+<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
+<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
+      </div>
+    </nav>
+
+    <div class="shell">
+      <div class="rail-wrap">
+    <m3e-nav-rail aria-label="Documentation sections" mode="compact">
+      <m3e-nav-item href="/Zeolite/">
+        <m3e-icon slot="icon" name="home"></m3e-icon>
+        Home
+      </m3e-nav-item>
+      
+        <m3e-nav-item href="/Zeolite/docs/overview/">
+          <m3e-icon slot="icon" name="explore"></m3e-icon>
+          Start
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/interception/">
+          <m3e-icon slot="icon" name="memory"></m3e-icon>
+          Core
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/transport-lifecycle/">
+          <m3e-icon slot="icon" name="hub"></m3e-icon>
+          Transport
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/cookies/">
+          <m3e-icon slot="icon" name="shield"></m3e-icon>
+          Privacy
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/plugins/" selected>
+          <m3e-icon slot="icon" name="extension"></m3e-icon>
+          Extensibility
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/doctor/">
+          <m3e-icon slot="icon" name="troubleshoot"></m3e-icon>
+          Diagnostics
+        </m3e-nav-item>
+    </m3e-nav-rail></div>
+      
+    <aside class="sidebar" aria-label="Documentation navigation">
+      
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
+<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
+<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
+<a class="sidebar-link" href="/Zeolite/docs/matrix/">Support Matrix</a>
+<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
+<a class="sidebar-link" href="/Zeolite/docs/versioning/">Versioning</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Core Engine</div>
+        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
+<a class="sidebar-link" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
+<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
+<a class="sidebar-link" href="/Zeolite/docs/policy/">Compatibility Policy</a>
+<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
+<a class="sidebar-link" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Transport</div>
+        <a class="sidebar-link" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
+<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
+<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Privacy &amp; Security</div>
+        <a class="sidebar-link" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
+<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
+<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
+<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
+<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensibility</div>
+        <a class="sidebar-link" href="/Zeolite/docs/plugins/">Plugin API</a>
+<a class="sidebar-link active" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
+<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
+<a class="sidebar-link" href="/Zeolite/docs/downloads/">Downloads</a>
+<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
+<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Diagnostics</div>
+        <a class="sidebar-link" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
+<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
+<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
+<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
+<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
+      </div>
+    </aside>
+    <main class="main-area">
+      <article class="article-col">
+        <div class="doc-section-label">Extensibility</div>
+        <div class="prose"><!-- GENERATED FILE - edit the generator (app/src/extensions/gaps-doc.ts), not this file. -->
+
+<h1 id="firefox-webextensions-api-gap-report">Firefox WebExtensions API gap report</h1>
+<p>Generated from the same machine-readable facts the conformance tests hold fresh: <code>firefoxGapReport()</code> over the real mounted surface (<a href="../app/src/extensions/firefox-inventory.ts">firefox-inventory.ts</a>, issue #516). The staleness test <a href="../app/src/extensions/__tests__/gaps-doc.test.ts">gaps-doc.test.ts</a> renders this document and compares it against the committed file, so it cannot drift from the inventory.</p>
+<p>Regenerate after any slice that changes the mounted surface or the gap tables:</p>
+<div class="code-block">
+    <div class="code-block-header">
+      <span>text</span>
+      <m3e-icon-button class="code-copy-btn" aria-label="Copy code">
+        <m3e-icon name="content_copy"></m3e-icon>
+      </m3e-icon-button>
+    </div>
+    <pre><code class="hljs">ZL_UPDATE_GAPS_DOC=1 npx vitest run src/extensions/__tests__/gaps-doc.test.ts   # from app/</code></pre>
+  </div>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Mounted namespaces: <strong>28</strong> (264 members), the union of the action-family fixtures</li>
+<li>Firefox namespaces not mounted: <strong>35</strong>, each with its honest reason</li>
+<li>Mounted namespaces with member-level gaps: <strong>19</strong></li>
+<li>Mounted members whose semantics are partial: <strong>10</strong>, listed below</li>
+<li>Engine extras (mounted members Firefox does not have): <strong>13</strong>, each justified in COMPAT</li>
+</ul>
+<p>The wave issues #517-#524 diff against this baseline; a namespace that gains an implementation removes its reason from <code>FIREFOX_UNMOUNTED_REASONS</code> and this document regenerates with it gone.</p>
+<h2 id="firefox-namespaces-the-engine-does-not-mount">Firefox namespaces the engine does not mount</h2>
+<div class="table-wrap"><table><thead><tr><th>Namespace</th><th>Reason</th></tr></thead><tbody><tr><td><code>activityLog</code></td><td>privileged namespace (System-privileged add-ons only); no engine surface</td></tr><tr><td><code>browserSettings</code></td><td>host settings (homepage, new-tab override, cache) have no engine surface (#521)</td></tr><tr><td><code>browserSettings.colorManagement</code></td><td>no host color-management surface (#521)</td></tr><tr><td><code>captivePortal</code></td><td>no captive-portal detection exists in the engine (#522)</td></tr><tr><td><code>clipboard</code></td><td>setImageData needs a page-realm clipboard host surface (#523)</td></tr><tr><td><code>contentScripts</code></td><td>programmatic content-script registration needs the isolated-world work (#517)</td></tr><tr><td><code>contextualIdentities</code></td><td>no Firefox container model; jar profiles are engine-internal, not a contextualIdentities surface (#522)</td></tr><tr><td><code>devtools</code></td><td>the devtools surface is served through the devtools page bridge (#523), not on browser.*</td></tr><tr><td><code>devtools.inspectedWindow</code></td><td>served through the devtools page bridge (#523), not on browser.*</td></tr><tr><td><code>devtools.network</code></td><td>served through the devtools page bridge (#523), not on browser.*</td></tr><tr><td><code>devtools.panels</code></td><td>served through the devtools page bridge (#523), not on browser.*</td></tr><tr><td><code>dns</code></td><td>the service worker cannot resolve names; DNS lives server-side (#521)</td></tr><tr><td><code>events</code></td><td>schema type namespace (events.Event); no runtime surface in Firefox either</td></tr><tr><td><code>experiments</code></td><td>schema namespace for experiment APIs; no runtime surface</td></tr><tr><td><code>extensionTypes</code></td><td>schema enum types (RunAt, CSSOrigin); no runtime object in Firefox either</td></tr><tr><td><code>find</code></td><td>the engine finder is a page feature, not an extension API surface (#520/#523)</td></tr><tr><td><code>geckoProfiler</code></td><td>privileged namespace; no engine surface</td></tr><tr><td><code>idle</code></td><td>no OS idle source; reporting &#39;active&#39; unconditionally would fake a signal, so the namespace stays unmounted (#522: &#39;where platform capability exists&#39;)</td></tr><tr><td><code>networkStatus</code></td><td>no host network-status source (#521/#522)</td></tr><tr><td><code>normandyAddonStudy</code></td><td>privileged namespace (Firefox study machinery); no engine surface</td></tr><tr><td><code>omnibox</code></td><td>no address-bar surface (#519)</td></tr><tr><td><code>pkcs11</code></td><td>no PKCS#11 module integration (#522)</td></tr><tr><td><code>privacy</code></td><td>host privacy settings have no engine surface (#521)</td></tr><tr><td><code>privacy.network</code></td><td>host privacy settings have no engine surface (#521)</td></tr><tr><td><code>privacy.services</code></td><td>host privacy settings have no engine surface (#521)</td></tr><tr><td><code>privacy.websites</code></td><td>host privacy settings have no engine surface (#521)</td></tr><tr><td><code>proxy</code></td><td>proxy configuration is engine config (KDL), not an extension API (#521)</td></tr><tr><td><code>search</code></td><td>no search-engine integration (#522)</td></tr><tr><td><code>sidebarAction</code></td><td>parsed from manifests; no sidebar host (#519)</td></tr><tr><td><code>tabGroups</code></td><td>the UI tab model has no group concept (#519)</td></tr><tr><td><code>telemetry</code></td><td>privileged namespace; no engine surface</td></tr><tr><td><code>theme</code></td><td>theme manifest keys are parsed and recorded (#524); no host theme engine consumes them</td></tr><tr><td><code>types</code></td><td>schema type namespace (types.Setting); no runtime surface in Firefox either</td></tr><tr><td><code>urlbar</code></td><td>privileged namespace; no engine surface</td></tr><tr><td><code>userScripts</code></td><td>userScripts registration needs the isolated-world work (#517)</td></tr></tbody></table></div>
+<h2 id="member-level-gaps-inside-mounted-namespaces">Member-level gaps inside mounted namespaces</h2>
+<div class="table-wrap"><table><thead><tr><th>Namespace</th><th>Member</th><th>Reason</th></tr></thead><tbody><tr><td><code>runtime</code></td><td><code>connectNative</code></td><td>native-messaging hosts are host-OS processes; the sandboxed worker has no process bridge</td></tr><tr><td><code>runtime</code></td><td><code>getBackgroundPage</code></td><td>MV2 background pages have no DOM window in a service-worker engine</td></tr><tr><td><code>runtime</code></td><td><code>getFrameId</code></td><td>Firefox&#39;s runtime schema allows it in content and devtools contexts only (allowedContexts), never the background; the isolated-world lane owns it (#517)</td></tr><tr><td><code>runtime</code></td><td><code>getPackageDirectoryEntry</code></td><td>the legacy DirectoryEntry API is not available inside a service worker</td></tr><tr><td><code>runtime</code></td><td><code>onBrowserUpdateAvailable</code></td><td>deprecated alias of onUpdateAvailable; host update lifecycle is not observable in-engine</td></tr><tr><td><code>runtime</code></td><td><code>onPerformanceWarning</code></td><td>no performance-warning emitter exists for extension contexts</td></tr><tr><td><code>runtime</code></td><td><code>onRestartRequired</code></td><td>host restart lifecycle is not observable in-engine</td></tr><tr><td><code>runtime</code></td><td><code>onSuspendCanceled</code></td><td>no suspend-cancel event source exists in the engine</td></tr><tr><td><code>runtime</code></td><td><code>onUserScriptConnect</code></td><td>userScripts messaging needs the isolated-world work (#517)</td></tr><tr><td><code>runtime</code></td><td><code>onUserScriptMessage</code></td><td>userScripts messaging needs the isolated-world work (#517)</td></tr><tr><td><code>runtime</code></td><td><code>restart</code></td><td>restarting the host browser is outside an embedded engine&#39;s authority</td></tr><tr><td><code>runtime</code></td><td><code>sendNativeMessage</code></td><td>native-messaging hosts are host-OS processes; the sandboxed worker has no process bridge</td></tr><tr><td><code>i18n</code></td><td><code>detectLanguage</code></td><td>no language-detection model ships with the engine; a guess would fake the detection</td></tr><tr><td><code>tabs</code></td><td><code>captureTab</code></td><td>the engine never rasterizes pages; no rendering surface exists</td></tr><tr><td><code>tabs</code></td><td><code>captureVisibleTab</code></td><td>the engine never rasterizes pages; no rendering surface exists</td></tr><tr><td><code>tabs</code></td><td><code>connect</code></td><td>per-tab channel messaging needs content-script contexts (#517)</td></tr><tr><td><code>tabs</code></td><td><code>detectLanguage</code></td><td>no language-detection model ships with the engine; a guess would fake the detection</td></tr><tr><td><code>tabs</code></td><td><code>discard</code></td><td>tab lifecycle (memory pressure, discard) belongs to the host UI; the tab registry is synchronized, not driven</td></tr><tr><td><code>tabs</code></td><td><code>getZoom</code></td><td>zoom is host-UI state; the virtualized page has no zoom surface</td></tr><tr><td><code>tabs</code></td><td><code>getZoomSettings</code></td><td>zoom is host-UI state; the virtualized page has no zoom surface</td></tr><tr><td><code>tabs</code></td><td><code>goBack</code></td><td>session-history control is a host-UI verb; the tab bridge carries no history verb</td></tr><tr><td><code>tabs</code></td><td><code>goForward</code></td><td>session-history control is a host-UI verb; the tab bridge carries no history verb</td></tr><tr><td><code>tabs</code></td><td><code>group</code></td><td>the UI tab model has no group concept</td></tr><tr><td><code>tabs</code></td><td><code>hide</code></td><td>tab visibility is host-UI state; the tab bridge carries no visibility verb</td></tr><tr><td><code>tabs</code></td><td><code>move</code></td><td>tab placement belongs to the host UI; the bridge has no move verb</td></tr><tr><td><code>tabs</code></td><td><code>moveInSuccession</code></td><td>tab placement belongs to the host UI; the bridge has no move verb</td></tr><tr><td><code>tabs</code></td><td><code>onAttached</code></td><td>window/tab attachment events need host-UI reporting; the bridge does not report them</td></tr><tr><td><code>tabs</code></td><td><code>onDetached</code></td><td>window/tab attachment events need host-UI reporting; the bridge does not report them</td></tr><tr><td><code>tabs</code></td><td><code>onHighlighted</code></td><td>the UI tab model has no selection surface to highlight</td></tr><tr><td><code>tabs</code></td><td><code>onMoved</code></td><td>the tab bridge does not report movement</td></tr><tr><td><code>tabs</code></td><td><code>onReplaced</code></td><td>prerender swaps do not exist; the tab model is UI-owned</td></tr><tr><td><code>tabs</code></td><td><code>onZoomChange</code></td><td>zoom is host-UI state; the virtualized page has no zoom surface</td></tr><tr><td><code>tabs</code></td><td><code>print</code></td><td>no rendering surface exists to print a proxied page</td></tr><tr><td><code>tabs</code></td><td><code>printPreview</code></td><td>no rendering surface exists to print a proxied page</td></tr><tr><td><code>tabs</code></td><td><code>reload</code></td><td>reload is a host-UI verb; the tab bridge carries no reload verb</td></tr><tr><td><code>tabs</code></td><td><code>saveAsPDF</code></td><td>no rendering surface exists to rasterize a proxied page to PDF</td></tr><tr><td><code>tabs</code></td><td><code>setZoom</code></td><td>zoom is host-UI state; the virtualized page has no zoom surface</td></tr><tr><td><code>tabs</code></td><td><code>setZoomSettings</code></td><td>zoom is host-UI state; the virtualized page has no zoom surface</td></tr><tr><td><code>tabs</code></td><td><code>show</code></td><td>tab visibility is host-UI state; the tab bridge carries no visibility verb</td></tr><tr><td><code>tabs</code></td><td><code>toggleReaderMode</code></td><td>reader mode is a Firefox UI feature with no engine or host equivalent</td></tr><tr><td><code>tabs</code></td><td><code>ungroup</code></td><td>the UI tab model has no group concept</td></tr><tr><td><code>tabs</code></td><td><code>warmup</code></td><td>preloading is a host tab-scheduler hint with no engine equivalent</td></tr><tr><td><code>windows</code></td><td><code>create</code></td><td>window lifecycle verbs belong to the host UI; the engine window view is synchronized, not driven</td></tr><tr><td><code>windows</code></td><td><code>onCreated</code></td><td>window lifecycle events need host-UI reporting; the bridge does not report them</td></tr><tr><td><code>windows</code></td><td><code>onRemoved</code></td><td>window lifecycle events need host-UI reporting; the bridge does not report them</td></tr><tr><td><code>windows</code></td><td><code>remove</code></td><td>window lifecycle verbs belong to the host UI; the engine window view is synchronized, not driven</td></tr><tr><td><code>windows</code></td><td><code>update</code></td><td>window lifecycle verbs belong to the host UI; the engine window view is synchronized, not driven</td></tr><tr><td><code>commands</code></td><td><code>openShortcutSettings</code></td><td>no host shortcut-settings surface exists; shortcuts come from the manifest and the engine&#39;s own overrides store</td></tr><tr><td><code>sessions</code></td><td><code>getDevices</code></td><td>Firefox Sync&#39;s device list has no engine or account surface (#522)</td></tr><tr><td><code>webNavigation</code></td><td><code>onCreatedNavigationTarget</code></td><td>target-attribute navigations are not reported by the navigation bridge</td></tr><tr><td><code>webNavigation</code></td><td><code>onErrorOccurred</code></td><td>navigation errors are engine-internal; the bridge reports stages only</td></tr><tr><td><code>webNavigation</code></td><td><code>onHistoryStateUpdated</code></td><td>same-document session-history updates happen in the page realm; the worker cannot see them</td></tr><tr><td><code>webNavigation</code></td><td><code>onReferenceFragmentUpdated</code></td><td>hash-only navigation happens in the page realm; the worker cannot see it</td></tr><tr><td><code>webNavigation</code></td><td><code>onTabReplaced</code></td><td>instant/prerender swaps do not exist; the tab model is UI-owned</td></tr><tr><td><code>contextMenus</code></td><td><code>getTargetElement</code></td><td>menu targets live in the page realm; unreachable without content-script worlds (#517)</td></tr><tr><td><code>contextMenus</code></td><td><code>onHidden</code></td><td>menu visibility is host-UI state; no menu host reports it</td></tr><tr><td><code>contextMenus</code></td><td><code>onShown</code></td><td>menu visibility is host-UI state; no menu host reports it</td></tr><tr><td><code>contextMenus</code></td><td><code>overrideContext</code></td><td>privileged Firefox UI override; no menu host exists</td></tr><tr><td><code>contextMenus</code></td><td><code>refresh</code></td><td>no host menu surface to refresh</td></tr><tr><td><code>menus</code></td><td><code>getTargetElement</code></td><td>menu targets live in the page realm; unreachable without content-script worlds (#517)</td></tr><tr><td><code>menus</code></td><td><code>onHidden</code></td><td>menu visibility is host-UI state; no menu host reports it</td></tr><tr><td><code>menus</code></td><td><code>onShown</code></td><td>menu visibility is host-UI state; no menu host reports it</td></tr><tr><td><code>menus</code></td><td><code>overrideContext</code></td><td>privileged Firefox UI override; no menu host exists</td></tr><tr><td><code>menus</code></td><td><code>refresh</code></td><td>no host menu surface to refresh</td></tr><tr><td><code>downloads</code></td><td><code>acceptDanger</code></td><td>no OS download manager or danger-prompt surface exists</td></tr><tr><td><code>downloads</code></td><td><code>cancel</code></td><td>the engine hands downloads to the host; it holds no live transfer to cancel</td></tr><tr><td><code>downloads</code></td><td><code>drag</code></td><td>drag-on-demand is a host-UI gesture with no download surface</td></tr><tr><td><code>downloads</code></td><td><code>getFileIcon</code></td><td>no OS file-icon surface exists</td></tr><tr><td><code>downloads</code></td><td><code>open</code></td><td>no OS opener surface inside the engine</td></tr><tr><td><code>downloads</code></td><td><code>pause</code></td><td>the engine hands downloads to the host; it holds no live transfer to pause</td></tr><tr><td><code>downloads</code></td><td><code>removeFile</code></td><td>no OS file-system surface exists</td></tr><tr><td><code>downloads</code></td><td><code>resume</code></td><td>the engine hands downloads to the host; it holds no live transfer to resume</td></tr><tr><td><code>downloads</code></td><td><code>setShelfEnabled</code></td><td>no download shelf exists in the engine or host</td></tr><tr><td><code>downloads</code></td><td><code>show</code></td><td>no OS download-folder surface exists</td></tr><tr><td><code>downloads</code></td><td><code>showDefaultFolder</code></td><td>no OS download-folder surface exists</td></tr><tr><td><code>management</code></td><td><code>install</code></td><td>no fetch-and-prompt install host; packages install through the engine&#39;s own manager</td></tr><tr><td><code>webRequest</code></td><td><code>filterResponseData</code></td><td>response streams belong to the rewriter pipeline; per-listener body filters have no engine surface</td></tr><tr><td><code>webRequest</code></td><td><code>getSecurityInfo</code></td><td>transport security details stay inside the transport layer; no security-info surface reaches extensions</td></tr><tr><td><code>webRequest</code></td><td><code>onAuthRequired</code></td><td>auth challenges terminate inside the transport; no auth-prompt surface exists</td></tr><tr><td><code>action</code></td><td><code>getUserSettings</code></td><td>toolbar placement and user toggles are host-UI state the engine cannot see</td></tr><tr><td><code>action</code></td><td><code>openPopup</code></td><td>opening the action popup is a host-UI gesture; no popup host verb exists</td></tr><tr><td><code>notifications</code></td><td><code>onPermissionLevelChanged</code></td><td>the permission level is install-granted and immutable in this engine, so it can never honestly fire</td></tr><tr><td><code>notifications</code></td><td><code>onShowSettings</code></td><td>no OS notification-settings surface exists</td></tr><tr><td><code>notifications</code></td><td><code>onShown</code></td><td>the notification host reports click and close only; no shown event exists</td></tr><tr><td><code>history</code></td><td><code>onTitleChanged</code></td><td>titles never reach the worker; the visit store records URLs only</td></tr><tr><td><code>identity</code></td><td><code>getAccounts</code></td><td>Chrome account surface; Firefox&#39;s own schema does not implement it, and no account host exists (#522)</td></tr><tr><td><code>identity</code></td><td><code>getAuthToken</code></td><td>Chrome account surface; Firefox&#39;s own schema does not implement it, and no account host exists (#522)</td></tr><tr><td><code>identity</code></td><td><code>getProfileUserInfo</code></td><td>Chrome account surface; Firefox&#39;s own schema does not implement it, and no account host exists (#522)</td></tr><tr><td><code>identity</code></td><td><code>launchWebAuthFlow</code></td><td>no OAuth redirect host or host auth window exists in the engine; getRedirectURL&#39;s URL is inert outside a real browser (#522)</td></tr><tr><td><code>identity</code></td><td><code>onSignInChanged</code></td><td>Firefox&#39;s own identity schema marks it unsupported; no sign-in account host exists (#522)</td></tr><tr><td><code>identity</code></td><td><code>removeCachedAuthToken</code></td><td>Chrome account surface; Firefox&#39;s own schema does not implement it, and no account host exists (#522)</td></tr><tr><td><code>extension</code></td><td><code>setUpdateUrlData</code></td><td>update-URL state belongs to a host updater; the engine ships no updater</td></tr><tr><td><code>browserAction</code></td><td><code>getUserSettings</code></td><td>toolbar placement and user toggles are host-UI state the engine cannot see</td></tr><tr><td><code>browserAction</code></td><td><code>onUserSettingsChanged</code></td><td>user action settings are host-UI state with no change reporting</td></tr><tr><td><code>browserAction</code></td><td><code>openPopup</code></td><td>opening the action popup is a host-UI gesture; no popup host verb exists</td></tr><tr><td><code>pageAction</code></td><td><code>openPopup</code></td><td>opening the action popup is a host-UI gesture; no popup host verb exists</td></tr></tbody></table></div>
+<h2 id="mounted-members-with-partial-semantics">Mounted members with partial semantics</h2>
+<p>Mounted, covered by tests, and deliberately not conformant in full. Each row names the residual, so the mounted counts above are not read as conformance.</p>
+<div class="table-wrap"><table><thead><tr><th>Namespace</th><th>Member</th><th>Residual</th></tr></thead><tbody><tr><td><code>scripting</code></td><td><code>executeScript</code></td><td>runs in the page world as the page own principal: no isolated world, main frame only, frame targeting and non-MAIN worlds rejected</td></tr><tr><td><code>scripting</code></td><td><code>getRegisteredContentScripts</code></td><td>reports the engine registry, a faithful list of registrations rather than of isolated-world scopes</td></tr><tr><td><code>scripting</code></td><td><code>insertCSS</code></td><td>injects author-origin styles into the page document and records them by content; no user-origin sheets</td></tr><tr><td><code>scripting</code></td><td><code>registerContentScripts</code></td><td>the registry is real (host grants enforced, persistAcrossSessions restored), but registered scripts still execute in the page world, not an isolated content-script world</td></tr><tr><td><code>scripting</code></td><td><code>removeCSS</code></td><td>removes only the exact content this extension inserted; page-owned styles are out of reach</td></tr><tr><td><code>scripting</code></td><td><code>unregisterContentScripts</code></td><td>drops registry entries; scripts already injected into a live page are not un-injected</td></tr><tr><td><code>scripting</code></td><td><code>updateContentScripts</code></td><td>updates the registry under the same host checks; the injected world stays the page world</td></tr><tr><td><code>tabs</code></td><td><code>executeScript</code></td><td>MV2 legacy leg over the same engine; injected code runs in the page world, main frame only</td></tr><tr><td><code>tabs</code></td><td><code>insertCSS</code></td><td>page-world style record keyed by extension; author origin only</td></tr><tr><td><code>tabs</code></td><td><code>removeCSS</code></td><td>removes only this extension exact-content records; no user-origin sheets</td></tr></tbody></table></div>
+<h2 id="engine-extras-mounted-members-firefox-does-not-have">Engine extras (mounted members Firefox does not have)</h2>
+<div class="table-wrap"><table><thead><tr><th>Member</th><th>Reason</th></tr></thead><tbody><tr><td><code>browsingData.removeServiceWorkers</code></td><td>Chrome parity: Firefox has no browsingData.removeServiceWorkers; the engine really clears its guest service-worker realms</td></tr><tr><td><code>declarativeNetRequest.getMatchedRules</code></td><td>Chrome&#39;s DNR feedback surface, mounted only with the declarativeNetRequestFeedback permission; Firefox has no DNR debug surface</td></tr><tr><td><code>declarativeNetRequest.onRuleMatchedDebug</code></td><td>Chrome&#39;s DNR feedback event, gated and bounded exactly like getMatchedRules; Firefox has no DNR debug surface</td></tr><tr><td><code>management.uninstall</code></td><td>Chrome parity: Firefox never implemented management.uninstall (MDN marks it unsupported there); the engine uninstalls behind the &#39;management&#39; permission</td></tr><tr><td><code>webRequest.OnAuthRequiredOptions</code></td><td>Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings</td></tr><tr><td><code>webRequest.OnBeforeRedirectOptions</code></td><td>Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings</td></tr><tr><td><code>webRequest.OnBeforeRequestOptions</code></td><td>Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings</td></tr><tr><td><code>webRequest.OnBeforeSendHeadersOptions</code></td><td>Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings</td></tr><tr><td><code>webRequest.OnCompletedOptions</code></td><td>Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings</td></tr><tr><td><code>webRequest.OnErrorOccurredOptions</code></td><td>Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings</td></tr><tr><td><code>webRequest.OnHeadersReceivedOptions</code></td><td>Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings</td></tr><tr><td><code>webRequest.OnResponseStartedOptions</code></td><td>Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings</td></tr><tr><td><code>webRequest.OnSendHeadersOptions</code></td><td>Chrome option enum read off webRequest at module top level by Chrome-targeted backgrounds (Violentmonkey reads EXTRA_HEADERS there); Firefox exposes the same values as extraInfoSpec strings</td></tr></tbody></table></div>
+<h2 id="mounted-surface">Mounted surface</h2>
+<div class="table-wrap"><table><thead><tr><th>Namespace</th><th>Members</th></tr></thead><tbody><tr><td><code>action</code></td><td><code>disable</code> (method), <code>enable</code> (method), <code>getBadgeBackgroundColor</code> (method), <code>getBadgeText</code> (method), <code>getBadgeTextColor</code> (method), <code>getPopup</code> (method), <code>getTitle</code> (method), <code>isEnabled</code> (method), <code>onClicked</code> (event), <code>setBadgeBackgroundColor</code> (method), <code>setBadgeText</code> (method), <code>setBadgeTextColor</code> (method), <code>setIcon</code> (method), <code>setPopup</code> (method), <code>setTitle</code> (method)</td></tr><tr><td><code>alarms</code></td><td><code>clear</code> (method), <code>clearAll</code> (method), <code>create</code> (method), <code>get</code> (method), <code>getAll</code> (method), <code>onAlarm</code> (event)</td></tr><tr><td><code>bookmarks</code></td><td><code>create</code> (method), <code>get</code> (method), <code>getChildren</code> (method), <code>getRecent</code> (method), <code>getSubTree</code> (method), <code>getTree</code> (method), <code>move</code> (method), <code>onChanged</code> (event), <code>onCreated</code> (event), <code>onMoved</code> (event), <code>onRemoved</code> (event), <code>remove</code> (method), <code>removeTree</code> (method), <code>search</code> (method), <code>update</code> (method)</td></tr><tr><td><code>browserAction</code></td><td><code>disable</code> (method), <code>enable</code> (method), <code>getBadgeBackgroundColor</code> (method), <code>getBadgeText</code> (method), <code>getBadgeTextColor</code> (method), <code>getPopup</code> (method), <code>getTitle</code> (method), <code>isEnabled</code> (method), <code>onClicked</code> (event), <code>setBadgeBackgroundColor</code> (method), <code>setBadgeText</code> (method), <code>setBadgeTextColor</code> (method), <code>setIcon</code> (method), <code>setPopup</code> (method), <code>setTitle</code> (method)</td></tr><tr><td><code>browsingData</code></td><td><code>remove</code> (method), <code>removeAppcache</code> (method), <code>removeCache</code> (method), <code>removeCookies</code> (method), <code>removeDownloads</code> (method), <code>removeFileSystems</code> (method), <code>removeFormData</code> (method), <code>removeHistory</code> (method), <code>removeIndexedDB</code> (method), <code>removeLocalStorage</code> (method), <code>removePasswords</code> (method), <code>removePluginData</code> (method), <code>removeServiceWorkers</code> (method), <code>removeWebSQL</code> (method), <code>settings</code> (method)</td></tr><tr><td><code>commands</code></td><td><code>getAll</code> (method), <code>onChanged</code> (event), <code>onCommand</code> (event), <code>reset</code> (method), <code>update</code> (method)</td></tr><tr><td><code>contextMenus</code></td><td><code>ACTION_MENU_TOP_LEVEL_LIMIT</code> (constant), <code>create</code> (method), <code>onClicked</code> (event), <code>remove</code> (method), <code>removeAll</code> (method), <code>update</code> (method)</td></tr><tr><td><code>cookies</code></td><td><code>get</code> (method), <code>getAll</code> (method), <code>getAllCookieStores</code> (method), <code>onChanged</code> (event), <code>remove</code> (method), <code>set</code> (method)</td></tr><tr><td><code>declarativeNetRequest</code></td><td><code>DYNAMIC_RULESET_ID</code> (constant), <code>GUARANTEED_MINIMUM_STATIC_RULES</code> (constant), <code>MAX_NUMBER_OF_DISABLED_STATIC_RULES</code> (constant), <code>MAX_NUMBER_OF_DYNAMIC_AND_SESSION_RULES</code> (constant), <code>MAX_NUMBER_OF_DYNAMIC_RULES</code> (constant), <code>MAX_NUMBER_OF_ENABLED_STATIC_RULESETS</code> (constant), <code>MAX_NUMBER_OF_REGEX_RULES</code> (constant), <code>MAX_NUMBER_OF_SESSION_RULES</code> (constant), <code>MAX_NUMBER_OF_STATIC_RULESETS</code> (constant), <code>SESSION_RULESET_ID</code> (constant), <code>getAvailableStaticRuleCount</code> (method), <code>getDisabledRuleIds</code> (method), <code>getDynamicRules</code> (method), <code>getEnabledRulesets</code> (method), <code>getSessionRules</code> (method), <code>isRegexSupported</code> (method), <code>testMatchOutcome</code> (method), <code>updateDynamicRules</code> (method), <code>updateEnabledRulesets</code> (method), <code>updateSessionRules</code> (method), <code>updateStaticRules</code> (method)</td></tr><tr><td><code>downloads</code></td><td><code>download</code> (method), <code>erase</code> (method), <code>onChanged</code> (event), <code>onCreated</code> (event), <code>onErased</code> (event), <code>search</code> (method)</td></tr><tr><td><code>extension</code></td><td><code>getBackgroundPage</code> (method), <code>getURL</code> (method), <code>getViews</code> (method), <code>inIncognitoContext</code> (constant), <code>isAllowedFileSchemeAccess</code> (method), <code>isAllowedIncognitoAccess</code> (method), <code>lastError</code> (constant)</td></tr><tr><td><code>history</code></td><td><code>addUrl</code> (method), <code>deleteAll</code> (method), <code>deleteRange</code> (method), <code>deleteUrl</code> (method), <code>getVisits</code> (method), <code>onVisitRemoved</code> (event), <code>onVisited</code> (event), <code>search</code> (method)</td></tr><tr><td><code>i18n</code></td><td><code>getAcceptLanguages</code> (method), <code>getMessage</code> (method), <code>getPreferredSystemLanguages</code> (method), <code>getUILanguage</code> (method)</td></tr><tr><td><code>identity</code></td><td><code>getRedirectURL</code> (method)</td></tr><tr><td><code>management</code></td><td><code>get</code> (method), <code>getAll</code> (method), <code>getSelf</code> (method), <code>onDisabled</code> (event), <code>onEnabled</code> (event), <code>onInstalled</code> (event), <code>onUninstalled</code> (event), <code>setEnabled</code> (method), <code>uninstall</code> (method), <code>uninstallSelf</code> (method)</td></tr><tr><td><code>menus</code></td><td><code>ACTION_MENU_TOP_LEVEL_LIMIT</code> (constant), <code>create</code> (method), <code>onClicked</code> (event), <code>remove</code> (method), <code>removeAll</code> (method), <code>update</code> (method)</td></tr><tr><td><code>notifications</code></td><td><code>clear</code> (method), <code>create</code> (method), <code>getAll</code> (method), <code>getPermissionLevel</code> (method), <code>onButtonClicked</code> (event), <code>onClicked</code> (event), <code>onClosed</code> (event), <code>update</code> (method)</td></tr><tr><td><code>pageAction</code></td><td><code>getPopup</code> (method), <code>getTitle</code> (method), <code>hide</code> (method), <code>isShown</code> (method), <code>onClicked</code> (event), <code>setIcon</code> (method), <code>setPopup</code> (method), <code>setTitle</code> (method), <code>show</code> (method)</td></tr><tr><td><code>permissions</code></td><td><code>contains</code> (method), <code>getAll</code> (method), <code>onAdded</code> (event), <code>onRemoved</code> (event), <code>remove</code> (method), <code>request</code> (method)</td></tr><tr><td><code>runtime</code></td><td><code>connect</code> (method), <code>getBrowserInfo</code> (method), <code>getContexts</code> (method), <code>getManifest</code> (method), <code>getPlatformInfo</code> (method), <code>getURL</code> (method), <code>id</code> (constant), <code>lastError</code> (constant), <code>onConnect</code> (event), <code>onConnectExternal</code> (event), <code>onInstalled</code> (event), <code>onMessage</code> (event), <code>onMessageExternal</code> (event), <code>onStartup</code> (event), <code>onSuspend</code> (event), <code>onUpdateAvailable</code> (event), <code>openOptionsPage</code> (method), <code>reload</code> (method), <code>requestUpdateCheck</code> (method), <code>sendMessage</code> (method), <code>setUninstallURL</code> (method)</td></tr><tr><td><code>scripting</code></td><td><code>executeScript</code> (method), <code>getRegisteredContentScripts</code> (method), <code>insertCSS</code> (method), <code>registerContentScripts</code> (method), <code>removeCSS</code> (method), <code>unregisterContentScripts</code> (method), <code>updateContentScripts</code> (method)</td></tr><tr><td><code>sessions</code></td><td><code>MAX_SESSION_RESULTS</code> (constant), <code>forgetClosedTab</code> (method), <code>forgetClosedWindow</code> (method), <code>getRecentlyClosed</code> (method), <code>getTabValue</code> (method), <code>getWindowValue</code> (method), <code>onChanged</code> (event), <code>removeTabValue</code> (method), <code>removeWindowValue</code> (method), <code>restore</code> (method), <code>setTabValue</code> (method), <code>setWindowValue</code> (method)</td></tr><tr><td><code>storage</code></td><td><code>local</code> (constant), <code>managed</code> (constant), <code>onChanged</code> (event), <code>session</code> (constant), <code>sync</code> (constant)</td></tr><tr><td><code>tabs</code></td><td><code>TAB_ID_NONE</code> (constant), <code>create</code> (method), <code>duplicate</code> (method), <code>executeScript</code> (method), <code>get</code> (method), <code>getCurrent</code> (method), <code>highlight</code> (method), <code>insertCSS</code> (method), <code>onActivated</code> (event), <code>onCreated</code> (event), <code>onRemoved</code> (event), <code>onUpdated</code> (event), <code>query</code> (method), <code>remove</code> (method), <code>removeCSS</code> (method), <code>sendMessage</code> (method), <code>update</code> (method)</td></tr><tr><td><code>topSites</code></td><td><code>get</code> (method)</td></tr><tr><td><code>webNavigation</code></td><td><code>getAllFrames</code> (method), <code>getFrame</code> (method), <code>onBeforeNavigate</code> (event), <code>onCommitted</code> (event), <code>onCompleted</code> (event), <code>onDOMContentLoaded</code> (event)</td></tr><tr><td><code>webRequest</code></td><td><code>MAX_HANDLER_BEHAVIOR_CHANGED_CALLS_PER_10_MINUTES</code> (constant), <code>OnAuthRequiredOptions</code> (constant), <code>OnBeforeRedirectOptions</code> (constant), <code>OnBeforeRequestOptions</code> (constant), <code>OnBeforeSendHeadersOptions</code> (constant), <code>OnCompletedOptions</code> (constant), <code>OnErrorOccurredOptions</code> (constant), <code>OnHeadersReceivedOptions</code> (constant), <code>OnResponseStartedOptions</code> (constant), <code>OnSendHeadersOptions</code> (constant), <code>handlerBehaviorChanged</code> (method), <code>onBeforeRedirect</code> (event), <code>onBeforeRequest</code> (event), <code>onBeforeSendHeaders</code> (event), <code>onCompleted</code> (event), <code>onErrorOccurred</code> (event), <code>onHeadersReceived</code> (event), <code>onResponseStarted</code> (event), <code>onSendHeaders</code> (event)</td></tr><tr><td><code>windows</code></td><td><code>WINDOW_ID_CURRENT</code> (constant), <code>WINDOW_ID_NONE</code> (constant), <code>get</code> (method), <code>getAll</code> (method), <code>getCurrent</code> (method), <code>getLastFocused</code> (method), <code>onFocusChanged</code> (event)</td></tr></tbody></table></div>
+</div>
+        <nav class="doc-pager" aria-label="Pagination">
+    <a class="pager-card pager-prev" href="/Zeolite/docs/plugins/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Previous</span><span class="pager-title">Plugin API</span></div></m3e-card></a>
+    <a class="pager-card pager-next" href="/Zeolite/docs/experimental-flags/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Next</span><span class="pager-title">Experimental Flags</span></div></m3e-card></a>
+  </nav>
+      </article>
+      <aside class="toc-col" aria-label="On this page">
+        <div class="toc-title">On this page</div>
+        <a class="toc-link depth-2" href="#summary">Summary</a>
+<a class="toc-link depth-2" href="#firefox-namespaces-the-engine-does-not-mount">Firefox namespaces the engine does not mount</a>
+<a class="toc-link depth-2" href="#member-level-gaps-inside-mounted-namespaces">Member-level gaps inside mounted namespaces</a>
+<a class="toc-link depth-2" href="#mounted-members-with-partial-semantics">Mounted members with partial semantics</a>
+<a class="toc-link depth-2" href="#engine-extras-mounted-members-firefox-does-not-have">Engine extras (mounted members Firefox does not have)</a>
+<a class="toc-link depth-2" href="#mounted-surface">Mounted surface</a>
+      </aside>
+    </main>
+    </div>
+
+    <m3e-dialog id="search-dialog" dismissible close-label="Close search">
+      <span slot="header">Search documentation</span>
+      <div class="search-input-wrap">
+        <m3e-icon name="search"></m3e-icon>
+        <input id="search-input" class="search-input" type="search" placeholder="Search pages, APIs, flags, or concepts..." autocomplete="off" />
+      </div>
+      <div id="search-results" class="search-results"></div>
+    </m3e-dialog>
+  </m3e-theme>
+</body>
+</html>

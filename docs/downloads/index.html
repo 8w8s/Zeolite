@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en" data-base="/Zeolite/">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Downloads | Zeolite Wiki</title>
+  <meta name="description" content="Streamed, cancellable attachment download registry." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Roboto+Flex:opsz,wght@8..144,400..800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0" rel="stylesheet" />
+  <link rel="stylesheet" href="/Zeolite/assets/wiki.css" />
+  <script type="module" src="/Zeolite/assets/wiki.js"></script>
+</head>
+<body>
+  <m3e-theme id="wiki-theme" color="#1F6E72" scheme="auto" contrast="standard" density="0" motion="expressive">
+    <div id="read-progress" class="read-progress" aria-hidden="true"></div>
+    <header class="topbar">
+      <div class="topbar-left">
+        <m3e-icon-button id="mobile-nav-btn" class="mobile-only" aria-label="Toggle navigation menu" aria-expanded="false">
+          <m3e-icon name="menu"></m3e-icon>
+        </m3e-icon-button>
+        <a class="brand" href="/Zeolite/">
+          <span class="brand-mark">Zl</span>
+          <span>Zeolite</span>
+          <span class="brand-version">3.4.2</span>
+        </a>
+      </div>
+      <div class="topbar-right">
+        <button class="search-trigger-btn" type="button" data-open-search aria-label="Search documentation">
+          <m3e-icon name="search"></m3e-icon>
+          <span>Search</span>
+          <span class="search-kbd">/</span>
+        </button>
+        <m3e-icon-button aria-label="Appearance settings">
+          <m3e-icon name="palette"></m3e-icon>
+          <m3e-menu-trigger for="theme-menu"></m3e-menu-trigger>
+        </m3e-icon-button>
+        <m3e-menu id="theme-menu">
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-color="#1F6E72">Zeolite Teal</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#2A7B5F">Malachite Green</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#6A4C93">Amethyst Quartz</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#465D75">Obsidian Slate</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-scheme="auto">System theme</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-scheme="light">Light theme</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-scheme="dark">Dark theme</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-contrast="standard">Standard contrast</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-contrast="medium">Medium contrast</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-contrast="high">High contrast</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-density="0">Default density</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-density="-2">Compact density</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+        </m3e-menu>
+        <m3e-button variant="tonal" href="https://github.com/8w8s/Zeolite" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </m3e-button>
+      </div>
+    </header>
+
+    <div id="mobile-backdrop" class="mobile-backdrop"></div>
+    <nav id="mobile-drawer" class="mobile-drawer" aria-label="Mobile documentation navigation">
+      
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
+<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
+<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
+<a class="sidebar-link" href="/Zeolite/docs/matrix/">Support Matrix</a>
+<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
+<a class="sidebar-link" href="/Zeolite/docs/versioning/">Versioning</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Core Engine</div>
+        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
+<a class="sidebar-link" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
+<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
+<a class="sidebar-link" href="/Zeolite/docs/policy/">Compatibility Policy</a>
+<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
+<a class="sidebar-link" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Transport</div>
+        <a class="sidebar-link" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
+<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
+<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Privacy &amp; Security</div>
+        <a class="sidebar-link" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
+<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
+<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
+<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
+<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensibility</div>
+        <a class="sidebar-link" href="/Zeolite/docs/plugins/">Plugin API</a>
+<a class="sidebar-link" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
+<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
+<a class="sidebar-link active" href="/Zeolite/docs/downloads/">Downloads</a>
+<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
+<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Diagnostics</div>
+        <a class="sidebar-link" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
+<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
+<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
+<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
+<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
+      </div>
+    </nav>
+
+    <div class="shell">
+      <div class="rail-wrap">
+    <m3e-nav-rail aria-label="Documentation sections" mode="compact">
+      <m3e-nav-item href="/Zeolite/">
+        <m3e-icon slot="icon" name="home"></m3e-icon>
+        Home
+      </m3e-nav-item>
+      
+        <m3e-nav-item href="/Zeolite/docs/overview/">
+          <m3e-icon slot="icon" name="explore"></m3e-icon>
+          Start
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/interception/">
+          <m3e-icon slot="icon" name="memory"></m3e-icon>
+          Core
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/transport-lifecycle/">
+          <m3e-icon slot="icon" name="hub"></m3e-icon>
+          Transport
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/cookies/">
+          <m3e-icon slot="icon" name="shield"></m3e-icon>
+          Privacy
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/plugins/" selected>
+          <m3e-icon slot="icon" name="extension"></m3e-icon>
+          Extensibility
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/doctor/">
+          <m3e-icon slot="icon" name="troubleshoot"></m3e-icon>
+          Diagnostics
+        </m3e-nav-item>
+    </m3e-nav-rail></div>
+      
+    <aside class="sidebar" aria-label="Documentation navigation">
+      
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
+<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
+<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
+<a class="sidebar-link" href="/Zeolite/docs/matrix/">Support Matrix</a>
+<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
+<a class="sidebar-link" href="/Zeolite/docs/versioning/">Versioning</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Core Engine</div>
+        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
+<a class="sidebar-link" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
+<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
+<a class="sidebar-link" href="/Zeolite/docs/policy/">Compatibility Policy</a>
+<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
+<a class="sidebar-link" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Transport</div>
+        <a class="sidebar-link" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
+<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
+<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Privacy &amp; Security</div>
+        <a class="sidebar-link" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
+<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
+<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
+<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
+<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensibility</div>
+        <a class="sidebar-link" href="/Zeolite/docs/plugins/">Plugin API</a>
+<a class="sidebar-link" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
+<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
+<a class="sidebar-link active" href="/Zeolite/docs/downloads/">Downloads</a>
+<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
+<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Diagnostics</div>
+        <a class="sidebar-link" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
+<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
+<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
+<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
+<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
+      </div>
+    </aside>
+    <main class="main-area">
+      <article class="article-col">
+        <div class="doc-section-label">Extensibility</div>
+        <div class="prose"><h1 id="downloads-1-7-sulfide">Downloads (1.7 Sulfide)</h1>
+<p>Zeolite&#39;s download manager is a registry of attachment responses, fed by
+engine network info. The engine never writes files: service workers
+have no disk API, and pretending otherwise would be a fake feature.
+What the engine owns is the response stream, so that is what it uses.</p>
+<h2 id="how-it-works">How it works</h2>
+<p>When a proxied response carries <code>Content-Disposition: attachment</code>
+(<code>app/src/sw.ts</code>, fetch handler), the response body is routed through
+a counting passthrough (<code>app/src/downloads.ts</code>):</p>
+<ul>
+<li>Bytes keep flowing chunk by chunk. A first-pass download is never
+buffered whole: the browser&#39;s own download machinery receives the
+stream and writes the file to disk exactly as the native flow
+would. Resumable entries (#118) tee the same chunks into a capped
+partial buffer, freed the moment the download completes.</li>
+<li>The registry records per download: id, filename, MIME, size
+(Content-Length, <code>-1</code> when absent), received bytes, source (the
+upstream URL), start/end time, status (<code>active</code> / <code>done</code> / <code>error</code> /
+<code>cancelled</code> / <code>paused</code>), resumability (#118) and whole-lifetime
+average speed.</li>
+</ul>
+<p>Filename resolution: RFC 6266 <code>filename</code> (quoted or token) from
+Content-Disposition, then the last path segment of the source URL, then
+<code>download</code>.</p>
+<h2 id="control-messages">Control messages</h2>
+<ul>
+<li><code>zl:downloads</code> -&gt; <code>{ ok, downloads: DownloadEntry[] }</code>, newest first.</li>
+<li><code>zl:cancelDownload { id }</code> -&gt; <code>{ ok: boolean }</code>. Cancellation severs
+the counting stream, which aborts the page&#39;s download and stops the
+upstream flow. Unknown or already-finished ids return <code>ok: false</code>.</li>
+<li><code>zl:pauseDownload { id }</code> -&gt; <code>{ ok: boolean }</code> (#118). Pause severs
+the stream like cancel, but the entry stays resumable: the partial
+bytes are held and persisted, the status becomes <code>paused</code>.</li>
+<li><code>zl:resumeDownload { id }</code> -&gt; <code>{ ok, error? }</code> (#118, async). Resume
+issues <code>Range: bytes=&lt;received&gt;-</code> through the wisp tunnel. A <code>206</code>
+continues from the buffered count; a <code>200</code> restarts from zero (the
+partial is discarded); a <code>416</code> marks the entry <code>error</code>.</li>
+<li><code>zl:saveDownload { id }</code> -&gt; <code>{ ok, blob, filename, mime }</code> (#118,
+async). Hands the assembled artifact to the UI host, which owns the
+save. <code>ok: false</code> when nothing is buffered.</li>
+</ul>
+<h2 id="persistence-2-2-arsenide">Persistence (2.2 Arsenide)</h2>
+<p>The ring persists to site-scoped IndexedDB (one record per source
+origin, the extension subsystem&#39;s idb helper, DB version 5 since #541
+added the <code>download-handoffs</code> store): entries
+survive a service-worker restart. Writes are debounced and flush on
+lifecycle transitions (registered, done, error, cancelled, paused).
+On load, an entry that was active when the worker died is honestly
+marked <code>error</code> with <code>interrupted: worker restarted</code>: no stream
+survives a restart. A <code>paused</code> entry (#118) restores as <code>paused</code>; its
+partial bytes live in the <code>download-partials</code> store. Entry ids stay unique across restarts (the sequence restarts
+past every restored id).</p>
+<h2 id="extension-handoff-downloads-44">Extension handoff downloads (#44)</h2>
+<p><code>downloads.download()</code> inside an extension broadcasts <code>zl:downloadOp</code>
+(<code>{ op: &quot;download&quot;, id, extId, url, filename?, saveAs? }</code>) to the UI
+windows; the host owns the save. The host reports back with
+<code>zl:downloadState</code> (<code>{ id, status, received?, size?, error? }</code>,
+fire-and-forget, no reply port): the extension downloads registry
+updates and the owning extension&#39;s <code>downloads.onChanged</code> fires, after
+an idle MV3 background is woken. <code>downloads.search</code> answers from the
+same registry; an extension sees only its own handoffs, and terminal
+states are final - later reports for the same id are refused.</p>
+<p>Honest limits: these ids are the numeric handoff ids from
+<code>zl:downloadOp</code>, a separate namespace from the <code>dl&lt;N&gt;</code> attachment
+registry above, and a handoff the host never reports stays <code>active</code>.</p>
+<h3 id="extension-handoff-persistence-541">Extension handoff persistence (#541)</h3>
+<p>The handoff registry itself (this section&#39;s records, not the attachment
+ring above) is persisted to the extension DB&#39;s <code>download-handoffs</code>
+store (DB version 5; the upgrade only creates the store, so the
+meta/files/storage/cookies/downloads/download-partials stores and their
+data survive untouched):</p>
+<ul>
+<li>What is persisted: the handoff state record per id - id, owning
+extension, status, the URL and filename the extension itself
+supplied, received/size counts, error text, start/end times. Never
+file bytes, never response bodies, never anything the host reported
+beyond that state report.</li>
+<li>Write-through: every transition (the initial <code>active</code> record at
+<code>downloads.download()</code> - durable before the id resolves - and every
+<code>zl:downloadState</code> report) is written through. A storage failure is
+a bounded diagnostic and an in-memory registry, never a failed
+handoff.</li>
+<li>Restart recovery: on background boot the registry rehydrates. A
+record whose host never reported a terminal state recovers as its
+last known non-terminal status with a <code>recoveredAt</code> marker - no fake
+completion. Terminal records restore as terminal and stay final: a
+<code>zl:downloadState</code> report for an already-terminal id is a no-op
+plus one bounded diagnostic (once per id), never a resurrection.
+Handoff ids stay unique across restarts (the sequence restarts past
+every restored id).</li>
+<li>Retention: records older than 7 days (<code>HANDOFF_RETENTION_MS</code>) are
+dropped and deleted on load. That window bounds the only user data
+the store holds: the extension-supplied URL/filename plus counters.</li>
+<li>What the engine cannot know: the host&#39;s <code>zl:downloadState</code> is the
+ONLY channel reporting what happened to a handoff. A browser-side
+cancel (the browser&#39;s own download shelf) and a tab close before the
+report look identical to &quot;the host never answered&quot;: the record stays
+at its last known non-terminal state, honestly, forever (until
+retention). The engine does not guess a terminal state it never
+observed, and recovery fires no synthesized <code>downloads.onChanged</code>
+events - a restarted background that wants the truth reads
+<code>downloads.search</code> (the <code>recoveredAt</code> marker is in the row).</li>
+</ul>
+<h2 id="honest-limits">Honest limits</h2>
+<ul>
+<li>A download is classified by a <code>Content-Disposition: attachment</code>
+response OR by a page-reported <code>a[download]</code> anchor intent whose
+navigation arrived while the intent was live (#541). Everything
+else (plain navigation, background fetch) stays unclassified.</li>
+<li>DoubleClick ad artefacts (<code>f.txt</code> attachments from the
+doubleclick.net ad host) are an upstream anti-clickjacking
+convention, not user downloads: the response is served untouched,
+but the registry does not claim it (<code>isAdArtefact</code>).</li>
+<li>Attachment responses to background requests (fetch(), beacons,
+images, iframes) are never registered: only a navigation (request
+destination <code>document</code>) reaches the browser&#39;s download machinery,
+so the registry only claims navigations (the destination gate).</li>
+<li>Speed is a whole-lifetime average, not a rolling window.</li>
+<li>The ring is bounded (200 entries): eviction picks the oldest idle
+entry, never a live stream, so an all-active ring honestly runs
+over capacity instead of losing a running download (#25). Since
+2.2 the ring persists across SW restarts; before 2.2 it was in
+memory only. Eviction (#192) also releases the evicted entry&#39;s
+buffered bytes and stored partial, and never takes an entry with a
+resume in flight (the fetch included).</li>
+<li>Buffered partial bytes are capped globally at
+<code>ZL_DL_BUFFER_TOTAL_MAX</code> (128 MiB) across every entry (#192). Past
+it the oldest buffers are dropped and their entries honestly lose
+resumability. A resume whose buffer is dropped ends as <code>error</code>
+(&quot;artifact not retained&quot;), never as a silent empty result. Known
+limit: partials persisted before a worker restart are not counted
+against the budget until they are loaded again.</li>
+<li>Resume (#118) needs the bytes: a worker cannot reach the partial
+file the browser started writing, so resumable downloads buffer in
+the worker, capped at <code>ZL_DL_RESUME_MAX</code> (64 MiB). Above the cap,
+and for every download that completed on its first pass, there is
+honestly nothing to resume from. A resumed artifact must be saved
+through <code>zl:saveDownload</code> in the same worker lifetime; a restart
+clears a done entry&#39;s buffer.</li>
+</ul>
+<h2 id="browsingdata-removedownloads-593">browsingData.removeDownloads (#593)</h2>
+<p>The extension browsingData remover clears the registry&#39;s history:
+terminal entries (done/error/cancelled/paused) leave the ring with
+their stored partials and persisted records, active streams stay
+tracked, and the origins/since filters run against each entry&#39;s
+source origin and end time. The extension handoff registry&#39;s terminal
+records drop the same way. The files the browser already wrote are
+the host&#39;s, exactly like Firefox&#39;s removeDownloads clearing the list
+but not the files.</p>
+<h2 id="filename-sources">Filename sources</h2>
+<p><code>downloadFilename</code> honors RFC 6266/5987 <code>filename*</code> ext-values (charset&#39;lang&#39; prefix stripped, percent-decoded, taking precedence over a plain <code>filename</code>); malformed ext-values fall back to the plain <code>filename</code>. (#292)</p>
+</div>
+        <nav class="doc-pager" aria-label="Pagination">
+    <a class="pager-card pager-prev" href="/Zeolite/docs/experimental-flags/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Previous</span><span class="pager-title">Experimental Flags</span></div></m3e-card></a>
+    <a class="pager-card pager-next" href="/Zeolite/docs/error-pages/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Next</span><span class="pager-title">Error Pages</span></div></m3e-card></a>
+  </nav>
+      </article>
+      <aside class="toc-col" aria-label="On this page">
+        <div class="toc-title">On this page</div>
+        <a class="toc-link depth-2" href="#how-it-works">How it works</a>
+<a class="toc-link depth-2" href="#control-messages">Control messages</a>
+<a class="toc-link depth-2" href="#persistence-2-2-arsenide">Persistence (2.2 Arsenide)</a>
+<a class="toc-link depth-2" href="#extension-handoff-downloads-44">Extension handoff downloads (#44)</a>
+<a class="toc-link depth-3" href="#extension-handoff-persistence-541">Extension handoff persistence (#541)</a>
+<a class="toc-link depth-2" href="#honest-limits">Honest limits</a>
+<a class="toc-link depth-2" href="#browsingdata-removedownloads-593">browsingData.removeDownloads (#593)</a>
+<a class="toc-link depth-2" href="#filename-sources">Filename sources</a>
+      </aside>
+    </main>
+    </div>
+
+    <m3e-dialog id="search-dialog" dismissible close-label="Close search">
+      <span slot="header">Search documentation</span>
+      <div class="search-input-wrap">
+        <m3e-icon name="search"></m3e-icon>
+        <input id="search-input" class="search-input" type="search" placeholder="Search pages, APIs, flags, or concepts..." autocomplete="off" />
+      </div>
+      <div id="search-results" class="search-results"></div>
+    </m3e-dialog>
+  </m3e-theme>
+</body>
+</html>

@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en" data-base="/Zeolite/">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WebSocket Proxying | Zeolite Wiki</title>
+  <meta name="description" content="WebSocket tunneling over Wisp TCP streams." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Roboto+Flex:opsz,wght@8..144,400..800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0" rel="stylesheet" />
+  <link rel="stylesheet" href="/Zeolite/assets/wiki.css" />
+  <script type="module" src="/Zeolite/assets/wiki.js"></script>
+</head>
+<body>
+  <m3e-theme id="wiki-theme" color="#1F6E72" scheme="auto" contrast="standard" density="0" motion="expressive">
+    <div id="read-progress" class="read-progress" aria-hidden="true"></div>
+    <header class="topbar">
+      <div class="topbar-left">
+        <m3e-icon-button id="mobile-nav-btn" class="mobile-only" aria-label="Toggle navigation menu" aria-expanded="false">
+          <m3e-icon name="menu"></m3e-icon>
+        </m3e-icon-button>
+        <a class="brand" href="/Zeolite/">
+          <span class="brand-mark">Zl</span>
+          <span>Zeolite</span>
+          <span class="brand-version">3.4.2</span>
+        </a>
+      </div>
+      <div class="topbar-right">
+        <button class="search-trigger-btn" type="button" data-open-search aria-label="Search documentation">
+          <m3e-icon name="search"></m3e-icon>
+          <span>Search</span>
+          <span class="search-kbd">/</span>
+        </button>
+        <m3e-icon-button aria-label="Appearance settings">
+          <m3e-icon name="palette"></m3e-icon>
+          <m3e-menu-trigger for="theme-menu"></m3e-menu-trigger>
+        </m3e-icon-button>
+        <m3e-menu id="theme-menu">
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-color="#1F6E72">Zeolite Teal</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#2A7B5F">Malachite Green</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#6A4C93">Amethyst Quartz</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#465D75">Obsidian Slate</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-scheme="auto">System theme</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-scheme="light">Light theme</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-scheme="dark">Dark theme</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-contrast="standard">Standard contrast</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-contrast="medium">Medium contrast</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-contrast="high">High contrast</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-density="0">Default density</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-density="-2">Compact density</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+        </m3e-menu>
+        <m3e-button variant="tonal" href="https://github.com/8w8s/Zeolite" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </m3e-button>
+      </div>
+    </header>
+
+    <div id="mobile-backdrop" class="mobile-backdrop"></div>
+    <nav id="mobile-drawer" class="mobile-drawer" aria-label="Mobile documentation navigation">
+      
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
+<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
+<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
+<a class="sidebar-link" href="/Zeolite/docs/matrix/">Support Matrix</a>
+<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
+<a class="sidebar-link" href="/Zeolite/docs/versioning/">Versioning</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Core Engine</div>
+        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
+<a class="sidebar-link" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
+<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
+<a class="sidebar-link" href="/Zeolite/docs/policy/">Compatibility Policy</a>
+<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
+<a class="sidebar-link active" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Transport</div>
+        <a class="sidebar-link" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
+<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
+<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Privacy &amp; Security</div>
+        <a class="sidebar-link" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
+<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
+<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
+<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
+<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensibility</div>
+        <a class="sidebar-link" href="/Zeolite/docs/plugins/">Plugin API</a>
+<a class="sidebar-link" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
+<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
+<a class="sidebar-link" href="/Zeolite/docs/downloads/">Downloads</a>
+<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
+<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Diagnostics</div>
+        <a class="sidebar-link" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
+<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
+<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
+<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
+<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
+      </div>
+    </nav>
+
+    <div class="shell">
+      <div class="rail-wrap">
+    <m3e-nav-rail aria-label="Documentation sections" mode="compact">
+      <m3e-nav-item href="/Zeolite/">
+        <m3e-icon slot="icon" name="home"></m3e-icon>
+        Home
+      </m3e-nav-item>
+      
+        <m3e-nav-item href="/Zeolite/docs/overview/">
+          <m3e-icon slot="icon" name="explore"></m3e-icon>
+          Start
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/interception/" selected>
+          <m3e-icon slot="icon" name="memory"></m3e-icon>
+          Core
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/transport-lifecycle/">
+          <m3e-icon slot="icon" name="hub"></m3e-icon>
+          Transport
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/cookies/">
+          <m3e-icon slot="icon" name="shield"></m3e-icon>
+          Privacy
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/plugins/">
+          <m3e-icon slot="icon" name="extension"></m3e-icon>
+          Extensibility
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/doctor/">
+          <m3e-icon slot="icon" name="troubleshoot"></m3e-icon>
+          Diagnostics
+        </m3e-nav-item>
+    </m3e-nav-rail></div>
+      
+    <aside class="sidebar" aria-label="Documentation navigation">
+      
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
+<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
+<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
+<a class="sidebar-link" href="/Zeolite/docs/matrix/">Support Matrix</a>
+<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
+<a class="sidebar-link" href="/Zeolite/docs/versioning/">Versioning</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Core Engine</div>
+        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
+<a class="sidebar-link" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
+<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
+<a class="sidebar-link" href="/Zeolite/docs/policy/">Compatibility Policy</a>
+<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
+<a class="sidebar-link active" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Transport</div>
+        <a class="sidebar-link" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
+<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
+<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Privacy &amp; Security</div>
+        <a class="sidebar-link" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
+<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
+<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
+<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
+<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensibility</div>
+        <a class="sidebar-link" href="/Zeolite/docs/plugins/">Plugin API</a>
+<a class="sidebar-link" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
+<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
+<a class="sidebar-link" href="/Zeolite/docs/downloads/">Downloads</a>
+<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
+<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Diagnostics</div>
+        <a class="sidebar-link" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
+<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
+<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
+<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
+<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
+      </div>
+    </aside>
+    <main class="main-area">
+      <article class="article-col">
+        <div class="doc-section-label">Core Engine</div>
+        <div class="prose"><h1 id="zeolite-websocket-phase-3-1-3-carbide">Zeolite WebSocket (Phase 3, 1.3 Carbide)</h1>
+<p>Pages reach proxied WebSocket servers through the service worker. The
+SW cannot intercept WebSocket upgrades, so the runtime bootstrap
+replaces the page&#39;s WebSocket constructor with a shim that posts a
+zl:wsOpen control message (with a dedicated MessageChannel port) to the
+controlling SW. The SW opens the real connection through the vendored
+libcurl transport and relays events over that port for the lifetime of
+the connection.</p>
+<h2 id="where-tls-lives">Where TLS lives</h2>
+<p>The service worker cannot terminate TLS. The bridge therefore uses
+LibcurlClient.connect (verified in the vendored dist v2.0.5): libcurl
+performs the real TLS handshake and the ws handshake over a raw wisp
+TCP stream, the same proven path proxied HTTPS uses. The previous
+in-page raw-stream implementation (RFC 6455 framing by hand in the
+bootstrap) was removed: it could speak only plaintext, so wss://
+destinations never actually worked.</p>
+<h2 id="ws-passes-through-as-written-since-525">ws:// passes through as written (since #525)</h2>
+<p>Plaintext ws:// URLs are dialed as plaintext: no scheme upgrade exists
+anymore. The old force-upgrade to wss:// sent a TLS ClientHello to
+every plaintext-ws origin (an http-only origin cannot answer it, the
+handshake never settles and the page socket stalls), while cleartext
+http already rides the same wisp tunnel - so #525 removed the upgrade
+and passes ws:// through, traced under subsystem websocket with the
+rule &quot;plaintext&quot;. Plaintext-only WebSocket servers therefore work.
+There is no configuration surface and no fallback: the URL the page
+wrote is the URL the transport dials (retargeted engine-side through
+the sender&#39;s virtual context, never re-schemed).</p>
+<h2 id="semantics">Semantics</h2>
+<ul>
+<li>open / message / error / close events match the native constructor;
+readyState, url, protocol, binaryType (blob | arraybuffer),
+send(string | ArrayBuffer | TypedArray | Blob) and close(code).</li>
+<li>Text and binary frames both work; the transport handles RFC 6455
+framing, masking and fragmentation.</li>
+<li>Reconnecting libraries see normal error/close sequences and can
+reconnect as usual.</li>
+<li><code>bufferedAmount</code> (#462, #546) is a transport-accepted-bytes estimate,
+not native network backpressure - see &quot;Observable semantics&quot; below
+for the exact contract.</li>
+<li>Non-ws schemes fall through to the native constructor.</li>
+</ul>
+<h2 id="observable-semantics-546">Observable semantics (#546)</h2>
+<ul>
+<li><code>url</code> is the URL the constructor resolved, serialized: resolved
+against the calling realm base, http(s) references mapped to ws(s)
+whether the scheme was explicit or implied by the base (the WHATWG
+constructor rule; the #546 Chromium differential caught the old
+explicit-http throw diverging from Chromium), explicit ws/wss kept
+as written, non-web schemes refused through the native constructor,
+fragments refused with SyntaxError (WHATWG throws on a non-null fragment, so the value can
+never carry one). This is the string the page constructed - nothing
+new leaks page-side, the property is never re-minted into an engine
+route and never the retargeted destination. The SW decodes the
+destination from its own virtual context; engine-side logs and the
+netlog keep engine-side identity and never log the page-written
+original.</li>
+<li><code>bufferedAmount</code> counts UTF-8 text and binary payload bytes the page
+has sent whose acceptance has not been acknowledged yet. The bridge
+acknowledges each frame only after its transport <code>send()</code> succeeds;
+failed writes receive no acknowledgment. When a transport exposes the
+optional <code>WsHandle.drainAt()</code> write-acceptance seam (#546), the
+acknowledgment carries the bytes the transport actually accepted (the
+monotone delta since the previous acknowledgment, re-baselined
+without underflow if a transport reports a lower counter), so the
+counter tracks transport acceptance. Today&#39;s vendored transports
+expose no such seam, so the acknowledgment is the send-returned
+bridge acceptance and <code>bufferedAmount</code> stays bridge-queue accounting:
+bytes leave the counter when the bridge call returns, not when the
+peer or the network consumes them. Sends discarded in
+CLOSING/CLOSED still add their payload bytes, matching Chromium, and
+those discarded bytes receive no bridge acknowledgment.</li>
+</ul>
+<p>Parity for these observable contracts is gated continuously by two
+ differential e2e suites that run the shim and direct Chromium side
+ by side on the same origin: suite/e2e/ws-buffered.mjs (#462,
+ closing-state buffered bytes) and suite/e2e/ws-negotiation.mjs
+ (#546, URL serialization including the http(s) upgrade, subprotocol
+ negotiation, handshake error/close ordering, server-initiated close,
+ and drain-acknowledged bufferedAmount decay in both a page and a
+ worker). The #546 suite is what caught the explicit-http throw
+ diverging from Chromium. The observability seams carry event types
+ and byte counts, never frame payloads.</p>
+<h2 id="url-handling-279">URL handling (#279)</h2>
+<p>The page-side constructor applies the native WebSocket URL semantics,
+with one deliberate extension:</p>
+<ul>
+<li>The argument is resolved against the calling realm&#39;s base
+(document.baseURI, falling back to location.href) before the
+scheme check, so relative references such as
+new WebSocket(&quot;/socket&quot;) or new WebSocket(&quot;api/ws&quot;) work the way a
+same-origin site expects. The native constructor requires an
+absolute URL; the engine accepts the relative form because every
+proxied page lives on the engine origin and relative endpoints
+are the common real-world pattern.</li>
+<li>http: maps to ws: and https: maps to wss: (the WHATWG constructor
+rule), so a page that builds its endpoint from location.protocol
+connects through the bridge instead of failing.</li>
+<li>A URL with a fragment is refused with SyntaxError, matching the
+native constructor.</li>
+<li>Any scheme other than ws/wss (after the http/https mapping) falls
+through to the native constructor, which refuses it.</li>
+</ul>
+<p>An engine-host ws URL carries no destination by itself. The worker
+recognizes it by host equality (a ws/wss origin carries its scheme
+and can never equal the worker&#39;s https origin) and retargets it
+through the sender&#39;s own virtual context: a routed ws literal or a
+handle (NAVH) ws URL decodes to its true destination through the
+full client decode, so the path resolves exactly; everything else
+retargets at the origin level. The page-visible ws.url property
+reports the engine-origin URL as resolved, never the target.</p>
+<h2 id="why-simple-url-rewriting-cannot-carry-websocket-traffic">Why simple URL rewriting cannot carry WebSocket traffic</h2>
+<p>WebSocket upgrades are not requests the engine origin could serve:
+the browser hands the upgrade directly to the server named in the
+URL, service worker interception does not exist for that class,
+and the engine origin runs no WebSocket handler. Rewriting a ws://
+literal to an engine route and leaving it there would therefore
+produce a direct connection attempt at the engine origin that
+always fails. The engine instead treats routed ws literals as
+tokens to be decoded: the bootstrap constructor shim owns the
+routing, every ws(s) construction is bridged through zl:wsOpen,
+the worker opens the real connection through the wisp transport
+(TLS terminated at libcurl, see above), and events relay over the
+dedicated port. Whether proxied WebSocket traffic is allowed stays
+a deployment policy decision: the transport is the same single
+path as every other request, so there is deliberately no separate
+WebSocket policy surface.</p>
+<h2 id="inspector">Inspector</h2>
+<p>Each connection produces two network-log rows: one at open (status
+101, verdict ws) and one at close (final close code, total rx/tx
+bytes, verdict ws:closed or ws:aborted, error detail on abnormal
+close). Per-message records (open, tx, rx, close, upgrade) land in the
+opt-in tracing ring (subsystem websocket) when tracing is enabled.
+Abnormal closes also land in the diagnostics feed (category
+WEBSOCKET). Per-message rows are deliberately not added to the
+bounded network ring.</p>
+<h2 id="cleanup">Cleanup</h2>
+<p>The bridge registry holds only live connections: entries are dropped
+at close, at error-before-open, and at zl:teardown (every live
+connection is closed and forgotten before the SW unregisters).</p>
+<h2 id="webrtc-is-unavailable-544">WebRTC is unavailable (#544)</h2>
+<p>WebRTC is not proxied and not faked: the bootstrap navguard deletes
+<code>RTCPeerConnection</code> and the <code>webkitRTCPeerConnection</code> legacy alias
+outright (a headless-Chromium probe proved the alias is a second live
+constructor, #544), so the exact failure mode is a plain constructor
+absence - a <code>ReferenceError</code>/<code>TypeError</code> at construction, never a
+half-working object, never a silent fallback onto another transport. The reason is egress honesty:
+ICE/STUN negotiates direct browser-to-peer UDP paths that bypass the
+service worker and the engine transport entirely, so a constructible
+WebRTC API would leak real connection metadata and traffic around the
+proxy. Hosts detect this state via the <code>zl:ping</code> capability report
+(<code>webrtc: &quot;unavailable&quot;</code>, <code>websocket: &quot;native-bridge&quot; | &quot;relay&quot;</code>,
+<code>websocketPlaintext: true</code>, <code>replaySpool: &lt;live zl:config choice&gt;</code>);
+a report of &quot;unavailable&quot; means designed absence, not breakage.</p>
+<h2 id="status">Status</h2>
+<p>Implemented (1.3 Carbide). Honest limits: the bridge requires SW
+control (a page outside the engine scope fails with error + close
+1006, which matches native offline behavior); subprotocol and
+extension negotiation follow libcurl; plaintext ws:// targets are
+dialed as plaintext since #525 (no upgrade, no TLS fallback).</p>
+<p>An open phase that never settles fails honestly (#544): the wasm
+transports report no lifecycle events, so a handshake that can never
+complete (today: a wss target whose certificate the transport cannot
+verify) is ended by the bridge after 20 seconds - the page receives an
+error event and an abnormal 1006 close, never a silent stall. The
+transport TLS trust is not overridable by the engine, so an
+unverifiable origin is a designed failure, not a bug. The browser E2E
+pins both arms: plaintext ws:// echoes proxied and direct, and
+proxied wss to a self-signed fixture settles within the deadline.</p>
+<p>Synchronous transport send failures terminate the bridge connection (#485).
+The page receives an error followed by an abnormal 1006 close; the bridge
+detaches the connection before closing the transport, so a reentrant close
+callback cannot report it twice. Failed sends are not counted as transmitted.</p>
+</div>
+        <nav class="doc-pager" aria-label="Pagination">
+    <a class="pager-card pager-prev" href="/Zeolite/docs/workers/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Previous</span><span class="pager-title">Workers &amp; Service Workers</span></div></m3e-card></a>
+    <a class="pager-card pager-next" href="/Zeolite/docs/transport-lifecycle/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Next</span><span class="pager-title">Transport Lifecycle</span></div></m3e-card></a>
+  </nav>
+      </article>
+      <aside class="toc-col" aria-label="On this page">
+        <div class="toc-title">On this page</div>
+        <a class="toc-link depth-2" href="#where-tls-lives">Where TLS lives</a>
+<a class="toc-link depth-2" href="#ws-passes-through-as-written-since-525">ws:// passes through as written (since #525)</a>
+<a class="toc-link depth-2" href="#semantics">Semantics</a>
+<a class="toc-link depth-2" href="#observable-semantics-546">Observable semantics (#546)</a>
+<a class="toc-link depth-2" href="#url-handling-279">URL handling (#279)</a>
+<a class="toc-link depth-2" href="#why-simple-url-rewriting-cannot-carry-websocket-traffic">Why simple URL rewriting cannot carry WebSocket traffic</a>
+<a class="toc-link depth-2" href="#inspector">Inspector</a>
+<a class="toc-link depth-2" href="#cleanup">Cleanup</a>
+<a class="toc-link depth-2" href="#webrtc-is-unavailable-544">WebRTC is unavailable (#544)</a>
+<a class="toc-link depth-2" href="#status">Status</a>
+      </aside>
+    </main>
+    </div>
+
+    <m3e-dialog id="search-dialog" dismissible close-label="Close search">
+      <span slot="header">Search documentation</span>
+      <div class="search-input-wrap">
+        <m3e-icon name="search"></m3e-icon>
+        <input id="search-input" class="search-input" type="search" placeholder="Search pages, APIs, flags, or concepts..." autocomplete="off" />
+      </div>
+      <div id="search-results" class="search-results"></div>
+    </m3e-dialog>
+  </m3e-theme>
+</body>
+</html>

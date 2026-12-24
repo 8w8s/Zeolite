@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en" data-base="/Zeolite/">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hybrid Location Rewrite | Zeolite Wiki</title>
+  <meta name="description" content="Per-site gated AST rewriting for location reads." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Roboto+Flex:opsz,wght@8..144,400..800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0" rel="stylesheet" />
+  <link rel="stylesheet" href="/Zeolite/assets/wiki.css" />
+  <script type="module" src="/Zeolite/assets/wiki.js"></script>
+</head>
+<body>
+  <m3e-theme id="wiki-theme" color="#1F6E72" scheme="auto" contrast="standard" density="0" motion="expressive">
+    <div id="read-progress" class="read-progress" aria-hidden="true"></div>
+    <header class="topbar">
+      <div class="topbar-left">
+        <m3e-icon-button id="mobile-nav-btn" class="mobile-only" aria-label="Toggle navigation menu" aria-expanded="false">
+          <m3e-icon name="menu"></m3e-icon>
+        </m3e-icon-button>
+        <a class="brand" href="/Zeolite/">
+          <span class="brand-mark">Zl</span>
+          <span>Zeolite</span>
+          <span class="brand-version">3.4.2</span>
+        </a>
+      </div>
+      <div class="topbar-right">
+        <button class="search-trigger-btn" type="button" data-open-search aria-label="Search documentation">
+          <m3e-icon name="search"></m3e-icon>
+          <span>Search</span>
+          <span class="search-kbd">/</span>
+        </button>
+        <m3e-icon-button aria-label="Appearance settings">
+          <m3e-icon name="palette"></m3e-icon>
+          <m3e-menu-trigger for="theme-menu"></m3e-menu-trigger>
+        </m3e-icon-button>
+        <m3e-menu id="theme-menu">
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-color="#1F6E72">Zeolite Teal</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#2A7B5F">Malachite Green</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#6A4C93">Amethyst Quartz</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#465D75">Obsidian Slate</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-scheme="auto">System theme</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-scheme="light">Light theme</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-scheme="dark">Dark theme</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-contrast="standard">Standard contrast</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-contrast="medium">Medium contrast</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-contrast="high">High contrast</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-density="0">Default density</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-density="-2">Compact density</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+        </m3e-menu>
+        <m3e-button variant="tonal" href="https://github.com/8w8s/Zeolite" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </m3e-button>
+      </div>
+    </header>
+
+    <div id="mobile-backdrop" class="mobile-backdrop"></div>
+    <nav id="mobile-drawer" class="mobile-drawer" aria-label="Mobile documentation navigation">
+      
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
+<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
+<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
+<a class="sidebar-link" href="/Zeolite/docs/matrix/">Support Matrix</a>
+<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
+<a class="sidebar-link" href="/Zeolite/docs/versioning/">Versioning</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Core Engine</div>
+        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
+<a class="sidebar-link active" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
+<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
+<a class="sidebar-link" href="/Zeolite/docs/policy/">Compatibility Policy</a>
+<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
+<a class="sidebar-link" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Transport</div>
+        <a class="sidebar-link" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
+<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
+<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Privacy &amp; Security</div>
+        <a class="sidebar-link" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
+<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
+<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
+<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
+<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensibility</div>
+        <a class="sidebar-link" href="/Zeolite/docs/plugins/">Plugin API</a>
+<a class="sidebar-link" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
+<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
+<a class="sidebar-link" href="/Zeolite/docs/downloads/">Downloads</a>
+<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
+<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Diagnostics</div>
+        <a class="sidebar-link" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
+<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
+<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
+<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
+<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
+      </div>
+    </nav>
+
+    <div class="shell">
+      <div class="rail-wrap">
+    <m3e-nav-rail aria-label="Documentation sections" mode="compact">
+      <m3e-nav-item href="/Zeolite/">
+        <m3e-icon slot="icon" name="home"></m3e-icon>
+        Home
+      </m3e-nav-item>
+      
+        <m3e-nav-item href="/Zeolite/docs/overview/">
+          <m3e-icon slot="icon" name="explore"></m3e-icon>
+          Start
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/interception/" selected>
+          <m3e-icon slot="icon" name="memory"></m3e-icon>
+          Core
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/transport-lifecycle/">
+          <m3e-icon slot="icon" name="hub"></m3e-icon>
+          Transport
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/cookies/">
+          <m3e-icon slot="icon" name="shield"></m3e-icon>
+          Privacy
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/plugins/">
+          <m3e-icon slot="icon" name="extension"></m3e-icon>
+          Extensibility
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/doctor/">
+          <m3e-icon slot="icon" name="troubleshoot"></m3e-icon>
+          Diagnostics
+        </m3e-nav-item>
+    </m3e-nav-rail></div>
+      
+    <aside class="sidebar" aria-label="Documentation navigation">
+      
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
+<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
+<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
+<a class="sidebar-link" href="/Zeolite/docs/matrix/">Support Matrix</a>
+<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
+<a class="sidebar-link" href="/Zeolite/docs/versioning/">Versioning</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Core Engine</div>
+        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
+<a class="sidebar-link active" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
+<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
+<a class="sidebar-link" href="/Zeolite/docs/policy/">Compatibility Policy</a>
+<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
+<a class="sidebar-link" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Transport</div>
+        <a class="sidebar-link" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
+<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
+<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Privacy &amp; Security</div>
+        <a class="sidebar-link" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
+<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
+<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
+<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
+<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensibility</div>
+        <a class="sidebar-link" href="/Zeolite/docs/plugins/">Plugin API</a>
+<a class="sidebar-link" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
+<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
+<a class="sidebar-link" href="/Zeolite/docs/downloads/">Downloads</a>
+<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
+<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Diagnostics</div>
+        <a class="sidebar-link" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
+<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
+<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
+<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
+<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
+      </div>
+    </aside>
+    <main class="main-area">
+      <article class="article-col">
+        <div class="doc-section-label">Core Engine</div>
+        <div class="prose"><h1 id="hybrid-location-rewriting-456">Hybrid location rewriting (#456)</h1>
+<p>Status: <strong>Partial</strong>. Per-site policy, bounded AST work, the shared streaming cap, per-instance
+reason telemetry and gate 4 (corroborated automatic targeting) are
+implemented.
+Hybrid location rewriting is the engine default for otherwise-legacy
+origins (operator flip 2026-11-01); this is not complete location
+virtualization.</p>
+<h2 id="configuration">Configuration</h2>
+<div class="code-block">
+    <div class="code-block-header">
+      <span>kdl</span>
+      <m3e-icon-button class="code-copy-btn" aria-label="Copy code">
+        <m3e-icon name="content_copy"></m3e-icon>
+      </m3e-icon-button>
+    </div>
+    <pre><code class="hljs">site &quot;example.com&quot; {
+  location-rewrite &quot;hybrid&quot; max-bytes=524288
+}
+site &quot;native.example.com&quot; {
+  location-rewrite &quot;off&quot;
+}</code></pre>
+  </div>
+<p>The existing longest-host-suffix SiteConfig matching applies. An omitted rule
+uses <code>legacy</code> (the deployed location-read pass, including event attributes,
+with a 2 MiB AST limit). <code>hybrid</code> defaults to 512 KiB and excludes event
+attributes. <code>off</code> disables only location rewriting; URL literal rewriting and
+frame-buster handling continue. An explicit positive integer cap up to 2 MiB
+is supported; invalid modes/caps leave the legacy configuration unchanged.
+An explicit rule always wins over the learned mark below, including <code>off</code>.</p>
+<h3 id="host-side-global-opt-in-experimental-flag">Host-side global opt-in (experimental flag)</h3>
+<p><code>zl:config { experimental: { hybridLocation: false } }</code> (host-only, memory-only)
+deselects the bounded hybrid pass for every origin without an explicit
+siteconfig rule; explicit rules still win, including <code>off</code>. The selection
+reverts on worker restart and the host re-pushes it. Operator decision
+2026-11-01 (flip): hybrid location rewriting is the engine default ON for
+otherwise-legacy origins; per-origin siteconfig rules, corroborated
+auto-targeting, and this opt-out remain the control seams. Hosts can expose
+the flag in a debug menu. The flag is wired end to end as of commit 6f6caa5:
+a requested selection becomes
+effective policy, not an observation-only setting.</p>
+<h2 id="automatic-targeting-gate-4">Automatic targeting (gate 4)</h2>
+<p>A pathname-reading SPA that answers a correct URL with its own not-found
+view (the play2048.co class, the LegacyUnforgeable limit) is marked for the
+hybrid pass on its next load. The mark requires corroborated evidence, never
+a generic 404 (a legitimate application response):</p>
+<ul>
+<li>a bounded page-side watcher, injected with the document init script, fires
+only on a strong marker (the document title or the first h1/h2 reads
+&quot;404&quot; / &quot;not found&quot;) and reports through the <code>zl:spa404</code> control message
+carrying no data;</li>
+<li>the worker recovers the origin from the sender&#39;s own route (never a
+page claim) and requires reports from at least 2 distinct loads;</li>
+<li>the origin&#39;s documents must have shown actual location-read rewrites
+(the wasm pass reason <code>rewritten</code>) - reads without reports and reports
+without reads both stay legacy.</li>
+</ul>
+<p>The store is hostname + counters only, bounded (512 origins), 7-day TTL,
+cleared on worker restart. The feature is on by default per the issue&#39;s
+hybrid design: a false positive opts an origin into the bounded, fail-open
+pass (strictly closer to native behavior), a mark emits a REWRITE diag
+event, and <code>zl:config locationTargeting false</code> is the host kill switch.
+The learned snapshot rides the <code>zl:getNetLog</code> stats view
+(<code>stats.locationTarget</code>).</p>
+<p>Inline executable script bodies and external scripts use the same policy.
+External scripts resolve URL literals against their own resource URL, but
+choose location policy using the verified initiating page, including on cache
+hits and for the learned mark. Unknown initiators retain legacy behavior
+rather than guessing a CDN&#39;s policy. Workers and eval are outside this
+rollout.</p>
+<h2 id="processing-and-diagnostics">Processing and diagnostics</h2>
+<p>A token pre-scan avoids parsing irrelevant bodies. The AST pass skips bodies
+over the configured UTF-8 byte cap and returns its input unchanged on parse
+failure. Assignment/update/delete target spans remain native; shadowed locals
+remain untouched. This cap bounds AST work. The default AST cap is 4 MiB,
+lowered from 8 MiB with #696 (2026-11-22: a measured 8 MiB parse cost ~850 ms and
+left a ~145 MiB retained wasm tank; duck.ai&#39;s 2.45 MiB entry bundle, the #663
+case, stays covered with 63% headroom; the site-config ceiling matches, so a
+rule can never request a bound the clamp drops silently). Bodies between the
+AST cap and JS_BODY_CAP buffer and run the literal passes, with runtime seams
+owning the AST residual. Total candidate buffering is bounded across
+all passes by one shared streaming cap (JS_BODY_CAP, raised 2 MiB -&gt; 8 MiB
+with #456/#663: SPA entry bundles sit between 2 and 8 MiB): a script or
+worker body whose candidate content exceeds 8 MiB is served verbatim,
+fail-open (the wasm
+HTML pass emits an over-cap raw script unchanged; the worker-prelude,
+worker-body and script serve seams stream the remainder through without
+rewriting, annotate netlog as <code>js-body-cap</code> and emit a <code>RAW_BODY_CAP</code>
+diagnostic stage). Under the cap every pass rewrites as before.</p>
+<p>Each rewriter retains at most 32 pending reason records (newer events past
+the bound are dropped, not queued); the service worker
+drains those into the existing bounded diagnostic ring. Reasons distinguish
+<code>disabled</code>, <code>no-candidate</code>, <code>size-cap</code>, <code>parse-failure</code>, <code>no-reads</code> and
+<code>rewritten</code>. Messages contain only fixed reason names and counts, never source
+code or sensitive URLs. They are observations, not proof of site compatibility.
+The additive WASM methods keep the previous external export ABI available.
+A stale WASM lacking policy support emits an unsupported warning; an external
+script with an explicit non-legacy policy passes through unchanged. Deploy the
+service worker and generated WASM together; stale inline rewriters cannot
+apply these controls.</p>
+<h2 id="remaining-rollout-gates">Remaining rollout gates</h2>
+<ul>
+<li>The default-off migration question is decided: automatic targeting stays
+on by default (operator decision). No default-off migration is planned for
+existing deployments.</li>
+<li>Total candidate buffering is bounded (the shared streaming cap above); no
+rewrite pass retains an unbounded body.</li>
+<li>Scoreboard evidence exists at engine level (real Chromium probe in
+<code>suite/e2e/location-targeting.mjs</code>: corroborated mark, scoreboard stats,
+hybrid flip, hostname scoping and the kill switch) and at live-corpus
+level: the report-only probe <code>suite/e2e/location-targeting-live.mjs</code>
+(browser CI job) loads the shipped play2048.co rule site plus deep routes
+and writes <code>suite/location-targeting.json</code>, uploaded as a run artifact.
+The first live run corroborated the heuristic: a GitHub Pages own-404
+deep route auto-marked from two distinct clients with recorded location
+reads, while a reads-only embedded origin stayed unmarked. Continuous
+runs accumulate the migration evidence.</li>
+<li>Keep dynamic eval, computed properties, shorthand bindings, and
+browser-owned location surfaces explicitly unsupported where applicable.
+Worker bodies are not in this loss class: under the cap they pass the
+same rewrite seam at serve time with the owner page policy; over the cap
+they are served native. Eval and blob workers stay unsupported per the
+issue&#39;s accepted losses: regex rewriting is banned and no page-realm
+seam exists for eval.</li>
+</ul>
+<p>A real Chromium fixture (<code>suite/e2e/location-policy.mjs</code>) checks the generated
+WASM and execution of direct versus rewritten location reads; a second
+engine-level probe (<code>suite/e2e/location-targeting.mjs</code>) drives the corroborated
+auto-mark end to end, and a report-only live-corpus probe
+(<code>suite/e2e/location-targeting-live.mjs</code>) measures the heuristic on external
+sites; it never gates CI and writes <code>suite/location-targeting.json</code>.
+The existing browser CI job runs all three. Full proxied
+live-site rollout remains unverified.</p>
+<p>Tests cover policy validation, CDN/page ownership, inline/external wiring,
+read/write AST safety, cap skips, parser failure and bounded telemetry. These
+checks do not replace the outstanding browser compatibility gate.</p>
+</div>
+        <nav class="doc-pager" aria-label="Pagination">
+    <a class="pager-card pager-prev" href="/Zeolite/docs/interception/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Previous</span><span class="pager-title">Interception &amp; Rules</span></div></m3e-card></a>
+    <a class="pager-card pager-next" href="/Zeolite/docs/passthrough/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Next</span><span class="pager-title">NativeTransit Pass-Through</span></div></m3e-card></a>
+  </nav>
+      </article>
+      <aside class="toc-col" aria-label="On this page">
+        <div class="toc-title">On this page</div>
+        <a class="toc-link depth-2" href="#configuration">Configuration</a>
+<a class="toc-link depth-3" href="#host-side-global-opt-in-experimental-flag">Host-side global opt-in (experimental flag)</a>
+<a class="toc-link depth-2" href="#automatic-targeting-gate-4">Automatic targeting (gate 4)</a>
+<a class="toc-link depth-2" href="#processing-and-diagnostics">Processing and diagnostics</a>
+<a class="toc-link depth-2" href="#remaining-rollout-gates">Remaining rollout gates</a>
+      </aside>
+    </main>
+    </div>
+
+    <m3e-dialog id="search-dialog" dismissible close-label="Close search">
+      <span slot="header">Search documentation</span>
+      <div class="search-input-wrap">
+        <m3e-icon name="search"></m3e-icon>
+        <input id="search-input" class="search-input" type="search" placeholder="Search pages, APIs, flags, or concepts..." autocomplete="off" />
+      </div>
+      <div id="search-results" class="search-results"></div>
+    </m3e-dialog>
+  </m3e-theme>
+</body>
+</html>

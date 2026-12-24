@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en" data-base="/Zeolite/">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Transport Lifecycle | Zeolite Wiki</title>
+  <meta name="description" content="Delivery certainty, retry rules, and Wisp session state." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Roboto+Flex:opsz,wght@8..144,400..800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0" rel="stylesheet" />
+  <link rel="stylesheet" href="/Zeolite/assets/wiki.css" />
+  <script type="module" src="/Zeolite/assets/wiki.js"></script>
+</head>
+<body>
+  <m3e-theme id="wiki-theme" color="#1F6E72" scheme="auto" contrast="standard" density="0" motion="expressive">
+    <div id="read-progress" class="read-progress" aria-hidden="true"></div>
+    <header class="topbar">
+      <div class="topbar-left">
+        <m3e-icon-button id="mobile-nav-btn" class="mobile-only" aria-label="Toggle navigation menu" aria-expanded="false">
+          <m3e-icon name="menu"></m3e-icon>
+        </m3e-icon-button>
+        <a class="brand" href="/Zeolite/">
+          <span class="brand-mark">Zl</span>
+          <span>Zeolite</span>
+          <span class="brand-version">3.4.2</span>
+        </a>
+      </div>
+      <div class="topbar-right">
+        <button class="search-trigger-btn" type="button" data-open-search aria-label="Search documentation">
+          <m3e-icon name="search"></m3e-icon>
+          <span>Search</span>
+          <span class="search-kbd">/</span>
+        </button>
+        <m3e-icon-button aria-label="Appearance settings">
+          <m3e-icon name="palette"></m3e-icon>
+          <m3e-menu-trigger for="theme-menu"></m3e-menu-trigger>
+        </m3e-icon-button>
+        <m3e-menu id="theme-menu">
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-color="#1F6E72">Zeolite Teal</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#2A7B5F">Malachite Green</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#6A4C93">Amethyst Quartz</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#465D75">Obsidian Slate</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-scheme="auto">System theme</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-scheme="light">Light theme</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-scheme="dark">Dark theme</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-contrast="standard">Standard contrast</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-contrast="medium">Medium contrast</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-contrast="high">High contrast</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-density="0">Default density</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-density="-2">Compact density</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+        </m3e-menu>
+        <m3e-button variant="tonal" href="https://github.com/8w8s/Zeolite" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </m3e-button>
+      </div>
+    </header>
+
+    <div id="mobile-backdrop" class="mobile-backdrop"></div>
+    <nav id="mobile-drawer" class="mobile-drawer" aria-label="Mobile documentation navigation">
+      
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
+<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
+<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
+<a class="sidebar-link" href="/Zeolite/docs/matrix/">Support Matrix</a>
+<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
+<a class="sidebar-link" href="/Zeolite/docs/versioning/">Versioning</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Core Engine</div>
+        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
+<a class="sidebar-link" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
+<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
+<a class="sidebar-link" href="/Zeolite/docs/policy/">Compatibility Policy</a>
+<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
+<a class="sidebar-link" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Transport</div>
+        <a class="sidebar-link active" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
+<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
+<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Privacy &amp; Security</div>
+        <a class="sidebar-link" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
+<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
+<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
+<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
+<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensibility</div>
+        <a class="sidebar-link" href="/Zeolite/docs/plugins/">Plugin API</a>
+<a class="sidebar-link" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
+<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
+<a class="sidebar-link" href="/Zeolite/docs/downloads/">Downloads</a>
+<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
+<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Diagnostics</div>
+        <a class="sidebar-link" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
+<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
+<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
+<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
+<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
+      </div>
+    </nav>
+
+    <div class="shell">
+      <div class="rail-wrap">
+    <m3e-nav-rail aria-label="Documentation sections" mode="compact">
+      <m3e-nav-item href="/Zeolite/">
+        <m3e-icon slot="icon" name="home"></m3e-icon>
+        Home
+      </m3e-nav-item>
+      
+        <m3e-nav-item href="/Zeolite/docs/overview/">
+          <m3e-icon slot="icon" name="explore"></m3e-icon>
+          Start
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/interception/">
+          <m3e-icon slot="icon" name="memory"></m3e-icon>
+          Core
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/transport-lifecycle/" selected>
+          <m3e-icon slot="icon" name="hub"></m3e-icon>
+          Transport
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/cookies/">
+          <m3e-icon slot="icon" name="shield"></m3e-icon>
+          Privacy
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/plugins/">
+          <m3e-icon slot="icon" name="extension"></m3e-icon>
+          Extensibility
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/doctor/">
+          <m3e-icon slot="icon" name="troubleshoot"></m3e-icon>
+          Diagnostics
+        </m3e-nav-item>
+    </m3e-nav-rail></div>
+      
+    <aside class="sidebar" aria-label="Documentation navigation">
+      
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
+<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
+<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
+<a class="sidebar-link" href="/Zeolite/docs/matrix/">Support Matrix</a>
+<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
+<a class="sidebar-link" href="/Zeolite/docs/versioning/">Versioning</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Core Engine</div>
+        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
+<a class="sidebar-link" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
+<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
+<a class="sidebar-link" href="/Zeolite/docs/policy/">Compatibility Policy</a>
+<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
+<a class="sidebar-link" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Transport</div>
+        <a class="sidebar-link active" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
+<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
+<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Privacy &amp; Security</div>
+        <a class="sidebar-link" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
+<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
+<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
+<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
+<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensibility</div>
+        <a class="sidebar-link" href="/Zeolite/docs/plugins/">Plugin API</a>
+<a class="sidebar-link" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
+<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
+<a class="sidebar-link" href="/Zeolite/docs/downloads/">Downloads</a>
+<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
+<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Diagnostics</div>
+        <a class="sidebar-link" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
+<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
+<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
+<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
+<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
+      </div>
+    </aside>
+    <main class="main-area">
+      <article class="article-col">
+        <div class="doc-section-label">Transport</div>
+        <div class="prose"><h1 id="transport-lifecycle">Transport lifecycle</h1>
+<p>The wisp WebSocket lifecycle is owned by the vendored transport adapters in
+<code>app/src/libcurl-transport-vendored.ts</code>, not by the service worker. When the
+socket dies, the proactive watcher installed at module evaluation resets the
+transport singletons and re-inits with backoff (<code>reconnectDelay</code>, 1s doubling,
+60s ceiling), so the next request finds a live transport. The request-time
+retry in the service worker (connect-class errors) remains the backstop for
+mid-stream failures.</p>
+<p>#119 closed the observational-only gap: an explicit lifecycle machine
+(app/src/transport-lifecycle.ts, states idle / connecting / connected /
+dead) is driven by the seams that observe the transport - vendored
+init(), the watcher socket open/close events, and reset() - and every
+transition reaches DIAG. The request path consults the machine: a
+fetch that arrives while the transport is known-dead waits (bounded,
+10s) for the reconnect instead of racing it; a timeout is not an
+error, the normal path and its honest failure still run. The watcher
+stays as a fallback for transports that cannot report, and the
+connect-class reset+retry remains the backstop for mid-stream
+failures.</p>
+<p>Frame-buster neutralization (<code>crates/rewriter/src/js/antiframe.rs</code>) is
+wired into the streaming rewriter for both script bodies and inline
+event handlers, at feature parity with the sibling server-side pass.
+Its unit tests run under the rust CI job&#39;s <code>cargo test</code> step.</p>
+<h2 id="replay-and-relay-bounds">Replay and relay bounds</h2>
+<p>Transport error messages do not prove non-delivery. After dispatch, automatic retries require an idempotent method and a replayable body; POST/PATCH failures remain terminal even when their text describes an unopened WebSocket. This intentionally favors avoiding duplicated side effects.</p>
+<p>Relay credit negotiation is captured per request. Replacing the registered port cannot change the credit protocol of existing streams. Pending response queues are bounded to 4 MiB and 4,096 frames, including legacy peers. Overflow cancels upstream and fails the response; it never silently drops body bytes. Legacy peers still lack cooperative backpressure.</p>
+<h2 id="explicit-delivery-evidence-454">Explicit delivery evidence (#454)</h2>
+<p>The internal result contract distinguishes <code>definitely-not-delivered</code>,
+<code>delivered-response</code>, and <code>delivery-unknown</code>, with the transport path and
+original failure cause. Public fetch methods retain their Response/throw
+contract. Failures retain their original cause inside a typed delivery error; relay
+keeps its terminal unknown-delivery error behavior. A response means headers arrived; body
+completion is separate.</p>
+<p>Primary initialization runs before target dispatch and can establish
+non-delivery. Once an adapter is called, all failures (including timeouts and
+errors suggesting an unopened socket) remain delivery-unknown. Alternate
+adapters initialize lazily while sending, so their failures remain unknown.
+Relay no-channel/unsupported-body cases are pre-dispatch; channel failure or
+invalid response after dispatch is unknown. Abort and one-shot bodies never
+replay. Idempotent replay rules remain unchanged. Non-idempotent replay needs
+engine-owned pre-dispatch evidence, stored privately rather than inferred
+from error text or forgeable properties. Adapter-returned pre-dispatch classifications are reclassified as unknown;
+mutable public error properties cannot change private replay evidence.</p>
+<p>Fixed diagnostic messages record state and transport without copying error
+messages, request bodies, tokens or URLs into this evidence log. Relay port
+exceptions and invalid response construction cancel upstream and release
+listeners; a broken cancellation port cannot block local teardown.</p>
+<p>This is a safety contract, not proof of exactly-once delivery. Full server-side
+fault injection at every acceptance boundary, including dropping a connection
+after upstream commit, remains required before closing #454. Local adapter
+fault tests and typed outcomes do not establish what a remote server committed.</p>
+<h2 id="redirect-re-issue-diagnostics-and-the-hop-loop-audit-514">Redirect re-issue diagnostics and the hop-loop audit (#514)</h2>
+<p>The CI torture probe&#39;s intermittent &quot;zeolite: upstream fetch failed&quot;
+signature on the redirect-semantics check now carries hop context from
+both ends. Engine-side, an upstream failure on a RE-ISSUE hop (never
+the initial fetch) records a bounded UPSTREAM diagnostic naming the
+hop index and the status that redirected there - no bodies, no URLs;
+the failed hop URL stays in the netlog row the outer catch already
+writes. Probe-side, suite/e2e/torture.mjs records which redirect code
+failed and the full &quot;zeolite: upstream fetch failed: ...&quot; suffix
+(fields failedCode/upstreamError in the probe JSON contract) instead
+of a JSON.parse SyntaxError or a 200-character preview.</p>
+<p>Audit result on the re-issue path itself (307/308 replay across the
+10-hop cap, pinned by unit test with byte equality and single-copy
+reference identity): each re-fetch receives the one buffered/spooled
+ArrayBuffer, never a re-read of the consumed original stream; the
+wedge-guard yield is a single awaited timeout per iteration and cannot
+double-fire; and the spool release now rides the same finally as the
+transport copy, so a copy over the measured 8 MiB bound frees the
+spool file and its live budget immediately instead of stranding it
+until the ten-minute orphan sweep (that release-timing defect was the
+one concrete finding; it is fixed, minimally). No consumed-stream or
+double-re-issue defect was found: the intermittent probe failure
+remains diagnosed, not explained - the per-hop diagnostic and the full
+error suffix exist so the next red run names its cause instead of
+eating it.</p>
+<h2 id="epoxy-tls-voice-identity-lane">Epoxy TLS voice (identity lane)</h2>
+<p>The epoxy engine&#39;s bytes are vendored from the 8w8s/epoxy-tls fork
+plus the lyrebird-patched rustls it carries, so <code>EpoxyClientOptions</code>
+gains an <code>identity</code> field: 0 native (stock rustls hello), 1 the
+Chromium-family wire shape, 2 the Firefox wire shape. The engine
+derives it from the transport&#39;s wire-default UA
+(<code>epoxyIdentityForUa</code>, unit-gated): the accepted <code>zl:fingerprint</code>
+profile owns that UA, so the TLS hello follows the claimed browser
+voice instead of contradicting it. An un-armed engine keeps the native
+hello, and a stock epoxy bundle without the seam ignores the field and
+also stays native.</p>
+<p>Honest limits of the wasm artifact: the captured-browser profile pins
+degrade to the ring provider&#39;s offerable subset (9 of the real
+browsers&#39; 15 cipher suites; no X25519MLKEM768 key share on this arm),
+and the h2 SETTINGS shape stays hyper&#39;s - only the ClientHello is
+shaped, and the sha-pinned vendor step in CI gates the exact bytes.</p>
+<p>Auto-fallback: a derived (UA-synced) voice is a guess, not a user decision -
+when the shaped hello is refused at the TLS layer (a peer alert or a handshake
+parse failure), the engine falls back to the native hello for the rest of the
+worker&#39;s life and retries the request once. A refused handshake precedes any
+application data, so the retry cannot double-deliver. The refusal lands in the
+diagnostics ring as a TRANSPORT warning. An explicitly pinned voice keeps its
+honest failure instead: pinning is for observing the shaped wire, not for
+availability. A real voice or UA change re-arms the fallback for another chance.</p>
+</div>
+        <nav class="doc-pager" aria-label="Pagination">
+    <a class="pager-card pager-prev" href="/Zeolite/docs/websocket/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Previous</span><span class="pager-title">WebSocket Proxying</span></div></m3e-card></a>
+    <a class="pager-card pager-next" href="/Zeolite/docs/wisp-auth-client/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Next</span><span class="pager-title">Wisp Auth Client</span></div></m3e-card></a>
+  </nav>
+      </article>
+      <aside class="toc-col" aria-label="On this page">
+        <div class="toc-title">On this page</div>
+        <a class="toc-link depth-2" href="#replay-and-relay-bounds">Replay and relay bounds</a>
+<a class="toc-link depth-2" href="#explicit-delivery-evidence-454">Explicit delivery evidence (#454)</a>
+<a class="toc-link depth-2" href="#redirect-re-issue-diagnostics-and-the-hop-loop-audit-514">Redirect re-issue diagnostics and the hop-loop audit (#514)</a>
+<a class="toc-link depth-2" href="#epoxy-tls-voice-identity-lane">Epoxy TLS voice (identity lane)</a>
+      </aside>
+    </main>
+    </div>
+
+    <m3e-dialog id="search-dialog" dismissible close-label="Close search">
+      <span slot="header">Search documentation</span>
+      <div class="search-input-wrap">
+        <m3e-icon name="search"></m3e-icon>
+        <input id="search-input" class="search-input" type="search" placeholder="Search pages, APIs, flags, or concepts..." autocomplete="off" />
+      </div>
+      <div id="search-results" class="search-results"></div>
+    </m3e-dialog>
+  </m3e-theme>
+</body>
+</html>

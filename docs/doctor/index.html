@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en" data-base="/Zeolite/">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Zeolite Doctor | Zeolite Wiki</title>
+  <meta name="description" content="Read-only host health and configuration diagnostics." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Roboto+Flex:opsz,wght@8..144,400..800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0" rel="stylesheet" />
+  <link rel="stylesheet" href="/Zeolite/assets/wiki.css" />
+  <script type="module" src="/Zeolite/assets/wiki.js"></script>
+</head>
+<body>
+  <m3e-theme id="wiki-theme" color="#1F6E72" scheme="auto" contrast="standard" density="0" motion="expressive">
+    <div id="read-progress" class="read-progress" aria-hidden="true"></div>
+    <header class="topbar">
+      <div class="topbar-left">
+        <m3e-icon-button id="mobile-nav-btn" class="mobile-only" aria-label="Toggle navigation menu" aria-expanded="false">
+          <m3e-icon name="menu"></m3e-icon>
+        </m3e-icon-button>
+        <a class="brand" href="/Zeolite/">
+          <span class="brand-mark">Zl</span>
+          <span>Zeolite</span>
+          <span class="brand-version">3.4.2</span>
+        </a>
+      </div>
+      <div class="topbar-right">
+        <button class="search-trigger-btn" type="button" data-open-search aria-label="Search documentation">
+          <m3e-icon name="search"></m3e-icon>
+          <span>Search</span>
+          <span class="search-kbd">/</span>
+        </button>
+        <m3e-icon-button aria-label="Appearance settings">
+          <m3e-icon name="palette"></m3e-icon>
+          <m3e-menu-trigger for="theme-menu"></m3e-menu-trigger>
+        </m3e-icon-button>
+        <m3e-menu id="theme-menu">
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-color="#1F6E72">Zeolite Teal</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#2A7B5F">Malachite Green</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#6A4C93">Amethyst Quartz</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#465D75">Obsidian Slate</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-scheme="auto">System theme</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-scheme="light">Light theme</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-scheme="dark">Dark theme</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-contrast="standard">Standard contrast</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-contrast="medium">Medium contrast</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-contrast="high">High contrast</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-density="0">Default density</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-density="-2">Compact density</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+        </m3e-menu>
+        <m3e-button variant="tonal" href="https://github.com/8w8s/Zeolite" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </m3e-button>
+      </div>
+    </header>
+
+    <div id="mobile-backdrop" class="mobile-backdrop"></div>
+    <nav id="mobile-drawer" class="mobile-drawer" aria-label="Mobile documentation navigation">
+      
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
+<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
+<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
+<a class="sidebar-link" href="/Zeolite/docs/matrix/">Support Matrix</a>
+<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
+<a class="sidebar-link" href="/Zeolite/docs/versioning/">Versioning</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Core Engine</div>
+        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
+<a class="sidebar-link" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
+<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
+<a class="sidebar-link" href="/Zeolite/docs/policy/">Compatibility Policy</a>
+<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
+<a class="sidebar-link" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Transport</div>
+        <a class="sidebar-link" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
+<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
+<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Privacy &amp; Security</div>
+        <a class="sidebar-link" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
+<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
+<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
+<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
+<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensibility</div>
+        <a class="sidebar-link" href="/Zeolite/docs/plugins/">Plugin API</a>
+<a class="sidebar-link" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
+<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
+<a class="sidebar-link" href="/Zeolite/docs/downloads/">Downloads</a>
+<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
+<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Diagnostics</div>
+        <a class="sidebar-link active" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
+<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
+<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
+<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
+<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
+      </div>
+    </nav>
+
+    <div class="shell">
+      <div class="rail-wrap">
+    <m3e-nav-rail aria-label="Documentation sections" mode="compact">
+      <m3e-nav-item href="/Zeolite/">
+        <m3e-icon slot="icon" name="home"></m3e-icon>
+        Home
+      </m3e-nav-item>
+      
+        <m3e-nav-item href="/Zeolite/docs/overview/">
+          <m3e-icon slot="icon" name="explore"></m3e-icon>
+          Start
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/interception/">
+          <m3e-icon slot="icon" name="memory"></m3e-icon>
+          Core
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/transport-lifecycle/">
+          <m3e-icon slot="icon" name="hub"></m3e-icon>
+          Transport
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/cookies/">
+          <m3e-icon slot="icon" name="shield"></m3e-icon>
+          Privacy
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/plugins/">
+          <m3e-icon slot="icon" name="extension"></m3e-icon>
+          Extensibility
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/doctor/" selected>
+          <m3e-icon slot="icon" name="troubleshoot"></m3e-icon>
+          Diagnostics
+        </m3e-nav-item>
+    </m3e-nav-rail></div>
+      
+    <aside class="sidebar" aria-label="Documentation navigation">
+      
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
+<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
+<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
+<a class="sidebar-link" href="/Zeolite/docs/matrix/">Support Matrix</a>
+<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
+<a class="sidebar-link" href="/Zeolite/docs/versioning/">Versioning</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Core Engine</div>
+        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
+<a class="sidebar-link" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
+<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
+<a class="sidebar-link" href="/Zeolite/docs/policy/">Compatibility Policy</a>
+<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
+<a class="sidebar-link" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Transport</div>
+        <a class="sidebar-link" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
+<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
+<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Privacy &amp; Security</div>
+        <a class="sidebar-link" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
+<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
+<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
+<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
+<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensibility</div>
+        <a class="sidebar-link" href="/Zeolite/docs/plugins/">Plugin API</a>
+<a class="sidebar-link" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
+<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
+<a class="sidebar-link" href="/Zeolite/docs/downloads/">Downloads</a>
+<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
+<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Diagnostics</div>
+        <a class="sidebar-link active" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
+<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
+<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
+<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
+<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
+      </div>
+    </aside>
+    <main class="main-area">
+      <article class="article-col">
+        <div class="doc-section-label">Diagnostics</div>
+        <div class="prose"><h1 id="zeolite-doctor-495">Zeolite Doctor (#495)</h1>
+<p>Zeolite Doctor is a <strong>read-only, host-only</strong> inspection API. It reports what
+the engine has actually observed, and distinguishes <strong>failed</strong>, <strong>warning</strong>,
+<strong>unknown</strong>, <strong>skipped</strong> and <strong>passed</strong> checks. A successfully answered Doctor
+request (<code>ok: true</code>) does <strong>not</strong> imply a healthy deployment. Inspect
+<code>healthy</code> (<code>true</code>, <code>false</code>, or <code>null</code> for unknown/partial coverage)
+and every check&#39;s status.</p>
+<p>Zeolite is <strong>not</strong> an MCP server. Hosts may integrate the API with their own
+diagnostics UI and, if they choose, their own MCP server. A host&#39;s MCP
+implementation is separate; Zeolite has no MCP transport,
+permissions or server dependencies.</p>
+<h2 id="host-side-use">Host-side use</h2>
+<p>Send a message to the Zeolite service worker through its existing
+<code>MessageChannel</code> control plane, from a <strong>verified host page</strong>. A proxied
+site or extension page is refused by the normal host-only sender gate.</p>
+<div class="code-block">
+    <div class="code-block-header">
+      <span>js</span>
+      <m3e-icon-button class="code-copy-btn" aria-label="Copy code">
+        <m3e-icon name="content_copy"></m3e-icon>
+      </m3e-icon-button>
+    </div>
+    <pre><code class="hljs"><span class="hljs-keyword">const</span> worker = navigator.<span class="hljs-property">serviceWorker</span>.<span class="hljs-property">controller</span>;
+<span class="hljs-keyword">if</span> (!worker) {
+  <span class="hljs-comment">// Doctor cannot run without a controlling worker; report unavailable.</span>
+  <span class="hljs-keyword">throw</span> <span class="hljs-keyword">new</span> <span class="hljs-title class_">Error</span>(<span class="hljs-string">&quot;No controlling Zeolite service worker&quot;</span>);
+}
+<span class="hljs-keyword">const</span> channel = <span class="hljs-keyword">new</span> <span class="hljs-title class_">MessageChannel</span>();
+channel.<span class="hljs-property">port1</span>.<span class="hljs-property">onmessage</span> = <span class="hljs-function">(<span class="hljs-params">event</span>) =&gt;</span> {
+  <span class="hljs-keyword">const</span> report = event.<span class="hljs-property">data</span>;
+  <span class="hljs-variable language_">console</span>.<span class="hljs-title function_">log</span>(report);
+  channel.<span class="hljs-property">port1</span>.<span class="hljs-title function_">close</span>();
+};
+worker.<span class="hljs-title function_">postMessage</span>({
+  <span class="hljs-attr">type</span>: <span class="hljs-string">&quot;zl:doctor&quot;</span>,
+  <span class="hljs-attr">expectedScope</span>: <span class="hljs-keyword">new</span> <span class="hljs-title function_">URL</span>(<span class="hljs-string">&quot;/&quot;</span>, location.<span class="hljs-property">href</span>).<span class="hljs-property">href</span>,
+  <span class="hljs-attr">expectedVersion</span>: <span class="hljs-string">&quot;3.0.1 Diamond&quot;</span>, <span class="hljs-comment">// OPTIONAL; host-supplied *served* bundle version</span>
+  <span class="hljs-attr">probeAssets</span>: <span class="hljs-literal">false</span>,           <span class="hljs-comment">// passive is the default</span>
+  <span class="hljs-attr">format</span>: <span class="hljs-string">&quot;kdl&quot;</span>,                <span class="hljs-comment">// optional; includes `kdl` string in reply</span>
+}, [channel.<span class="hljs-property">port2</span>]);</code></pre>
+  </div>
+<p>Supply an expected scope or version only when the host actually knows
+its desired scope and served bundle revision; a self-reported worker
+version cannot attest to the server&#39;s separately served files.
+The worker cannot prove that an arbitrary selected host tab is
+controlled merely because its own host-only control message arrived.</p>
+<h2 id="standalone-zeolite-devtools">Standalone Zeolite DevTools</h2>
+<p>Open the engine&#39;s own <code>/devtools.html</code> under a controlling worker. The
+<strong>Zeolite Doctor</strong> panel offers three explicit actions:</p>
+<ul>
+<li><strong>Inspect:</strong> passive, read-only checks without extra network requests.</li>
+<li><strong>Check bundle assets:</strong> opt-in, bounded, same-origin HEAD probes only.</li>
+<li><strong>Export KDL:</strong> downloads the current report as <code>zeolite-doctor.kdl</code>
+locally; if no report exists, first requests a passive one.</li>
+</ul>
+<p>Unavailable worker/control replies are labelled unavailable. The UI escapes
+reported strings through DOM <code>textContent</code>, never raw HTML. These controls
+do not install or expose an MCP server. A host may independently surface
+equivalent API responses in its own DevTools.</p>
+<h2 id="check-semantics">Check semantics</h2>
+<ul>
+<li><code>worker.running</code>: the control-plane handler responded. <strong>Not proof</strong>
+that the selected host page has a controller.</li>
+<li><code>worker.boot</code>: bounded (750ms) observation of the existing boot
+promise; timeout = unknown, failure = fail. It does not start boot
+work or change engine settings.</li>
+<li><code>worker.scope</code> and <code>bundle.version</code>: compare worker observations
+with the host&#39;s supplied expectations; absent evidence = unknown.</li>
+<li><code>engine.initialization</code>: existing degraded flag = fail. No degraded
+flag = unknown; absence of an error is not proof of correct loading.</li>
+<li><code>transport.engine</code>: configured adapter name, not a handshake claim.</li>
+<li><code>transport.lifecycle</code>: last <strong>observed</strong> lifecycle state. A
+<code>connected</code> event supports that observation but does not imply an
+authenticated upstream request succeeded. Credential negotiation is
+<code>transport.wisp-auth=unknown</code> until separately proven.</li>
+<li><code>transport.wisp-endpoint</code>: WSS scheme/configuration only; a correctly
+formed endpoint does not prove reachability or authenticated WISP.
+Userinfo credentials and fragments are rejected as invalid URL-based
+authentication; query-bearing URLs produce a warning because they
+might contain sensitive tokens. No URL, query value or credential is
+emitted in Doctor JSON or KDL.</li>
+<li><code>transport.relay</code>: registered host port; missing relay is a warning
+because a WISP-only deployment can be valid.</li>
+<li><code>config.policy</code>, <code>config.rules</code>, <code>config.siteconfig</code>: <strong>state
+telemetry from existing KDL loaders</strong>, not extra network requests.
+They distinguish loaded/parsed, 404/missing, invalid KDL, unavailable
+fetch and never loaded. A missing optional KDL file is a warning,
+not a verified engine crash.</li>
+<li>Worker registration response headers and CI bootstrap-size facts are
+unknown in passive mode. An explicit asset probe can verify the served
+worker&#39;s scope/cache headers; the CI byte budget still remains a build
+fact and is never inferred at runtime.</li>
+</ul>
+<h3 id="opt-in-bundle-asset-checks">Opt-in bundle asset checks</h3>
+<p><code>probeAssets: true</code> performs a bounded set of <strong>same-origin HEAD</strong>
+requests. It verifies the exact worker script, worker-sibling
+<code>bootstrap.js</code>, <code>codec.js</code>, <code>worker-prelude.js</code> and
+<code>rewriter_wasm_bg.wasm</code>, plus the transport bundles that the integration
+contract intentionally resolves at the <strong>origin root</strong>:
+<code>/libcurl/index.mjs</code>, <code>/epoxy/epoxy.js</code> and <code>/epoxy/epoxy.wasm</code>.
+This distinction matters when the worker is mounted under a path such as
+<code>/zlsw/sw.js</code>: Doctor must not falsely probe <code>/zlsw/libcurl/</code>.</p>
+<p>For executable/WASM assets Doctor checks status, expected MIME and
+<code>X-Content-Type-Options: nosniff</code>. It also re-reads the worker response
+to verify <code>Service-Worker-Allowed</code> when the active registration scope is
+broader than the script directory and to verify a revalidating/disabled
+cache policy (<code>Cache-Control: no-cache</code> or <code>no-store</code>). Requests omit
+credentials, do not follow redirects, and have a maximum 3s deadline each
+(default 1.5s). No provided URL is used as an outbound destination.
+404s, redirects or an HTML SPA fallback in place of executable content
+fail; unsupported HEAD or unobservable network errors remain unknown.
+The probe still does <strong>not</strong> execute JS/WASM or attest content integrity.</p>
+<p>The probe does not attempt arbitrary network egress, WISP CONNECT,
+authentication, TLS negotiations or user-selected endpoints. A future
+active WISP test needs its own opt-in fixture with a strictly validated
+destination policy.</p>
+<h2 id="kdl-export">KDL export</h2>
+<p><code>format: &quot;kdl&quot;</code> returns the same report as a versioned KDL document,
+<code>zeolite-doctor version=1</code>. The report includes only fixed diagnostic
+codes, canonical prewritten descriptions and statuses. It excludes
+full transport URLs, credentials, virtual origins, trace logs and
+arbitrary exception text.</p>
+<p>The broader unified debugger and long-term KDL logs are tracked by
+<a href="https://github.com/8w8s/Zeolite/issues/494" target="_blank" rel="noopener noreferrer">#494</a>. That project
+may eventually compose Doctor&#39;s typed checks into the shared log schema.
+Doctor V1 does not introduce persistent logs or MCP endpoints.</p>
+<h2 id="integrator-contract-and-limitations">Integrator contract and limitations</h2>
+<p>Use <code>ok</code> to detect an answered request, <strong>not</strong> overall health. If the
+host&#39;s controlling service worker is absent, Doctor cannot be queried;
+the host UI should label that as <code>unavailable</code>. A missing reply also
+remains unavailable, never an empty-success snapshot. There is no
+server-side collection fallback and no inferred diagnosis for a site
+failure. Results are intentionally bounded and contain no raw secrets.</p>
+<p>Run integration fixtures before declaring full browser behavior
+parity. The dedicated V1 unit suite covers host-only refusal, stalled
+boot, scope/version mismatches, malformed/missing KDL loader states,
+SPA HTML fallbacks, same-origin-only asset probing and KDL parse
+round-trips.</p>
+</div>
+        <nav class="doc-pager" aria-label="Pagination">
+    <a class="pager-card pager-prev" href="/Zeolite/docs/recording/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Previous</span><span class="pager-title">Session Recording</span></div></m3e-card></a>
+    <a class="pager-card pager-next" href="/Zeolite/docs/compatibility-debugger/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Next</span><span class="pager-title">Compatibility Debugger</span></div></m3e-card></a>
+  </nav>
+      </article>
+      <aside class="toc-col" aria-label="On this page">
+        <div class="toc-title">On this page</div>
+        <a class="toc-link depth-2" href="#host-side-use">Host-side use</a>
+<a class="toc-link depth-2" href="#standalone-zeolite-devtools">Standalone Zeolite DevTools</a>
+<a class="toc-link depth-2" href="#check-semantics">Check semantics</a>
+<a class="toc-link depth-3" href="#opt-in-bundle-asset-checks">Opt-in bundle asset checks</a>
+<a class="toc-link depth-2" href="#kdl-export">KDL export</a>
+<a class="toc-link depth-2" href="#integrator-contract-and-limitations">Integrator contract and limitations</a>
+      </aside>
+    </main>
+    </div>
+
+    <m3e-dialog id="search-dialog" dismissible close-label="Close search">
+      <span slot="header">Search documentation</span>
+      <div class="search-input-wrap">
+        <m3e-icon name="search"></m3e-icon>
+        <input id="search-input" class="search-input" type="search" placeholder="Search pages, APIs, flags, or concepts..." autocomplete="off" />
+      </div>
+      <div id="search-results" class="search-results"></div>
+    </m3e-dialog>
+  </m3e-theme>
+</body>
+</html>

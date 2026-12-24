@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en" data-base="/Zeolite/">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Compatibility Policy | Zeolite Wiki</title>
+  <meta name="description" content="How the transit layer classifies hosts and routes." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Roboto+Flex:opsz,wght@8..144,400..800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0" rel="stylesheet" />
+  <link rel="stylesheet" href="/Zeolite/assets/wiki.css" />
+  <script type="module" src="/Zeolite/assets/wiki.js"></script>
+</head>
+<body>
+  <m3e-theme id="wiki-theme" color="#1F6E72" scheme="auto" contrast="standard" density="0" motion="expressive">
+    <div id="read-progress" class="read-progress" aria-hidden="true"></div>
+    <header class="topbar">
+      <div class="topbar-left">
+        <m3e-icon-button id="mobile-nav-btn" class="mobile-only" aria-label="Toggle navigation menu" aria-expanded="false">
+          <m3e-icon name="menu"></m3e-icon>
+        </m3e-icon-button>
+        <a class="brand" href="/Zeolite/">
+          <span class="brand-mark">Zl</span>
+          <span>Zeolite</span>
+          <span class="brand-version">3.4.2</span>
+        </a>
+      </div>
+      <div class="topbar-right">
+        <button class="search-trigger-btn" type="button" data-open-search aria-label="Search documentation">
+          <m3e-icon name="search"></m3e-icon>
+          <span>Search</span>
+          <span class="search-kbd">/</span>
+        </button>
+        <m3e-icon-button aria-label="Appearance settings">
+          <m3e-icon name="palette"></m3e-icon>
+          <m3e-menu-trigger for="theme-menu"></m3e-menu-trigger>
+        </m3e-icon-button>
+        <m3e-menu id="theme-menu">
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-color="#1F6E72">Zeolite Teal</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#2A7B5F">Malachite Green</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#6A4C93">Amethyst Quartz</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-color="#465D75">Obsidian Slate</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-scheme="auto">System theme</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-scheme="light">Light theme</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-scheme="dark">Dark theme</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-contrast="standard">Standard contrast</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-contrast="medium">Medium contrast</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-contrast="high">High contrast</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+          <m3e-divider></m3e-divider>
+          <m3e-menu-item-group>
+            <m3e-menu-item-radio data-set-density="0">Default density</m3e-menu-item-radio>
+            <m3e-menu-item-radio data-set-density="-2">Compact density</m3e-menu-item-radio>
+          </m3e-menu-item-group>
+        </m3e-menu>
+        <m3e-button variant="tonal" href="https://github.com/8w8s/Zeolite" target="_blank" rel="noopener noreferrer">
+          GitHub
+        </m3e-button>
+      </div>
+    </header>
+
+    <div id="mobile-backdrop" class="mobile-backdrop"></div>
+    <nav id="mobile-drawer" class="mobile-drawer" aria-label="Mobile documentation navigation">
+      
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
+<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
+<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
+<a class="sidebar-link" href="/Zeolite/docs/matrix/">Support Matrix</a>
+<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
+<a class="sidebar-link" href="/Zeolite/docs/versioning/">Versioning</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Core Engine</div>
+        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
+<a class="sidebar-link" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
+<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
+<a class="sidebar-link active" href="/Zeolite/docs/policy/">Compatibility Policy</a>
+<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
+<a class="sidebar-link" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Transport</div>
+        <a class="sidebar-link" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
+<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
+<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Privacy &amp; Security</div>
+        <a class="sidebar-link" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
+<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
+<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
+<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
+<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensibility</div>
+        <a class="sidebar-link" href="/Zeolite/docs/plugins/">Plugin API</a>
+<a class="sidebar-link" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
+<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
+<a class="sidebar-link" href="/Zeolite/docs/downloads/">Downloads</a>
+<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
+<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Diagnostics</div>
+        <a class="sidebar-link" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
+<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
+<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
+<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
+<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
+      </div>
+    </nav>
+
+    <div class="shell">
+      <div class="rail-wrap">
+    <m3e-nav-rail aria-label="Documentation sections" mode="compact">
+      <m3e-nav-item href="/Zeolite/">
+        <m3e-icon slot="icon" name="home"></m3e-icon>
+        Home
+      </m3e-nav-item>
+      
+        <m3e-nav-item href="/Zeolite/docs/overview/">
+          <m3e-icon slot="icon" name="explore"></m3e-icon>
+          Start
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/interception/" selected>
+          <m3e-icon slot="icon" name="memory"></m3e-icon>
+          Core
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/transport-lifecycle/">
+          <m3e-icon slot="icon" name="hub"></m3e-icon>
+          Transport
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/cookies/">
+          <m3e-icon slot="icon" name="shield"></m3e-icon>
+          Privacy
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/plugins/">
+          <m3e-icon slot="icon" name="extension"></m3e-icon>
+          Extensibility
+        </m3e-nav-item>
+
+        <m3e-nav-item href="/Zeolite/docs/doctor/">
+          <m3e-icon slot="icon" name="troubleshoot"></m3e-icon>
+          Diagnostics
+        </m3e-nav-item>
+    </m3e-nav-rail></div>
+      
+    <aside class="sidebar" aria-label="Documentation navigation">
+      
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Start Here</div>
+        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
+<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
+<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
+<a class="sidebar-link" href="/Zeolite/docs/matrix/">Support Matrix</a>
+<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
+<a class="sidebar-link" href="/Zeolite/docs/versioning/">Versioning</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Core Engine</div>
+        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
+<a class="sidebar-link" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
+<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
+<a class="sidebar-link active" href="/Zeolite/docs/policy/">Compatibility Policy</a>
+<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
+<a class="sidebar-link" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Transport</div>
+        <a class="sidebar-link" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
+<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
+<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Privacy &amp; Security</div>
+        <a class="sidebar-link" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
+<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
+<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
+<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
+<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
+<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Extensibility</div>
+        <a class="sidebar-link" href="/Zeolite/docs/plugins/">Plugin API</a>
+<a class="sidebar-link" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
+<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
+<a class="sidebar-link" href="/Zeolite/docs/downloads/">Downloads</a>
+<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
+<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
+      </div>
+
+      <div class="sidebar-group">
+        <div class="sidebar-group-title">Diagnostics</div>
+        <a class="sidebar-link" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
+<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
+<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
+<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
+<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
+      </div>
+    </aside>
+    <main class="main-area">
+      <article class="article-col">
+        <div class="doc-section-label">Core Engine</div>
+        <div class="prose"><h1 id="compatibility-policy-issues-135-136">Compatibility policy (issues #135, #136)</h1>
+<p>The transit decision layer (app/src/transit.ts) classifies every
+intercepted request: NativeTransit by default, RewriteFallback where
+the engine requires rewriting (documents, stylesheets, transformed
+scripts), Blocked at the deny gates. Every decision carries a
+stable reason code and lands in the fallback ring and the
+TRANSPORT_FALLBACK diagnostics.</p>
+<p>The policy layer (app/src/policy.ts) adds the one compatibility
+lever classification alone cannot express: a declarative KDL rule
+that upgrades specific requests onto the rewrite path when a real
+site incompatibility requires it.</p>
+<h2 id="grammar">Grammar</h2>
+<p>The file is /policy.kdl at the engine origin (fetched once per
+worker lifetime, like /rules.kdl):</p>
+<div class="code-block">
+    <div class="code-block-header">
+      <span>kdl</span>
+      <m3e-icon-button class="code-copy-btn" aria-label="Copy code">
+        <m3e-icon name="content_copy"></m3e-icon>
+      </m3e-icon-button>
+    </div>
+    <pre><code class="hljs">rule &quot;broken-literals&quot; priority=10 {
+  match host=&quot;cdn.example.com&quot; path=&quot;/assets/&quot;
+  types &quot;script&quot; &quot;fetch&quot;
+  route &quot;rewrite&quot;
+  reason &quot;absolute URL literals break under native transit&quot;
+}</code></pre>
+  </div>
+<p>Fields:</p>
+<ul>
+<li>rule id (first string argument): required, unique, rides the
+transit decision and the diagnostics.</li>
+<li>priority (number property): optional, default 0. Higher wins;
+on equal priority the later rule in document order wins.</li>
+<li>match host: exact hostname or any parent domain (the same
+grammar as the rules host lists). Optional.</li>
+<li>match path: URL pathname prefix. Optional.</li>
+<li>types: zero or more resource types from the rules vocabulary
+(document, script, style, image, font, media, websocket, worker,
+manifest, eventsource, wasm, fetch, other). Optional; absent
+means all types.</li>
+<li>route: required. &quot;rewrite&quot; upgrades matching requests onto the
+rewrite path; &quot;native&quot; (#138) demotes the JS literal pass for
+proven hosts; &quot;relay&quot; (#137) moves the fetch onto the embedder&#39;s
+network stack for TLS-fingerprint-blocked hosts; &quot;wisp&quot; (#168)
+rides the engine&#39;s own wisp transport through the public wisp
+endpoint the embedder announces.</li>
+<li>reason: optional short operator explanation.</li>
+</ul>
+<h2 id="what-a-rule-can-and-cannot-do">What a rule can and cannot do</h2>
+<p>route &quot;rewrite&quot; upgrades the default native decision onto the
+rewrite path (reason code POLICY_REWRITE, the rule id attached to
+the fallback ring entry and the TRANSPORT_FALLBACK event).</p>
+<p>route &quot;native&quot; (#138) demotes the JS literal pass for a host
+proven to work with raw script bodies: runtime navigation already
+flows through the patched fetch/XHR/WS seams, so literal hits
+there are dead code. Documents and stylesheets are never demoted,
+and the demotion records a POLICY_NATIVE transit decision with the
+rule id so the native share stays honest in telemetry.</p>
+<p>Automatic demotion based on a script containing an anchored origin regex is
+<strong>Planned</strong>, not implemented (#449). Such a regex does not establish that all
+URL literals in the script are safe to leave native: a script can also assign
+an absolute destination to an anchor or use browser-owned navigation paths.
+The existing <code>gapi-native</code> rule remains scoped to the tested host. A general
+replacement needs a captured loader fixture, generated-URL validation, and
+browser leak checks covering fetch, anchors and <code>window.open</code>, plus an
+explainable decision in the network log. A regex match alone must not opt an
+arbitrary script out of URL rewriting.</p>
+<h2 id="adaptive-picker-phase-1-487">Adaptive picker phase 1 (#487)</h2>
+<p>The live-response and cache-hit code now call the same deterministic
+<code>planResponseTransit</code> selector in <code>app/src/transit.ts</code>. It records a
+<code>TransitDecision</code> plus an internal rewrite strategy and evidence source.
+Required HTML/CSS/document decisions remain required; JavaScript bodies
+remain on their existing passes unless a manually verified native rule
+applies to an eligible page-script request. Workers retain their mandatory
+prelude/specifier handling; Cloudflare&#39;s <code>/cdn-cgi/</code> bytes remain exempt;
+blocked decisions are never promoted.</p>
+<p>Rewrite <em>behavior</em> now uses <code>behaviorMatch</code>, which considers only
+<code>native</code>/<code>rewrite</code> rules. <code>transportMatch</code> considers only <code>relay</code>/<code>wisp</code>
+rules. Therefore a high-priority transport route cannot accidentally
+swallow a lower-priority script rewrite rule, and vice versa.</p>
+<p>This phase does <strong>not</strong> automatically skip a rewrite based on a filename,
+Content-Type or regex and does <strong>not</strong> learn from failures. The reserved
+<code>light</code> strategy, content-aware AST proof, bounded/opt-in compatibility
+learning and safe next-navigation recovery are tracked in issue #487 and
+are not yet implemented. No additional HTML/CSS body buffering occurs.</p>
+<p>Behavior routes compose with transport routes (#154): the transport
+selection (upstreamFetch) ignores behavior rules, so a &quot;native&quot;
+host rule rides the transport a relay/wisp rule would pick for the
+request (a match-less relay rule still carries it) instead of
+dropping its requests onto the default wisp transport. The behavior
+side (the literal pass demotion) still uses the full rule set.</p>
+<p>route &quot;relay&quot; (#137) moves matching fetches onto the embedder&#39;s
+network stack (native TLS, embedder-side SSRF validation) for
+hosts that reject the wasm TLS ClientHello shapes at the
+handshake. The embedder must have registered a relay channel
+(zl:relayRegister); without it the fetch falls back to wisp with a
+TRANSPORT warning, and the decision is recorded (result &quot;relay&quot;)
+so diagnostics keep the share honest.</p>
+<p>route &quot;wisp&quot; (#168) rides the engine&#39;s own wisp transport (the
+libcurl-wasm ClientHello) through a PUBLIC unauthenticated wisp
+endpoint the embedder announces (zl:wispRegister). The
+brave-search class refuses the relay transport but accepts the
+wasm ClientHello - the inverse of the #149 Akamai set, and no
+single transport satisfies both sets. Without an announced
+endpoint the fetch rides the default path with a TRANSPORT
+warning. Honest limits: the route is only as good as the public
+endpoint&#39;s egress (LB shares that endpoint with the embedder&#39;s
+engine option), only the libcurl engine carries it, and there is
+no proactive reconnect watcher for the secondary socket (a failed
+fetch resets the secondary client, retries once, then falls back
+to the default path).</p>
+<p>Documents, stylesheets and transformed scripts REQUIRE rewriting,
+so no route demotes those passes; a route value outside the vocabulary above is rejected with a clear error and the engine keeps the
+defaults.</p>
+<h2 id="validation-and-failure-behavior">Validation and failure behavior</h2>
+<p>Syntax errors carry the KDL parser&#39;s line number. Semantic errors
+name the rule: unexpected nodes or properties, duplicate ids,
+unknown resource types, non-string match values, an unknown
+route value. A missing file means &quot;no policy&quot;. A
+malformed file is rejected with a TRANSPORT diagnostics event and
+the defaults stay active: routing never changes silently.</p>
+<h2 id="determinism-and-testing">Determinism and testing</h2>
+<p>compilePolicy and policyMatch are pure functions
+(app/src/<strong>tests</strong>/policy.test.ts): parsing, validation,
+precedence, matching and the default no-policy behavior are unit
+tested without the service worker or any network access.</p>
+</div>
+        <nav class="doc-pager" aria-label="Pagination">
+    <a class="pager-card pager-prev" href="/Zeolite/docs/passthrough/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Previous</span><span class="pager-title">NativeTransit Pass-Through</span></div></m3e-card></a>
+    <a class="pager-card pager-next" href="/Zeolite/docs/workers/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Next</span><span class="pager-title">Workers &amp; Service Workers</span></div></m3e-card></a>
+  </nav>
+      </article>
+      <aside class="toc-col" aria-label="On this page">
+        <div class="toc-title">On this page</div>
+        <a class="toc-link depth-2" href="#grammar">Grammar</a>
+<a class="toc-link depth-2" href="#what-a-rule-can-and-cannot-do">What a rule can and cannot do</a>
+<a class="toc-link depth-2" href="#adaptive-picker-phase-1-487">Adaptive picker phase 1 (#487)</a>
+<a class="toc-link depth-2" href="#validation-and-failure-behavior">Validation and failure behavior</a>
+<a class="toc-link depth-2" href="#determinism-and-testing">Determinism and testing</a>
+      </aside>
+    </main>
+    </div>
+
+    <m3e-dialog id="search-dialog" dismissible close-label="Close search">
+      <span slot="header">Search documentation</span>
+      <div class="search-input-wrap">
+        <m3e-icon name="search"></m3e-icon>
+        <input id="search-input" class="search-input" type="search" placeholder="Search pages, APIs, flags, or concepts..." autocomplete="off" />
+      </div>
+      <div id="search-results" class="search-results"></div>
+    </m3e-dialog>
+  </m3e-theme>
+</body>
+</html>
