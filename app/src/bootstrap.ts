@@ -147,7 +147,7 @@ if (ZL.locationOrigin === "virtual") {
   });
 }
 // Hide Zeolite's own zl:* SW control messages from page listeners (e.g. Telegram K).
-runShim("swmsg", () => {
+if (ZL.locationOrigin !== "virtual") runShim("swmsg", () => {
   const n = (navigator as { serviceWorker?: EventTarget }).serviceWorker;
   if (!n?.addEventListener) return;
   const A = n.addEventListener.bind(n), R = n.removeEventListener.bind(n), m = new WeakMap<object, EventListener>();
