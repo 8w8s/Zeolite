@@ -1,0 +1,357 @@
+import type { ContentScriptSpec, ExtensionId } from "./types";
+import { parseHostPattern, WILDCARD_SCHEMES, type HostPattern } from "./permissions";
+import { openDb, idbPut, idbDelete, STORE_CSREG } from "./idb";
+
+export type RegistrationOrigin = "contentScripts" | "scripting" | "userScripts";
+
+export interface RegisteredScript {
+
+  id: string;
+  origin: RegistrationOrigin;
+  spec: ContentScriptSpec;
+  persist: boolean;
+  registeredAt: number;
+}
+
+interface PersistedRecord {
+  nextSeq: number;
+  scripts: RegisteredScript[];
+}
+
+const CSREG_WARN = "zeolite: content-script registrations degraded to memory-only";
+
+export interface RegistrationOptions {
+  matches?: unknown;
+  excludeMatches?: unknown;
+  includeGlobs?: unknown;
+  excludeGlobs?: unknown;
+  allFrames?: unknown;
+  matchAboutBlank?: unknown;
+  runAt?: unknown;
+  js?: unknown;
+  css?: unknown;
+  id?: unknown;
+  persistAcrossSessions?: unknown;
+}
+
+const strArray = (v: unknown): string[] | null => {
+  if (!Array.isArray(v)) return null;
+  const out: string[] = [];
+  for (const x of v) {
+    if (typeof x !== "string" || x === "") return null;
+    out.push(x);
+  }
+  return out;
+};
+
+const fileList = (v: unknown, what: string): string[] => {
+  if (v === undefined) return [];
+  if (!Array.isArray(v)) throw new Error("zeolite: " + what + " must be an array of {file}");
+  const out: string[] = [];
+  for (const e of v) {
+    if (typeof e === "string") {
+
+      out.push(e.startsWith("/") ? e : "/" + e);
+      continue;
+    }
+    if (e === null || typeof e !== "object" || typeof (e as { file?: unknown }).file !== "string") {
+      throw new Error("zeolite: " + what + " entries must be {file: string}");
+    }
+    const f = (e as { file: string }).file;
+    if (f === "") throw new Error("zeolite: " + what + " {file} cannot be empty");
+    out.push(f.startsWith("/") ? f : "/" + f);
+  }
+  return out;
+};
+
+function mustBeStrArray(v: unknown, what: string): string[] {
+  const arr = strArray(v);
+  if (arr === null) {
+    throw new Error("zeolite: " + what + " must be an array of non-empty strings");
+  }
+  return arr;
+}
+
+function schemeCovers(grant: HostPattern, req: HostPattern): boolean {
+  if (req.scheme === "*") return grant.scheme === "*";
+  if (grant.scheme === "*") return WILDCARD_SCHEMES.has(req.scheme + ":");
+  return grant.scheme === req.scheme;
+}
+
+function hostCovers(grant: HostPattern, req: HostPattern): boolean {
+  if (grant.host === "*") return true;
+  if (req.host === "*") return false;
+  const grantWild = grant.host.startsWith("*.");
+  const reqWild = req.host.startsWith("*.");
+  const base = grantWild ? grant.host.slice(2) : grant.host;
+  if (reqWild) return grantWild && (req.host.slice(2) === base || req.host.slice(2).endsWith("." + base));
+  if (grantWild) return req.host === base || req.host.endsWith("." + base);
+  return req.host === base;
+}
+
+function pathCovers(grant: string, req: string): boolean {
+  if (grant === "*" || grant === "/*") return true;
+  if (grant === req) return true;
+  if (!grant.includes("*")) return false;
+  const star = grant.indexOf("*");
+  if (star !== grant.length - 1) return false;
+  return req.startsWith(grant.slice(0, -1));
+}
+
+export function hostPatternCovers(grant: HostPattern, req: HostPattern): boolean {
+  if (grant.all) return true;
+  if (req.all) return false;
+  return schemeCovers(grant, req) && hostCovers(grant, req) && pathCovers(grant.path, req.path);
+}
+
+export function uncoveredRegistrationMatch(matches: string[], hosts: string[]): string | null {
+  for (const m of matches) {
+    const req = parseHostPattern(m);
+    if (!req) return m;
+    let covered = false;
+    for (const h of hosts) {
+      const grant = parseHostPattern(h);
+      if (grant && hostPatternCovers(grant, req)) {
+        covered = true;
+        break;
+      }
+    }
+    if (!covered) return m;
+  }
+  return null;
+}
+
+export function normalizeRegistration(
+  opts: RegistrationOptions,
+  origin: RegistrationOrigin,
+  requireId: boolean,
+): { id: string | null; spec: ContentScriptSpec; persist: boolean } {
+  const matches = strArray(opts.matches);
+  if (matches === null || matches.length === 0) {
+    throw new Error("zeolite: registration requires a non-empty matches array");
+  }
+  for (const p of matches) {
+    if (parseHostPattern(p) === null) {
+      throw new Error("zeolite: invalid match pattern: " + p);
+    }
+  }
+  const excludeMatches =
+    opts.excludeMatches === undefined ? [] : mustBeStrArray(opts.excludeMatches, "excludeMatches");
+  const includeGlobs =
+    opts.includeGlobs === undefined ? [] : mustBeStrArray(opts.includeGlobs, "includeGlobs");
+  const excludeGlobs =
+    opts.excludeGlobs === undefined ? [] : mustBeStrArray(opts.excludeGlobs, "excludeGlobs");
+  const js = fileList(opts.js, "js");
+  const css = fileList(opts.css, "css");
+  if (js.length === 0 && css.length === 0) {
+    throw new Error("zeolite: registration needs at least one js or css file");
+  }
+  const allFrames = opts.allFrames === undefined ? false : opts.allFrames === true;
+  const matchAboutBlank = opts.matchAboutBlank === undefined ? false : opts.matchAboutBlank === true;
+  const runAt =
+    opts.runAt === undefined || opts.runAt === "document_idle"
+      ? "document_idle"
+      : opts.runAt === "document_start" || opts.runAt === "document_end"
+        ? opts.runAt
+        : null;
+  if (runAt === null) {
+    throw new Error("zeolite: runAt must be document_start, document_end or document_idle");
+  }
+  if (opts.id !== undefined && typeof opts.id !== "string") {
+    throw new Error("zeolite: registration id must be a string");
+  }
+  if (requireId && (typeof opts.id !== "string" || opts.id === "")) {
+    throw new Error("zeolite: scripting registrations require an id");
+  }
+  const persist = origin === "scripting" ? opts.persistAcrossSessions !== false : true;
+  return {
+    id: typeof opts.id === "string" && opts.id !== "" ? opts.id : null,
+    spec: {
+      matches,
+      exclude_matches: excludeMatches,
+      include_globs: includeGlobs,
+      exclude_globs: excludeGlobs,
+      js,
+      css,
+      run_at: runAt,
+      all_frames: allFrames,
+      match_about_blank: matchAboutBlank,
+    },
+    persist,
+  };
+}
+
+export class RegistrationStore {
+  private readonly byExt = new Map<ExtensionId, PersistedRecord>();
+  private hydrated = false;
+
+  async hydrate(): Promise<void> {
+    if (this.hydrated) return;
+    this.hydrated = true;
+    let rows: unknown[];
+    try {
+      const db = await openDb();
+      rows = (await idbGetAllKeysSafe(db)) as unknown[];
+    } catch {
+      console.warn(CSREG_WARN);
+      return;
+    }
+    for (const row of rows as Array<{ key: string; value: unknown }>) {
+      const rec = row?.value as PersistedRecord | null;
+      if (!rec || !Array.isArray(rec.scripts)) continue;
+      const clean = rec.scripts.filter(
+        (s) => s !== null && typeof s === "object" && typeof (s as RegisteredScript).id === "string" && (s as RegisteredScript).spec !== null,
+      );
+      this.byExt.set(row.key as ExtensionId, {
+        nextSeq: typeof rec.nextSeq === "number" ? rec.nextSeq : clean.length,
+        scripts: clean,
+      });
+    }
+  }
+
+  register(
+    extId: ExtensionId,
+    opts: RegistrationOptions,
+    origin: RegistrationOrigin,
+    hosts?: string[],
+  ): RegisteredScript {
+    const { id, spec, persist } = normalizeRegistration(opts, origin, origin === "scripting");
+    const uncovered = hosts === undefined ? null : uncoveredRegistrationMatch(spec.matches, hosts);
+    if (uncovered !== null) {
+      throw new Error("zeolite: host permission for '" + uncovered + "' not granted to this extension");
+    }
+    const rec = this.ensure(extId);
+    if (id !== null && rec.scripts.some((s) => s.id === id)) {
+      throw new Error("zeolite: duplicate registration id: " + id);
+    }
+    const script: RegisteredScript = {
+      id: id ?? origin + "-" + ++rec.nextSeq,
+      origin,
+      spec,
+      persist,
+      registeredAt: Date.now(),
+    };
+    rec.scripts.push(script);
+    if (persist) void this.persistOne(extId).catch(() => console.warn(CSREG_WARN));
+    return { ...script, spec: { ...script.spec } };
+  }
+
+  update(extId: ExtensionId, opts: RegistrationOptions, hosts?: string[]): RegisteredScript {
+    if (typeof opts.id !== "string" || opts.id === "") {
+      throw new Error("zeolite: update requires an id");
+    }
+    const rec = this.byExt.get(extId);
+    const hit = rec?.scripts.find((s) => s.id === opts.id);
+    if (!rec || !hit) {
+      throw new Error("zeolite: no registered script with id: " + opts.id);
+    }
+    const merged: RegistrationOptions = {
+      matches: opts.matches ?? hit.spec.matches,
+      excludeMatches: opts.excludeMatches ?? hit.spec.exclude_matches,
+      includeGlobs: opts.includeGlobs ?? hit.spec.include_globs,
+      excludeGlobs: opts.excludeGlobs ?? hit.spec.exclude_globs,
+      allFrames: opts.allFrames ?? hit.spec.all_frames,
+      matchAboutBlank: opts.matchAboutBlank ?? hit.spec.match_about_blank,
+      runAt: opts.runAt ?? hit.spec.run_at,
+      js: opts.js ?? hit.spec.js.map((f) => ({ file: f })),
+      css: opts.css ?? hit.spec.css.map((f) => ({ file: f })),
+      id: opts.id,
+    };
+    const { spec } = normalizeRegistration(merged, "scripting", true);
+    const uncovered = hosts === undefined ? null : uncoveredRegistrationMatch(spec.matches, hosts);
+    if (uncovered !== null) {
+      throw new Error("zeolite: host permission for '" + uncovered + "' not granted to this extension");
+    }
+    hit.spec = spec;
+    if (hit.persist) void this.persistOne(extId).catch(() => console.warn(CSREG_WARN));
+    return { ...hit, spec: { ...hit.spec } };
+  }
+
+  unregister(extId: ExtensionId, ids?: string[]): boolean {
+    const rec = this.byExt.get(extId);
+    if (!rec) return false;
+    const before = rec.scripts.length;
+    rec.scripts = ids === undefined ? [] : rec.scripts.filter((s) => !ids.includes(s.id));
+    if (rec.scripts.length === before) return false;
+    if (rec.scripts.length === 0) {
+      this.byExt.delete(extId);
+      void this.forgetOne(extId);
+    } else {
+      void this.persistOne(extId).catch(() => console.warn(CSREG_WARN));
+    }
+    return true;
+  }
+
+  dropAll(extId: ExtensionId): void {
+    this.byExt.delete(extId);
+    void this.forgetOne(extId);
+  }
+
+  specsFor(extId: ExtensionId): ContentScriptSpec[] {
+    const rec = this.byExt.get(extId);
+    return rec ? rec.scripts.map((s) => s.spec) : [];
+  }
+
+  recordsFor(extId: ExtensionId): RegisteredScript[] {
+    const rec = this.byExt.get(extId);
+    return rec ? rec.scripts.map((s) => ({ ...s, spec: { ...s.spec } })) : [];
+  }
+
+  private ensure(extId: ExtensionId): PersistedRecord {
+    let rec = this.byExt.get(extId);
+    if (!rec) {
+      rec = { nextSeq: 0, scripts: [] };
+      this.byExt.set(extId, rec);
+    }
+    return rec;
+  }
+
+  private async persistOne(extId: ExtensionId): Promise<void> {
+    const rec = this.byExt.get(extId);
+    if (!rec) return;
+    const db = await openDb();
+    const payload: PersistedRecord = {
+      nextSeq: rec.nextSeq,
+      scripts: rec.scripts.filter((s) => s.persist),
+    };
+    await idbPut(db, STORE_CSREG, extId, payload);
+  }
+
+  private async forgetOne(extId: ExtensionId): Promise<void> {
+    try {
+      const db = await openDb();
+      await idbDelete(db, STORE_CSREG, extId);
+    } catch {
+      console.warn(CSREG_WARN);
+    }
+  }
+
+  resetForTests(): void {
+    this.byExt.clear();
+    this.hydrated = false;
+  }
+}
+
+async function idbGetAllKeysSafe(db: IDBDatabase): Promise<unknown[]> {
+  const store = db.transaction(STORE_CSREG, "readonly").objectStore(STORE_CSREG);
+  return new Promise((resolve, reject) => {
+    const keysReq = store.getAllKeys();
+    keysReq.onsuccess = () => {
+      const keys = keysReq.result;
+      const out: Array<{ key: string; value: unknown }> = [];
+      let pending = keys.length;
+      if (pending === 0) return resolve(out);
+      for (const k of keys) {
+        const vReq = store.get(k);
+        vReq.onsuccess = () => {
+          out.push({ key: String(k), value: vReq.result });
+          if (--pending === 0) resolve(out);
+        };
+        vReq.onerror = () => reject(vReq.error ?? new Error("zeolite: csreg read failed"));
+      }
+    };
+    keysReq.onerror = () => reject(keysReq.error ?? new Error("zeolite: csreg keys failed"));
+  });
+}
+
+export const REGISTRATIONS = new RegistrationStore();

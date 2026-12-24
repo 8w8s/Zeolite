@@ -1,0 +1,40 @@
+name: transport-gate
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build zeolite-server
+        run: cargo build -p zeolite-server --release
+      - name: Start zeolite-server
+        run: |
+          ZL_TEST_ALLOW_PRIVATE_DESTS=1 ZL_TEST_EGRESS=1 PORT=6002 ./target/release/zeolite-server > server.log 2>&1 &
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:6002/)
+            if [ "$code" != "000" ]; then
+              echo "server up (http $code) after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "server never came up"
+          cat server.log
+          exit 1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Install transport
+        run: npm i @mercuryworkshop/libcurl-transport@2.0.6 ws
+      - name: Run transport gate
+        run: node suite/transport-diag.mjs
+      - name: Install epoxy transport (#64)
+        run: npm i @mercuryworkshop/epoxy-tls@2.1.20-1
+      - name: Run epoxy transport gate (#64)
+        run: node suite/epoxy-diag.mjs

@@ -1,0 +1,298 @@
+import { decodePath } from "../codec";
+import { NativeURL } from "./anchorshim";
+import { swc, swOn } from "./siteid";
+import { childProxyByFrame, mintChildProxy, onlyStashlessProxy, patchRawChildPm } from "./postmsg";
+import { nativeGetter } from "./native";
+
+const frameVOs = new Map<string, string>();
+const frameVORoutes = new Map<string, string>();
+const FRAME_VO_CAP = 256;
+
+function noteFrameVO(keys: unknown, vo: unknown, voRoute: unknown): void {
+  if (!Array.isArray(keys) || typeof vo !== "string" || !vo) return;
+  for (const k of keys) {
+    if (typeof k !== "string" || !k) continue;
+    if (frameVOs.size >= FRAME_VO_CAP && !frameVOs.has(k)) {
+      const oldest = frameVOs.keys().next().value;
+      if (oldest !== undefined) {
+        frameVOs.delete(oldest);
+        frameVORoutes.delete(oldest);
+      }
+    }
+    frameVOs.set(k, vo);
+    if (typeof voRoute === "string" && voRoute && vo !== "https://challenges.cloudflare.com") frameVORoutes.set(k, voRoute);
+  }
+}
+
+export function applyVirtualOrigin(w: Record<string, unknown>): void {
+  const ctl = swc();
+  if (!ctl) return;
+
+  let rawIdentity = false;
+  try {
+    rawIdentity = (w as { __ZL?: { rawFrame?: string } }).__ZL?.rawFrame === "on";
+  } catch {
+    rawIdentity = false;
+  }
+  let real = "";
+  try {
+    real = (w.location as Location | undefined)?.origin ?? "";
+  } catch {
+    return;
+  }
+  if (!real) return;
+
+  const setVo = (v: string): void => {
+    try {
+      Object.defineProperty(w, "__zlVO", { value: v, configurable: true });
+    } catch {
+    }
+  };
+  try {
+    const pn = (w.location as Location | undefined)?.pathname ?? "";
+    let seed = "";
+    if (pn.startsWith("/j/")) {
+      const dec = decodePath(pn);
+      if (dec) {
+        const u = new NativeURL(dec);
+        if (/^https?:$/.test(u.protocol) && u.origin !== real) seed = u.origin;
+      }
+    } else if (pn === "/_/bscframe") {
+      const pvo = (w.parent as Record<string, unknown> | undefined)?.__zlVO;
+      if (typeof pvo === "string" && pvo) seed = pvo;
+    }
+    if (seed) setVo(seed);
+  } catch {
+  }
+
+  const ch = new MessageChannel();
+  ch.port1.onmessage = (ev) => {
+    const vo = (ev.data as { vo?: unknown }).vo;
+    if (typeof vo === "string" && vo) setVo(vo);
+    else { try { delete w.__zlVO; } catch {} }
+  };
+  try {
+    ctl.postMessage({ type: "zl:getVirtualOrigin" }, [ch.port2]);
+  } catch {
+    return; // no channel: no marker, and no filter to feed
+  }
+
+  try {
+    swOn(w, "message", (ev: MessageEvent) => {
+      const d = ev.data as { type?: unknown; keys?: unknown; vo?: unknown; voRoute?: unknown } | null;
+      if (d && d.type === "zl:frameVO") noteFrameVO(d.keys, d.vo, d.voRoute);
+    });
+  } catch {
+
+  }
+
+  const def = (o: object, k: string, v: unknown) => { try { Object.defineProperty(o, k, { get: nativeGetter(k, () => v)!, configurable: true }); } catch {} };
+  const relabel = (ev: unknown): unknown => {
+    const e = ev as { origin?: unknown; source?: unknown };
+    if (!e || e.origin !== real) return ev;
+
+    const src = e.source;
+
+    if (src && typeof src === "object" && (src as object) !== (w as object)) {
+      const px = rawIdentity ? undefined : childProxyByFrame(w, real, src);
+      if (px) {
+        def(e, "source", px);
+      } else {
+        try {
+          if (typeof (src as Record<string, unknown>).__zlNativePM !== "function") {
+            patchRawChildPm(src as Record<string, unknown>, real);
+          }
+        } catch {  }
+      }
+    }
+
+    const own = (w as Record<string, unknown>).__zlVO;
+    let svo: unknown;
+    let href: string | undefined;
+    let verbatim = false;
+    if (src && typeof src === "object" && (src as object) !== (w as object)) {
+      try {
+        svo = (src as Record<string, unknown>).__zlVO;
+      } catch {
+        svo = undefined;
+      }
+      try {
+        href = ((src as { location?: Location }).location as Location | undefined)?.href;
+      } catch {
+        href = undefined;
+      }
+      if ((typeof svo !== "string" || !svo) && href) {
+        svo = frameVOs.get(href);
+        let bootstrapped = false;
+        try {
+          bootstrapped = "__zl" in (src as Record<string, unknown>) || "__ZL" in (src as Record<string, unknown>);
+        } catch {
+        }
+        if (!bootstrapped) verbatim = true;
+      }
+    } else if (src && (src as object) === (w as object)) {
+      let matched: unknown;
+      let matchedHref: string | undefined;
+      let matchedVo: string | undefined;
+      try {
+        const len = Number((w as { length?: unknown }).length) || 0;
+        for (let i = 0; i < len; i++) {
+          let cw: unknown;
+          try { cw = w[i]; } catch { continue; }
+          if (!cw || typeof cw !== "object" || cw === w) continue;
+          let chref = "";
+          try { chref = String((cw as { location?: { href?: unknown } }).location?.href ?? ""); } catch { continue; }
+          if (!chref) continue;
+          const cvo = frameVOs.get(chref) ?? frameVOs.get(chref.split("#")[0]);
+          if (typeof cvo === "string" && cvo && cvo !== own) {
+            if (matched) { matched = undefined; matchedHref = undefined; matchedVo = undefined; break; }
+            matched = cw;
+            matchedHref = chref;
+            matchedVo = cvo;
+          }
+        }
+      } catch {}
+
+      if (matched && matchedVo) {
+        svo = matchedVo;
+        href = matchedHref;
+        verbatim = true;
+        if (!rawIdentity) {
+          const spx = mintChildProxy(real, matched) ?? onlyStashlessProxy(real);
+          if (spx) def(e, "source", spx);
+        }
+      } else {
+        let cand: string | null = null;
+        let n = 0;
+        for (const v of new Set(frameVOs.values())) {
+          if (v !== own) {
+            cand = v;
+            n++;
+          }
+        }
+        if (n === 1) {
+          svo = cand;
+          verbatim = true;
+          for (const [k, v] of frameVOs) {
+            if (v === cand) {
+              href = k;
+              break;
+            }
+          }
+
+          if (!rawIdentity) {
+            const spx = onlyStashlessProxy(real);
+            if (spx) {
+              def(e, "source", spx);
+            }
+          }
+        }
+      }
+    }
+    if (typeof svo === "string" && svo && svo !== own) {
+
+      const label = (verbatim && href && frameVORoutes.get(href)) || svo;
+      def(e, "origin", label);
+    } else if (
+      typeof own === "string" &&
+      own &&
+      (w.__ZL as { locationOrigin?: unknown } | undefined)?.locationOrigin === "virtual"
+    ) {
+      def(e, "origin", own);
+    }
+
+    return ev;
+  };
+
+  const nativeAdd = (w.addEventListener as (...a: unknown[]) => unknown).bind(w);
+  const nativeRemove = (w.removeEventListener as (...a: unknown[]) => unknown).bind(w);
+
+  const fwd = new WeakMap<object, Map<boolean, (this: unknown, ev: unknown) => unknown>>();
+  const capOf = (o: unknown): boolean =>
+    !!o && (typeof o === "object" ? !!(o as { capture?: unknown }).capture : true);
+
+  const isListener = (l: unknown): l is object =>
+    typeof l === "function" ||
+    (!!l && typeof (l as { handleEvent?: unknown }).handleEvent === "function");
+  const addWrap = function (...a: unknown[]): unknown {
+    if (a[0] === "message" && isListener(a[1])) {
+      const orig = a[1] as object;
+      const cap = capOf(a[2]);
+      let byCap = fwd.get(orig);
+      if (!byCap) {
+        byCap = new Map();
+        fwd.set(orig, byCap);
+      }
+      let f = byCap.get(cap);
+      if (!f) {
+        f = function (this: unknown, ev: unknown) {
+          const r = relabel(ev);
+          if (typeof orig === "function") (orig as (e: unknown) => unknown).call(this, r);
+          else (orig as { handleEvent: (e: unknown) => unknown }).handleEvent(r);
+        };
+        byCap.set(cap, f);
+      }
+      return nativeAdd(a[0], f, a[2]);
+    }
+    return nativeAdd(...a);
+  };
+  const remWrap = function (...a: unknown[]): unknown {
+    const f =
+      a[0] === "message" && isListener(a[1])
+        ? fwd.get(a[1] as object)?.get(capOf(a[2]))
+        : undefined;
+    return nativeRemove(a[0], f ?? a[1], a[2]);
+  };
+
+  const installListenerShim = (name: string, fn: (...a: unknown[]) => unknown, len: number): void => {
+    const shim = fn.bind(w);
+    try {
+      Object.defineProperties(shim, { name: { value: name }, length: { value: len } });
+    } catch {
+    }
+    const proto = Object.getPrototypeOf(w) as object | null;
+    // chaining matters: an earlier shim may own the property outright, and a
+    // prototype install would never be reached from the instance.
+    const own = Object.prototype.hasOwnProperty.call(w, name);
+    const target: object = !own && proto && w === (w as { window?: unknown }).window ? proto : w;
+    try {
+      Object.defineProperty(target, name, { value: shim, configurable: true });
+    } catch {
+      try {
+        Object.defineProperty(w, name, { value: shim, configurable: true });
+      } catch {
+      }
+    }
+  };
+  installListenerShim("addEventListener", addWrap, 2);
+  installListenerShim("removeEventListener", remWrap, 2);
+
+  let onmsg: ((ev: unknown) => unknown) | null = null;
+  let dispatchOn = false;
+  const dispatch = function (ev: unknown): unknown {
+    if (!onmsg) return undefined;
+    return (onmsg as (e: unknown) => unknown).call(w, relabel(ev));
+  };
+  const armDispatch = (): void => {
+    if (dispatchOn) return;
+    dispatchOn = true;
+    try {
+      // a handler only runs from a registered listener, so give onmessage one
+      nativeAdd("message", dispatch, false);
+    } catch {
+      dispatchOn = false;
+    }
+  };
+  try {
+    Object.defineProperty(w, "onmessage", {
+      configurable: true,
+      enumerable: true,
+      get: () => onmsg,
+      set: (fn: unknown) => {
+        onmsg = typeof fn === "function" ? (fn as (e: unknown) => unknown) : null;
+        if (onmsg) armDispatch();
+      },
+    });
+  } catch {
+  }
+}

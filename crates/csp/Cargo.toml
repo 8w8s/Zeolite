@@ -1,0 +1,11 @@
+[package]
+name = "zeolite-csp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CSP deny-only translation planning, source-expression parsing and engine-side matching for Zeolite (pure Rust, wasm-compatible)"
+
+
+
+
+# parser surface stays auditable.

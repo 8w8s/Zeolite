@@ -1,0 +1,26 @@
+[package]
+name = "zeolite-rewriter"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Streaming HTML/CSS/JS-literal URL rewriter for Zeolite (wasm-bindgen entry + pure-Rust API)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = { workspace = true, optional = true }
+
+
+
+# wasm-compatible, no default features beyond the parser itself.
+oxc_allocator = "0.162.0"
+oxc_parser = "0.162.0"
+oxc_span = "0.162.0"
+oxc_ast = "0.162.0"
+oxc_ast_visit = "0.162.0"
+oxc_semantic = "0.162.0"
+
+[features]
+default = ["wasm"]
+wasm = ["dep:wasm-bindgen"]

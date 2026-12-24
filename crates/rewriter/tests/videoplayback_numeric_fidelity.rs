@@ -1,0 +1,163 @@
+use zeolite_rewriter::{decode_path, Codec, RewriteConfig, Rewriter};
+
+const ANOMALOUS_ESCAPED: &str = r"https:\/\/rr2---sn-q4flrner.googlevideo.com\/videoplayback?expire\u003d8784516783&mt\u003d8784516783&lmt\u003d2944452072092938&dur\u003d72844043&itag=18&ip=46.57.69.50";
+
+const GENUINE_ESCAPED: &str = r"https:\/\/rr1---sn-q4flrnsd.googlevideo.com\/videoplayback?expire=1794452226&mt=1794430686&lmt=1794355401938478&dur=220.000&itag=18";
+
+const PLAIN_URL: &str =
+    "https://rr4---sn-4g5e6nzl.googlevideo.com/videoplayback?expire=1794433226&itag=18&dur=220.000";
+
+fn player_js_fixture() -> String {
+    format!(
+        "var ytInitialPlayerResponse = {{\"streamingData\":{{\"formats\":[{{\"itag\":18,\"url\":\"{ANOMALOUS_ESCAPED}\"}},{{\"itag\":18,\"url\":\"{GENUINE_ESCAPED}\"}}],\"adaptiveFormats\":[]}},\"playabilityStatus\":{{\"status\":\"OK\"}}}};\nfetch(\"{PLAIN_URL}\");\n"
+    )
+}
+
+fn watch_page_fixture() -> String {
+    format!(
+        "<!DOCTYPE html><html><head><title>watch</title></head><body><div id=\"player\"></div><script>var ytInitialPlayerResponse = {{\"streamingData\":{{\"formats\":[{{\"itag\":18,\"url\":\"{ANOMALOUS_ESCAPED}\"}}]}},\"playabilityStatus\":{{\"status\":\"OK\"}}}};</script><script src=\"https://www.youtube.com/s/player/abc123/player_ias.vflset/en_US/base.js\"></script></body></html>"
+    )
+}
+
+fn keyed_cfg() -> RewriteConfig {
+    RewriteConfig {
+        origin: "https://engine.example".to_string(),
+        codec: Codec::Keyed {
+            prefix: "/j/".to_string(),
+            key: [7u8; 16],
+        },
+        ..Default::default()
+    }
+}
+
+fn digit_runs(s: &str) -> Vec<String> {
+    let mut runs = Vec::new();
+    let mut cur = String::new();
+    for c in s.chars() {
+        if c.is_ascii_digit() {
+            cur.push(c);
+        } else {
+            if cur.len() >= 4 {
+                runs.push(std::mem::take(&mut cur));
+            } else {
+                cur.clear();
+            }
+        }
+    }
+    if cur.len() >= 4 {
+        runs.push(cur);
+    }
+    runs
+}
+
+fn emitted_routes(out: &str, origin: &str) -> Vec<String> {
+    let mut routes = Vec::new();
+    let mut rest = out;
+    while let Some(pos) = rest.find(&format!("{origin}/j/")) {
+        let start = pos;
+        let after = &rest[start + origin.len() + 3..];
+        let end = after
+            .find(['"', '\'', '`', ' ', ')', ']'])
+            .unwrap_or(after.len());
+        routes.push(format!("{origin}/j/{}", &after[..end]));
+        rest = &after[end..];
+    }
+    routes
+}
+
+#[test]
+fn js_body_pass_preserves_videoplayback_numeric_fields_byte_wise() {
+    let fixture = player_js_fixture();
+    let cfg = keyed_cfg();
+    let mut rw = Rewriter::new(cfg.clone());
+    rw.set_base("https://www.youtube.com/watch?v=nYxC9j1Bnrw");
+    let out = rw.rewrite_js_body(&fixture);
+
+    assert!(
+        out.contains(&format!("\"{ANOMALOUS_ESCAPED}\"")),
+        "anomalous escaped literal must stay byte-identical, out:\n{out}"
+    );
+    for needle in [
+        r"expire\u003d8784516783",
+        r"mt\u003d8784516783",
+        r"lmt\u003d2944452072092938",
+        r"dur\u003d72844043",
+    ] {
+        assert!(out.contains(needle), "missing {needle} in:\n{out}");
+    }
+
+    let routes = emitted_routes(&out, "https://engine.example");
+    assert_eq!(
+        routes.len(),
+        2,
+        "expected the two routable literals, out:\n{out}"
+    );
+    let want = [GENUINE_ESCAPED.replace("\\/", "/"), PLAIN_URL.to_string()];
+    for (route, original) in routes.iter().zip(want.iter()) {
+        let path = route.strip_prefix("https://engine.example").unwrap();
+        let decoded = decode_path(&cfg.codec, "https://engine.example", path)
+            .expect("keyed route must decode (MAC verified)");
+        assert_eq!(
+            &decoded, original,
+            "route did not round-trip byte-exact (numeric fields altered?)"
+        );
+        // and the specific numeric fields inside it:
+        for run in digit_runs(original) {
+            assert!(
+                decoded.contains(run.as_str()),
+                "digit run {run} altered inside decoded route {decoded}"
+            );
+        }
+    }
+}
+
+#[test]
+fn html_document_pass_preserves_player_numeric_fields_byte_wise() {
+    let fixture = watch_page_fixture();
+    let cfg = keyed_cfg();
+    let mut rw = Rewriter::new(cfg);
+    rw.set_base("https://www.youtube.com/watch?v=nYxC9j1Bnrw");
+    let mut out = rw.process(&fixture);
+    out.push_str(&rw.finish());
+
+    assert!(
+        out.contains(ANOMALOUS_ESCAPED),
+        "anomalous escaped literal altered inside the document:\n{out}"
+    );
+    // Every numeric field digit-run survives.
+    for run in digit_runs(&fixture) {
+        assert!(
+            out.contains(run.as_str()),
+            "digit run {run} missing/altered in document output:\n{out}"
+        );
+    }
+
+    assert!(
+        out.contains("https://engine.example/j/"),
+        "document must still route script srcs:\n{out}"
+    );
+}
+
+#[test]
+fn legacy_base64url_codec_round_trips_the_anomalous_url() {
+    let cfg = RewriteConfig {
+        origin: "https://engine.example".to_string(),
+        codec: Codec::Base64Url {
+            prefix: "/j/".to_string(),
+        },
+        ..Default::default()
+    };
+    let mut rw = Rewriter::new(cfg.clone());
+    rw.set_base("https://www.youtube.com/watch?v=nYxC9j1Bnrw");
+    let fixture = format!("fetch(\"{PLAIN_URL}\");");
+    let out = rw.rewrite_js_body(&fixture);
+    let start = out.find("https://engine.example/j/").expect("route minted");
+    let tail_start = start + "https://engine.example/j/".len();
+    let tail_end = out[tail_start..]
+        .find('"')
+        .map(|i| tail_start + i)
+        .unwrap_or(out.len());
+    let decoded = decode_path(&cfg.codec, "https://engine.example", &out[start..tail_end])
+        .expect("legacy tail decodes");
+    assert_eq!(decoded, PLAIN_URL, "legacy route must decode byte-exact");
+}

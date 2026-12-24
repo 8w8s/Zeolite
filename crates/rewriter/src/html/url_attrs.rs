@@ -1,0 +1,301 @@
+pub fn is_url_attr(tag: &str, attr: &str) -> bool {
+    match attr {
+        // working page.
+        "href" => matches!(
+            tag,
+            "a" | "area" | "link" | "base" | "use" | "image" | "script"
+        ),
+        // SVG 1.1 spelling of the same references.
+        "xlink:href" => matches!(tag, "use" | "image" | "a" | "script"),
+        "src" => matches!(
+            tag,
+            "img"
+                | "script"
+                | "iframe"
+                | "frame"
+                | "source"
+                | "video"
+                | "audio"
+                | "embed"
+                | "track"
+                | "input"
+        ),
+        "action" | "formaction" | "poster" | "background" | "cite" | "lowsrc" => true,
+        // Obsolete but still URL-bearing when present.
+        "longdesc" => matches!(tag, "img" | "iframe"),
+        "manifest" => matches!(tag, "html"),
+        "data" => matches!(tag, "object"),
+        "code" | "codebase" => matches!(tag, "applet"),
+        "srcset" => matches!(tag, "img" | "source"),
+        "imagesrcset" => matches!(tag, "link"),
+        _ => false,
+    }
+}
+
+pub fn is_svg_paint_attr(_tag: &str, attr: &str) -> bool {
+    matches!(
+        attr,
+        "fill"
+            | "stroke"
+            | "filter"
+            | "clip-path"
+            | "mask"
+            | "marker"
+            | "marker-start"
+            | "marker-mid"
+            | "marker-end"
+    )
+}
+
+pub fn is_challenge_script_src(url: &str) -> bool {
+    let trimmed = url.trim();
+    let after_scheme = trimmed
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .or_else(|| trimmed.strip_prefix("//"))
+        .unwrap_or(trimmed);
+    let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
+    let host = authority
+        .split_once(':')
+        .map(|(h, _)| h)
+        .unwrap_or(authority);
+    host.eq_ignore_ascii_case("challenges.cloudflare.com")
+}
+
+pub fn rewrite_svg_paint(value: &str, enc: &dyn Fn(&str) -> String) -> String {
+    let mut out = String::with_capacity(value.len());
+    let mut pos = 0;
+    let mut changed = false;
+
+    while pos < value.len() {
+        let rem = &value[pos..];
+        let Some(rel) = rem
+            .as_bytes()
+            .windows(4)
+            .position(|w| w.eq_ignore_ascii_case(b"url("))
+        else {
+            out.push_str(rem);
+            break;
+        };
+        let start = pos + rel;
+        out.push_str(&value[pos..start]);
+        let after_open = start + 4;
+        let inner = value[after_open..].trim_start();
+        let ws_len = value[after_open..].len() - inner.len();
+        let inner_start = after_open + ws_len;
+
+        let parsed = match inner.chars().next() {
+            Some(q @ ('\'' | '"')) => {
+                let qlen = q.len_utf8();
+                inner[qlen..].find(q).and_then(|qpos| {
+                    let url_str = &inner[qlen..qlen + qpos];
+                    let after_q = inner_start + qlen + qpos + qlen;
+                    let after_ws = value[after_q..].trim_start();
+                    after_ws.strip_prefix(')').map(|_| {
+                        let end = value.len() - after_ws.len() + 1;
+                        (url_str.trim(), end)
+                    })
+                })
+            }
+            _ => value[inner_start..].find(')').map(|cpos| {
+                (
+                    value[inner_start..inner_start + cpos].trim(),
+                    inner_start + cpos + 1,
+                )
+            }),
+        };
+
+        let Some((url, end)) = parsed else {
+            out.push_str(&value[start..]);
+            break;
+        };
+        if url.is_empty() || url.starts_with('#') {
+            out.push_str(&value[start..end]);
+        } else {
+            out.push_str("url('");
+            out.push_str(&enc(url));
+            out.push_str("')");
+            changed = true;
+        }
+        pos = end;
+    }
+
+    if changed {
+        out
+    } else {
+        value.to_string()
+    }
+}
+
+pub fn rewrite_srcset(srcset: &str, enc: &dyn Fn(&str) -> String) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut rest = srcset;
+    'candidates: loop {
+        // Skip ASCII whitespace and commas between candidates.
+        let t = rest.trim_start_matches(|c: char| c.is_ascii_whitespace() || c == ',');
+        if t.is_empty() {
+            break;
+        }
+        let tok_end = t.find(|c: char| c.is_ascii_whitespace()).unwrap_or(t.len());
+        let mut url = &t[..tok_end];
+        rest = &t[tok_end..];
+
+        let mut descs: Vec<&str> = Vec::new();
+        let mut collect_descs = false;
+        if url.ends_with(',') {
+            url = url.trim_end_matches(',');
+        } else {
+            let u = rest.trim_start();
+            if let Some(after) = u.strip_prefix(',') {
+                rest = after;
+            } else {
+                collect_descs = !u.is_empty();
+            }
+        }
+        if collect_descs {
+            loop {
+                let u = rest.trim_start();
+                if u.is_empty() {
+                    break;
+                }
+                let te = u.find(|c: char| c.is_ascii_whitespace()).unwrap_or(u.len());
+                let dtok = &u[..te];
+                rest = &u[te..];
+                match dtok.find(',') {
+                    Some(ci) => {
+                        if ci > 0 {
+                            descs.push(&dtok[..ci]);
+                        }
+                        rest = &u[ci + 1..];
+                        break;
+                    }
+                    None => descs.push(dtok),
+                }
+            }
+        }
+        if !url.is_empty() {
+            let mut cand = enc(url);
+            for d in &descs {
+                cand.push(' ');
+                cand.push_str(d);
+            }
+            out.push(cand);
+        }
+        if rest.trim().is_empty() {
+            break 'candidates;
+        }
+    }
+    out.join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn attrs() {
+        assert!(is_url_attr("a", "href"));
+        assert!(is_url_attr("img", "srcset"));
+        assert!(!is_url_attr("a", "src"));
+        assert!(is_url_attr("object", "data"));
+        assert!(!is_url_attr("video", "data"));
+        assert!(is_url_attr("use", "href"));
+        assert!(is_url_attr("use", "xlink:href"));
+        assert!(is_url_attr("script", "href"));
+        assert!(is_url_attr("html", "manifest"));
+        assert!(!is_url_attr("body", "manifest"));
+        assert!(is_svg_paint_attr("path", "fill"));
+        assert!(!is_svg_paint_attr("input", "pattern"));
+    }
+
+    #[test]
+    fn challenge_script_srcs() {
+        // Turnstile's api.js must keep its provider src (self-location).
+        assert!(is_challenge_script_src(
+            "https://challenges.cloudflare.com/turnstile/v0/api.js"
+        ));
+        assert!(!is_challenge_script_src("https://hcaptcha.com/1/api.js"));
+        assert!(!is_challenge_script_src(
+            "https://www.google.com/recaptcha/api.js"
+        ));
+        assert!(!is_challenge_script_src(
+            "https://example.com/challenges.cloudflare.com.evil"
+        ));
+        assert!(!is_challenge_script_src("relative/path.js"));
+    }
+
+    #[test]
+    fn srcset() {
+        let out = rewrite_srcset("a.png 1x, b.png 2x", &|u| format!("[{}]", u));
+        assert_eq!(out, "[a.png] 1x, [b.png] 2x");
+    }
+
+    #[test]
+    fn srcset_data_urls_keep_commas() {
+        // data URL commas belong to the URL, not the descriptor
+        let out = rewrite_srcset("data:image/png;base64,iVBORw0KGgoAAA 1x, b.png 2x", &|u| {
+            format!("[{}]", u)
+        });
+        assert_eq!(out, "[data:image/png;base64,iVBORw0KGgoAAA] 1x, [b.png] 2x");
+    }
+
+    #[test]
+    fn srcset_spec_separator_shapes() {
+        let enc = |u: &str| format!("[{}]", u);
+
+        assert_eq!(
+            rewrite_srcset("a.png 1x,b.png 2x", &enc),
+            "[a.png] 1x, [b.png] 2x"
+        );
+
+        assert_eq!(rewrite_srcset("a.png,b.png", &enc), "[a.png,b.png]");
+        assert_eq!(rewrite_srcset("a.png, b.png", &enc), "[a.png], [b.png]");
+        assert_eq!(
+            rewrite_srcset("a.png,, b.png 2x", &enc),
+            "[a.png], [b.png] 2x"
+        );
+        // Multiple descriptors: the spec collects tokens until one
+
+        assert_eq!(
+            rewrite_srcset("a.png 100w 1x, b.png 200w 2x", &enc),
+            "[a.png] 100w 1x, [b.png] 200w 2x"
+        );
+    }
+
+    #[test]
+    fn svg_paint_values() {
+        let enc = |u: &str| format!("[{}]", u);
+        // Fragment-only references never reach the network.
+        assert_eq!(rewrite_svg_paint("url(#grad)", &enc), "url(#grad)");
+        // External sprite references are rewritten.
+        assert_eq!(
+            rewrite_svg_paint("url(sprite.svg#g)", &enc),
+            "url('[sprite.svg#g]')"
+        );
+        assert_eq!(
+            rewrite_svg_paint("url('https://cdn.example.net/f.svg#f')", &enc),
+            "url('[https://cdn.example.net/f.svg#f]')"
+        );
+        // Non-url paint values and fallback paints pass through.
+        assert_eq!(rewrite_svg_paint("none", &enc), "none");
+        assert_eq!(rewrite_svg_paint("#ff0000", &enc), "#ff0000");
+        assert_eq!(rewrite_svg_paint("url(#a) ", &enc), "url(#a) ");
+        assert_eq!(
+            rewrite_svg_paint("url(f.svg#g) blur(2px)", &enc),
+            "url('[f.svg#g]') blur(2px)"
+        );
+        assert_eq!(
+            rewrite_svg_paint("url(paint.svg#p) ", &enc),
+            "url('[paint.svg#p]') "
+        );
+        assert_eq!(
+            rewrite_svg_paint("url(mask.svg#m) luminance", &enc),
+            "url('[mask.svg#m]') luminance"
+        );
+        // Fragment-only tokens with a tail still pass through.
+        assert_eq!(
+            rewrite_svg_paint("url(#a) blur(2px)", &enc),
+            "url(#a) blur(2px)"
+        );
+    }
+}

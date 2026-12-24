@@ -1,0 +1,41 @@
+[package]
+name = "zeolite-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Zeolite standalone server: Wisp v2.1 TCP+UDP relay over WebSocket + static hosting of the engine app"
+
+[[bin]]
+name = "zeolite-server"
+path = "src/main.rs"
+
+[dependencies]
+wisp-core = { workspace = true }
+wisp-extensions = { workspace = true }
+
+# Direct usage set (CI-verified, includes lib.rs's tokio::signal::unix SIGTERM
+# handler, missed by the first grep pass): rt-multi-thread (#[tokio::main]),
+# macros (select!/#[tokio::test]), net (TcpListener/TcpStream), time
+# (sleep/interval), io-util (AsyncReadExt/AsyncWriteExt on the wisp relay),
+
+
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "io-util", "macros", "sync", "signal"] }
+axum = { version = "0.8", features = ["ws"] }
+tower-http = { version = "0.7", features = ["fs"] }
+bytes = { workspace = true }
+ed25519-dalek = { version = "3", features = ["rand_core"] }
+futures = { version = "0.3" }
+zeolite-config = { path = "../config" }
+tracing = "0.1"
+thiserror = "2"
+# Pinned upstream DNS (privacy: Quad9 by default, Cloudflare optional,
+# never the host resolver or Google; see src/dns.rs).
+hickory-resolver = { version = "0.26", features = ["https-ring", "webpki-roots"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+rand = "0.10"
+sha2 = "0.11"
+
+
+socket2 = "0.6"

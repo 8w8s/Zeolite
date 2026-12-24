@@ -1,0 +1,93 @@
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Url {
+    pub scheme: String,
+    pub host: String,
+    pub port: String,
+    pub pathname: String,
+}
+
+impl Url {
+    pub fn parse(raw: &str) -> Option<Url> {
+        let colon = raw.find(':')?;
+        let scheme_raw = &raw[..colon];
+        if !crate::source::valid_scheme_body(scheme_raw) {
+            return None;
+        }
+        let scheme = scheme_raw.to_ascii_lowercase();
+        let rest = &raw[colon + 1..];
+        if scheme != "http" && scheme != "https" {
+            return Some(Url {
+                scheme,
+                host: String::new(),
+                port: String::new(),
+                pathname: String::new(),
+            });
+        }
+        let after = rest.strip_prefix("//")?;
+        let auth_end = after.find(['/', '?', '#']).unwrap_or(after.len());
+        let authority = &after[..auth_end];
+        let tail = &after[auth_end..];
+        let hostport = match authority.rfind('@') {
+            Some(i) => &authority[i + 1..],
+            None => authority,
+        };
+        let (host_raw, port_raw) = match hostport.strip_prefix('[') {
+            Some(inner) => {
+                let close = inner.find(']')?;
+                let port = if inner.len() > close + 1 {
+                    inner[close + 1..].strip_prefix(':')?
+                } else {
+                    ""
+                };
+                (&hostport[..close + 2], port)
+            }
+            None => match hostport.find(':') {
+                Some(i) => (&hostport[..i], &hostport[i + 1..]),
+                None => (hostport, ""),
+            },
+        };
+        let host = host_raw.to_ascii_lowercase();
+        if host.is_empty() {
+            return None;
+        }
+        if !port_raw.is_empty() && !port_raw.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let port = match (port_raw, scheme.as_str()) {
+            ("80", "http") | ("443", "https") => String::new(),
+            (p, _) => p.to_string(),
+        };
+        let path_and_query = match tail.find('#') {
+            Some(i) => &tail[..i],
+            None => tail,
+        };
+        let path_part = match path_and_query.find('?') {
+            Some(i) => &path_and_query[..i],
+            None => path_and_query,
+        };
+        let pathname = if path_part.starts_with('/') {
+            path_part.to_string()
+        } else {
+            "/".to_string()
+        };
+        Some(Url {
+            scheme,
+            host,
+            port,
+            pathname,
+        })
+    }
+
+    pub fn origin(&self) -> String {
+        let mut s = format!("{}://{}", self.scheme, self.host);
+        if !self.port.is_empty() {
+            s.push(':');
+            s.push_str(&self.port);
+        }
+        s
+    }
+
+    pub fn is_network(&self) -> bool {
+        self.scheme == "http" || self.scheme == "https"
+    }
+}

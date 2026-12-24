@@ -1,0 +1,191 @@
+use adblock::lists::ParseOptions;
+use adblock::request::Request;
+use adblock::{Engine, FilterSet};
+use serde::{Deserialize, Serialize};
+#[cfg(target_arch = "wasm32")]
+use wasm_bindgen::prelude::*;
+
+mod resources;
+
+const CANARY_URL: &str = "https://adserver.doubleclick.net/adj/zeolite";
+const CANARY_SOURCE: &str = "https://example.com/";
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct NetworkDecision {
+    pub matched: bool,
+    pub exception: bool,
+
+    pub redirect: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct CosmeticDecision {
+    pub active: bool,
+
+    pub style: String,
+    pub unsupported: usize,
+    pub generichide: bool,
+}
+
+fn newline() -> char {
+    10u8 as char
+}
+
+fn is_rule_line(line: &str) -> bool {
+    !line.trim().is_empty() && !line.starts_with('!') && !line.starts_with('[')
+}
+
+fn css_rules(mut selectors: Vec<String>) -> String {
+    selectors.sort();
+    selectors.dedup();
+    let nl = newline();
+    let mut style = String::new();
+    for selector in &selectors {
+        style.push_str(selector);
+        style.push_str("{display:none!important}");
+        style.push(nl);
+    }
+    style
+}
+
+pub struct AdblockEngine {
+    engine: Engine,
+    input_rules: usize,
+    scriptlet_rules: usize,
+}
+
+impl AdblockEngine {
+    pub fn from_lists(lists: &[String]) -> Result<Self, String> {
+        let nl = newline();
+        let mut joined = String::new();
+        for list in lists {
+            joined.push_str(list.as_str());
+            joined.push(nl);
+        }
+        let mut set = FilterSet::new(false);
+        set.add_filter_list(joined.clone(), ParseOptions::default());
+        let mut engine = Engine::new_with_filter_set(set);
+        engine.use_resources(resources::builtin_resources());
+        let input_rules = joined.lines().filter(|l| is_rule_line(l)).count();
+        let scriptlet_rules = joined
+            .lines()
+            .filter(|l| is_rule_line(l) && (l.contains("##+js(") || l.contains("#@#+js(")))
+            .count();
+        Ok(Self {
+            engine,
+            input_rules,
+            scriptlet_rules,
+        })
+    }
+
+    pub fn check_network(
+        &self,
+        url: &str,
+        source_url: &str,
+        request_type: &str,
+        method: &str,
+    ) -> Option<NetworkDecision> {
+        let request = Request::new(url, source_url, request_type, method).ok()?;
+        let result = self.engine.check_network_request(&request);
+        Some(NetworkDecision {
+            matched: result.should_block(),
+            exception: result.exception.is_some(),
+            redirect: result.redirect,
+        })
+    }
+
+    pub fn cosmetic(&self, url: &str) -> CosmeticDecision {
+        let found = self.engine.url_cosmetic_resources(url);
+        let style = css_rules(found.hide_selectors.iter().cloned().collect());
+        let unsupported = found.procedural_actions.len()
+            + self.scriptlet_rules
+            + usize::from(!found.injected_script.is_empty());
+        CosmeticDecision {
+            active: !style.is_empty() || unsupported > 0,
+            style,
+            unsupported,
+            generichide: found.generichide,
+        }
+    }
+
+    pub fn hidden_css(&self, url: &str, classes: &[String], ids: &[String]) -> String {
+        let found = self.engine.url_cosmetic_resources(url);
+        if found.generichide {
+            return String::new();
+        }
+        let selectors = self
+            .engine
+            .hidden_class_id_selectors(classes, ids, &found.exceptions);
+        css_rules(selectors)
+    }
+
+    pub fn input_rules(&self) -> usize {
+        self.input_rules
+    }
+
+    pub fn canary_blocks(&self) -> bool {
+        self.check_network(CANARY_URL, CANARY_SOURCE, "xhr", "get")
+            .is_some_and(|d| d.matched)
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub struct WasmAdblock {
+    inner: AdblockEngine,
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+impl WasmAdblock {
+    #[wasm_bindgen(constructor)]
+    pub fn new(lists_json: String) -> Result<WasmAdblock, JsError> {
+        let lists: Vec<String> =
+            serde_json::from_str(&lists_json).map_err(|e| JsError::new(&e.to_string()))?;
+        let inner = AdblockEngine::from_lists(&lists).map_err(|e| JsError::new(&e))?;
+        Ok(Self { inner })
+    }
+
+    pub fn check_network(
+        &self,
+        url: String,
+        source_url: String,
+        request_type: String,
+        method: String,
+    ) -> Option<String> {
+        self.inner
+            .check_network(&url, &source_url, &request_type, &method)
+            .and_then(|d| serde_json::to_string(&d).ok())
+    }
+
+    pub fn cosmetic(&self, url: String) -> String {
+        serde_json::to_string(&self.inner.cosmetic(&url)).unwrap_or_default()
+    }
+
+    pub fn hidden_css(&self, url: String, classes_json: String, ids_json: String) -> String {
+        let classes: Vec<String> = serde_json::from_str(&classes_json).unwrap_or_default();
+        let ids: Vec<String> = serde_json::from_str(&ids_json).unwrap_or_default();
+        self.inner.hidden_css(&url, &classes, &ids)
+    }
+
+    pub fn input_rules(&self) -> usize {
+        self.inner.input_rules()
+    }
+
+    pub fn canary_blocks(&self) -> bool {
+        self.inner.canary_blocks()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn canary_blocks_on_ubo_doubleclick_xhr_rule() {
+        let engine =
+            AdblockEngine::from_lists(&[String::from("||doubleclick.net^$xhr,redirect=noop.txt")])
+                .unwrap();
+        assert!(engine.canary_blocks());
+    }
+}

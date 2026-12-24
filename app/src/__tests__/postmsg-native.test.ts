@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { applyPostMessage, applySenderShim, childProxyByFrame, childProxyOf, isChallengePath, mintChildProxy, patchRawChildPm } from "../bootstrap/postmsg";
+
+const ENGINE = "https://engine.example";
+
+function realm(): Record<string, any> {
+  const w: Record<string, any> = {
+    location: { origin: ENGINE, href: ENGINE + "/" },
+    postMessage: () => {},
+    addEventListener: () => {},
+  };
+  w.window = w;
+  w.parent = w;
+  return w;
+}
+
+function looksNative(fn: any): void {
+  expect(Function.prototype.toString.call(fn)).toContain("[native code]");
+  expect(Function.prototype.toString.call(fn)).not.toContain("__zl");
+  expect(fn.name).toBe("postMessage");
+  expect(fn.length).toBe(1);
+}
+
+describe("postMessage wrappers present as native", () => {
+  it("window.postMessage keeps name, arity and string form", () => {
+    const w = realm();
+    applyPostMessage(w);
+    looksNative(w.postMessage);
+  });
+
+  it("a raw child window reads the same way", () => {
+    const c = realm();
+    patchRawChildPm(c, ENGINE);
+    looksNative(c.postMessage);
+  });
+
+  it("a child proxy hands out one stable native-looking sender", () => {
+    const c = realm();
+    const px = mintChildProxy(ENGINE, c)!;
+    expect(px).toBeTruthy();
+    looksNative(px.postMessage);
+    expect(px.postMessage).toBe(px.postMessage);
+    expect(Object.getOwnPropertyDescriptor(px, "postMessage")?.value).toBe(px.postMessage);
+  });
+
+  it("parent proxy getOwnPropertyDescriptor matches the shimmed postMessage", () => {
+    const parent = realm();
+    applyPostMessage(parent);
+    const child = realm();
+    child.parent = parent;
+    applySenderShim(child);
+    const desc = Object.getOwnPropertyDescriptor(child.parent, "postMessage");
+    expect(desc?.value).toBe(child.parent.postMessage);
+    expect(desc?.value).not.toBe(parent.postMessage);
+  });
+
+  it("proxy getOwnPropertyDescriptor respects non-configurable non-writable targets", () => {
+    const c = realm();
+    const fixed = () => {};
+    Object.defineProperty(c, "postMessage", { value: fixed, writable: false, enumerable: true, configurable: false });
+    const px = mintChildProxy(ENGINE, c)!;
+    expect(Object.getOwnPropertyDescriptor(px, "postMessage")?.value).toBe(fixed);
+  });
+
+  it("skips hookSubcontext on /cdn-cgi/challenge-platform/ child frames", () => {
+    const parent = realm();
+    parent.__zlVO = "https://site.example";
+    parent.__zlRG = (x: string) => x;
+    const cfChild = realm();
+    cfChild.location = { origin: ENGINE, href: ENGINE + "/cdn-cgi/challenge-platform/h/g/turnstile/flexible?lang=auto" };
+    const proto: Record<string, any> = {};
+    Object.defineProperty(proto, "contentWindow", { get() { return cfChild; }, configurable: true });
+    parent.HTMLIFrameElement = { prototype: proto };
+    applyPostMessage(parent);
+    const el = Object.create(proto);
+    const px = el.contentWindow;
+    expect(px).toBeTruthy();
+    expect("__zlVO" in cfChild).toBe(false);
+    expect("__zl" in cfChild).toBe(false);
+    expect("__zlRG" in cfChild).toBe(false);
+    expect(isChallengePath(cfChild.location.href)).toBe(true);
+    expect(isChallengePath(ENGINE + "/welcome")).toBe(false);
+  });
+
+  it("keeps childProxyOf identity after iframe navigation wipes __zlCP", () => {
+    const child = realm();
+    const px = mintChildProxy(ENGINE, child);
+    expect(px).toBeTruthy();
+    delete child.__zlCP;
+    expect(childProxyOf(child, ENGINE)).toBe(px);
+  });
+
+  it("mints and matches child proxy for closed-shadow-DOM child on first message", () => {
+    const parent = realm();
+    parent.document = { querySelectorAll: () => [] };
+    const child = realm();
+    child.parent = parent;
+    const fromMessage = childProxyByFrame(parent, ENGINE, child);
+    expect(fromMessage).toBeTruthy();
+    const fromGetter = mintChildProxy(ENGINE, child);
+    expect(fromGetter).toBe(fromMessage);
+  });
+});

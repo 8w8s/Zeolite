@@ -1,0 +1,163 @@
+import { describe, expect, it } from "vitest";
+import vm from "node:vm";
+import { applyLocMap } from "../bootstrap/locmap";
+
+function realm(extra: Record<string, unknown> = {}) {
+  const sandbox: Record<string, unknown> = { ...extra };
+  const ctx = vm.createContext(sandbox as unknown as object);
+  const g = vm.runInContext("globalThis", ctx) as Record<string, unknown>;
+  return { g, run: (code: string) => vm.runInContext(code, ctx) };
+}
+
+describe("locmap alias dispatch (residual wave)", () => {
+  it("installs the accessor and resolves the window receiver to the virtual view", () => {
+    const zl = { href: "https://accounts.google.com/v3/signin" };
+    const { g, run } = realm({ __zl: zl });
+    applyLocMap(g);
+    expect(run("typeof Object.getOwnPropertyDescriptor(Object.prototype,Symbol.for('__zlLocation'))")).toBe("object");
+    const getter = run("Object.getOwnPropertyDescriptor(Object.prototype,Symbol.for('__zlLocation')).get") as (this: unknown) => unknown;
+    expect(getter.call(g)).toBe(zl);
+  });
+
+  it("resolves the document receiver to the virtual view", () => {
+    const zl = { href: "https://accounts.google.com/v3/signin" };
+    const { g, run } = realm({ __zl: zl, document: {} });
+    applyLocMap(g);
+    const getter = run("Object.getOwnPropertyDescriptor(Object.prototype,Symbol.for('__zlLocation')).get") as (this: unknown) => unknown;
+    expect(getter.call(g.document)).toBe(zl);
+  });
+
+  it("keeps other receivers on their own native semantics", () => {
+    const { g, run } = realm({ __zl: { href: "virtual" } });
+    applyLocMap(g);
+    expect(run("(function(){var o={location:{href:'keep'}};return o[Symbol.for('__zlLocation')].href})()")).toBe("keep");
+    expect(run("({})[Symbol.for('__zlLocation')]")).toBe(undefined);
+  });
+
+  it("falls back to the native location without __zl", () => {
+    const { g, run } = realm({ location: { href: "native" } });
+    applyLocMap(g);
+    expect(run("globalThis[Symbol.for('__zlLocation')].href")).toBe("native");
+  });
+
+  it("hides the dispatch key from reflection on Object.prototype only", () => {
+    const { g, run } = realm({});
+    applyLocMap(g);
+    expect(run("Object.getOwnPropertyNames(Object.prototype).indexOf(Symbol.for('__zlLocation'))")).toBe(-1);
+    expect(run("Reflect.ownKeys(Object.prototype).indexOf(Symbol.for('__zlLocation'))")).toBe(-1);
+    expect(run("Object.getOwnPropertyDescriptors(Object.prototype)[Symbol.for('__zlLocation')]")).toBe(undefined);
+    expect(run("Object.getOwnPropertyNames({a:1}).join()")).toBe("a");
+  });
+
+  it("filters __zl* shim marks from reflection on the realm window (row 13)", () => {
+    const { g, run } = realm({
+      __ZL: { vpath: "/" },
+      __zl: { href: "https://accounts.google.com/v3/signin" },
+      __zlVO: "https://accounts.google.com",
+      __zlAnc: {},
+      __zlRG: (s: string) => s,
+      __zlEvalShim: true,
+      real: 1,
+    });
+    applyLocMap(g);
+    const isMark = "(k) => typeof k === 'string' && (k.startsWith('__zl') || k.startsWith('__ZL'))";
+    expect(run(`Object.getOwnPropertyNames(globalThis).filter(${isMark}).join()`)).toBe("");
+    expect(run(`Object.getOwnPropertySymbols(globalThis).length >= 0 && Reflect.ownKeys(globalThis).filter(${isMark}).length`)).toBe(0);
+    const desc = run("Object.getOwnPropertyDescriptors(globalThis)") as Record<string, unknown>;
+    expect(desc["__ZL"]).toBe(undefined);
+    expect(desc["__zl"]).toBe(undefined);
+    expect(desc["__zlVO"]).toBe(undefined);
+    expect(desc["__zlAnc"]).toBe(undefined);
+    expect(desc["__zlRG"]).toBe(undefined);
+    expect(desc["__zlEvalShim"]).toBe(undefined);
+    expect(desc["real"]).toBeDefined();
+    // non-window targets keep their exact native answer, marks included.
+    expect(run("Object.getOwnPropertyNames({__zl: 1, a: 2}).join()")).toBe("__zl,a");
+    expect(run("Reflect.ownKeys({__ZL: 1}).join()")).toBe("__ZL");
+  });
+
+  it("installs non-enumerable, non-deletable, native-named", () => {
+    const { g, run } = realm({ __zl: { href: "v" } });
+    applyLocMap(g);
+    expect(run("Object.keys(Object.prototype).indexOf(Symbol.for('__zlLocation'))")).toBe(-1);
+    expect(run("(function(){try{delete Object.prototype[Symbol.for('__zlLocation')]}catch(e){}return typeof Object.getOwnPropertyDescriptor(Object.prototype,Symbol.for('__zlLocation'))})()")).toBe("object");
+    expect(run("Object.getOwnPropertyDescriptor(Object.prototype,'location')")).toBe(undefined);
+  });
+
+  it("wraps reflection with the callable-Proxy toString ceiling", () => {
+    const { g, run } = realm({});
+    applyLocMap(g);
+    expect(run("String(Object.getOwnPropertyNames)")).toBe("function () { [native code] }");
+  });
+
+  it("stays inert and silent on a sealed Object.prototype", () => {
+    const { g, run } = realm({});
+    run("Object.seal(Object.prototype)");
+    expect(() => applyLocMap(g)).not.toThrow();
+    expect(run("Object.getOwnPropertyNames(Object.prototype).indexOf(Symbol.for('__zlLocation'))")).toBe(-1);
+    expect(run("({})[Symbol.for('__zlLocation')]")).toBe(undefined);
+  });
+
+  it("maps location/top/parent/eval via __zlP and stays idempotent on repeat calls", () => {
+    const zl = { href: "https://accounts.google.com/v3/signin" };
+    const { g, run } = realm({ __zl: zl });
+    applyLocMap(g);
+    expect(() => applyLocMap(g)).not.toThrow();
+    expect(run("__zlP('location') === Symbol.for('__zlLocation')")).toBe(true);
+    expect(run("__zlP('top') === Symbol.for('__zlTop')")).toBe(true);
+    expect(run("__zlP('parent') === Symbol.for('__zlParent')")).toBe(true);
+    expect(run("__zlP('eval') === Symbol.for('__zlEval')")).toBe(true);
+    expect(run("__zlP('other')")).toBe("other");
+    expect(run("globalThis[__zlP('top')] === globalThis")).toBe(true);
+    expect(run("globalThis[__zlP('parent')] === globalThis")).toBe(true);
+    expect(run("__zlP('location', globalThis) === Symbol.for('__zlLocation')")).toBe(true);
+    expect(run("__zlP('location', Object.create(null))")).toBe("location");
+    expect(run("__zlP('location', new Proxy({}, {}))")).toBe("location");
+    expect(run("Object.getOwnPropertySymbols(Object.prototype).length")).toBe(0);
+  });
+
+
+  it("isolates cross-origin parent and top with SecurityError while preserving postMessage", () => {
+    const sent: unknown[] = [];
+    const parentWin: Record<string, unknown> = {
+      __zl: { href: "https://www.roblox.com/" },
+      __zlVO: "https://www.roblox.com",
+      document: { cookie: "secret=1" },
+      closed: false,
+      length: 1,
+      postMessage: (msg: unknown, origin: unknown) => sent.push([msg, origin]),
+    };
+    parentWin.parent = parentWin;
+    const { g, run } = realm({
+      __zl: { href: "https://ic.px-cloud.net/bd/sync.html" },
+      __zlVO: "https://ic.px-cloud.net",
+      parent: parentWin,
+    });
+    applyLocMap(g);
+    expect(run("globalThis[__zlP('parent')] !== globalThis")).toBe(true);
+    expect(run("globalThis[__zlP('parent')] === globalThis[__zlP('top')]")).toBe(true);
+    expect(run("globalThis[__zlP('parent')].closed")).toBe(false);
+    expect(run("globalThis[__zlP('parent')].length")).toBe(1);
+    run("globalThis[__zlP('parent')].postMessage('hi', 'https://www.roblox.com')");
+    expect(sent).toEqual([["hi", "https://www.roblox.com"]]);
+    expect(() => run("globalThis[__zlP('parent')].document")).toThrow(/SecurityError|Blocked a frame/);
+    expect(() => run("globalThis[__zlP('top')].document")).toThrow(/SecurityError|Blocked a frame/);
+    expect(() => run("globalThis[__zlP('parent')].location.href")).toThrow(/SecurityError|Blocked a frame/);
+  });
+
+  it("keeps same-origin parent directly accessible", () => {
+    const parentWin: Record<string, unknown> = {
+      __zl: { href: "https://www.roblox.com/" },
+      __zlVO: "https://www.roblox.com",
+      document: { title: "Roblox" },
+    };
+    parentWin.parent = parentWin;
+    const { g, run } = realm({
+      __zl: { href: "https://www.roblox.com/sub" },
+      __zlVO: "https://www.roblox.com",
+      parent: parentWin,
+    });
+    applyLocMap(g);
+    expect(run("globalThis[__zlP('parent')].document.title")).toBe("Roblox");
+  });
+});

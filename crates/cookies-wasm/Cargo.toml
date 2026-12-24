@@ -1,0 +1,23 @@
+[package]
+name = "zeolite-cookies-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "wasm-bindgen wrapper over zeolite-cookies: the working cookie jar registry for the service worker (wiring)"
+
+
+# namespace, driven by the TS seam (cookies.ts) which keeps
+# persistence, profiles and facade surfaces. cdylib for wasm-pack,
+
+
+
+# zeolite-adblock; js-sys carries the injected tldts predicate.
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+js-sys = "0.3"
+serde_json = "1"
+wasm-bindgen = { workspace = true }
+zeolite-cookies = { path = "../cookies" }

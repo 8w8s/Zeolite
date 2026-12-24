@@ -1,0 +1,58 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { ZEOLITE_BUILD_ID, ZEOLITE_VERSION, withBuildId } from "../swstate";
+import swSource from "../sw.ts?raw";
+import controlSource from "../control.ts?raw";
+import updatesSource from "../updates.ts?raw";
+
+describe("engine build id", () => {
+  it("composes the build id suffix", () => {
+    expect(withBuildId("3.4.33 Thomsonite", "41706739889")).toBe(
+      "3.4.33 Thomsonite (build 41706739889)"
+    );
+  });
+
+  it("stays bare when the build id is absent or blank", () => {
+    expect(withBuildId("3.4.33 Thomsonite", undefined)).toBe("3.4.33 Thomsonite");
+    expect(withBuildId("3.4.33 Thomsonite", null)).toBe("3.4.33 Thomsonite");
+    expect(withBuildId("3.4.33 Thomsonite", "")).toBe("3.4.33 Thomsonite");
+    expect(withBuildId("3.4.33 Thomsonite", "   ")).toBe("3.4.33 Thomsonite");
+  });
+
+  it("matches the dist commit message format (build <run id>)", () => {
+    expect(withBuildId("3.4.33 Thomsonite", "41706739889")).toMatch(/ \(build \d+\)$/);
+  });
+
+  it("stays bare in the pristine test env (CI stamps the build step only)", () => {
+
+    expect(ZEOLITE_VERSION).toBe(withBuildId("3.4.33 Thomsonite", ZEOLITE_BUILD_ID));
+    if (!import.meta.env.VITE_ZEOLITE_BUILD_ID) {
+      expect(ZEOLITE_BUILD_ID).toBe("");
+      expect(ZEOLITE_VERSION).toBe("3.4.33 Thomsonite");
+    }
+  });
+
+  it("the README ASCII banner logs to the DevTools console on every init", () => {
+    expect(swSource).toContain(" _____              ___ __");
+    expect(swSource).toContain("/__  /  ___  ____  / (_) /____");
+  });
+  it("the console banner names the running build", () => {
+    expect(swSource).toContain(
+      'console.info("[Zeolite] runtime " + ZEOLITE_VERSION)'
+    );
+  });
+
+  it("zl:ping names the running build", () => {
+    expect(controlSource).toContain("version: ZEOLITE_VERSION,");
+  });
+
+  it("zl:engineUpdate names the running build", () => {
+    expect(updatesSource).toContain("version: ZEOLITE_VERSION }");
+  });
+
+  it("stamps the standalone rewrite worker with the build id", () => {
+    const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { scripts: { build: string } };
+    const command = pkg.scripts.build.split("&&").find((part) => part.includes("src/rewrite-worker.ts"));
+    expect(command).toContain("--define:import.meta.env.VITE_ZEOLITE_BUILD_ID=");
+  });
+});

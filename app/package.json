@@ -1,0 +1,26 @@
+{
+  "name": "zeolite-app",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "export VITE_ZEOLITE_BUILD_ID=\"${VITE_ZEOLITE_BUILD_ID:-$(git rev-parse --short=8 HEAD 2>/dev/null || date +%s)}\" && vite build && esbuild src/bootstrap.ts --bundle --minify --format=iife --outfile=dist/bootstrap.js && esbuild src/worker-prelude.ts --bundle --minify --format=iife --outfile=dist/worker-prelude.js && esbuild src/finder.ts --bundle --minify --format=iife --outfile=dist/finder.js && esbuild src/lazy-shims.ts --bundle --minify --format=iife --outfile=dist/lazy-shims.js && esbuild src/dominspect.ts --bundle --minify --format=iife --outfile=dist/dominspect.js && esbuild src/cosmetics-runtime.ts --bundle --minify --format=iife --outfile=dist/cosmetics-runtime.js && esbuild src/rewrite-worker.ts --bundle --minify --format=esm --define:import.meta.env.VITE_ZEOLITE_BUILD_ID=\"'$VITE_ZEOLITE_BUILD_ID'\" --outfile=dist/rewrite-worker.js",
+    "check": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/whatwg-url": "^13.0.0",
+    "esbuild": "^0.28.2",
+    "fake-indexeddb": "^6.2.9",
+    "tough-cookie": "^6.1.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vite-plugin-wasm": "^3.6.0",
+    "vitest": "^5.1.2",
+    "whatwg-url": "^17.3.1"
+  },
+  "dependencies": {
+    "@ghostery/adblocker": "2.20.3"
+  }
+}

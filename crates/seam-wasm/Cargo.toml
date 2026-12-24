@@ -1,0 +1,15 @@
+[package]
+name = "zeolite-seam-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+# wasm-bindgen wrapper over the zeolite-csp and zeolite-config ports.
+# cdylib for wasm-pack, rlib so the native gates cover it.
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = { workspace = true }
+zeolite-config = { workspace = true }
+zeolite-csp = { workspace = true }

@@ -1,0 +1,108 @@
+import "fake-indexeddb/auto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { ExtensionManager } from "../manager";
+import { buildApi } from "../runtime";
+import { ExtensionMessenger } from "../messaging";
+import { ExtensionStorageArea } from "../storage";
+import { buildInventory } from "../inventory";
+import { FIREFOX_API, FIREFOX_MEMBER_GAP_REASONS, FIREFOX_PARTIAL_MEMBERS, firefoxGapReport } from "../firefox-inventory";
+import { renderGapsDoc } from "../gaps-doc";
+
+const DOC_URL = new URL("../../../../docs/firefox-api-gaps.md", import.meta.url);
+
+const enc = new TextEncoder();
+
+const ALL_NS_PERMISSIONS = [
+  "storage", "tabs", "notifications", "contextMenus", "downloads", "cookies",
+  "webRequest", "webRequestBlocking", "webNavigation", "alarms", "management",
+  "browsingData", "declarativeNetRequest", "bookmarks",
+  "history", "topSites", "identity", "sessions",
+];
+
+async function mountedBrowser(): Promise<Record<string, unknown>> {
+  const fixtures: Array<Record<string, unknown>> = [
+    { manifest_version: 3, action: {} },
+    { manifest_version: 2, browser_action: {} },
+    { manifest_version: 2, page_action: {} },
+  ];
+  const m = new ExtensionManager();
+  await m.startup();
+  const browser: Record<string, unknown> = {};
+  for (const extra of fixtures) {
+    const { id } = await m.installFiles(
+      new Map([
+        ["manifest.json", enc.encode(JSON.stringify({ manifest_version: extra.manifest_version, name: "Gaps" + Math.random().toString(36).slice(2, 7), version: "1.0", permissions: ALL_NS_PERMISSIONS, ...extra }))],
+      ]),
+    );
+    const rec = m.get(id)!;
+    const storage = {
+      local: new ExtensionStorageArea(id, "local", "local"),
+      sync: new ExtensionStorageArea(id, "sync", "sync"),
+      session: new ExtensionStorageArea(id, "session", "session"),
+    };
+    const api = buildApi(
+      rec,
+      { extensionId: id, context: "background", url: null } as never,
+      { messenger: new ExtensionMessenger(), storage, manager: m },
+    );
+    Object.assign(browser, api.browser as Record<string, unknown>);
+  }
+  return browser;
+}
+
+describe("firefox-api-gaps.md staleness", () => {
+  it("the committed document matches the rendered gap report", async () => {
+    const browser = await mountedBrowser();
+    const report = firefoxGapReport(browser);
+    const rendered = renderGapsDoc(report, buildInventory(browser));
+
+    const update = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.ZL_UPDATE_GAPS_DOC;
+    if (update === "1") {
+      writeFileSync(DOC_URL, rendered);
+      console.log(`wrote ${DOC_URL.pathname} (${rendered.length} bytes)`);
+      return;
+    }
+    expect(existsSync(DOC_URL), "docs/firefox-api-gaps.md exists").toBe(true);
+    const committed = readFileSync(DOC_URL, "utf-8");
+    expect(committed.replace(/\r\n?/g, "\n")).toBe(rendered);
+  });
+
+  it("member-gap reasons stay grounded and 1:1", () => {
+    for (const key of Object.keys(FIREFOX_MEMBER_GAP_REASONS)) {
+      const space = key.indexOf(".");
+      expect(FIREFOX_API[key.slice(0, space)]?.[key.slice(space + 1)], key + " is a Firefox member").toBeDefined();
+      expect(FIREFOX_MEMBER_GAP_REASONS[key].length, key + " carries a reason").toBeGreaterThan(0);
+    }
+    expect(() => firefoxGapReport({ webRequest: {} })).toThrow(/lacks a reason/);
+    const menusAll: Record<string, unknown> = {
+      ACTION_MENU_TOP_LEVEL_LIMIT: 6,
+      create: () => {},
+      getTargetElement: () => null,
+      onClicked: { addListener: () => {} },
+      onHidden: { addListener: () => {} },
+      onShown: { addListener: () => {} },
+      overrideContext: () => {},
+      refresh: () => {},
+      remove: () => {},
+      removeAll: () => {},
+      update: () => {},
+    };
+    expect(() => firefoxGapReport({ menus: menusAll })).toThrow(/stale member gap reason/);
+  });
+
+  it("partial members stay mounted Firefox members with a residual", async () => {
+    for (const key of Object.keys(FIREFOX_PARTIAL_MEMBERS)) {
+      const dot = key.lastIndexOf(".");
+      expect(FIREFOX_API[key.slice(0, dot)]?.[key.slice(dot + 1)], key + " is a Firefox member").toBeDefined();
+      expect(FIREFOX_PARTIAL_MEMBERS[key].length, key + " carries a residual").toBeGreaterThan(0);
+    }
+    expect(() => firefoxGapReport({})).toThrow(/partial member is not mounted/);
+    const browser = await mountedBrowser();
+    const report = firefoxGapReport(browser);
+    expect(report.partialMembers.length).toBe(Object.keys(FIREFOX_PARTIAL_MEMBERS).length);
+    expect(report.partialMembers.map((p) => p.namespace + "." + p.member)).toEqual(
+      Object.keys(FIREFOX_PARTIAL_MEMBERS).sort(),
+    );
+  });
+});

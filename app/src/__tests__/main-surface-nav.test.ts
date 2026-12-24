@@ -1,0 +1,205 @@
+import "fake-indexeddb/auto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { navLoopResetForTests } from "../navloop";
+
+const transportMock = vi.hoisted(() => ({
+  calls: 0,
+  urls: [] as string[],
+  queue: [] as Response[],
+  inits: [] as Array<{ method?: string; headers?: Headers; body?: unknown } | undefined>,
+}));
+
+vi.mock("../transport", () => ({
+  currentEngine: () => "libcurl",
+  wispTransport: {
+    ready: async () => {},
+    fetch: async (url: string, init?: { method?: string; headers?: Headers; body?: unknown }) => {
+      transportMock.calls++;
+      transportMock.urls.push(url);
+      transportMock.inits.push(init ? { method: init.method, headers: init.headers, body: init.body } : undefined);
+      const queued = transportMock.queue.shift();
+      if (queued) return queued;
+      return new Response("mock", { headers: { "content-type": "text/html" } });
+    },
+  },
+}));
+
+import { handleFetch, routeReady } from "../request";
+import { b64uEncode, buildNavHandleUrl, buildQueryHandleUrl, encodeDestLegacy, setRouteKey, setScheme } from "../codec";
+import { establishContext } from "../vctx";
+import { setQueryRoutes, VCTX } from "../swstate";
+
+const ORIGIN = "https://engine.example";
+const KEY = b64uEncode(new Uint8Array(16).map((_, i) => i));
+
+const SERVICELOGIN = "https://accounts.google.com/ServiceLogin?hl=en&passive=true";
+const GOOGLE_HOME = "https://www.google.com/";
+
+const mkEvent = (
+  routeUrl: string,
+  mode: string,
+  destination: string,
+  method = "GET",
+  clientId = "c-1",
+  resultingClientId = "c-1-new",
+  referrer = "",
+) => {
+  const armed: Promise<Response>[] = [];
+  const ev = {
+    request: {
+      url: routeUrl,
+      method,
+      mode,
+      destination,
+      credentials: "same-origin",
+      referrer,
+      body: null,
+      headers: new Headers(),
+    },
+    clientId,
+    resultingClientId,
+    respondWith: (p: Promise<Response>) => void armed.push(p),
+    waitUntil: () => {},
+  } as unknown as FetchEvent;
+  return { ev, armed };
+};
+
+const textBody = () => new Response("ok", { headers: { "content-type": "text/plain" } });
+const destOf = (i: number) => transportMock.inits[i]?.headers?.get("sec-fetch-dest") ?? null;
+
+beforeEach(async () => {
+
+  await routeReady;
+  setScheme("/j/");
+  setRouteKey(KEY);
+  setQueryRoutes(false);
+  transportMock.calls = 0;
+  transportMock.urls = [];
+  transportMock.inits = [];
+  transportMock.queue = [];
+  VCTX.clear();
+  vi.stubGlobal("self", {
+    location: { origin: ORIGIN },
+    registration: { scope: ORIGIN + "/" },
+    clients: { get: async () => null },
+  });
+
+  vi.stubGlobal("caches", {
+    open: async () => {
+      throw new Error("no cache storage");
+    },
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("main-surface tab navigation stamps sec-fetch-dest document", () => {
+  it("the pane's own navigation claims the top-level destination", async () => {
+    establishContext(VCTX, "c-pane", GOOGLE_HOME, "window", true);
+    const committed = buildQueryHandleUrl(SERVICELOGIN)!;
+    transportMock.queue = [textBody()];
+    const { ev, armed } = mkEvent(ORIGIN + committed, "navigate", "iframe", "GET", "c-pane", "c-pane-2");
+    handleFetch(ev);
+    const served = await armed[0]!;
+    expect(served.status).toBe(200);
+
+    expect(transportMock.urls[0]).toBe(SERVICELOGIN);
+    expect(destOf(0)).toBe("document");
+    expect(transportMock.inits[0]?.headers?.get("sec-fetch-mode")).toBe("navigate");
+    expect(transportMock.inits[0]?.headers?.get("sec-fetch-user")).toBeNull();
+  });
+
+  it("a subframe client's same-shaped navigation keeps the physical iframe destination (differential)", async () => {
+
+    establishContext(VCTX, "c-sub", GOOGLE_HOME, "window");
+    const committed = buildQueryHandleUrl("https://widget.example/frame-page")!;
+    transportMock.queue = [textBody()];
+    const { ev, armed } = mkEvent(ORIGIN + committed, "navigate", "iframe", "GET", "c-sub", "c-sub-2");
+    handleFetch(ev);
+    const served = await armed[0]!;
+    expect(served.status).toBe(200);
+    expect(destOf(0)).toBe("iframe");
+  });
+
+  it("the pane's document serve stamps the resulting client's surface (establishment wiring)", async () => {
+
+    const paneCommitted = buildQueryHandleUrl(GOOGLE_HOME)!;
+    transportMock.queue = [textBody()];
+    const pane = mkEvent(ORIGIN + paneCommitted, "navigate", "iframe", "GET", "c-0", "c-pane");
+    handleFetch(pane.ev);
+    const first = await pane.armed[0]!;
+    expect(first.status).toBe(200);
+    expect(transportMock.calls).toBe(1);
+
+    const committed = buildQueryHandleUrl(SERVICELOGIN)!;
+    transportMock.queue = [textBody()];
+    const nav = mkEvent(ORIGIN + committed, "navigate", "iframe", "GET", "c-pane", "c-pane-3");
+    handleFetch(nav.ev);
+    const served = await nav.armed[0]!;
+    expect(served.status).toBe(200);
+    expect(transportMock.urls[1]).toBe(SERVICELOGIN);
+    expect(destOf(1)).toBe("document");
+  });
+
+  it("a restarted worker restores the surface from the committed client URL (rehydrate)", async () => {
+
+    const paneUrl = ORIGIN + buildQueryHandleUrl(GOOGLE_HOME)!;
+    vi.stubGlobal("self", {
+      location: { origin: ORIGIN },
+      registration: { scope: ORIGIN + "/" },
+      clients: { get: async (id: string) => (id === "c-r" ? { url: paneUrl } : null) },
+    });
+    const committed = buildQueryHandleUrl(SERVICELOGIN)!;
+    transportMock.queue = [textBody()];
+    const { ev, armed } = mkEvent(ORIGIN + committed, "navigate", "iframe", "GET", "c-r", "c-r-2");
+    handleFetch(ev);
+    const served = await armed[0]!;
+    expect(served.status).toBe(200);
+    expect(transportMock.urls[0]).toBe(SERVICELOGIN);
+    expect(destOf(0)).toBe("document");
+  });
+
+  it("a NAVH-shaped pane navigation claims the top-level destination too", async () => {
+    establishContext(VCTX, "c-pane", GOOGLE_HOME, "window", true);
+    const navh = buildNavHandleUrl(SERVICELOGIN)!;
+    transportMock.queue = [textBody()];
+    const { ev, armed } = mkEvent(ORIGIN + navh, "navigate", "iframe", "GET", "c-pane", "c-pane-2");
+    handleFetch(ev);
+    const served = await armed[0]!;
+    expect(served.status).toBe(200);
+    expect(transportMock.urls[0].startsWith("https://accounts.google.com/ServiceLogin")).toBe(true);
+    expect(destOf(0)).toBe("document");
+  });
+
+  it("the marker fallback stays iframe even for a main-surface client (fail closed)", async () => {
+
+    establishContext(VCTX, "c-pane", GOOGLE_HOME, "window", true);
+    const marker = "/__zl_nav__/" + b64uEncode(new TextEncoder().encode(SERVICELOGIN));
+    transportMock.queue = [textBody()];
+    const { ev, armed } = mkEvent(ORIGIN + marker, "navigate", "iframe", "GET", "c-pane", "c-pane-2");
+    handleFetch(ev);
+    const served = await armed[0]!;
+    expect(served.status).toBe(200);
+    expect(destOf(0)).toBe("iframe");
+  });
+
+  it("a nested frame navigation takes its parent from the referrer and keeps iframe semantics", async () => {
+    const parent = ORIGIN + buildQueryHandleUrl(SERVICELOGIN)!;
+    const child = ORIGIN + encodeDestLegacy("https://www.gstatic.com/_/bscframe");
+    transportMock.queue = [textBody()];
+    const { ev, armed } = mkEvent(child, "navigate", "iframe", "GET", "c-nested", "c-nested-2", parent);
+    handleFetch(ev);
+    const served = await armed[0]!;
+    expect(served.status).toBe(200);
+    expect(destOf(0)).toBe("iframe");
+    expect(transportMock.inits[0]?.headers?.get("sec-fetch-site")).toBe("cross-site");
+    expect(transportMock.inits[0]?.headers?.get("sec-fetch-user")).toBeNull();
+    expect(transportMock.inits[0]?.headers?.get("referer")?.startsWith("https://accounts.google.com/")).toBe(true);
+  });
+});
+
+beforeEach(() => {
+  navLoopResetForTests();
+});

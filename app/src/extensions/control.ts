@@ -1,0 +1,599 @@
+import { decodeClientUrl } from "../codec";
+import type { ControlMessage } from "../control";
+import { ACTION } from "./action";
+import type { ActionKind } from "./action";
+import { bootInstalled, wakeExtension } from "./background";
+import { contentScriptMatches } from "./content-scripts";
+import { MESSENGER, getExtensionContext } from "./context";
+import { senderOrigin } from "./messaging";
+import { MENUS } from "./contextmenus";
+import { DOWNLOADS } from "./downloads";
+import { extensions } from "./manager";
+import { NOTIFY } from "./notifications";
+import { normalizeExtensionPath } from "./origin";
+import { handleExtPageCall } from "./pageapi";
+import { attachPageEvents, closePageEvents, subscribePageEvent } from "./pageevents";
+import { csAuthOk, EXT_ROUTE, extPageOpenUrl, mimeForPath, mintPageToken, pageClientOf } from "./serve";
+import type { ExtensionRecord } from "./types";
+import type { ExtensionStorageArea } from "./storage";
+import { contentScriptMayUseSession } from "./storage";
+import { TABS, tabView } from "./tabs";
+import { WEBNAV } from "./webnavigation";
+
+export interface ExtCtx {
+  e: ExtendableMessageEvent;
+  reply: (data: any) => void;
+}
+
+function bestIconPath(rec: ExtensionRecord): string | null {
+  const sizes = Object.keys(rec.icons);
+  if (sizes.length === 0) return null;
+  let best = sizes[0];
+  for (const s of sizes) if (Number(s) > Number(best)) best = s;
+  const iconPath = rec.icons[best];
+  return normalizeExtensionPath(iconPath.startsWith("/") ? iconPath : "/" + iconPath);
+}
+
+function iconUrlFor(rec: ExtensionRecord): string | null {
+  const norm = bestIconPath(rec);
+  if (!norm) return null;
+  return EXT_ROUTE + rec.id + norm + "?zlPageTok=" + mintPageToken(rec.id, norm);
+}
+export async function dispatchExtControl(msg: ControlMessage, ctx: ExtCtx): Promise<void> {
+  const { e, reply } = ctx;
+  switch (msg?.type) {
+    case "zl:downloadState": {
+
+      const ds = msg as { id?: unknown; status?: unknown; received?: unknown; size?: unknown; error?: unknown };
+      const applied =
+        typeof ds.id === "number" && typeof ds.status === "string"
+          ? DOWNLOADS.applyState(ds.id, ds.status, ds)
+          : null;
+      if (!applied) {
+        reply({ ok: false, error: "unknown or finished download id" });
+        break;
+      }
+      e.waitUntil(
+        wakeExtension(applied.extId).then(() => DOWNLOADS.notify(applied.extId, applied.delta)),
+      );
+      reply({ ok: true });
+      break;
+    }
+    case "zl:ext": {
+
+      const em = msg as { extId?: string; auth?: unknown; msg?: unknown };
+      const extId = em.extId;
+
+      const src = e.source as Client | null;
+      const srcId = src ? src.id : "";
+      if (!extId || !csAuthOk(srcId || undefined, extId, em.auth)) {
+        reply({ ok: false, error: "zeolite: content-script channel not authenticated (reload the page for a fresh bridge)" });
+        break;
+      }
+      e.waitUntil(
+        handleExtMessage(e, { extId, msg: em.msg }).then(
+          (r) => reply(r),
+          (err) => reply({ ok: false, error: String(err) }),
+        ),
+      );
+      break;
+    }
+    case "zl:tabs": {
+
+      if (!Array.isArray(msg.tabs)) {
+        reply({ ok: false, error: "missing tabs" });
+        break;
+      }
+      TABS.syncFromUi(msg.tabs);
+      reply({ ok: true });
+      break;
+    }
+    case "zl:listExt": {
+
+      reply({
+        ok: true,
+        extensions: extensions.list().map((r) => ({
+          id: r.id,
+          name: r.name,
+          version: r.version,
+          state: r.state,
+          enabled: r.enabled,
+          lastError: r.lastError,
+          iconPath: iconUrlFor(r),
+        })),
+      });
+      break;
+    }
+    case "zl:installExt": {
+
+      const em = msg as { bytes?: Uint8Array };
+      if (!(em.bytes instanceof Uint8Array)) {
+        reply({ ok: false, error: "missing package bytes" });
+        break;
+      }
+      e.waitUntil(
+        extensions.installFromZip(em.bytes).then(
+          async (r) => {
+
+            await bootInstalled(r.id);
+            reply({
+              ok: true,
+              id: r.id,
+              warnings: r.warnings,
+              unsupportedFields: r.unsupportedFields,
+            });
+          },
+          (err) => reply({ ok: false, error: String(err) }),
+        ),
+      );
+      break;
+    }
+    case "zl:installExtFiles": {
+
+      const em = msg as { files?: Array<[string, Uint8Array]> };
+      const map = new Map<string, Uint8Array>();
+      if (Array.isArray(em.files)) {
+        for (const entry of em.files) {
+          if (Array.isArray(entry) && typeof entry[0] === "string" && entry[1] instanceof Uint8Array) {
+            map.set(entry[0], entry[1]);
+          }
+        }
+      }
+      if (map.size === 0) {
+        reply({ ok: false, error: "no usable files" });
+        break;
+      }
+      e.waitUntil(
+        extensions.installFiles(map).then(
+          async (r) => {
+            await bootInstalled(r.id);
+            reply({
+              ok: true,
+              id: r.id,
+              warnings: r.warnings,
+              unsupportedFields: r.unsupportedFields,
+            });
+          },
+          (err) => reply({ ok: false, error: String(err) }),
+        ),
+      );
+      break;
+    }
+    case "zl:extEnable": {
+
+      if (!msg.extId || typeof msg.enabled !== "boolean") {
+        reply({ ok: false, error: "bad zl:extEnable" });
+        break;
+      }
+      e.waitUntil(
+        extensions.setEnabled(msg.extId, msg.enabled).then(
+          () => reply({ ok: true }),
+          (err) => reply({ ok: false, error: String(err) }),
+        ),
+      );
+      break;
+    }
+    case "zl:extUninstall": {
+
+      if (typeof msg.extId !== "string" || !msg.extId) {
+        reply({ ok: false, error: "bad zl:extUninstall" });
+        break;
+      }
+      e.waitUntil(
+        extensions.uninstall(msg.extId).then(
+          () => reply({ ok: true }),
+          (err) => reply({ ok: false, error: String(err) }),
+        ),
+      );
+      break;
+    }
+    case "zl:extInfo": {
+
+      const rec = msg.extId ? extensions.get(msg.extId) : null;
+      if (!rec) {
+        reply({ ok: false, error: "no such extension" });
+        break;
+      }
+      const manifest = rec.manifest as Record<string, unknown>;
+      reply({
+        ok: true,
+        extension: {
+          id: rec.id,
+          name: rec.name,
+          version: rec.version,
+          description: typeof manifest.description === "string" ? manifest.description : "",
+          state: rec.state,
+          enabled: rec.enabled,
+          lastError: rec.lastError,
+          permissions: rec.permissions,
+          hostPermissions: rec.hostPermissions,
+          contentScripts: rec.contentScripts.length,
+          optionsPath: rec.options ? rec.options.page : null,
+          iconPath: iconUrlFor(rec),
+        },
+      });
+      break;
+    }
+    case "zl:extIcon": {
+      const em = msg as { extId?: unknown };
+      const rec = typeof em.extId === "string" ? extensions.get(em.extId) : null;
+      if (!rec || !rec.enabled) {
+        reply({ ok: false, error: "no such extension" });
+        break;
+      }
+      const norm = bestIconPath(rec);
+      if (!norm) {
+        reply({ ok: false, error: "no icon" });
+        break;
+      }
+      e.waitUntil(
+        extensions.getResource(rec.id, norm, { fromWeb: false }).then(
+          (bytes) => {
+            if (!bytes) {
+              reply({ ok: false, error: "icon missing" });
+              return;
+            }
+            let bin = "";
+            for (let i = 0; i < bytes.length; i += 0x8000) {
+              bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+            }
+            reply({ ok: true, b64: btoa(bin), mime: mimeForPath(norm) });
+          },
+          (err) => reply({ ok: false, error: String(err) }),
+        ),
+      );
+      break;
+    }
+    case "zl:menuClick": {
+
+      const em = msg as { extId?: string; msg?: unknown };
+      const info = em.msg as { menuItemId?: unknown; pageUrl?: unknown } | undefined;
+      if (
+        !em.extId ||
+        !info ||
+        typeof info.menuItemId !== "string" ||
+        typeof info.pageUrl !== "string"
+      ) {
+        reply({ ok: false, error: "bad menuClick" });
+        break;
+      }
+      const rec = extensions.get(em.extId);
+      if (!rec || !rec.enabled) {
+        reply({ ok: false, error: "no such extension" });
+        break;
+      }
+      const tab = TABS.list().find((t) => t.url === info.pageUrl) ?? null;
+
+      e.waitUntil(
+        wakeExtension(rec.id).then(() => {
+          MENUS.click(
+            rec.id,
+            { menuItemId: String(info.menuItemId), pageUrl: String(info.pageUrl) },
+            tab ? tabView(rec, tab) : null,
+          );
+        }),
+      );
+      reply({ ok: true });
+      break;
+    }
+    case "zl:listMenus": {
+
+      const rec = msg.extId ? extensions.get(msg.extId) : null;
+      if (msg.extId && (!rec || !rec.enabled)) {
+        reply({ ok: false, error: "no such enabled extension" });
+        break;
+      }
+      const recs = rec ? [rec] : extensions.list().filter((r) => r.enabled);
+      reply({ ok: true, menus: recs.flatMap((r) => MENUS.itemsFor(r.id)) });
+      break;
+    }
+    case "zl:notifyEvent": {
+
+      const ne = msg as { extId?: string; msg?: unknown };
+      const info = ne.msg as { id?: unknown; event?: unknown; buttonIndex?: unknown } | undefined;
+      const extId = typeof ne.extId === "string" ? ne.extId : "";
+      const nid = typeof info?.id === "string" ? info.id : "";
+      const kind: "clicked" | "closed" | "buttonClicked" | null =
+        info?.event === "clicked" || info?.event === "closed" || info?.event === "buttonClicked"
+          ? (info.event as "clicked" | "closed" | "buttonClicked")
+          : null;
+      const btn = typeof info?.buttonIndex === "number" ? info.buttonIndex : undefined;
+      if (!extId || !nid || !kind || (kind === "buttonClicked" && btn === undefined)) {
+        reply({ ok: false, error: "bad notifyEvent" });
+        break;
+      }
+      const erec = extensions.get(extId);
+      if (!erec || !erec.enabled || !NOTIFY.exists(extId, nid)) {
+        reply({ ok: false, error: "no such notification" });
+        break;
+      }
+      e.waitUntil(wakeExtension(extId).then(() => NOTIFY.event(extId, nid, kind, btn)));
+      reply({ ok: true });
+      break;
+    }
+    case "zl:actionEvent": {
+
+      const ae = msg as { extId?: string; msg?: unknown };
+      const info = ae.msg as {
+        tabId?: unknown;
+        kind?: unknown;
+        button?: unknown;
+        modifiers?: unknown;
+        pageUrl?: unknown;
+      } | undefined;
+      const actExtId = typeof ae.extId === "string" ? ae.extId : "";
+      const kind: ActionKind | null =
+        info?.kind === "action" || info?.kind === "browser_action" || info?.kind === "page_action"
+          ? info.kind
+          : null;
+      if (!actExtId || !kind || typeof info?.tabId !== "number") {
+        reply({ ok: false, error: "bad actionEvent" });
+        break;
+      }
+      const arec = extensions.get(actExtId);
+      if (!arec || !arec.enabled) {
+        reply({ ok: false, error: "no such extension" });
+        break;
+      }
+      const tab = TABS.get(info.tabId) ?? TABS.list().find((t) => t.url === info.pageUrl) ?? null;
+      e.waitUntil(
+        wakeExtension(actExtId).then(() => {
+          ACTION.click(actExtId, kind, {
+            tabId: info.tabId as number,
+            ...(typeof info?.button === "number" ? { button: info.button } : {}),
+            ...(Array.isArray(info?.modifiers) ? { modifiers: info.modifiers.map(String) } : {}),
+            ...(tab ? { tab: tabView(arec, tab) } : {}),
+          });
+        }),
+      );
+      reply({ ok: true });
+      break;
+    }
+    case "zl:extPage": {
+
+      const ep = msg as { extId?: unknown; msg?: unknown };
+      const src = e.source as Client | null;
+      const extId = typeof ep.extId === "string" ? ep.extId : "";
+      const srcId = src && src.url ? src.id : "";
+      const srcUrl = src && src.url ? src.url : null;
+      const safeRpcReply = (payload: unknown) => {
+        try { reply(payload); } catch {  }
+      };
+      if (!extId || !srcId || pageClientOf(srcId) !== extId) {
+        safeRpcReply({ ok: false, error: "not an extension page" });
+        break;
+      }
+      const erec = extensions.get(extId);
+      if (!erec || !erec.enabled) {
+        safeRpcReply({ ok: false, error: "no such extension" });
+        break;
+      }
+      const call = (ep.msg ?? {}) as {
+        path?: unknown;
+        args?: unknown;
+        port?: unknown;
+        name?: unknown;
+        boot?: unknown;
+        href?: unknown;
+        err?: unknown;
+        events?: unknown;
+      };
+      const path = Array.isArray(call.path) ? call.path : [];
+
+      /* A page reports once when it boots or dies; the line lands in the
+         worker log, so a blank popup leaves a trace without devtools. */
+      if (call.boot) {
+        const where = typeof call.href === "string" ? call.href : "";
+        const why = typeof call.err === "string" ? call.err : "";
+        if (why) console.warn("[zl-ext] page failed", extId, where, why);
+        else console.log("[zl-ext] page boot", extId, where);
+        safeRpcReply({ ok: true });
+        break;
+      }
+
+      /* A page that listens to an engine event asks for it by name over a
+         long-lived port; the engine subscribes lazily, so an event the page
+         never touches costs nothing. */
+      if (call.events === 1) {
+        const chan = (e.ports && e.ports[0]) || null;
+        if (!chan) {
+          safeRpcReply({ ok: false, error: "events need a transferred port" });
+          break;
+        }
+        attachPageEvents(srcId, { postMessage: (v: unknown) => chan.postMessage(v) });
+        chan.start();
+        chan.onmessage = (pev: MessageEvent) => {
+          const pd = (pev.data ?? {}) as { t?: string; ev?: unknown };
+          if (pd.t === "bye") {
+            closePageEvents(srcId);
+            try {
+              chan.close();
+            } catch {
+            }
+            return;
+          }
+          if (pd.t !== "sub") return;
+          void getExtensionContext(erec).then(
+            (c) => subscribePageEvent(c.api.browser, srcId, pd.ev),
+            () => false,
+          );
+        };
+        safeRpcReply({ ok: true, events: true });
+        break;
+      }
+
+      if (call.port === "connect") {
+        const chan = (e.ports && e.ports[0]) || null;
+        const pname = typeof call.name === "string" ? call.name : "";
+        if (!chan) {
+          reply({ ok: false, error: "connect needs a transferred port" });
+          break;
+        }
+        e.waitUntil(
+          wakeExtension(extId)
+            .then(() => {
+              const inner = MESSENGER.connect(extId, pname, {
+                extensionId: extId,
+                id: extId,
+                context: "extension-page",
+
+                url: null,
+              });
+              inner.onMessage((m) => {
+                try {
+                  chan.postMessage({ t: "m", msg: m });
+                } catch {
+                }
+              });
+              inner.onDisconnect(() => {
+                try {
+                  chan.postMessage({ t: "d" });
+                } catch {
+                }
+                chan.close();
+              });
+              chan.onmessage = (ev: MessageEvent) => {
+                const d = (ev.data ?? {}) as { t?: string; msg?: unknown };
+                if (d.t === "p") {
+                  try {
+                    inner.postMessage(d.msg);
+                  } catch {
+                  }
+                } else if (d.t === "d") {
+                  try {
+                    inner.disconnect();
+                  } catch {
+                  }
+                  chan.close();
+                }
+              };
+              chan.start();
+              chan.postMessage({ t: "ok" });
+            })
+            .catch((err: unknown) => {
+              try {
+                chan.postMessage({ t: "err", msg: String(err) });
+              } catch {
+              }
+              chan.close();
+            }),
+        );
+        break;
+      }
+
+      const wake =
+        path[0] === "runtime" && path[1] === "sendMessage"
+          ? wakeExtension(extId)
+          : Promise.resolve();
+      e.waitUntil(
+        wake
+          .then(() => handleExtPageCall(erec, srcUrl, call, srcId))
+          .then((out) => {
+            if (!out.ok) {
+              console.warn("[zl-ext] page call failed", extId, path.join("."), out.error);
+            }
+            return safeRpcReply(out);
+          })
+          .catch((err: unknown) => safeRpcReply({ ok: false, error: String(err) })),
+      );
+      break;
+    }
+    case "zl:openExtPage": {
+
+      const op = msg as { extId?: unknown; which?: unknown; tabId?: unknown };
+      const which = op.which === "popup" ? "popup" : op.which === "devtools" ? "devtools" : "options";
+      const extId = typeof op.extId === "string" ? op.extId : "";
+      const orec = extId ? extensions.get(extId) : null;
+
+      const url = orec
+        ? extPageOpenUrl(
+            orec,
+            which,
+            which === "devtools" && typeof op.tabId === "number" ? op.tabId : undefined,
+          )
+        : null;
+      if (!url) {
+        reply({ ok: false, error: "no such " + which + " page" });
+        break;
+      }
+      reply({ ok: true, url });
+      break;
+    }
+    default:
+      reply({ ok: false, error: "unknown message" });
+  }
+}
+
+async function handleExtMessage(
+  ev: ExtendableMessageEvent,
+  m: { extId: string; msg: unknown },
+): Promise<{ ok: boolean; response?: unknown; error?: string }> {
+  const src = ev.source as Client | null;
+  if (!src || !src.url) return { ok: false, error: "unknown sender" };
+  const su = new URL(src.url, self.location.origin);
+  const dest = decodeClientUrl(su);
+  if (!dest) return { ok: false, error: "unknown sender page" };
+  const rec = extensions.get(m.extId);
+  if (!rec || !rec.enabled) return { ok: false, error: "no such extension" };
+  const matched = rec.contentScripts.some(
+    (s) => contentScriptMatches(s, dest, false) || contentScriptMatches(s, dest, true),
+  );
+  if (!matched) {
+    return { ok: false, error: "extension content scripts do not match this page" };
+  }
+  const msg = m.msg as Record<string, unknown> | null;
+  if (msg && typeof msg === "object" && typeof msg.__zlTabReply === "string") {
+
+    TABS.resolveTabMessage(String(msg.__zlTabReply), rec.id, msg.response);
+    return { ok: true };
+  }
+  if (msg && typeof msg === "object" && typeof msg.__zlTabError === "string") {
+    TABS.rejectTabMessage(
+      String(msg.__zlTabError),
+      rec.id,
+      String(msg.error ?? "zeolite: content-script message failed"),
+    );
+    return { ok: true };
+  }
+  if (msg && typeof msg === "object" && typeof msg.__zlDomLoaded === "string") {
+
+    WEBNAV.domContentLoaded(dest);
+    return { ok: true };
+  }
+  if (msg && typeof msg === "object" && typeof msg.__zlStorage === "string") {
+    if (!rec.permissions.includes("storage")) {
+      return { ok: false, error: "storage permission not granted" };
+    }
+
+    if (String(msg.__zlStorage) === "session" && !contentScriptMayUseSession(rec.id)) {
+      return { ok: false, error: "zeolite: storage.session is not available to content scripts" };
+    }
+    const ctx = await getExtensionContext(rec);
+    const area = (ctx.storage as unknown as Record<string, ExtensionStorageArea>)[
+      String(msg.__zlStorage)
+    ];
+    if (!area) return { ok: false, error: "no such storage area" };
+    const op = String(msg.op ?? "");
+    let r: Promise<unknown>;
+    if (op === "get") r = area.get(msg.keys as string | string[] | null);
+    else if (op === "set") r = area.set(msg.items as Record<string, unknown>);
+    else if (op === "remove") r = area.remove(msg.keys as string | string[]);
+    else if (op === "clear") r = area.clear();
+    else return { ok: false, error: "bad storage op" };
+    return { ok: true, response: await r };
+  }
+
+  await wakeExtension(rec.id);
+  const response = await MESSENGER.sendMessage(rec.id, {
+    extensionId: rec.id,
+    id: rec.id,
+    context: "content",
+    url: dest,
+    origin: senderOrigin(dest),
+  }, m.msg);
+  return { ok: true, response };
+}
+
+export const EXT_CONTROL_TYPES: ReadonlySet<string> = new Set([
+  "zl:ext", "zl:tabs", "zl:listExt", "zl:extIcon", "zl:installExt", "zl:installExtFiles", "zl:extEnable", "zl:extInfo", "zl:extUninstall", "zl:menuClick", "zl:listMenus", "zl:notifyEvent", "zl:actionEvent", "zl:extPage", "zl:openExtPage", "zl:downloadState",
+]);

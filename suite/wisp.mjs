@@ -1,0 +1,172 @@
+
+
+import { Buffer } from "node:buffer";
+
+const T = { CONNECT: 0x01, DATA: 0x02, CONTINUE: 0x03, CLOSE: 0x04, INFO: 0x05 };
+
+
+export const CLOSE = {
+  VOLUNTARY: 0x02,
+  UNREACHABLE_HOST: 0x42,
+  CONNECT_REFUSED: 0x44,
+  BLOCKED: 0x48,
+  AUTH_REQUIRED: 0xc2,
+};
+
+export const reasonName = (r) =>
+  Object.entries(CLOSE).find(([, v]) => v === r)?.[0] ?? "0x" + (r ?? 0).toString(16);
+
+const frame = (type, streamId, payload = new Uint8Array(0)) => {
+  const b = new Uint8Array(5 + payload.length);
+  b[0] = type;
+  new DataView(b.buffer).setUint32(1, streamId, true);
+  b.set(payload, 5);
+  return b;
+};
+
+
+export function wispSession(base) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(base.replace(/^http/, "ws").replace(/\/$/, "") + "/wisp/", "wisp");
+    ws.binaryType = "arraybuffer";
+    const streams = new Map();
+    let nextStream = 1;
+    
+    
+    let settled = false;
+    const handshakeTimer = setTimeout(() => {
+      finishHandshake(new Error("wisp handshake timed out (no CONTINUE(0) within 5s)"));
+      try {
+        ws.close();
+      } catch {}
+    }, 5000);
+    const finishHandshake = (err, sessionOut) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(handshakeTimer);
+      err ? reject(err) : resolve(sessionOut);
+    };
+    const session = {
+      openTcp(host, port) {
+        const sid = nextStream++;
+        const stream = {
+          id: sid,
+          onData: null,
+          onClose: null,
+          closeReason: null,
+          closed: false,
+          _recv(c) {
+            if (!stream.closed) stream.onData && stream.onData(c);
+          },
+          _close(r) {
+            if (stream.closed) return;
+            stream.closed = true;
+            stream.closeReason = r;
+            stream.onClose && stream.onClose(r);
+          },
+          send(b) {
+            if (!stream.closed && ws.readyState === 1) ws.send(frame(T.DATA, sid, b));
+          },
+          close() {
+            if (!stream.closed && ws.readyState === 1) {
+              ws.send(frame(T.CLOSE, sid, new Uint8Array([CLOSE.VOLUNTARY])));
+            }
+            stream._close(CLOSE.VOLUNTARY);
+          },
+        };
+        streams.set(sid, stream);
+        const h = Buffer.from(host, "utf8");
+        if (h.length > 255) throw new Error("hostname too long for wisp CONNECT");
+        const p = new Uint8Array(4 + h.length);
+        p[0] = 0x01; // stream kind: TCP
+        new DataView(p.buffer).setUint16(1, port, true);
+        p[3] = h.length;
+        p.set(h, 4);
+        ws.send(frame(T.CONNECT, sid, p));
+        
+        
+        
+        ws.send(frame(T.CONTINUE, sid, new Uint8Array([128, 0, 0, 0])));
+        return stream;
+      },
+      close() {
+        try {
+          ws.close();
+        } catch {}
+      },
+    };
+    ws.addEventListener("message", (ev) => {
+      const b = new Uint8Array(ev.data);
+      const type = b[0];
+      const id = new DataView(b.buffer).getUint32(1, true);
+      const payload = b.slice(5);
+      if (type === T.INFO) {
+        
+        ws.send(frame(T.INFO, 0, new Uint8Array([2, 1])));
+      } else if (type === T.CONTINUE) {
+        if (id === 0) finishHandshake(null, session);
+        
+      } else if (type === T.DATA) {
+        
+        
+        
+        ws.send(frame(T.CONTINUE, id, new Uint8Array([16, 0, 0, 0])));
+        streams.get(id)?._recv(payload);
+      } else if (type === T.CLOSE) {
+        const reason = payload.length ? payload[0] : 0x01;
+        if (id === 0) {
+          finishHandshake(new Error("wisp connection refused: " + reasonName(reason)));
+        } else {
+          streams.get(id)?._close(reason);
+        }
+      }
+    });
+    ws.addEventListener("close", () => {
+      finishHandshake(new Error("wisp session closed before the handshake completed (server not listening, refused, or no /wisp/ route)"));
+      for (const s of streams.values()) s._close(0);
+    });
+    ws.addEventListener("error", () => {
+      
+      finishHandshake(new Error("wisp session error before the handshake completed (server not listening or refused)"));
+    });
+  });
+}
+
+
+export function streamRequest(session, host, port, request, opts = {}) {
+  const timeoutMs = opts.timeoutMs ?? 15000;
+  return new Promise((resolve, reject) => {
+    let stream = null;
+    const chunks = [];
+    const timer = setTimeout(() => {
+      try {
+        stream && stream.close();
+      } catch {}
+      reject(new Error("stream request timed out after " + timeoutMs + "ms"));
+    }, timeoutMs);
+    stream = session.openTcp(host, port);
+    stream.onData = (c) => {
+      chunks.push(c);
+      opts.first && opts.first();
+    };
+    stream.onClose = (reason) => {
+      clearTimeout(timer);
+      resolve({ bytes: Buffer.concat(chunks.map((c) => Buffer.from(c))), closeReason: reason });
+    };
+    stream.send(typeof request === "string" ? new TextEncoder().encode(request) : request);
+  });
+}
+
+
+export const statusLine = (resp) => {
+  const nl = resp.bytes.indexOf(10);
+  const head = resp.bytes.subarray(0, nl < 0 ? resp.bytes.length : nl).toString("latin1").trim();
+  const m = head.match(/^HTTP\/\d(?:\.\d)?\s+(\d{3})\b/);
+  return m ? parseInt(m[1], 10) : null;
+};
+
+
+export const bodyOf = (resp) => {
+  const i = resp.bytes.indexOf(Buffer.from("\r\n\r\n", "latin1"));
+  return i < 0 ? Buffer.alloc(0) : resp.bytes.subarray(i + 4);
+};

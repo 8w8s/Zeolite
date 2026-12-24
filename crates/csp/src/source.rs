@@ -1,0 +1,214 @@
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SourceExpression {
+    SelfKeyword,
+    Any,
+    Scheme {
+        scheme: String,
+    },
+    Host {
+        scheme: Option<String>,
+        host: String,
+        wildcard: bool,
+        port: Option<String>,
+        path: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TokenVerdict {
+    Parsed(SourceExpression),
+
+    Ignore,
+
+    Unverifiable,
+}
+
+struct HostSourceParts<'a> {
+    scheme: Option<&'a str>,
+    host: &'a str,
+    port: Option<&'a str>,
+    path: Option<&'a str>,
+}
+
+pub fn parse_token(tok: &str) -> TokenVerdict {
+    let lower = tok.to_ascii_lowercase();
+    if matches!(
+        lower.as_str(),
+        "'none'"
+            | "'unsafe-inline'"
+            | "'unsafe-eval'"
+            | "'wasm-unsafe-eval'"
+            | "'unsafe-hashes'"
+            | "'report-sample'"
+    ) {
+        return TokenVerdict::Ignore;
+    }
+    if lower == "'self'" {
+        return TokenVerdict::Parsed(SourceExpression::SelfKeyword);
+    }
+    if lower == "'strict-dynamic'" || lower == "'allow'" || lower.starts_with("'nonce-") {
+        return TokenVerdict::Unverifiable;
+    }
+    if tok == "*" {
+        return TokenVerdict::Parsed(SourceExpression::Any);
+    }
+
+    if !tok.starts_with('\'') && is_hash_source(tok) {
+        return TokenVerdict::Unverifiable;
+    }
+    if is_scheme_source(tok) {
+        let scheme = tok[..tok.len() - 1].to_ascii_lowercase();
+
+        // scheme tokens reach http(s) fetches; see plan.rs scheme_source_matches
+        return if matches!(scheme.as_str(), "http" | "https" | "ws" | "wss") {
+            TokenVerdict::Parsed(SourceExpression::Scheme { scheme })
+        } else {
+            TokenVerdict::Ignore
+        };
+    }
+    match split_host_source(tok) {
+        None => TokenVerdict::Unverifiable,
+        Some(p) => {
+            if let Some(s) = p.scheme {
+                if !is_network_scheme(&s.to_ascii_lowercase()) {
+                    return TokenVerdict::Ignore;
+                }
+            }
+            if p.host == "*" {
+                return TokenVerdict::Parsed(SourceExpression::Any);
+            }
+            let mut wildcard = false;
+            let mut host = p.host.to_ascii_lowercase();
+            if let Some(stripped) = host.strip_prefix("*.") {
+                wildcard = true;
+                host = stripped.to_string();
+            }
+            if host.is_empty()
+                || !host
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
+            {
+                return TokenVerdict::Unverifiable;
+            }
+            if host.contains('*') {
+                return TokenVerdict::Unverifiable;
+            }
+            TokenVerdict::Parsed(SourceExpression::Host {
+                scheme: p.scheme.map(|s| s.to_ascii_lowercase()),
+                host,
+                wildcard,
+                port: p.port.map(str::to_string),
+                path: p.path.map(str::to_string),
+            })
+        }
+    }
+}
+
+fn is_network_scheme(s: &str) -> bool {
+    matches!(s, "http" | "https" | "ws" | "wss")
+}
+
+pub fn parse_source_list(tokens: &[&str]) -> Option<Vec<SourceExpression>> {
+    let mut out = Vec::new();
+    for tok in tokens {
+        match parse_token(tok) {
+            TokenVerdict::Parsed(src) => out.push(src),
+            TokenVerdict::Ignore => {}
+            TokenVerdict::Unverifiable => return None,
+        }
+    }
+    Some(out)
+}
+
+fn is_hash_source(tok: &str) -> bool {
+    let digest = match tok
+        .strip_prefix("sha256-")
+        .or_else(|| tok.strip_prefix("sha384-"))
+        .or_else(|| tok.strip_prefix("sha512-"))
+    {
+        Some(d) => d,
+        None => return false,
+    };
+    !digest.is_empty()
+        && digest
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/' || b == b'=')
+}
+
+fn is_scheme_source(tok: &str) -> bool {
+    match tok.strip_suffix(':') {
+        Some(body) => valid_scheme_body(body),
+        None => false,
+    }
+}
+
+pub(crate) fn valid_scheme_body(body: &str) -> bool {
+    let mut chars = body.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_alphabetic() => {}
+        _ => return false,
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '.' || c == '-')
+}
+
+fn split_host_source(tok: &str) -> Option<HostSourceParts<'_>> {
+    match tok.find("://") {
+        Some(at) => {
+            let head = &tok[..at];
+            if !head.is_empty() && !valid_scheme_body(head) {
+                return None;
+            }
+            let tail = &tok[at + 3..];
+            parse_host_tail(tail).map(|(host, port, path)| HostSourceParts {
+                scheme: if head.is_empty() { None } else { Some(head) },
+                host,
+                port,
+                path,
+            })
+        }
+        None => parse_host_tail(tok).map(|(host, port, path)| HostSourceParts {
+            scheme: None,
+            host,
+            port,
+            path,
+        }),
+    }
+}
+
+fn parse_host_tail(tail: &str) -> Option<(&str, Option<&str>, Option<&str>)> {
+    let bytes = tail.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() && bytes[i] != b':' && bytes[i] != b'/' {
+        i += 1;
+    }
+    if i == 0 {
+        return None;
+    }
+    let host = &tail[..i];
+    let mut port = None;
+    if i < bytes.len() && bytes[i] == b':' {
+        i += 1;
+        if i < bytes.len() && bytes[i] == b'*' {
+            port = Some("*");
+            i += 1;
+        } else {
+            let start = i;
+            while i < bytes.len() && bytes[i].is_ascii_digit() {
+                i += 1;
+            }
+            if i == start {
+                return None;
+            }
+            port = Some(&tail[start..i]);
+        }
+    }
+    let path = if i < bytes.len() {
+        if bytes[i] != b'/' {
+            return None;
+        }
+        Some(&tail[i..])
+    } else {
+        None
+    };
+    Some((host, port, path))
+}

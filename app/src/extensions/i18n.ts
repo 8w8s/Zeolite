@@ -1,0 +1,205 @@
+export interface I18nEntry {
+  message: string;
+  placeholders: Record<string, string>;
+}
+
+export interface I18nResolved {
+  locale: string;
+  messages: Record<string, I18nEntry>;
+
+  id?: string;
+}
+
+export function messagesFromJson(raw: unknown): Record<string, I18nEntry> {
+  if (typeof raw !== "object" || raw === null) return {};
+  const out: Record<string, I18nEntry> = {};
+  for (const [key, v] of Object.entries(raw as Record<string, unknown>)) {
+    const name = key.toLowerCase();
+    if (typeof v === "string") {
+      out[name] = { message: v, placeholders: {} };
+      continue;
+    }
+    if (typeof v !== "object" || v === null) continue;
+    const msg = (v as Record<string, unknown>).message;
+    if (typeof msg !== "string") continue;
+    const ph: Record<string, string> = {};
+    const rawPh = (v as Record<string, unknown>).placeholders;
+    if (typeof rawPh === "object" && rawPh !== null) {
+      for (const [pk, pv] of Object.entries(rawPh as Record<string, unknown>)) {
+        if (
+          typeof pv === "object" &&
+          pv !== null &&
+          typeof (pv as Record<string, unknown>).content === "string"
+        ) {
+          ph[pk.toLowerCase()] = (pv as Record<string, unknown>).content as string;
+        }
+      }
+    }
+    out[name] = { message: msg, placeholders: ph };
+  }
+  return out;
+}
+
+export async function resolvePackageI18n(
+  defaultLocale: string,
+  read: (path: string) => Promise<Uint8Array | null>,
+  id?: string,
+): Promise<I18nResolved> {
+  const nav =
+    typeof navigator !== "undefined" && typeof navigator.language === "string"
+      ? navigator.language
+      : "";
+  const candidates: string[] = [];
+  if (nav) {
+    candidates.push(nav);
+    const primary = nav.split("-")[0];
+    if (primary && primary !== nav) candidates.push(primary);
+  }
+  if (defaultLocale) candidates.push(defaultLocale);
+  const catalog = async (lc: string): Promise<Record<string, I18nEntry> | null> => {
+    for (const p of ["_locales/" + lc + "/messages.json", "/_locales/" + lc + "/messages.json"]) {
+      const bytes = await read(p);
+      if (!bytes) continue;
+      try {
+        return messagesFromJson(JSON.parse(new TextDecoder().decode(bytes)));
+      } catch {
+      }
+    }
+    return null;
+  };
+
+  let fallback: Record<string, I18nEntry> = {};
+  if (defaultLocale) fallback = (await catalog(defaultLocale)) ?? {};
+  for (const lc of candidates) {
+    if (lc === defaultLocale) continue;
+    const ui = await catalog(lc);
+    if (!ui) continue;
+    return { locale: lc, messages: { ...fallback, ...ui }, ...(id ? { id } : {}) };
+  }
+  return { locale: defaultLocale || "en", messages: fallback, ...(id ? { id } : {}) };
+}
+
+export function i18nGetMessage(res: I18nResolved, name: unknown, substitutions?: unknown): string {
+  if (typeof name !== "string") return "";
+
+  const pre = predefinedMessage(res, name);
+  if (pre !== null) return pre;
+  const entry = res.messages[name.toLowerCase()];
+  if (!entry) return "";
+  const subs: string[] = Array.isArray(substitutions)
+    ? substitutions.map(String)
+    : substitutions === undefined || substitutions === null
+      ? []
+      : [String(substitutions)];
+  let out = entry.message.replace(/\$([A-Za-z0-9_@]+)\$/g, (full, key: string) => {
+    const ph = entry.placeholders[key.toLowerCase()];
+    return ph !== undefined ? ph : full;
+  });
+  out = out.replace(/\$([1-9])/g, (full, d: string) => {
+    const i = Number(d) - 1;
+    return i < subs.length ? subs[i] : full;
+  });
+  return out;
+}
+
+export function makeI18nNs(res: I18nResolved): {
+  getMessage(name: unknown, substitutions?: unknown): string;
+  getUILanguage(): string;
+  getAcceptLanguages(): Promise<string[]>;
+  getPreferredSystemLanguages(): Promise<string[]>;
+} {
+  return {
+    getMessage: (name, substitutions) => i18nGetMessage(res, name, substitutions),
+    getUILanguage: () => res.locale,
+    getAcceptLanguages: () =>
+      Promise.resolve(
+        typeof navigator !== "undefined" &&
+          Array.isArray(navigator.languages) &&
+          navigator.languages.length
+          ? [...navigator.languages]
+          : [res.locale],
+      ),
+
+    getPreferredSystemLanguages: (): Promise<string[]> =>
+      Promise.resolve(
+        typeof navigator !== "undefined" &&
+          Array.isArray(navigator.languages) &&
+          navigator.languages.length
+          ? [...navigator.languages]
+          : [res.locale],
+      ),
+  };
+}
+
+const RTL = new Set(["ar", "he", "fa", "ur", "ps", "yi", "ckb", "sd", "ug"]);
+function predefinedMessage(res: I18nResolved, name: string): string | null {
+  if (name === "@@extension_id") return res.id ?? "";
+  if (name === "@@ui_locale") return res.locale;
+  const rtl = RTL.has(res.locale.split("-")[0].toLowerCase());
+  if (name === "@@bidi_dir") return rtl ? "rtl" : "ltr";
+  if (name === "@@bidi_reversed_dir") return rtl ? "ltr" : "rtl";
+  if (name === "@@bidi_start_edge") return rtl ? "right" : "left";
+  if (name === "@@bidi_end_edge") return rtl ? "left" : "right";
+  return null;
+}
+
+const keyChar = (c: string): boolean =>
+  (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || (c >= "0" && c <= "9") || c === "_" || c === "@";
+
+export function substituteCss(css: string, res: I18nResolved): string {
+  if (!css.includes("__MSG_")) return css;
+  let out = "";
+  let i = 0;
+  for (;;) {
+    const at = css.indexOf("__MSG_", i);
+    if (at < 0) return out + css.slice(i);
+    let end = at + 6;
+    while (end < css.length && keyChar(css[end]) && css.slice(end, end + 2) !== "__") end++;
+    if (css.slice(end, end + 2) !== "__") {
+
+      out += css.slice(i, end);
+      i = end;
+      continue;
+    }
+    const key = css.slice(at + 6, end);
+    const hit = key.startsWith("@@") || res.messages[key.toLowerCase()] !== undefined;
+    out += css.slice(i, at) + (hit ? i18nGetMessage(res, key) : css.slice(at, end + 2));
+    i = end + 2;
+  }
+}
+
+export function substituteManifestStrings<T>(manifest: T, res: I18nResolved): T {
+  if (typeof manifest !== "object" || manifest === null) return manifest;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(manifest as Record<string, unknown>)) {
+    if (typeof v === "string") {
+      out[k] = v.replace(/__MSG_([A-Za-z0-9_@]+)__/g, (full, key: string): string => {
+        const entry = res.messages[key.toLowerCase()];
+        return entry ? entry.message : full;
+      });
+    } else if (typeof v === "object" && v !== null && !Array.isArray(v)) {
+      out[k] = substituteManifestStrings(v, res);
+    } else {
+      out[k] = v;
+    }
+  }
+  return out as T;
+}
+
+const i18nMemo = new WeakMap<object, Promise<I18nResolved>>();
+export function recordI18n(
+  rec: { id?: unknown; manifest?: { default_locale?: unknown } },
+  read: (path: string) => Promise<Uint8Array | null>,
+): Promise<I18nResolved> {
+  let p = i18nMemo.get(rec);
+  if (!p) {
+    const dl = rec.manifest?.default_locale;
+    p = resolvePackageI18n(
+      typeof dl === "string" ? dl : "",
+      read,
+      typeof rec.id === "string" ? rec.id : undefined,
+    );
+    i18nMemo.set(rec, p);
+  }
+  return p;
+}

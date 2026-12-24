@@ -1,0 +1,116 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const h = vi.hoisted(() => ({
+  fetchImpl: (_d: string, _i?: RequestInit): Promise<Response> => new Promise<Response>(() => {}),
+  calls: [] as string[],
+}));
+
+vi.mock("../libcurl-transport-vendored", () => ({
+  uploadStreamingSupported: () => false,
+  init: async () => {},
+  fetch: (d: string, i?: RequestInit) => {
+    h.calls.push(d);
+    return h.fetchImpl(d, i);
+  },
+  isConnectClassError: () => false,
+  reset: () => {},
+  setEngine: () => {},
+  currentEngine: () => "libcurl",
+  openWebSocket: () => {
+    throw new Error("not used here");
+  },
+}));
+
+import { transportResetForTests, wispTransport } from "../transport";
+import { relayUnregisterForTests } from "../relayfetch";
+
+const tick = async (): Promise<void> => {
+  for (let i = 0; i < 12; i++) await Promise.resolve();
+};
+
+beforeEach(() => {
+  relayUnregisterForTests();
+  transportResetForTests(30_000, 60_000);
+  h.calls = [];
+});
+
+describe("dispatch gate priority", () => {
+  it("a high-priority waiter wakes ahead of queued normal waiters when a slot frees", async () => {
+    const resolvers: Array<() => void> = [];
+    let holding = true;
+    h.fetchImpl = () =>
+      new Promise<Response>((resolve) => {
+        if (holding) resolvers.push(() => resolve(new Response("ok")));
+        else resolve(new Response("ok"));
+      });
+    const held = Array.from({ length: 128 }, (_, i) =>
+      wispTransport.fetch("https://a.example/hold" + i).then((r) => r.text()));
+    await tick();
+    expect(h.calls.length).toBe(128);
+    const normal = Array.from({ length: 5 }, (_, i) =>
+      wispTransport.fetch("https://a.example/n" + i).then((r) => r.text()));
+    const critical = wispTransport.fetch("https://a.example/doc", undefined, undefined, { priority: "high" }).then((r) => r.text());
+    await tick();
+    expect(h.calls.length).toBe(128);
+
+    holding = false;
+    resolvers[0]();
+    await tick();
+
+    expect(h.calls[128]).toBe("https://a.example/doc");
+    for (const r of resolvers) r();
+    await Promise.all([...held, ...normal, critical]);
+  });
+
+  it("FIFO within the normal tier is preserved", async () => {
+    const resolvers: Array<() => void> = [];
+    let holding = true;
+    h.fetchImpl = () =>
+      new Promise<Response>((resolve) => {
+        if (holding) resolvers.push(() => resolve(new Response("ok")));
+        else resolve(new Response("ok"));
+      });
+    const held = Array.from({ length: 128 }, (_, i) =>
+      wispTransport.fetch("https://a.example/hold" + i).then((r) => r.text()));
+    await tick();
+    const normal = Array.from({ length: 3 }, (_, i) =>
+      wispTransport.fetch("https://a.example/n" + i).then((r) => r.text()));
+    await tick();
+    holding = false;
+    resolvers[0]();
+    await tick();
+    expect(h.calls[128]).toBe("https://a.example/n0");
+    resolvers[1]();
+    await tick();
+    expect(h.calls[129]).toBe("https://a.example/n1");
+    for (const r of resolvers) r();
+    await Promise.all([...held, ...normal]);
+  });
+
+  it("default priority is normal: a queued high waiter still wins over later normal ones, earlier normal ones keep their place", async () => {
+    const resolvers: Array<() => void> = [];
+    let holding = true;
+    h.fetchImpl = () =>
+      new Promise<Response>((resolve) => {
+        if (holding) resolvers.push(() => resolve(new Response("ok")));
+        else resolve(new Response("ok"));
+      });
+    const held = Array.from({ length: 128 }, (_, i) =>
+      wispTransport.fetch("https://a.example/hold" + i).then((r) => r.text()));
+    await tick();
+    const n0 = wispTransport.fetch("https://a.example/n0").then((r) => r.text());
+    const hi = wispTransport.fetch("https://a.example/s.js", undefined, undefined, { priority: "high" }).then((r) => r.text());
+    const n1 = wispTransport.fetch("https://a.example/n1").then((r) => r.text());
+    await tick();
+    holding = false;
+    resolvers[0]();
+    await tick();
+
+    expect(h.calls[128]).toBe("https://a.example/s.js");
+    resolvers[1]();
+    await tick();
+    expect(h.calls[129]).toBe("https://a.example/n0");
+    for (const r of resolvers) r();
+    await Promise.all([...held, n0, hi, n1]);
+  });
+});
