@@ -579,6 +579,21 @@ describe("scout-wave beacon and mint regressions (#457-#459)", () => {
     expect(e.beacons).toHaveLength(1);
   });
 
+  it("sendBeacon uses cached minted route synchronously on pagehide", async () => {
+    stubMint("/j/bCached");
+    const e = fakeWindow();
+    const et = new EventTarget();
+    e.w.addEventListener = et.addEventListener.bind(et);
+    e.w.removeEventListener = et.removeEventListener.bind(et);
+    applyReemit(e.w);
+    expect(e.w.navigator.sendBeacon("https://beacon.example/cached", "a")).toBe(true);
+    await settle();
+    expect(e.calls.map((c) => c.input)).toEqual(["/j/bCached"]);
+    et.dispatchEvent(new Event("pagehide"));
+    expect(e.w.navigator.sendBeacon("https://beacon.example/cached", "b")).toBe(true);
+    expect(e.beacons).toEqual([{ url: "/j/bCached", data: "b" }]);
+  });
+
   it("a settled evicted promise never drops a newer memo entry (#459)", async () => {
     const ports: Array<(route: string | null) => void> = [];
     let posts = 0;

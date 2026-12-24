@@ -7,6 +7,7 @@ type AnyRecord = Record<string, any>;
 const MINT_MEMO_CAP = 256;
 const memo = new Map<string, Promise<string | null>>();
 const minted = new Map<string, string>();
+const destToRoute = new Map<string, string>();
 
 export function recordMinted(route: string, dest: string): void {
   if (minted.size >= MINT_MEMO_CAP) {
@@ -14,6 +15,11 @@ export function recordMinted(route: string, dest: string): void {
     if (!oldest.done) minted.delete(oldest.value);
   }
   minted.set(route, dest);
+  if (destToRoute.size >= MINT_MEMO_CAP) {
+    const oldest = destToRoute.keys().next();
+    if (!oldest.done) destToRoute.delete(oldest.value);
+  }
+  destToRoute.set(dest, route);
 }
 
 export function lookupMinted(route: string): string | null {
@@ -156,7 +162,14 @@ export function applyReemit(
     };
     navg.sendBeacon = function (u: string | URL, d?: BodyInit | null): boolean {
       const s = typeof u === "string" ? u : u instanceof URL ? u.href : null;
-      if (s === null || unloading) return native(u, d);
+      if (s === null) return native(u, d);
+      const rel = relRoute(s);
+      if (unloading) {
+        if (rel) return native(rel, d);
+        const dest = crossDest(s);
+        const cached = dest ? destToRoute.get(dest) : undefined;
+        return native(cached ?? u, d);
+      }
 
       const post = (t: string): boolean => {
         if (!OF) return false;
@@ -165,12 +178,12 @@ export function applyReemit(
         });
         return true;
       };
-      const rel = relRoute(s);
-      if (rel) return post(rel) || native(u, d);
+      if (rel) return post(rel) || native(rel, d);
       const dest = crossDest(s);
       if (!dest) return native(u, d);
       mintRoute(dest).then((route) => {
-        if (!route || unloading || !post(route)) native(u, d);
+        if (!route) { native(u, d); return; }
+        if (unloading || !post(route)) native(route, d);
       });
       return true;
     };
