@@ -78,4 +78,44 @@ describe("document.cookie optimistic copy", () => {
     await ticks(() => (doc as unknown as Document).cookie === "a=9");
     expect((doc as unknown as Document).cookie).toBe("a=9");
   });
+
+  it("wraps Document.prototype.cookie so descriptor access stays in the virtual jar", async () => {
+    const captured: { port: PortLike | null } = { port: null };
+    const prevNav = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+    Object.defineProperty(globalThis, "navigator", {
+      value: {
+        serviceWorker: {
+          controller: {
+            postMessage: (_msg: unknown, transfer?: unknown[]) => {
+              if (transfer && transfer.length) captured.port = transfer[0] as PortLike;
+            },
+          },
+        },
+      },
+      configurable: true,
+      writable: true,
+    });
+    let nativeCookie = "real=leak";
+    const proto: Record<string, unknown> = {};
+    Object.defineProperty(proto, "cookie", {
+      configurable: true,
+      enumerable: true,
+      get: () => nativeCookie,
+      set: (v: unknown) => {
+        nativeCookie = String(v);
+      },
+    });
+    const doc: Record<string, unknown> = Object.create(proto);
+    doc.defaultView = { Document: { prototype: proto } };
+    applyCookie("site-token", doc as unknown as Document);
+    if (prevNav) Object.defineProperty(globalThis, "navigator", prevNav);
+
+    const pd = Object.getOwnPropertyDescriptor(proto, "cookie")!;
+    expect(pd.get!.call(doc)).toBe("");
+    pd.set!.call(doc, "a=1; Path=/");
+    expect(pd.get!.call(doc)).toBe("a=1");
+    expect(nativeCookie).toBe("real=leak");
+    const other = Object.create(proto);
+    expect(pd.get!.call(other)).toBe("real=leak");
+  });
 });

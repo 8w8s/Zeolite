@@ -361,5 +361,25 @@ describe("PerimeterX srcdoc/about:blank subrealm and perfstack fixes", () => {
     hookSubcontext(parent, blank, false);
     expect(blank.origin).toBe("https://www.roblox.com");
     expect(typeof applyPerfStackShim).toBe("function");
+
+    // Proxied child documents with their own __ZL or /j/ route must keep their own origin
+    const proxiedWithZL: Record<string, unknown> = {
+      __ZL: { site: "other", vpath: "/" },
+      location: { href: "http://127.0.0.1:8083/some/path", origin: "http://127.0.0.1:8083" },
+      document: {},
+      parent,
+    };
+    hookSubcontext(parent, proxiedWithZL, false);
+    expect("__zlVO" in proxiedWithZL).toBe(false);
+    expect("__zl" in proxiedWithZL).toBe(false);
+
+    const proxiedRoute: Record<string, unknown> = {
+      location: { href: "http://127.0.0.1:8083/j/tok123", origin: "http://127.0.0.1:8083" },
+      document: {},
+      parent,
+    };
+    hookSubcontext(parent, proxiedRoute, false);
+    expect("__zlVO" in proxiedRoute).toBe(false);
+    expect("__zl" in proxiedRoute).toBe(false);
   });
 });

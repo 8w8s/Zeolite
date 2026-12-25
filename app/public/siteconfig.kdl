@@ -40,6 +40,25 @@ site "poki.com" {
 
 site "login.live.com" {
   js-literal-split "off"
+  location-origin "virtual"
+}
+
+site "signup.live.com" {
+  js-literal-split "off"
+  location-origin "virtual"
+}
+
+site "fpt.live.com" {
+  location-origin "virtual"
+}
+
+site "hsprotect.net" {
+  location-origin "virtual"
+  eval-shim "off"
+  eval-shim-renamer "on"
+  eval-shim-proxy "off"
+  eval-rewrite "on"
+  perf-stack "on"
 }
 
 site "youtube.com" {

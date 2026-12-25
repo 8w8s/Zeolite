@@ -1,4 +1,4 @@
-import { buildNavHandleUrl, buildNavSetUrl, currentPrefix, decodeClientUrl, decodeCommittedHandle, encodeDest, encodeNavHandle, mintableDest, NAVH, NAVH_TTL_MS, queryHandlePathShaped, recoverJoinedPath, recoverSchemeGlued, setScheme, validSchemePrefix, routeCodec } from "./codec";
+import { buildNavHandleUrl, buildNavSetUrl, currentPrefix, decodeClientUrl, decodeCommittedHandle, encodeDest, encodeNavHandle, isEnginePath, mintableDest, NAVH, NAVH_TTL_MS, queryHandlePathShaped, recoverJoinedPath, recoverSchemeGlued, setScheme, validSchemePrefix, routeCodec } from "./codec";
 import { navGet, navPut } from "./navstore";
 import type { JarConflictRule } from "./cookies";
 import { cookieStoreOp, documentCookieRead, documentCookieWrite, flushJarPersist, jarClear, jarClearScope, jarClientHasRoot, jarEnumeration, jarMerge, jarProfileState, jarReplace, jarSnapshot, inheritJarClient, markJarClientUnbound, registerJarNavHandle, setJarProfile, setSameSitePolicy } from "./cookies";
@@ -1317,7 +1317,21 @@ case "zl:tracing":
     case "zl:getVirtualOrigin": {
 
       const src = e.source as { id?: string } | null;
-      let vo = senderOrigin(e);
+      let vo: string | null = null;
+      // Same-origin about:blank iframes navigated to /j/<token> can carry a
+      // stale parent URL on e.source.url; prefer a valid keyed route href.
+      const rawHref = (msg as unknown as { href?: unknown }).href;
+      const msgHref = typeof rawHref === "string" ? rawHref : "";
+      if (msgHref) {
+        try {
+          const hu = new URL(msgHref, self.location.origin);
+          if (hu.origin === self.location.origin && isEnginePath(hu.pathname)) {
+            const dec = decodeClientUrl(hu);
+            if (dec) vo = new URL(dec).origin;
+          }
+        } catch { }
+      }
+      vo = vo ?? senderOrigin(e);
       if (!vo && src?.id) {
         const cur = contextOf(VCTX, src.id)?.currentUrl ?? null;
         if (cur) {

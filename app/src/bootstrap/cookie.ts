@@ -1,3 +1,4 @@
+import { nativeGetter } from "./native";
 import { swc } from "./siteid";
 
 export function deletionShaped(v: string): boolean {
@@ -48,17 +49,15 @@ export function applyCookie(site: string, doc: Document = document): void {
  };
  try {
 
- Object.defineProperty(doc, "cookie", {
- configurable: true,
- get: () => {
+ const getCookie = (): string => {
  const now = Date.now();
  if (now - lastAsk > 50) {
  lastAsk = now;
  sy();
  }
  return cur;
- },
- set: (v: unknown) => {
+ };
+ const setCookie = (v: unknown): void => {
  const raw = String(v);
  const pair = raw.split(";")[0];
  const eq = pair.indexOf("=");
@@ -74,8 +73,40 @@ export function applyCookie(site: string, doc: Document = document): void {
  if (!deletionShaped(raw)) keep.push(name + "=" + val);
  cur = keep.join("; ");
  sy(raw);
- },
+ };
+ const wrappedGet = nativeGetter("cookie", getCookie) ?? getCookie;
+ Object.defineProperty(doc, "cookie", {
+ configurable: true,
+ get: wrappedGet,
+ set: setCookie,
  });
+ // Wrap Document.prototype.cookie so prototype descriptor access cannot
+ // bypass the virtual jar and leak into the real engine-origin cookie jar.
+ const docProto = (doc.defaultView as { Document?: { prototype?: object } } | null | undefined)?.Document?.prototype;
+ if (docProto) {
+  const pd = Object.getOwnPropertyDescriptor(docProto, "cookie");
+  if (pd?.configurable && typeof pd.get === "function" && typeof pd.set === "function" && !(pd.get as { __zlCk?: number }).__zlCk) {
+   const origGet = pd.get;
+   const origSet = pd.set;
+   const protoGet = function (this: unknown): string {
+    return this === doc ? getCookie() : origGet.call(this);
+   };
+   const wrappedProtoGet = nativeGetter("cookie", protoGet) ?? protoGet;
+   (wrappedProtoGet as { __zlCk?: number }).__zlCk = 1;
+   const protoSet = function (this: unknown, v: unknown): void {
+    if (this === doc) setCookie(v);
+    else origSet.call(this, v);
+   };
+   try {
+    Object.defineProperty(docProto, "cookie", {
+     configurable: true,
+     enumerable: pd.enumerable,
+     get: wrappedProtoGet,
+     set: protoSet,
+    });
+   } catch {  }
+  }
+ }
  sy();
  } catch {  }
  }

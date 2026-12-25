@@ -168,6 +168,24 @@ export function applyNavGuard(
   const navRel = makeRel(ownRoutePath, engineOrigin, ownNavq);
 
   const raw = new WeakMap<object, Record<string, string>>();
+  const deferredFrames = new WeakSet<object>();
+  const suppressedFrames = new WeakSet<object>();
+  const deferFrame = (el: AnyRecord): void => {
+    deferredFrames.add(el);
+    if (suppressedFrames.has(el) || typeof el.addEventListener !== "function") return;
+    suppressedFrames.add(el);
+    try {
+      // Suppress the synthetic about:blank load fired while mintRoute is in flight.
+      el.addEventListener(
+        "load",
+        (ev: Event) => {
+          if (deferredFrames.has(el)) ev.stopImmediatePropagation();
+        },
+        true,
+      );
+    } catch {
+    }
+  };
 
   type Mode = "sync" | "swap" | "defer";
   const mintUp = (
@@ -176,8 +194,10 @@ export function applyNavGuard(
     wrote: string,
     dest: string,
     write: (v: string) => void,
+    isDeferFrame = false,
   ): void => {
     mintRoute(dest, true).then((route) => {
+      if (isDeferFrame) deferredFrames.delete(el);
       if (raw.get(el)?.[key] !== wrote) return;
       try {
         write(route ?? navEncode(dest));
@@ -220,9 +240,11 @@ export function applyNavGuard(
           d.set!.call(this, nav ? navRel(s) ?? s : s);
           return;
         }
+        const isDeferFrame = mode === "defer" && prop === "src";
+        if (isDeferFrame) deferFrame(this);
         if (mode === "defer") d.set!.call(this, "");
         else d.set!.call(this, navEncode(dest));
-        mintUp(this, prop, s, dest, (r) => d.set!.call(this, r));
+        mintUp(this, prop, s, dest, (r) => d.set!.call(this, r), isDeferFrame);
       },
     });
   };
@@ -246,9 +268,11 @@ export function applyNavGuard(
       if (xf) return O.call(this, n, xf(this, s));
       const dest = destAbs(s);
       if (dest === null) return O.call(this, n, nav ? navRel(s) ?? s : s);
+      const isDeferFrame = mode === "defer" && attr === "src";
+      if (isDeferFrame) deferFrame(this);
       if (mode === "defer") O.call(this, n, "");
       else O.call(this, n, navEncode(dest));
-      mintUp(this, attr, s, dest, (r) => O.call(this, n, r));
+      mintUp(this, attr, s, dest, (r) => O.call(this, n, r), isDeferFrame);
     };
   };
 
@@ -937,6 +961,11 @@ export function applyNavGuard(
         observe(t: AnyRecord, o: AnyRecord): void;
       })
     | undefined;
+  const elProto = (w.Element as { prototype?: AnyRecord } | undefined)?.prototype;
+  const nativeGetAttr =
+    typeof elProto?.getAttribute === "function"
+      ? (elProto.getAttribute as (this: AnyRecord, n: string) => string | null)
+      : null;
   if (D && MO && D.documentElement) {
     const elProto = (w.Element as AnyRecord | undefined)?.prototype as AnyRecord | undefined;
     const rawGet = typeof elProto?.getAttribute === "function"
@@ -949,22 +978,30 @@ export function applyNavGuard(
     const rewired = (el: AnyRecord): void => {
       const tag = String(el.tagName ?? "").toUpperCase();
       if (tag !== "IFRAME" && tag !== "FRAME") return;
+      const getAttr = (n: string): string | null =>
+        nativeGetAttr && elProto && Object.prototype.isPrototypeOf.call(elProto, el)
+          ? nativeGetAttr.call(el, n)
+          : typeof el.getAttribute === "function"
+            ? el.getAttribute(n)
+            : null;
       const attr = (n: string, xf: (s: string) => string): void => {
-        const s = getAttr(el, n);
+        const s = getAttr(n);
         if (typeof s !== "string" || !s) return;
         const r = xf(s);
         if (r !== s && typeof el.setAttribute === "function") el.setAttribute(n, r);
       };
 
       {
-        const s0 = getAttr(el, "src");
+        const s0 = getAttr("src");
         if (typeof s0 === "string" && s0 && typeof el.setAttribute === "function") {
           const d = destAbs(s0);
           if (d !== null) {
+            deferFrame(el);
             el.setAttribute("src", "");
             mintRoute(d, true).then((route) => {
+              deferredFrames.delete(el);
               try {
-                if (getAttr(el, "src") === "") el.setAttribute("src", route ?? navEncode(d));
+                if (getAttr("src") === "") el.setAttribute("src", route ?? navEncode(d));
               } catch {
               }
             });

@@ -72,7 +72,8 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
     else { try { delete w.__zlVO; } catch {} }
   };
   try {
-    ctl.postMessage({ type: "zl:getVirtualOrigin" }, [ch.port2]);
+    const href = String((w.location as Location | undefined)?.href ?? "");
+    ctl.postMessage(href ? { type: "zl:getVirtualOrigin", href } : { type: "zl:getVirtualOrigin" }, [ch.port2]);
   } catch {
     return; // no channel: no marker, and no filter to feed
   }

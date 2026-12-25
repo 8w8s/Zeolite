@@ -214,7 +214,8 @@ export function tellPageReload(url: string, n: number, allowed: boolean): void {
 
 export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode?: "virtual", cleanRoutes?: boolean): void {
   const nat = w.location as NativeLoc | undefined;
-  if (!nat || w.__zl) return;
+  if (!nat) return;
+  if (w.__zl && !((w.__zl as { __zlAbout?: number }).__zlAbout === 1 && !String(nat.href).startsWith("about:"))) return;
   const hist = w.history as Hist | undefined;
   let natUrl: URL;
   try {
@@ -302,6 +303,7 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
         return liveAboutUrl().href;
       },
     };
+    Object.defineProperty(zlAbout, "__zlAbout", { value: 1, configurable: true });
     try {
       Object.defineProperty(w, "__zl", { value: zlAbout, configurable: true });
     } catch {

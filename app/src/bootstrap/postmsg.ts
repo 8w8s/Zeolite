@@ -13,7 +13,16 @@ export const isChallengePath = (u: unknown): boolean =>
 export function hookSubcontext(parent: AnyRecord, child: AnyRecord, opaque = false): void {
   try {
     const href = child.location?.href;
-    if ("__zlP" in child || typeof href !== "string" || isChallengePath(href)) return;
+    // Do not inherit the parent's virtual origin into a real proxied child
+    // document that carries its own __ZL init mark or /j/ route.
+    if (
+      "__zlP" in child ||
+      "__ZL" in child ||
+      typeof href !== "string" ||
+      isChallengePath(href) ||
+      (!opaque && /^https?:\/\/[^/]+\/j\//.test(href))
+    )
+      return;
     if (!("__zlVO" in child)) {
       if (opaque) {
         Object.defineProperty(child, "__zlVO", { value: "null", configurable: true });
