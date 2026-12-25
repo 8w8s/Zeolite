@@ -18,6 +18,7 @@ export function hookSubcontext(parent: AnyRecord, child: AnyRecord, opaque = fal
     if (
       "__zlP" in child ||
       "__ZL" in child ||
+      Symbol.for("__zlVerbatim") in child ||
       typeof href !== "string" ||
       isChallengePath(href) ||
       (!opaque && /^https?:\/\/[^/]+\/j\//.test(href))

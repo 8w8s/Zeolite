@@ -177,6 +177,7 @@ export const CHALLENGE_FIREWALL_SCRIPT = [
   "Object.defineProperty(window,\"caches\",{value:W,configurable:true});",
   "}",
   "}catch(e){}",
+  "try{Object.defineProperty(window,Symbol.for(\"__zlVerbatim\"),{value:1,configurable:true});}catch(e){}",
   "})();",
 ].join("");
 

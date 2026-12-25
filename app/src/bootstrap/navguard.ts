@@ -816,7 +816,7 @@ export function applyNavGuard(
     }
     if (!win || !doc || GUARDED_DOCS.has(doc)) return;
     try {
-      if (win.__ZL) return;
+      if (win.__ZL || (win as Record<PropertyKey, unknown>)[Symbol.for("__zlVerbatim")]) return;
     } catch {
       return;
     }
@@ -967,14 +967,6 @@ export function applyNavGuard(
       ? (elProto.getAttribute as (this: AnyRecord, n: string) => string | null)
       : null;
   if (D && MO && D.documentElement) {
-    const elProto = (w.Element as AnyRecord | undefined)?.prototype as AnyRecord | undefined;
-    const rawGet = typeof elProto?.getAttribute === "function"
-      ? (elProto.getAttribute as (this: AnyRecord, n: string) => string | null)
-      : null;
-    const getAttr = (el: AnyRecord, n: string): string | null =>
-      rawGet && elProto && Object.prototype.isPrototypeOf.call(elProto, el)
-        ? rawGet.call(el, n)
-        : (typeof el.getAttribute === "function" ? el.getAttribute(n) : null);
     const rewired = (el: AnyRecord): void => {
       const tag = String(el.tagName ?? "").toUpperCase();
       if (tag !== "IFRAME" && tag !== "FRAME") return;

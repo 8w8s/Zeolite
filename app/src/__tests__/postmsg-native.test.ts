@@ -82,6 +82,24 @@ describe("postMessage wrappers present as native", () => {
     expect(isChallengePath(ENGINE + "/welcome")).toBe(false);
   });
 
+  it("skips hookSubcontext on verbatim firewall-spliced child frames", () => {
+    const parent = realm();
+    parent.__zlVO = "https://site.example";
+    parent.__zlRG = (x: string) => x;
+    const child = realm();
+    child.location = { origin: ENGINE, href: ENGINE + "/check/captcha/challenge/managed" };
+    Object.defineProperty(child, Symbol.for("__zlVerbatim"), { value: 1, configurable: true });
+    const proto: Record<string, any> = {};
+    Object.defineProperty(proto, "contentWindow", { get() { return child; }, configurable: true });
+    parent.HTMLIFrameElement = { prototype: proto };
+    applyPostMessage(parent);
+    const el = Object.create(proto);
+    expect(el.contentWindow).toBeTruthy();
+    expect("__zlVO" in child).toBe(false);
+    expect("__zl" in child).toBe(false);
+    expect("__zlRG" in child).toBe(false);
+  });
+
   it("keeps childProxyOf identity after iframe navigation wipes __zlCP", () => {
     const child = realm();
     const px = mintChildProxy(ENGINE, child);
