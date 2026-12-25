@@ -1,6 +1,6 @@
 # Fingerprint surface inventory
 
-schemaVersion: 1
+schemaVersion: 2
 
 Every surface the FingerprintProfile controls, with the scope it is
 patched in, the test file that pins it, and an honest status. This
@@ -28,7 +28,7 @@ Statuses, defined honestly:
 | hardwareConcurrency | `hardwareConcurrency` | patched | patched | `fingerprint.test.ts` | controlled; null = native |
 | deviceMemory | `deviceMemoryGB` | patched | patched | `fingerprint.test.ts` | controlled; null = native |
 | screen shape | `screen` | patched (`Screen.prototype` 6 fields) | not applicable (no Screen in workers) | `fingerprint.test.ts` | controlled in page scope; `window.outerWidth/Height` and viewport are native |
-| WebGL unmasked vendor/renderer | `webglVendor` + `webglRenderer` | patched (UNMASKED_VENDOR/RENDERER params, both context versions) | patched (contexts via OffscreenCanvas) | `fingerprint.test.ts` | partially controlled: the rest of the GL parameter surface stays native; GPU-side fingerprinting (shader timing, driver quirks) out of scope |
+| WebGL parameters and extensions | `webglVendor` + `webglRenderer`, optional `webglParams`, `webglExtensions` | patched (UNMASKED_VENDOR/RENDERER, caller-supplied `getParameter` entries, `getSupportedExtensions`/`getExtension`, both context versions) | patched (contexts via OffscreenCanvas) | `fingerprint.test.ts`, `fingerprint-webgl.test.ts` | partially controlled: caller-supplied values only, never invented; omitted fields stay native; GPU-side fingerprinting (shader timing, driver quirks) out of scope |
 | audio noise | `audioNoise` (+ `canvasSeed`) | AnalyserNode float/byte frequency reads | not patched in workers (no AnalyserNode seam shipped) | `fingerprint.test.ts` (describe) | partially controlled: opt-in deterministic noise only; other audio paths native |
 | canvas pixel output | `canvasSeed` | read-time perturbation on toDataURL/toBlob/getImageData copies; the live canvas is never written back | same perturbation on OffscreenCanvas convertToBlob/transferToImageBitmap/getImageData | `canvas-perturb.test.ts` | partially controlled: other read paths (e.g. captureStream) are not covered |
 
