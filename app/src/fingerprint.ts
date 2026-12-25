@@ -40,6 +40,7 @@ export interface FingerprintProfile {
   webglRenderer: string | null;
   webglParams?: Record<number, WebGLParamValue> | null;
   webglExtensions?: string[] | null;
+  fonts?: string[] | null;
 
   audioNoise: boolean;
 
@@ -243,6 +244,14 @@ export function resolveProfile(input: unknown): FingerprintProfile {
     webglExtensions = [...new Set(p.webglExtensions)];
   }
 
+  let fonts: string[] | undefined;
+  if (p.fonts !== undefined && p.fonts !== null) {
+    if (!Array.isArray(p.fonts) || p.fonts.length === 0 || p.fonts.some((f) => typeof f !== "string" || !f.trim())) {
+      throw new Error("fonts must be a non-empty array of font family names");
+    }
+    fonts = [...new Set(p.fonts.map((f) => f.trim()))];
+  }
+
   let canvasSeed: string;
   if (p.canvasSeed === undefined || p.canvasSeed === null) canvasSeed = DEFAULT_PROFILE.canvasSeed;
   else if (typeof p.canvasSeed !== "string" || p.canvasSeed.length > 128 || !p.canvasSeed) {
@@ -283,6 +292,7 @@ export function resolveProfile(input: unknown): FingerprintProfile {
     webglRenderer: (renderer as string | null) ?? null,
     ...(webglParams ? { webglParams } : {}),
     ...(webglExtensions ? { webglExtensions } : {}),
+    ...(fonts ? { fonts } : {}),
     audioNoise,
     canvasSeed,
     engines,
@@ -510,6 +520,26 @@ prop(Navigator.prototype, "languages", function () { return zlLangs; });`);
 
   const wgl = webglScript(p);
   if (wgl) parts.push(wgl);
+
+  if (p.fonts && p.fonts.length > 0) {
+    // Allowlist filter preserves native font metrics and never fakes availability.
+    const lowered = p.fonts.map((f) => f.toLowerCase());
+    parts.push(`
+try {
+  if (globalThis.document && document.fonts && typeof document.fonts.check === "function") {
+    var zlFonts = new Set(${JSON.stringify(lowered)});
+    var zlGeneric = new Set(["serif","sans-serif","monospace","cursive","fantasy","system-ui","ui-sans-serif","ui-serif","ui-monospace"]);
+    var origCheck = document.fonts.check;
+    document.fonts.check = zlNat(function (font, text) {
+      var s = String(font || "").trim();
+      var m = /(?:^|\\s)\\d+(?:\\.\\d+)?(?:px|pt|em|rem|%)\\s+(.+)$/i.exec(s);
+      var fam = (m ? m[1] : s).split(",")[0].trim().replace(/^["']|["']$/g, "").toLowerCase();
+      if (fam && !zlGeneric.has(fam) && !zlFonts.has(fam)) return false;
+      return origCheck.call(this, font, text);
+    }, "check");
+  }
+} catch (e) {}`);
+  }
 
   if (p.audioNoise) {
     parts.push(`

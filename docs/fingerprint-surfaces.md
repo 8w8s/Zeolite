@@ -31,10 +31,11 @@ Statuses, defined honestly:
 | WebGL parameters and extensions | `webglVendor` + `webglRenderer`, optional `webglParams`, `webglExtensions` | patched (UNMASKED_VENDOR/RENDERER, caller-supplied `getParameter` entries, `getSupportedExtensions`/`getExtension`, both context versions) | patched (contexts via OffscreenCanvas) | `fingerprint.test.ts`, `fingerprint-webgl.test.ts` | partially controlled: caller-supplied values only, never invented; omitted fields stay native; GPU-side fingerprinting (shader timing, driver quirks) out of scope |
 | audio noise | `audioNoise` (+ `canvasSeed`) | AnalyserNode float/byte frequency reads | not patched in workers (no AnalyserNode seam shipped) | `fingerprint.test.ts` (describe) | partially controlled: opt-in deterministic noise only; other audio paths native |
 | canvas pixel output | `canvasSeed` | read-time perturbation on toDataURL/toBlob/getImageData copies; the live canvas is never written back | same perturbation on OffscreenCanvas convertToBlob/transferToImageBitmap/getImageData | `canvas-perturb.test.ts` | partially controlled: other read paths (e.g. captureStream) are not covered |
+| font check allowlist | `fonts` (optional) | patched (`document.fonts.check` allowlist filter; allowed fonts delegate to native check) | not applicable (no `document.fonts` in workers) | `fingerprint-fonts.test.ts` | partially controlled: preserves native font metrics and never fakes absent fonts; omitted stays native |
 
 ## Undeclared surfaces (deliberately native or transport-owned)
 
-- Fonts (enumeration, metrics) - native.
+- Font metrics (Canvas measureText, DOM layout) - native; optional `fonts` only filters `document.fonts.check`.
 - Timing (performance.now resolution, event loop jitter) - native; the
   transport adds latency and documents rather than smooths it.
 - TLS / HTTP2 fingerprint (JA3/JA4, ALPN, SETTINGS) - transport-owned
