@@ -328,7 +328,7 @@ export function applyNavGuard(
       last = at + m[0].length;
     }
     const res = out + rewireSrcdocText(v.slice(last));
-    const needPrelude = (!!el && opaqueSandboxed.has(el)) || /<script\b[^>]*\bsrc\s*=/i.test(res);
+    const needPrelude = (!!el && opaqueSandboxed.has(el)) || /<script\b/i.test(res);
     return needPrelude ? injectSrcdocPrelude(res) : res;
   };
   /* Opaque sandbox frames (allow-scripts without allow-same-origin) lose SW

@@ -156,4 +156,42 @@ describe("postMessage wrappers present as native", () => {
     expect(px.Object.getOwnPropertyNames({ a: 1 })).toEqual(["a"]);
     expect(px.Array.from([1, 2])).toEqual([1, 2]);
   });
+
+  it("installs child-realm parentPx and relabels ev.source on about:srcdoc subcontexts", () => {
+    const parent = realm();
+    parent.__zlVO = "https://trycap.dev";
+    parent.__ZL = { locationOrigin: "virtual" };
+    parent.__zlRG = (x: string) => x;
+    let activeRealm: unknown = null;
+    const parentReceived: Array<{ args: unknown[]; realm: unknown }> = [];
+    parent.postMessage = (...a: unknown[]) => { parentReceived.push({ args: a, realm: activeRealm }); };
+    const listeners: Array<(ev: any) => void> = [];
+    const child = realm();
+    child.location = { origin: ENGINE, href: "about:srcdoc" };
+    child.parent = parent;
+    child.Function = (...args: string[]) => {
+      const fn = new Function(...args);
+      return (...callArgs: unknown[]) => {
+        const prev = activeRealm;
+        activeRealm = child;
+        try { return fn(...callArgs); } finally { activeRealm = prev; }
+      };
+    };
+    child.addEventListener = (t: string, fn: (ev: any) => void) => { if (t === "message") listeners.push(fn); };
+    child.removeEventListener = () => {};
+    const proto: Record<string, any> = {};
+    Object.defineProperty(proto, "contentWindow", { get() { return child; }, configurable: true });
+    parent.HTMLIFrameElement = { prototype: proto };
+    applyPostMessage(parent);
+    const el = Object.create(proto);
+    void el.contentWindow;
+    expect(child.parent).not.toBe(parent);
+    child.parent.postMessage({ type: "cap:ready" }, "*");
+    expect(parentReceived.length).toBe(1);
+    expect(parentReceived[0].realm).toBe(child);
+    let seenSource: unknown = null;
+    child.addEventListener("message", (ev: { source: unknown }) => { seenSource = ev.source; });
+    listeners[0]({ origin: ENGINE, source: parent, data: { type: "cap:finalize" } });
+    expect(seenSource).toBe(child.parent);
+  });
 });

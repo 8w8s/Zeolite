@@ -552,7 +552,7 @@ describe("parser-inserted iframe guard", () => {
     const f = frame({ srcdoc: body });
     e.fire([{ type: "childList", addedNodes: [f] }]);
 
-    expect(f._attrs.srcdoc).toBe(body);
+    expect(f._attrs.srcdoc).toContain(body);
   });
 
   it("observes the document element with subtree childList", () => {

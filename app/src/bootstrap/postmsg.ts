@@ -98,6 +98,7 @@ export function hookSubcontext(parent: AnyRecord, child: AnyRecord, opaque = fal
       } catch {}
       applyPostMessage(child, false);
       applySenderShim(child, false);
+      const ppx = child.parent !== parent ? child.parent : undefined;
       const realOrigin = (() => {
         try { return String((child.location as Location | undefined)?.origin ?? ""); } catch { return ""; }
       })();
@@ -107,11 +108,16 @@ export function hookSubcontext(parent: AnyRecord, child: AnyRecord, opaque = fal
           ? (child.removeEventListener as (...a: unknown[]) => unknown).bind(child)
           : null;
         const relabelSub = (ev: unknown): unknown => {
-          const e = ev as { origin?: unknown } | null;
-          if (!e || e.origin !== realOrigin) return ev;
-          const vo = child.__zlVO;
-          if (typeof vo === "string" && vo) {
-            try { Object.defineProperty(e, "origin", { get: nativeGetter("origin", () => vo)!, configurable: true }); } catch {}
+          const e = ev as { origin?: unknown; source?: unknown } | null;
+          if (!e) return ev;
+          if (e.origin === realOrigin) {
+            const vo = child.__zlVO;
+            if (typeof vo === "string" && vo) {
+              try { Object.defineProperty(e, "origin", { get: nativeGetter("origin", () => vo)!, configurable: true }); } catch {}
+            }
+          }
+          if (ppx && e.source === parent) {
+            try { Object.defineProperty(e, "source", { get: nativeGetter("source", () => ppx)!, configurable: true }); } catch {}
           }
           return ev;
         };
@@ -301,7 +307,18 @@ function senderPm(
   target: AnyRecord,
   native: (...a: unknown[]) => void,
   real: string,
+  sender?: AnyRecord,
 ): (msg: unknown, a2: unknown, a3: unknown) => void {
+  let invoke: (t: AnyRecord, a: unknown[]) => void = (t, a) => { native.apply(t, a); };
+  if (sender) {
+    try {
+      const Fn = sender.Function as ((...a: string[]) => (...x: unknown[]) => void) | undefined;
+      if (typeof Fn === "function") {
+        const tramp = Fn("n", "t", "a", "return n.apply(t, a);");
+        invoke = (t, a) => { tramp(native, t, a); };
+      }
+    } catch {}
+  }
 
   const resolve = (origin: string | undefined, hasPorts: boolean): string | undefined | null => {
     let to = origin;
@@ -322,15 +339,15 @@ function senderPm(
       const origin = typeof opts.targetOrigin === "string" ? opts.targetOrigin : undefined;
       const to = resolve(origin, false);
       if (to === null) return;
-      native.call(target, msg, { ...opts, targetOrigin: to ?? "/" });
+      invoke(target, [msg, { ...opts, targetOrigin: to ?? "/" }]);
       return;
     }
     const origin = typeof a2 === "string" ? a2 : typeof a3 === "string" ? a3 : undefined;
     const to = resolve(origin, Array.isArray(a2));
     if (to === null) return;
     const ports = typeof a2 === "string" ? a3 : a2;
-    if (Array.isArray(ports)) native.call(target, msg, to, ports);
-    else native.call(target, msg, to);
+    if (Array.isArray(ports)) invoke(target, [msg, to, ports]);
+    else invoke(target, [msg, to]);
   };
 }
 
@@ -551,7 +568,7 @@ export function applySenderShim(w: AnyRecord, rawIdentity = false): void {
   }
   if (typeof np !== "function") return;
   try {
-    const a = w.__zlVO;
+    const a = gateVO(w);
     const b = pw.__zlVO;
     if (typeof a === "string" && a.length > 0 && a === b) {
       // Same virtual origin: parent already owns ownPm on postMessage, so keep
@@ -564,7 +581,7 @@ export function applySenderShim(w: AnyRecord, rawIdentity = false): void {
   // Build the parent proxy in this child's own realm (never shared via
   // target.__zlCP), otherwise Chromium stamps MessageEvent.source with the
   // first sibling iframe's realm for every later sibling's parent.postMessage.
-  const parentPx = proxyOf(target, senderPm(target, np, real));
+  const parentPx = proxyOf(target, senderPm(target, np, real, w));
   try {
     Object.defineProperty(w, "parent", {
 
