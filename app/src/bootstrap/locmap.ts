@@ -208,6 +208,29 @@ export function applyLocMap(w: Record<string, unknown>): void {
   wrapList(O as unknown as Record<string, unknown>, "getOwnPropertySymbols");
   wrapList(w.Reflect as unknown as Record<string, unknown> | undefined, "ownKeys");
   try {
+    const refObj = w.Reflect as Record<string, unknown> | undefined;
+    const natGet = refObj?.get as ((t: object, k: PropertyKey, r?: unknown) => unknown) | undefined;
+    if (refObj && typeof natGet === "function") {
+      const p = markNative(new Proxy(natGet, {
+        apply(t, _th, args) {
+          const tgt = args[0];
+          const k = args[1];
+          if (tgt === w) {
+            if (k === "location") return zl() ?? Reflect.apply(t, undefined, args);
+            if (k === "top") return wrapTop();
+            if (k === "parent") return wrapParent();
+            if (k === "eval") return w.__zlIEval ?? w.eval;
+          } else if (tgt === doc && k === "location") {
+            return zl() ?? Reflect.apply(t, undefined, args);
+          }
+          return Reflect.apply(t, undefined, args);
+        },
+      }), "get");
+      O.defineProperty(refObj, "get", { value: p, writable: true, configurable: true });
+    }
+  } catch {
+  }
+  try {
     const gopd = (O as Record<string, unknown>).getOwnPropertyDescriptors as
       | ((t: unknown) => Record<string | symbol, unknown>)
       | undefined;

@@ -114,6 +114,10 @@ describe("locmap alias dispatch (residual wave)", () => {
     expect(run("__zlP('location', Object.create(null))")).toBe("location");
     expect(run("__zlP('location', new Proxy({}, {}))")).toBe("location");
     expect(run("Object.getOwnPropertySymbols(Object.prototype).length")).toBe(0);
+    expect(run("Reflect.get(globalThis, 'top') === globalThis")).toBe(true);
+    expect(run("Reflect.get(globalThis, 'parent') === globalThis")).toBe(true);
+    expect(run("Reflect.get(globalThis, 'location').href")).toBe("https://accounts.google.com/v3/signin");
+    expect(run("Function.prototype.toString.call(Reflect.get)")).toContain("[native code]");
   });
 
 
