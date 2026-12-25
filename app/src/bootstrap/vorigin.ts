@@ -24,6 +24,65 @@ function noteFrameVO(keys: unknown, vo: unknown, voRoute: unknown): void {
   }
 }
 
+const VO_WAIT_MS = 2500;
+
+export function requestVirtualOrigin(
+  ctl: { postMessage: (msg: unknown, transfer: Transferable[]) => void },
+  href: string,
+  onDone: (vo: string | null, meta: { timedOut: boolean; retries: number }) => void,
+  timeoutMs = VO_WAIT_MS,
+): boolean {
+  let done = false;
+  let retries = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let port: MessagePort | null = null;
+
+  const cleanup = (): void => {
+    if (timer !== null) { clearTimeout(timer); timer = null; }
+    if (port) {
+      port.onmessage = null;
+      try { port.close(); } catch {}
+      port = null;
+    }
+  };
+
+  const finish = (vo: string | null, timedOut: boolean): void => {
+    if (done) return;
+    done = true;
+    cleanup();
+    onDone(vo, { timedOut, retries });
+  };
+
+  const attempt = (): boolean => {
+    cleanup();
+    // Bounded wait with one bootstrap retry; no polling.
+    const ch = new MessageChannel();
+    port = ch.port1;
+    port.onmessage = (ev) => {
+      const vo = (ev.data as { vo?: unknown } | null)?.vo;
+      finish(typeof vo === "string" && vo ? vo : null, false);
+    };
+    timer = setTimeout(() => {
+      if (done) return;
+      if (retries < 1) {
+        retries++;
+        if (!attempt()) finish(null, true);
+      } else {
+        finish(null, true);
+      }
+    }, timeoutMs);
+    try {
+      ctl.postMessage(href ? { type: "zl:getVirtualOrigin", href } : { type: "zl:getVirtualOrigin" }, [ch.port2]);
+      return true;
+    } catch {
+      cleanup();
+      return false;
+    }
+  };
+
+  return attempt();
+}
+
 export function applyVirtualOrigin(w: Record<string, unknown>): void {
   const ctl = swc();
   if (!ctl) return;
@@ -65,17 +124,12 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
   } catch {
   }
 
-  const ch = new MessageChannel();
-  ch.port1.onmessage = (ev) => {
-    const vo = (ev.data as { vo?: unknown }).vo;
+  const href = String((w.location as Location | undefined)?.href ?? "");
+  if (!requestVirtualOrigin(ctl, href, (vo) => {
     if (typeof vo === "string" && vo) setVo(vo);
     else { try { delete w.__zlVO; } catch {} }
-  };
-  try {
-    const href = String((w.location as Location | undefined)?.href ?? "");
-    ctl.postMessage(href ? { type: "zl:getVirtualOrigin", href } : { type: "zl:getVirtualOrigin" }, [ch.port2]);
-  } catch {
-    return; // no channel: no marker, and no filter to feed
+  })) {
+    return;
   }
 
   try {
