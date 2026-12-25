@@ -18,6 +18,8 @@ export interface CaptchaStageRecord {
 
   transport?: string;
   ms?: number;
+  stageMs?: number;
+  errorCode?: string;
   url?: string;
   note?: string;
 
@@ -40,6 +42,8 @@ export interface CaptchaAttempt {
   provider: CaptchaProvider;
   startedAt: number;
   stages: CaptchaStageRecord[];
+  retryCount?: number;
+  finalErrorCode?: string;
 
   closed: boolean;
 }
@@ -89,6 +93,9 @@ export interface CaptchaObservation extends CaptchaObservationBase {
   unknown?: boolean;
 
   provider?: CaptchaProvider;
+  errorCode?: string | number;
+  retry?: boolean;
+  retryCount?: number;
 }
 
 class CaptchaTrace {
@@ -110,7 +117,7 @@ class CaptchaTrace {
 
       let id = a.attemptId;
       if (id === undefined || this.attempts.has(id)) id = DIAG.trace(a.clientId);
-      att = { attemptId: id, clientId: a.clientId, provider, startedAt: now, stages: [], closed: false };
+      att = { attemptId: id, clientId: a.clientId, provider, startedAt: now, stages: [], retryCount: 0, closed: false };
       this.attempts.set(id, att);
       if (this.attempts.size > ATTEMPT_LIMIT) {
         const first = this.attempts.keys().next();
@@ -118,13 +125,22 @@ class CaptchaTrace {
         this.droppedAttempts++;
       }
     }
+    const prev = att.stages[att.stages.length - 1];
+    const stageMs = prev ? Math.max(0, now - prev.ts) : 0;
+    const errCode = a.errorCode !== undefined && a.errorCode !== "" ? redactSecrets(String(a.errorCode)) : undefined;
+    if (a.retry === true) att.retryCount = (att.retryCount ?? 0) + 1;
+    if (typeof a.retryCount === "number" && Number.isFinite(a.retryCount) && a.retryCount > (att.retryCount ?? 0)) {
+      att.retryCount = Math.floor(a.retryCount);
+    }
+    if (errCode !== undefined) att.finalErrorCode = errCode;
     const rec: CaptchaStageRecord = {
       stage: a.stage,
       ts: now,
       ...(a.outcome !== undefined ? { outcome: a.outcome } : {}),
       ...(a.transport !== undefined ? { transport: a.transport } : {}),
       ...(a.unknown === true ? { unknown: true } : {}),
-      ...(att.stages.length > 0 ? { ms: Math.max(0, now - att.startedAt) } : {}),
+      ...(att.stages.length > 0 ? { ms: Math.max(0, now - att.startedAt), stageMs } : {}),
+      ...(errCode !== undefined ? { errorCode: errCode } : {}),
       ...(a.url !== undefined ? { url: redactSecrets(a.url) } : {}),
       ...(a.note !== undefined ? { note: redactSecrets(a.note) } : {}),
     };
@@ -165,6 +181,8 @@ class CaptchaTrace {
         ...(att.clientId !== undefined ? { clientId: att.clientId } : {}),
         provider: att.provider,
         startedAt: att.startedAt,
+        ...((att.retryCount ?? 0) > 0 ? { retryCount: att.retryCount } : {}),
+        ...(att.finalErrorCode !== undefined ? { finalErrorCode: att.finalErrorCode } : {}),
         closed: att.closed,
         stages: att.stages.map((s) => ({ ...s })),
       })),

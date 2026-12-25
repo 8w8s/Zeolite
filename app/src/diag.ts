@@ -144,7 +144,8 @@ export function redactSecrets(s: string): string {
     .replace(/(authorization["'\s]*[:=]["'\s:=]*)\S+(?:\s+\S+)?/gi, "$1[redacted]")
     .replace(/(cookie["'\s]*[:=]["'\s:=]*)[^\r\n]*/gi, "$1[redacted]")
     .replace(/((?:bearer|basic)\s+)[A-Za-z0-9._~+/=-]+/gi, "$1[redacted]")
-    .replace(/((?:token|password|secret|api[_-]?key)["'\s]*[:=]["'\s:=]*)([^&\s;]+)/gi, "$1[redacted]");
+    .replace(/((?:token|password|secret|api[_-]?key|cf-turnstile-response|g-recaptcha-response|h-captcha-response)["'\s]*[:=]["'\s:=]*)([^&\s;]+)/gi, "$1[redacted]")
+    .replace(/\b0\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b/g, "[redacted]");
 }
 
 const pullOpt = (v: string | undefined): string | undefined =>

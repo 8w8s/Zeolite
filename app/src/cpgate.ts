@@ -46,6 +46,7 @@ export const PAGE_MESSAGES: ReadonlySet<string> = new Set([
      posts was being refused as host-only before it ever reached control.ts.
      The handler still holds it to allowRailNote per client. */
   "zl:railProbe",
+  "zl:challengeEvent",
 ]);
 
 export function senderIsProxiedPath(pathname: string, search?: string): boolean {
