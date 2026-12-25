@@ -2,12 +2,12 @@ rule "gapi-native" priority=10 {
   match host="apis.google.com"
   types "script"
   route "native"
-  reason "#154: gapi origin-pinning sanity rejects route-token literals"
+  reason "gapi origin-pinning sanity rejects route-token literals"
 }
 
 rule "browserbench-fetch-native" priority=10 {
   match host="browserbench.org"
   types "fetch"
   route "native"
-  reason "#808: eval'd benchmark bundles validate output byte-exactly; minted route tokens change the bytes"
+  reason "eval'd benchmark bundles validate output byte-exactly; minted route tokens change the bytes"
 }

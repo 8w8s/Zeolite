@@ -63,7 +63,7 @@
           setStatus("guest host ready");
         }
         navigator.serviceWorker && navigator.serviceWorker.addEventListener("controllerchange", connect);
-        /* #745: an idle worker restart drops the control port this page
+        /* an idle worker restart drops the control port this page
            registered, and controllerchange never fires for it. The
            worker broadcasts zl:guestHostLost at every start and when a
            register finds no host; reconnect with a fresh channel

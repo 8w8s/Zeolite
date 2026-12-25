@@ -16,7 +16,7 @@ site "accounts.google.com" {
 
 site "x.com" {
   js-literal-split "off"
-  // Castle device token and GSI read the page origin; since #893 every
+  // Castle device token and GSI read the page origin; every
   // Location read is virtual, so report x.com instead of the engine host
   location-origin "virtual"
   eval-shim "off"
@@ -35,6 +35,7 @@ site "creepjs.org" {
 
 site "poki.com" {
   location-origin "virtual"
+  perf-stack "on"
 }
 
 site "login.live.com" {
@@ -50,6 +51,10 @@ site "youtube.com" {
 
 site "roblox.com" {
   location-origin "virtual"
+  eval-shim "off"
+  eval-shim-renamer "on"
+  eval-shim-proxy "off"
+  eval-rewrite "on"
   perf-stack "on"
 }
 
@@ -59,5 +64,62 @@ site "rokori.com" {
 
 site "px-cloud.net" {
   location-origin "virtual"
+  eval-shim "off"
+  eval-shim-renamer "on"
+  eval-shim-proxy "off"
+  eval-rewrite "on"
+  perf-stack "on"
+}
+
+site "notion.so" {
+  location-origin "virtual"
+}
+
+site "notion.com" {
+  location-origin "virtual"
+}
+
+site "px-cdn.net" {
+  location-origin "virtual"
+  eval-shim "off"
+  eval-shim-renamer "on"
+  eval-shim-proxy "off"
+  eval-rewrite "on"
+  perf-stack "on"
+}
+
+site "perimeterx.net" {
+  location-origin "virtual"
+  eval-shim "off"
+  eval-shim-renamer "on"
+  eval-shim-proxy "off"
+  eval-rewrite "on"
+  perf-stack "on"
+}
+
+site "pxchk.net" {
+  location-origin "virtual"
+  eval-shim "off"
+  eval-shim-renamer "on"
+  eval-shim-proxy "off"
+  eval-rewrite "on"
+  perf-stack "on"
+}
+
+site "px-client.net" {
+  location-origin "virtual"
+  eval-shim "off"
+  eval-shim-renamer "on"
+  eval-shim-proxy "off"
+  eval-rewrite "on"
+  perf-stack "on"
+}
+
+site "humansecurity.com" {
+  location-origin "virtual"
+  eval-shim "off"
+  eval-shim-renamer "on"
+  eval-shim-proxy "off"
+  eval-rewrite "on"
   perf-stack "on"
 }
