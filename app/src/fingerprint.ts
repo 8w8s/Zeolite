@@ -9,6 +9,10 @@ function physicalFullVersionHint(): string | null {
   }
 }
 
+export type WebGLParamValue = number | string | boolean | number[] | null;
+
+export const FINGERPRINT_SCHEMA_VERSION = 2;
+
 export interface ScreenShape {
   width: number;
   height: number;
@@ -34,6 +38,8 @@ export interface FingerprintProfile {
   screen: ScreenShape | null;
   webglVendor: string | null;
   webglRenderer: string | null;
+  webglParams?: Record<number, WebGLParamValue> | null;
+  webglExtensions?: string[] | null;
 
   audioNoise: boolean;
 
@@ -199,6 +205,44 @@ export function resolveProfile(input: unknown): FingerprintProfile {
     throw new Error("webglVendor/webglRenderer must be non-empty strings");
   }
 
+  let webglParams: Record<number, WebGLParamValue> | undefined;
+  if (p.webglParams !== undefined && p.webglParams !== null) {
+    if (typeof p.webglParams !== "object" || Array.isArray(p.webglParams)) {
+      throw new Error("webglParams must be an object");
+    }
+    const clean: Record<number, WebGLParamValue> = {};
+    for (const [k, v] of Object.entries(p.webglParams)) {
+      const code = Number(k);
+      if (!Number.isInteger(code) || code < 0) throw new Error("webglParams keys must be non-negative integers");
+      const okVal =
+        v === null ||
+        typeof v === "string" ||
+        typeof v === "boolean" ||
+        (typeof v === "number" && Number.isFinite(v)) ||
+        (Array.isArray(v) && v.every((x) => typeof x === "number" && Number.isFinite(x)));
+      if (!okVal) throw new Error("invalid webglParams value for " + k);
+      clean[code] = Array.isArray(v) ? v.slice() : v;
+    }
+    if (37445 in clean && vendor && clean[37445] !== vendor) {
+      throw new Error("webglParams[37445] contradicts webglVendor");
+    }
+    if (37446 in clean && renderer && clean[37446] !== renderer) {
+      throw new Error("webglParams[37446] contradicts webglRenderer");
+    }
+    if ((37445 in clean) !== (37446 in clean) && !vendor) {
+      throw new Error("webglParams 37445 and 37446 come as a pair");
+    }
+    if (Object.keys(clean).length > 0) webglParams = clean;
+  }
+
+  let webglExtensions: string[] | undefined;
+  if (p.webglExtensions !== undefined && p.webglExtensions !== null) {
+    if (!Array.isArray(p.webglExtensions) || p.webglExtensions.some((e) => typeof e !== "string" || !e)) {
+      throw new Error("webglExtensions must be an array of non-empty strings");
+    }
+    webglExtensions = [...new Set(p.webglExtensions)];
+  }
+
   let canvasSeed: string;
   if (p.canvasSeed === undefined || p.canvasSeed === null) canvasSeed = DEFAULT_PROFILE.canvasSeed;
   else if (typeof p.canvasSeed !== "string" || p.canvasSeed.length > 128 || !p.canvasSeed) {
@@ -237,6 +281,8 @@ export function resolveProfile(input: unknown): FingerprintProfile {
     screen,
     webglVendor: (vendor as string | null) ?? null,
     webglRenderer: (renderer as string | null) ?? null,
+    ...(webglParams ? { webglParams } : {}),
+    ...(webglExtensions ? { webglExtensions } : {}),
     audioNoise,
     canvasSeed,
     engines,
@@ -394,6 +440,43 @@ function offscreenCanvasScript(seed: number): string {
 } catch (e) {}`;
 }
 
+function webglScript(p: FingerprintProfile): string {
+  const hasVR = !!(p.webglVendor && p.webglRenderer);
+  const hasParams = !!(p.webglParams && Object.keys(p.webglParams).length > 0);
+  const hasExts = Array.isArray(p.webglExtensions);
+  if (!hasVR && !hasParams && !hasExts) return "";
+  return `
+try {
+  var zlVendor = ${JSON.stringify(p.webglVendor)}, zlRenderer = ${JSON.stringify(p.webglRenderer)};
+  var zlWglParams = ${hasParams ? JSON.stringify(p.webglParams) : "null"};
+  var zlWglExts = ${hasExts ? JSON.stringify(p.webglExtensions) : "null"};
+  var zlWglExtSet = zlWglExts ? new Set(zlWglExts) : null;
+  for (var C of [globalThis.WebGLRenderingContext, globalThis.WebGL2RenderingContext]) {
+    if (!C) continue;
+    if (zlVendor || zlWglParams) {
+      var orig = C.prototype.getParameter;
+      C.prototype.getParameter = zlNat(function (p) {
+        if (zlVendor && p === 37445) return zlVendor;
+        if (zlRenderer && p === 37446) return zlRenderer;
+        if (zlWglParams && Object.prototype.hasOwnProperty.call(zlWglParams, p)) {
+          var v = zlWglParams[p];
+          return Array.isArray(v) ? v.slice() : v;
+        }
+        return orig.call(this, p);
+      }, "getParameter");
+    }
+    if (zlWglExts) {
+      C.prototype.getSupportedExtensions = zlNat(function () { return zlWglExts.slice(); }, "getSupportedExtensions");
+      var origExt = C.prototype.getExtension;
+      C.prototype.getExtension = zlNat(function (name) {
+        if (!zlWglExtSet.has(String(name))) return null;
+        return origExt.call(this, name);
+      }, "getExtension");
+    }
+  }
+} catch (e) {}`;
+}
+
 export function fingerprintScript(p: FingerprintProfile): string {
   const parts: string[] = [];
   parts.push(`${PATCH_PRELUDE}${p.matchUserAgent === false ? "" : `prop(Navigator.prototype, "userAgent", function () { return ${JSON.stringify(p.userAgent)}; });
@@ -425,21 +508,8 @@ prop(Navigator.prototype, "languages", function () { return zlLangs; });`);
     parts.push(intlZoneScript(tzIdentity.zone));
   }
 
-  if (p.webglVendor && p.webglRenderer) {
-    parts.push(`
-try {
-  var zlVendor = ${JSON.stringify(p.webglVendor)}, zlRenderer = ${JSON.stringify(p.webglRenderer)};
-  for (var C of [globalThis.WebGLRenderingContext, globalThis.WebGL2RenderingContext]) {
-    if (!C) continue;
-    var orig = C.prototype.getParameter;
-    C.prototype.getParameter = zlNat(function (p) {
-      if (p === 37445) return zlVendor;
-      if (p === 37446) return zlRenderer;
-      return orig.call(this, p);
-    }, "getParameter");
-  }
-} catch (e) {}`);
-  }
+  const wgl = webglScript(p);
+  if (wgl) parts.push(wgl);
 
   if (p.audioNoise) {
     parts.push(`
@@ -546,20 +616,8 @@ prop(zlNav, "languages", function () { return zlWLangs; });`);
     parts.push(intlZoneScript(tzIdentity.zone));
   }
 
-  if (p.webglVendor && p.webglRenderer) {
-    parts.push(`\ntry {
-  var zlVendor = ${JSON.stringify(p.webglVendor)}, zlRenderer = ${JSON.stringify(p.webglRenderer)};
-  for (var C of [globalThis.WebGLRenderingContext, globalThis.WebGL2RenderingContext]) {
-    if (!C) continue;
-    var orig = C.prototype.getParameter;
-    C.prototype.getParameter = zlNat(function (p) {
-      if (p === 37445) return zlVendor;
-      if (p === 37446) return zlRenderer;
-      return orig.call(this, p);
-    }, "getParameter");
-  }
-} catch (e) {}`);
-  }
+  const wgl = webglScript(p);
+  if (wgl) parts.push(wgl);
 
   parts.push(offscreenCanvasScript(canvasSeedHash(p.canvasSeed)));
 
