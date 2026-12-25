@@ -5171,7 +5171,7 @@ export function handleFetch(e: FetchEvent): void {
                 wrBare,
               );
 
-              const pinRelaxed = originPinningRelaxed(initiator) || recaptchaReleaseScript(target);
+              const pinRelaxed = originPinningRelaxed(initiator);
               let pinnedScript = false;
               if (!pinRelaxed) {
                 try {
@@ -5191,7 +5191,8 @@ export function handleFetch(e: FetchEvent): void {
               let literalOut: string | null = src;
 
               const hitRule = ruleFor(await siteRules(), target);
-              if (hitRule.literalRewrite === "off") {
+              const skipStubLiterals = /^https:\/\/(?:www\.)?(?:google\.com|recaptcha\.net)\/recaptcha\/(?:api|enterprise)\.js(?:[?#]|$)/i.test(target);
+              if (hitRule.literalRewrite === "off" || skipStubLiterals) {
                 netLogAnnotateRewrite(traceId, "js-site-literal-off");
                 DIAG.stage(traceId, "SITE_LITERAL_OFF", { url: target, message: "literal pass skipped: siteconfig literal-rewrite \"off\"" });
                 literalOut = src;
@@ -5203,7 +5204,7 @@ export function handleFetch(e: FetchEvent): void {
               } else {
                 try {
 
-                  src = await rewriteJsBody(src, cacheRewriteBase(hit, target), initiator, recaptchaReleaseScript(target), hitSubframe);
+                  src = await rewriteJsBody(src, cacheRewriteBase(hit, target), initiator, false, hitSubframe);
                   literalOut = src;
                 } catch (err) {
 
@@ -6572,7 +6573,7 @@ export function handleFetch(e: FetchEvent): void {
             const jsRaw = decodeBody(bbS.bytes.buffer as ArrayBuffer, respCt);
             let src = rewriteModuleWorkerImports(currentPrefix(), target, self.location.origin, jsRaw);
 
-            const pinRelaxed = originPinningRelaxed(initiator) || recaptchaReleaseScript(target);
+            const pinRelaxed = originPinningRelaxed(initiator);
             let pinnedScript = false;
             if (!pinRelaxed) {
               try {
@@ -6593,7 +6594,8 @@ export function handleFetch(e: FetchEvent): void {
             const afterSpecifiers = src;
             let literalOut: string | null = src;
 
-            if (rule.literalRewrite === "off") {
+            const skipStubLiterals = /^https:\/\/(?:www\.)?(?:google\.com|recaptcha\.net)\/recaptcha\/(?:api|enterprise)\.js(?:[?#]|$)/i.test(target);
+            if (rule.literalRewrite === "off" || skipStubLiterals) {
               netLogAnnotateRewrite(traceId, "js-site-literal-off");
               traceDecision({ subsystem: "rewriter", rule: "site-literal-rewrite-off", original: target, result: "literal-skip", resource: rtype, traceId });
               DIAG.stage(traceId, "SITE_LITERAL_OFF", { url: target, message: "literal pass skipped: siteconfig literal-rewrite \"off\"" });
@@ -6606,7 +6608,7 @@ export function handleFetch(e: FetchEvent): void {
             } else {
               try {
 
-                src = await rewriteJsBody(src, target, initiator, recaptchaReleaseScript(target), scriptSubframe);
+                src = await rewriteJsBody(src, target, initiator, false, scriptSubframe);
                 literalOut = src;
               } catch (err) {
                 literalOut = null;

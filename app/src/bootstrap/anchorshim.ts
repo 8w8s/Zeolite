@@ -169,10 +169,35 @@ function decodeBatch(
 
 }
 
+function navMarkerDest(v: string): string | undefined {
+  try {
+    const u = new NativeURL(v, "http://z/");
+    if (!u.pathname.startsWith("/__zl_nav__/")) return undefined;
+    const raw = u.pathname.slice("/__zl_nav__/".length).split("/")[0] ?? "";
+    if (!raw || raw.length > 4096) return undefined;
+    const b64 = raw.replace(/-/g, "+").replace(/_/g, "/");
+    const pad = b64.length % 4 ? "=".repeat(4 - (b64.length % 4)) : "";
+    const bin = atob(b64 + pad);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const dest = new TextDecoder().decode(bytes);
+    if (!/^https?:\/\//i.test(dest)) return undefined;
+    const out = u.search ? (dest.includes("?") ? dest + "&" + u.search.slice(1) : dest + u.search) : dest;
+    return u.hash && !out.includes("#") ? out + u.hash : out;
+  } catch {
+    return undefined;
+  }
+}
+
 export function anchorVirtual(v: string): string | undefined {
   const hit = memo.get(v);
   if (hit !== undefined) return hit === "" ? undefined : hit;
   if (!routeShaped(v)) return undefined;
+  const nav = navMarkerDest(v);
+  if (nav !== undefined) {
+    memoSet(v, nav);
+    return nav;
+  }
   const sp = splitPrefixOf(v);
   if (sp) {
     const orig = originMemo.get(sp[0]);
@@ -352,6 +377,16 @@ export function urlVirtual(v: string): string | undefined {
   const hit = memo.get(v);
   if (hit !== undefined) return hit === "" ? undefined : hit;
   if (!routeShaped(v)) return undefined;
+  const nav = navMarkerDest(v);
+  if (nav !== undefined) {
+    memoSet(v, nav);
+    return nav;
+  }
+  const sp = splitPrefixOf(v);
+  if (sp) {
+    const orig = originMemo.get(sp[0]);
+    if (orig) return orig + sp[1];
+  }
   decodeBatch([v], false);
   return undefined;
 }

@@ -59,11 +59,17 @@ describe("routeWorkerUrl (1.6: importScripts and worker fetch)", () => {
     };
     const savedIS = G.importScripts;
     const savedFetch = G.fetch;
+    const savedXhr = (G as Record<string, unknown>).XMLHttpRequest;
     const savedZl = (G as Record<string, unknown>).__zl;
     const calls: string[][] = [];
+    const xhrOpens: unknown[][] = [];
+    class FakeXhr {
+      open(...a: unknown[]) { xhrOpens.push(a); }
+    }
     G.importScripts = (...args: string[]) => {
       calls.push(args);
     };
+    (G as Record<string, unknown>).XMLHttpRequest = FakeXhr;
     G.__ZL_PREFIX__ = "/j/";
     try {
       setScheme("/j/");
@@ -73,11 +79,22 @@ describe("routeWorkerUrl (1.6: importScripts and worker fetch)", () => {
       setScheme("/j/");
       expect(decodePath(calls[0][0])).toBe("https://api.site/lib.js");
       expect(calls[0][0].startsWith("/j/")).toBe(true);
+      new FakeXhr().open("POST", "https://api.site/rpc");
+      expect(xhrOpens.length).toBe(1);
+      expect(xhrOpens[0][0]).toBe("POST");
+      expect(decodePath(String(xhrOpens[0][1]))).toBe("https://api.site/rpc");
       expect("__ZL_WORKER_URL__" in (globalThis as Record<string, unknown>)).toBe(false);
       expect((G as Record<string, unknown>).__ZL_WORKER_URL__).toBeUndefined();
       const zl = (G as { __zl?: { href: string; origin: string } }).__zl;
       expect(zl?.href).toBe("https://api.site/worker.js");
       expect(zl?.origin).toBe("https://api.site");
+      const rG = (G as Record<string, unknown>).__zlRG as (s: string) => string;
+      const pK = (G as Record<string, unknown>).__zlP as (k: string, o?: unknown) => unknown;
+      expect(rG("1+1")).toBe("1+1");
+      expect(pK("location")).toBe(Symbol.for("__zlLocation"));
+      expect((globalThis as Record<PropertyKey, unknown>)[Symbol.for("__zlLocation")]).toBe(zl);
+      expect((globalThis as Record<PropertyKey, unknown>)[Symbol.for("__zlEval")]).toBe(globalThis.eval);
+      expect(Object.getOwnPropertySymbols(Object.prototype)).not.toContain(Symbol.for("__zlLocation"));
 
       const wrapped = (globalThis as { importScripts: unknown }).importScripts;
       installWorkerPrelude(encodeDest("https://other.site/w.js"));
@@ -90,6 +107,8 @@ describe("routeWorkerUrl (1.6: importScripts and worker fetch)", () => {
       else G.importScripts = savedIS;
 
       if (savedFetch !== undefined) G.fetch = savedFetch;
+      if (savedXhr === undefined) delete (G as Record<string, unknown>).XMLHttpRequest;
+      else (G as Record<string, unknown>).XMLHttpRequest = savedXhr;
       setScheme("/j/");
     }
   });

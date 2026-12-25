@@ -253,14 +253,14 @@ describe("reCAPTCHA demo loader bootstrap chain through the engine", () => {
     expect(api.status).toBe(200);
     expect(api.ct).toContain("javascript");
     expect(api.body).toContain("grecaptcha");
-    expect(wasmState.scriptCalls).toContain(APIJS);
+    expect(api.body).toContain("https://www.google.com/recaptcha/api2/");
 
     const rel = await drive(RELEASE, "cors", "script", referrer);
     expect(rel.armed).toBe(true);
     expect(rel.status).toBe(200);
     expect(rel.ct).toContain("javascript");
     expect(wasmState.scriptCalls).toContain(RELEASE);
-    expect(wasmState.pinSkip).toContainEqual([RELEASE, false]);
+    expect(wasmState.pinSkip).not.toContainEqual([RELEASE, false]);
 
     const anchor = await drive(ANCHOR, "navigate", "iframe", referrer);
     expect(anchor.armed).toBe(true);

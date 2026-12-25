@@ -17,7 +17,7 @@ vi.mock("../request", async (importOriginal) => {
 });
 
 import { handleControlEvent } from "../control";
-import { applyAnchorShim } from "../bootstrap/anchorshim";
+import { applyAnchorShim, applyUrlShim, urlVirtual } from "../bootstrap/anchorshim";
 import { applyNavGuard } from "../bootstrap/navguard";
 import { b64uEncode, decodeClientUrl } from "../codec";
 import bootSrc from "../bootstrap.ts?raw";
@@ -379,5 +379,16 @@ describe("applyAnchorShim MutationObserver scoping", () => {
     moCb!([{ type: "childList", addedNodes: [{ nodeType: 1, tagName: "DIV", childElementCount: 0 }] }]);
     await new Promise((r) => setTimeout(r, 120));
     expect(docQsa).toBe(afterInit);
+  });
+
+  it("synchronously decodes /__zl_nav__/ URLs in urlVirtual and new URL()", () => {
+    const target = "https://www.gstatic.com/recaptcha/releases/v1/recaptcha__en.js";
+    const marker = "https://engine.host/__zl_nav__/" + tok(target);
+    expect(urlVirtual(marker)).toBe(target);
+    const w: Record<string, any> = { URL };
+    applyUrlShim(w);
+    const u = new w.URL(marker);
+    expect(u.origin).toBe("https://www.gstatic.com");
+    expect(u.href).toBe(target);
   });
 });

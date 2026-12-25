@@ -131,6 +131,47 @@ export function installWorkerPrelude(route: string): void {
       toString: () => wu.href,
     };
     Object.defineProperty(globalThis, "__zl", { value: zl, configurable: true, enumerable: false });
+    const KEY_LOC = Symbol.for("__zlLocation");
+    const KEY_TOP = Symbol.for("__zlTop");
+    const KEY_PAR = Symbol.for("__zlParent");
+    const KEY_EVAL = Symbol.for("__zlEval");
+    const HIDDEN_SYMS = new Set<unknown>([KEY_LOC, KEY_TOP, KEY_PAR, KEY_EVAL]);
+    for (const [k, v] of [
+      ["__zlRG", (s: unknown) => s],
+      ["__zlAnc", globalThis],
+      ["__zlAncLoc", () => zl],
+      [
+        "__zlP",
+        function (k: unknown, o?: unknown): unknown {
+          if (arguments.length > 1 && o !== globalThis) return k;
+          return k === "location" ? KEY_LOC : k === "top" ? KEY_TOP : k === "parent" ? KEY_PAR : k === "eval" ? KEY_EVAL : k;
+        },
+      ],
+    ] as const) {
+      try { Object.defineProperty(globalThis, k, { value: v, configurable: true, enumerable: false }); } catch {}
+    }
+    const OP = Object.prototype;
+    for (const [sym, prop, selfVal] of [
+      [KEY_LOC, "location", () => zl],
+      [KEY_TOP, "top", null],
+      [KEY_PAR, "parent", null],
+      [KEY_EVAL, "eval", null],
+    ] as const) {
+      if (!Object.prototype.hasOwnProperty.call(OP, sym)) {
+        try {
+          Object.defineProperty(OP, sym, {
+            get(this: unknown): unknown {
+              return selfVal && this === globalThis ? selfVal() : (this as Record<string, unknown>)[prop];
+            },
+            set(this: unknown, v: unknown): void {
+              (this as Record<string, unknown>)[prop] = v;
+            },
+            configurable: true,
+            enumerable: false,
+          });
+        } catch {}
+      }
+    }
 
     if (wu.origin && wu.origin !== "null" && engineOrigin && wu.origin !== engineOrigin) {
       const isBlob = rawHref.startsWith("blob:" + engineOrigin + "/");
@@ -224,7 +265,8 @@ export function installWorkerPrelude(route: string): void {
       }
     }
 
-    const hideKey = (k: unknown): boolean => typeof k !== "string" || (!k.startsWith("__zl") && !k.startsWith("__ZL"));
+    const hideKey = (k: unknown): boolean =>
+      !HIDDEN_SYMS.has(k) && (typeof k !== "string" || (!k.startsWith("__zl") && !k.startsWith("__ZL")));
     const wrapOwn = (holder: Record<string, unknown> | undefined, name: string): void => {
       const nat = holder?.[name] as ((t: unknown) => unknown[]) | undefined;
       if (typeof nat !== "function") return;
@@ -234,12 +276,13 @@ export function installWorkerPrelude(route: string): void {
           writable: true,
           value(t: unknown) {
             const out = nat(t);
-            return t === globalThis && Array.isArray(out) ? out.filter(hideKey) : out;
+            return (t === globalThis || t === OP) && Array.isArray(out) ? out.filter(hideKey) : out;
           },
         });
       } catch {}
     };
     wrapOwn(Object as unknown as Record<string, unknown>, "getOwnPropertyNames");
+    wrapOwn(Object as unknown as Record<string, unknown>, "getOwnPropertySymbols");
     wrapOwn(Reflect as unknown as Record<string, unknown>, "ownKeys");
   } catch {
   }
@@ -249,6 +292,16 @@ export function installWorkerPrelude(route: string): void {
     const IS = G.importScripts.bind(globalThis);
     (globalThis as { importScripts?: unknown }).importScripts = (...args: string[]) =>
       IS(...args.map((a) => routeWorkerUrl(prefix, workerUrl, engineOrigin, a)));
+  }
+
+  const XhrCtor = G.XMLHttpRequest as (new () => XMLHttpRequest) & { prototype?: { open?: (...a: unknown[]) => unknown } } | undefined;
+  if (typeof XhrCtor === "function" && typeof XhrCtor.prototype?.open === "function") {
+    const natOpen = XhrCtor.prototype.open;
+    XhrCtor.prototype.open = function (this: XMLHttpRequest, method: unknown, url: unknown, ...rest: unknown[]) {
+      const s = typeof url === "string" ? url : url instanceof URL ? url.href : null;
+      const routed = s !== null ? routeWorkerUrl(prefix, workerUrl, engineOrigin, s) : url;
+      return natOpen.call(this, method, routed, ...rest);
+    };
   }
 
   if (typeof G.Worker === "function" && typeof G.XMLHttpRequest === "function") {

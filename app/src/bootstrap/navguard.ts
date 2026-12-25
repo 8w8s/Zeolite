@@ -244,7 +244,7 @@ export function applyNavGuard(
         if (isDeferFrame) deferFrame(this);
         if (mode === "defer") d.set!.call(this, "");
         else d.set!.call(this, navEncode(dest));
-        mintUp(this, prop, s, dest, (r) => d.set!.call(this, r), isDeferFrame);
+        if (mode !== "sync") mintUp(this, prop, s, dest, (r) => d.set!.call(this, r), isDeferFrame);
       },
     });
   };
@@ -292,12 +292,13 @@ export function applyNavGuard(
       ) => void)
     : undefined;
 
-  const table: Array<[AnyRecord | undefined, string, "swap" | "defer", boolean]> = [
+  const table: Array<[AnyRecord | undefined, string, Mode, boolean]> = [
     [w.HTMLAnchorElement as AnyRecord, "href", "swap", true],
     [w.HTMLAreaElement as AnyRecord, "href", "swap", true],
     [w.HTMLIFrameElement as AnyRecord, "src", "defer", true],
     [w.HTMLFormElement as AnyRecord, "action", "defer", true],
     [w.HTMLLinkElement as AnyRecord, "href", "defer", false],
+    [w.HTMLScriptElement as AnyRecord, "src", "sync", false],
   ];
   for (const [C, prop, mode, nav] of table) {
     if (!C) continue;

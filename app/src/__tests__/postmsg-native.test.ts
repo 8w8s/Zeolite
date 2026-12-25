@@ -118,4 +118,31 @@ describe("postMessage wrappers present as native", () => {
     const fromGetter = mintChildProxy(ENGINE, child);
     expect(fromGetter).toBe(fromMessage);
   });
+
+  it("virtualizes postMessage and MessageEvent.origin on about:blank subcontexts under virtual origin", () => {
+    const parent = realm();
+    parent.__zlVO = "https://site.example";
+    parent.__ZL = { locationOrigin: "virtual" };
+    parent.__zlRG = (x: string) => x;
+    const listeners: Array<(ev: any) => void> = [];
+    const sent: unknown[][] = [];
+    const child = realm();
+    child.location = { origin: ENGINE, href: "about:blank" };
+    child.parent = parent;
+    child.postMessage = (...a: unknown[]) => { sent.push(a); };
+    child.addEventListener = (t: string, fn: (ev: any) => void) => { if (t === "message") listeners.push(fn); };
+    child.removeEventListener = () => {};
+    const proto: Record<string, any> = {};
+    Object.defineProperty(proto, "contentWindow", { get() { return child; }, configurable: true });
+    parent.HTMLIFrameElement = { prototype: proto };
+    applyPostMessage(parent);
+    const el = Object.create(proto);
+    void el.contentWindow;
+    child.postMessage({ ok: 1 }, "https://site.example");
+    expect(sent).toEqual([[{ ok: 1 }, ENGINE]]);
+    let seenOrigin = "";
+    child.addEventListener("message", (ev: { origin: string }) => { seenOrigin = ev.origin; });
+    listeners[0]({ origin: ENGINE, data: "hi" });
+    expect(seenOrigin).toBe("https://site.example");
+  });
 });

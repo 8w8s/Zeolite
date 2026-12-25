@@ -92,6 +92,74 @@ export function hookSubcontext(parent: AnyRecord, child: AnyRecord, opaque = fal
     Object.defineProperty(child, "__zlRG", { configurable: true, get: rg });
     installRuntimeEvalHooks(child, true, rg);
     installIEval(child, true, rg);
+    if (parentVirtual && !opaque && !child.__zlSubMsg) {
+      try {
+        Object.defineProperty(child, "__zlSubMsg", { value: 1, configurable: true, enumerable: false });
+      } catch {}
+      applyPostMessage(child, false);
+      applySenderShim(child, false);
+      const realOrigin = (() => {
+        try { return String((child.location as Location | undefined)?.origin ?? ""); } catch { return ""; }
+      })();
+      if (realOrigin && typeof child.addEventListener === "function") {
+        const natAdd = (child.addEventListener as (...a: unknown[]) => unknown).bind(child);
+        const natRem = typeof child.removeEventListener === "function"
+          ? (child.removeEventListener as (...a: unknown[]) => unknown).bind(child)
+          : null;
+        const relabelSub = (ev: unknown): unknown => {
+          const e = ev as { origin?: unknown } | null;
+          if (!e || e.origin !== realOrigin) return ev;
+          const vo = child.__zlVO;
+          if (typeof vo === "string" && vo) {
+            try { Object.defineProperty(e, "origin", { get: nativeGetter("origin", () => vo)!, configurable: true }); } catch {}
+          }
+          return ev;
+        };
+        const fwd = new WeakMap<object, (this: unknown, ev: unknown) => unknown>();
+        const isL = (l: unknown): l is object =>
+          typeof l === "function" || (!!l && typeof (l as { handleEvent?: unknown }).handleEvent === "function");
+        const addW = function (...a: unknown[]): unknown {
+          if (a[0] === "message" && isL(a[1])) {
+            const orig = a[1] as object;
+            let f = fwd.get(orig);
+            if (!f) {
+              f = function (this: unknown, ev: unknown) {
+                const r = relabelSub(ev);
+                if (typeof orig === "function") (orig as (e: unknown) => unknown).call(this, r);
+                else (orig as { handleEvent: (e: unknown) => unknown }).handleEvent(r);
+              };
+              fwd.set(orig, f);
+            }
+            return natAdd(a[0], f, a[2]);
+          }
+          return natAdd(...a);
+        };
+        try { Object.defineProperty(child, "addEventListener", { value: addW, configurable: true }); } catch {}
+        if (natRem) {
+          const remW = function (...a: unknown[]): unknown {
+            const f = a[0] === "message" && isL(a[1]) ? fwd.get(a[1] as object) : undefined;
+            return natRem(a[0], f ?? a[1], a[2]);
+          };
+          try { Object.defineProperty(child, "removeEventListener", { value: remW, configurable: true }); } catch {}
+        }
+        let onmsg: ((ev: unknown) => unknown) | null = null;
+        let armed = false;
+        try {
+          Object.defineProperty(child, "onmessage", {
+            configurable: true,
+            enumerable: true,
+            get: () => onmsg,
+            set: (fn: unknown) => {
+              onmsg = typeof fn === "function" ? (fn as (e: unknown) => unknown) : null;
+              if (onmsg && !armed) {
+                armed = true;
+                try { natAdd("message", (ev: unknown) => onmsg?.call(child, relabelSub(ev)), false); } catch { armed = false; }
+              }
+            },
+          });
+        } catch {}
+      }
+    }
     installToString(child);
   } catch {
   }
