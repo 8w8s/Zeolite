@@ -142,3 +142,8 @@ site "humansecurity.com" {
   eval-rewrite "on"
   perf-stack "on"
 }
+
+site "scalebrowser.net" {
+  location-origin "virtual"
+  rewrite-challenge "on"
+}

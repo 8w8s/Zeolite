@@ -465,6 +465,7 @@ export function planResponseTransit(
   target: string,
   override: BehaviorOverride | null = null,
   respHeaders?: { get(name: string): string | null },
+  rewriteChallenge = false,
 ): AdaptiveTransitPlan {
 
   const destKey = dest.toLowerCase() === "empty" ? "" : dest;
@@ -485,12 +486,12 @@ export function planResponseTransit(
     evidence = "manual-policy";
   }
 
-  if (decision.mode === "RewriteFallback" && isCdnCgiUrl(target)) {
+  if (!rewriteChallenge && decision.mode === "RewriteFallback" && isCdnCgiUrl(target)) {
     decision = { mode: "NativeTransit", reason: "CDN_CGI_NATIVE" };
     evidence = "challenge-namespace";
   }
 
-  if (decision.mode === "RewriteFallback" && respHeaders && isChallengeMitigated(respHeaders)) {
+  if (!rewriteChallenge && decision.mode === "RewriteFallback" && respHeaders && isChallengeMitigated(respHeaders)) {
     decision = { mode: "NativeTransit", reason: "CF_CHALLENGE_VERBATIM" };
     evidence = "challenge-namespace";
   }

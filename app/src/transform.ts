@@ -274,7 +274,8 @@ export function rewriteStream(
 
         await deps!.routeReady();
 
-        const init = injectInit ? initScript(base, deps!.fpScript() ?? (await deps!.siteScript(base)), rule.locationOrigin, rule.evalShim, rule.evalShimProxy === "on" || (rule.evalShim === "on" && bscframeDoc(base)) ? "on" : "off", queryRoutesEnabled(), rule.evalShimRenamer, rule.evalRewrite, rule.evalRewrite === "on" && bscframeDoc(base) ? "on" : "off", rule.perfStack ?? "off", ancPath, rule.rawFrame, topArg()) + cosmeticStyle : "";
+        const locOrigin = rule.locationOrigin ?? "virtual";
+        const init = injectInit ? initScript(base, deps!.fpScript() ?? (await deps!.siteScript(base)), locOrigin, rule.evalShim, rule.evalShimProxy === "on" || (rule.evalShim === "on" && bscframeDoc(base)) ? "on" : "off", queryRoutesEnabled(), rule.evalShimRenamer, rule.evalRewrite, rule.evalRewrite === "on" && bscframeDoc(base) ? "on" : "off", rule.perfStack ?? "off", ancPath, rule.rawFrame, topArg()) + cosmeticStyle : "";
 
         if (injectInit && traceId) {
           const globalFp = getFpProfile();
@@ -734,7 +735,7 @@ export async function rewriteJsBody(js: string, base: string, pageBase?: string,
       } else if (sentinel && typeof mod.rewriteGlobalsSentinel === "function") {
         try { out = mod.rewriteGlobalsSentinel(out); } catch {  }
       }
-      if (TURNSTILE_API_RE.test(base) && ownerRule.locationOrigin !== "virtual") {
+      if (TURNSTILE_API_RE.test(base) && ownerRule.locationOrigin === "native") {
         out = wrapTurnstileVirtualLoc(out);
       }
       return out;
@@ -770,7 +771,7 @@ export async function rewriteJsBody(js: string, base: string, pageBase?: string,
     } else if (sentinel && typeof mod.rewriteGlobalsSentinel === "function") {
       try { out = mod.rewriteGlobalsSentinel(out); } catch {  }
     }
-    if (TURNSTILE_API_RE.test(base) && ownerRule.locationOrigin !== "virtual") {
+    if (TURNSTILE_API_RE.test(base) && ownerRule.locationOrigin === "native") {
       out = wrapTurnstileVirtualLoc(out);
     }
     return out;

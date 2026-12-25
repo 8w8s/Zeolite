@@ -4988,7 +4988,8 @@ export function handleFetch(e: FetchEvent): void {
 
           if (hit && !(experimentalEnabled("cspTranslation") && DOC_DESTS.has(dest.toLowerCase()))) {
 
-            const plan = planResponseTransit(decision, hit.headers.get("content-type") ?? "", dest, target, policyRule, hit.headers);
+            const hitRwChal = ruleFor(await siteRules(), target).rewriteChallenge === "on";
+            const plan = planResponseTransit(decision, hit.headers.get("content-type") ?? "", dest, target, policyRule, hit.headers, hitRwChal);
             const dec = plan.decision;
             if (experimentalEnabled("adaptiveTransit"))
               traceDecision({ subsystem: "transport", rule: "adaptive-shadow",
@@ -4997,7 +4998,7 @@ export function handleFetch(e: FetchEvent): void {
 
             traceDecision({ subsystem: "transport", rule: "adaptive-picker", original: dec.mode,
               result: plan.strategy + ":" + plan.evidence, resource: rtype, traceId });
-            const chNative = isCdnCgiUrl(target);
+            const chNative = !hitRwChal && isCdnCgiUrl(target);
             transitRecord(traceId, target, dec);
 
             if (dec.mode === "RewriteFallback")
@@ -6054,7 +6055,8 @@ export function handleFetch(e: FetchEvent): void {
             return new Response(null, { status: resp.status, headers: outHeaders });
           }
 
-          const plan = planResponseTransit(decision, resp.headers.get("content-type") ?? "", dest, target, policyRule, resp.headers);
+          const rwChallenge = rule.rewriteChallenge === "on";
+          const plan = planResponseTransit(decision, resp.headers.get("content-type") ?? "", dest, target, policyRule, resp.headers, rwChallenge);
           const dec = plan.decision;
           if (experimentalEnabled("adaptiveTransit"))
             traceDecision({ subsystem: "transport", rule: "adaptive-shadow",
@@ -6064,7 +6066,7 @@ export function handleFetch(e: FetchEvent): void {
             result: plan.strategy + ":" + plan.evidence, resource: rtype, traceId });
           if (dec.mode === "NativeTransit" && dec.reason === "POLICY_NATIVE")
             traceDecision({ subsystem: "policy", rule: policyRule!.id, original: target, result: "native", resource: rtype, traceId });
-          const cdnCgiNative = isCdnCgiUrl(target);
+          const cdnCgiNative = !rwChallenge && isCdnCgiUrl(target);
 
           if (dec.mode === "RewriteFallback")
             DIAG.stage(traceId, "TRANSPORT_FALLBACK", { url: target, message: dec.reason + (dec.ruleId ? " (policy " + dec.ruleId + ")" : "") });

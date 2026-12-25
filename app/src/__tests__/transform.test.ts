@@ -127,7 +127,7 @@ describe("content classification", () => {
 
 describe("rewriteStream", () => {
   const DOC = '<!DOCTYPE html><html><head><title>t</title></head><body>hi</body></html>';
-  const SPLICED = "<!DOCTYPE html>" + initScript(BASE, null, "native", "off", "off", true) + "<html><head><title>t</title></head><body>hi</body></html>";
+  const SPLICED = "<!DOCTYPE html>" + initScript(BASE, null, "virtual", "off", "off", true) + "<html><head><title>t</title></head><body>hi</body></html>";
 
   it("splices the init script after the doctype on a streamed (multi-chunk) response", async () => {
     const out = await readAll(rewriteStream(streamOf([DOC.slice(0, 20), DOC.slice(20, 30), DOC.slice(30)]), BASE, {}, [], "text/html"));
@@ -176,7 +176,7 @@ describe("rewriteStream", () => {
 
   it("injects at stream start when no doctype ever arrives", async () => {
     const out = await readAll(rewriteStream(streamOf(["<html>plain</html>"]), BASE, {}, [], "text/html"));
-    expect(out.startsWith(initScript(BASE, null, "native", "off", "off", true))).toBe(true);
+    expect(out.startsWith(initScript(BASE, null, "virtual", "off", "off", true))).toBe(true);
     expect(out.endsWith("<html>plain</html>")).toBe(true);
   });
 

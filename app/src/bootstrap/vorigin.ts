@@ -123,7 +123,10 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
         href = undefined;
       }
       if ((typeof svo !== "string" || !svo) && href) {
-        svo = frameVOs.get(href);
+        svo = frameVOs.get(href) ?? frameVOs.get(href.split("#")[0]);
+        if ((typeof svo !== "string" || !svo) && href.includes("/cdn-cgi/challenge-platform/")) {
+          svo = "https://challenges.cloudflare.com";
+        }
         let bootstrapped = false;
         try {
           bootstrapped = "__zl" in (src as Record<string, unknown>) || "__ZL" in (src as Record<string, unknown>);

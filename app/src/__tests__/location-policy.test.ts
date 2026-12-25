@@ -22,7 +22,7 @@ describe("location rewrite policy", () => {
   it("ships hybrid for the play2048.co class only", () => {
     const kdl = readFileSync(new URL("../../public/siteconfig.kdl", import.meta.url), "utf8");
     const rules = rulesFromNodes(parseKdl(kdl));
-    expect(Object.keys(rules)).toEqual(["play2048.co", "accounts.google.com", "x.com", "creepjs.org", "poki.com", "login.live.com", "signup.live.com", "fpt.live.com", "hsprotect.net", "youtube.com", "roblox.com", "rokori.com", "px-cloud.net", "notion.so", "notion.com", "px-cdn.net", "perimeterx.net", "pxchk.net", "px-client.net", "humansecurity.com"]);
+    expect(Object.keys(rules)).toEqual(["play2048.co", "accounts.google.com", "x.com", "creepjs.org", "poki.com", "login.live.com", "signup.live.com", "fpt.live.com", "hsprotect.net", "youtube.com", "roblox.com", "rokori.com", "px-cloud.net", "notion.so", "notion.com", "px-cdn.net", "perimeterx.net", "pxchk.net", "px-client.net", "humansecurity.com", "scalebrowser.net"]);
     expect(ruleFor(rules, "https://login.live.com/").locationOrigin).toBe("virtual");
     expect(ruleFor(rules, "https://signup.live.com/").locationOrigin).toBe("virtual");
     expect(ruleFor(rules, "https://signup.live.com/").literalSplit).toBe("off");

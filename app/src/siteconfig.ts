@@ -37,6 +37,8 @@ export interface SiteRule {
 
   rawFrame?: "on" | "off";
 
+  rewriteChallenge?: "on" | "off";
+
   inject?: string[];
 
   block?: string[];
@@ -164,6 +166,10 @@ export function rulesFromNodes(nodes: KdlNode[]): SiteRules {
       else if (child.name === "raw-frame-identity") {
         const mode = child.args[0];
         if (mode === "on" || mode === "off") rule.rawFrame = mode;
+      }
+      else if (child.name === "rewrite-challenge") {
+        const mode = child.args[0];
+        if (mode === "on" || mode === "off") rule.rewriteChallenge = mode;
       }
       else if (child.name === "inject") rule.inject = strs;
       else if (child.name === "block") rule.block = strs;

@@ -101,7 +101,7 @@ describe("rewriteStream injectInit", () => {
 
   it("splices the init by default (documents keep the bootstrap)", async () => {
     const out = await readAll(rewriteStream(streamOf([DOC]), BASE, {}, [], "text/html"));
-    expect(out).toContain(initScript(BASE, null, "native", "off", "off", true));
+    expect(out).toContain(initScript(BASE, null, "virtual", "off", "off", true));
   });
 
   it("keeps the body byte intact with injectInit=false and injects nothing", async () => {
