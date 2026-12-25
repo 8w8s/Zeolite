@@ -222,6 +222,26 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
     });
   }
 
+  const llProto = (w as AnyRecord).HTMLLinkElement?.prototype;
+  const llDesc = llProto && Object.getOwnPropertyDescriptor(llProto, "href");
+  if (llDesc?.get && llDesc.configurable) {
+    const natHref = llDesc.get as (this: AnyRecord) => string;
+    Object.defineProperty(llProto, "href", {
+      ...llDesc,
+      get(this: AnyRecord): string {
+        const raw = natHref.call(this);
+        if (!raw) return raw;
+        const d = elMemo.get(this)?.dest || anchorVirtual(raw);
+        if (d) return d;
+        const vo = (w as AnyRecord).__zlVO;
+        const orig = (w as AnyRecord).location?.origin;
+        return typeof vo === "string" && vo && orig && raw.startsWith(orig + "/") && !routeShaped(raw)
+          ? vo + raw.slice(orig.length)
+          : raw;
+      },
+    });
+  }
+
   const ssProto = (w as AnyRecord).StyleSheet?.prototype;
   const ssDesc = ssProto && Object.getOwnPropertyDescriptor(ssProto, "href");
   if (ssDesc?.get && ssDesc.configurable) {
@@ -231,7 +251,8 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
       get(this: AnyRecord): string | null {
         const raw = natHref.call(this);
         if (!raw) return raw;
-        const d = anchorVirtual(raw);
+        const owner = this.ownerNode as AnyRecord | null | undefined;
+        const d = (owner && elMemo.get(owner)?.dest) || anchorVirtual(raw);
         if (d) return d;
         const vo = (w as AnyRecord).__zlVO;
         const orig = (w as AnyRecord).location?.origin;

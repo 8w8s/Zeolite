@@ -254,6 +254,14 @@ function proxyOf(
   return new Proxy(target, {
     get(t: AnyRecord, p: string | symbol): unknown {
       if (p === "postMessage") return send;
+      if (p === "top") {
+        const zlTop = (t as Record<PropertyKey, unknown>)[Symbol.for("__zlTop")];
+        if (zlTop) return zlTop;
+      }
+      if (p === "parent") {
+        const zlPar = (t as Record<PropertyKey, unknown>)[Symbol.for("__zlParent")];
+        if (zlPar) return zlPar;
+      }
       const d = Reflect.getOwnPropertyDescriptor(t, p);
       const v = Reflect.get(t, p, t);
       if (typeof v !== "function") return v;
