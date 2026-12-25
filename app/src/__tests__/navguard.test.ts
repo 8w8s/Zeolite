@@ -1298,3 +1298,45 @@ describe("iframe sandbox allow-same-origin preservation", () => {
     expect(attrs["sandbox"]).toBe("allow-scripts allow-same-origin");
   });
 });
+
+describe("navguard MutationObserver with anchorshim virtualized getAttribute", () => {
+  it("reads raw src attribute so already-rewritten iframes are not blanked on DOM moves", () => {
+    let moCb: ((muts: unknown[]) => void) | null = null;
+    class FakeMO {
+      constructor(cb: (muts: unknown[]) => void) { moCb = cb; }
+      observe() {}
+    }
+    const attrs = new WeakMap<object, Record<string, string>>();
+    const elProto: Record<string, any> = {
+      setAttribute(this: any, n: string, v: string) {
+        const m = attrs.get(this) ?? {};
+        m[n.toLowerCase()] = v;
+        attrs.set(this, m);
+      },
+      getAttribute(this: any, n: string) {
+        return attrs.get(this)?.[n.toLowerCase()] ?? null;
+      },
+    };
+    const w: Record<string, any> = {
+      MutationObserver: FakeMO,
+      Element: { prototype: elProto },
+      document: { documentElement: {} },
+    };
+    applyNavGuard(w, "https://engine.test/zl/scalebrowser", "https://engine.test");
+
+    // Simulate anchorshim overriding Element.prototype.getAttribute to return virtual URL
+    const rawGet = elProto.getAttribute;
+    elProto.getAttribute = function (this: any, n: string) {
+      const v = rawGet.call(this, n);
+      return n === "src" && v?.startsWith("/zl/") ? "https://challenges.cloudflare.com/turnstile" : v;
+    };
+
+    const iframe = Object.create(elProto);
+    iframe.nodeType = 1;
+    iframe.tagName = "IFRAME";
+    iframe.setAttribute("src", "/zl/AbCdEfGhIjKlMnOpQr");
+
+    moCb!([{ type: "childList", addedNodes: [iframe] }]);
+    expect(rawGet.call(iframe, "src")).toBe("/zl/AbCdEfGhIjKlMnOpQr");
+  });
+});

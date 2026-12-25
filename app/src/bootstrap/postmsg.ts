@@ -154,11 +154,15 @@ export function onlyStashlessProxy(real: string): AnyRecord | undefined {
   return stashlessMinted.size === 1 ? stashlessMinted.get(real) : undefined;
 }
 
+const notChild = new WeakMap<object, WeakSet<object>>();
+
 export function childProxyByFrame(w: AnyRecord, real: string, src: unknown): AnyRecord | undefined {
   const hit = childProxyOf(src, real);
   if (hit) return hit;
+  if (!src || typeof src !== "object" || src === w) return undefined;
+  if (notChild.get(w)?.has(src)) return undefined;
   try {
-    const p = src !== w ? (src as AnyRecord)?.parent : 0;
+    const p = (src as AnyRecord).parent;
     if (p === w || p?.window === w) return mintChildProxy(real, src);
     const seen = new Set<object>();
     const find = (root: AnyRecord): AnyRecord | undefined => {
@@ -187,7 +191,13 @@ export function childProxyByFrame(w: AnyRecord, real: string, src: unknown): Any
       }
       return undefined;
     };
-    return w.document ? find(w.document as AnyRecord) : undefined;
+    const found = w.document ? find(w.document as AnyRecord) : undefined;
+    if (!found) {
+      let ns = notChild.get(w);
+      if (!ns) notChild.set(w, ns = new WeakSet());
+      ns.add(src);
+    }
+    return found;
   } catch {
     return undefined;
   }

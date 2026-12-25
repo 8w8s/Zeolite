@@ -351,3 +351,33 @@ describe("deep-document coverage and the SVG/AREA seams", () => {
     expect(el.href).toBe(dest);
   });
 });
+
+describe("applyAnchorShim MutationObserver scoping", () => {
+  it("skips full-document querySelectorAll on unrelated childList mutations", async () => {
+    let docQsa = 0;
+    let moCb: ((muts?: unknown[]) => void) | null = null;
+    class FakeMO {
+      constructor(cb: (muts?: unknown[]) => void) { moCb = cb; }
+      observe() {}
+    }
+    const w: Record<string, any> = {
+      MutationObserver: FakeMO,
+      Element: { prototype: { getAttribute() { return null; } } },
+      document: {
+        readyState: "complete",
+        documentElement: {},
+        querySelectorAll: () => { docQsa++; return []; },
+      },
+      location: { href: "https://engine.host/j/abc" },
+    };
+    applyAnchorShim(w);
+    await new Promise((r) => setTimeout(r, 120));
+    const afterInit = docQsa;
+    expect(afterInit).toBeGreaterThan(0);
+
+    // Leaf non-URL element addition should not trigger a full-document scan
+    moCb!([{ type: "childList", addedNodes: [{ nodeType: 1, tagName: "DIV", childElementCount: 0 }] }]);
+    await new Promise((r) => setTimeout(r, 120));
+    expect(docQsa).toBe(afterInit);
+  });
+});

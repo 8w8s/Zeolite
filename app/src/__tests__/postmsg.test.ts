@@ -589,3 +589,24 @@ describe("child proxy set forwarding (pin 288)", () => {
     expect(pmCalls[0][1]).toBe("https://engine.example");
   });
 });
+
+describe("childProxyByFrame negative cache", () => {
+  it("short-circuits self and caches non-child misses without rescanning DOM", () => {
+    let qsaCalls = 0;
+    const w: Record<string, unknown> = {
+      document: {
+        querySelectorAll: () => { qsaCalls++; return []; },
+      },
+    };
+    expect(childProxyByFrame(w, "https://engine.example", w)).toBeUndefined();
+    expect(qsaCalls).toBe(0);
+
+    const grandchild: Record<string, unknown> = { parent: { window: {} } };
+    expect(childProxyByFrame(w, "https://engine.example", grandchild)).toBeUndefined();
+    const firstCalls = qsaCalls;
+    expect(firstCalls).toBeGreaterThan(0);
+
+    expect(childProxyByFrame(w, "https://engine.example", grandchild)).toBeUndefined();
+    expect(qsaCalls).toBe(firstCalls);
+  });
+});

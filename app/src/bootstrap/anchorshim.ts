@@ -57,8 +57,11 @@ let realm: AnyRecord | null = null;
 let nativeGetAttr: ((this: AnyRecord, n: string) => string | null) | null = null;
 let scanTimer: ReturnType<typeof setTimeout> | null = null;
 let scanning = false;
+const dirty = new Set<AnyRecord>();
+let fullScan = false;
 
-function scheduleScan(): void {
+function scheduleScan(full = true): void {
+  if (full) { fullScan = true; dirty.clear(); }
   if (scanTimer !== null || scanning || !realm) return;
   scanTimer = setTimeout(() => {
     scanTimer = null;
@@ -72,39 +75,60 @@ function scan(): void {
     const w = realm;
     const doc = w && w.document;
     if (!doc || typeof doc.querySelectorAll !== "function") return;
+    const roots: AnyRecord[] = fullScan || !dirty.size ? [doc] : [...dirty];
+    fullScan = false;
+    dirty.clear();
     const batch = new Set<string>();
     const rows: Array<[AnyRecord, string, string]> = [];
     let more = false;
-    for (const [sel, attrName] of [["script[src],iframe[src]", "src"], ["link[href],a[href],area[href]", "href"], ["img[src]", "src"]] as const) {
-      for (const n of doc.querySelectorAll(sel) as Iterable<AnyRecord>) {
-        const g = nativeGetAttr ?? n.getAttribute;
-        let a: string;
-        try { a = g.call(n, attrName); } catch { continue; }
-        if (!a || elMemo.get(n)?.attr === a) continue;
-        if (batch.size >= BATCH_MAX) { more = true; break; }
-        let abs = a;
-        try { abs = new NativeURL(a, w!.location.href).href; } catch {  }
-        for (const r of new Set([a, abs])) {
-          if (!routeShaped(r)) continue;
-          const hit = memo.get(r);
-          if (hit !== undefined) elMemo.set(n, { attr: a, dest: hit });
-          else if (!inflight.has(r)) { batch.add(r); rows.push([n, a, r]); }
-        }
+    const checkAttr = (n: AnyRecord, attrName: string): boolean => {
+      const g = nativeGetAttr ?? n.getAttribute;
+      let a: string;
+      try { a = g.call(n, attrName); } catch { return true; }
+      if (!a || elMemo.get(n)?.attr === a) return true;
+      if (batch.size >= BATCH_MAX) { more = true; return false; }
+      let abs = a;
+      try { abs = new NativeURL(a, w!.location.href).href; } catch {}
+      for (const r of new Set([a, abs])) {
+        if (!routeShaped(r)) continue;
+        const hit = memo.get(r);
+        if (hit !== undefined) elMemo.set(n, { attr: a, dest: hit });
+        else if (!inflight.has(r)) { batch.add(r); rows.push([n, a, r]); }
       }
-    }
-
-    for (const n of doc.querySelectorAll("script:not([src])") as Iterable<AnyRecord>) {
-      if (harvested.has(n)) continue;
+      return true;
+    };
+    const checkScript = (n: AnyRecord): boolean => {
+      if (harvested.has(n)) return true;
       const t = typeof n.textContent === "string" ? n.textContent : "";
-      if (!t) { harvested.add(n); continue; }
-      let cut = false;
+      if (!t) { harvested.add(n); return true; }
       for (const m of t.match(HARVEST_RE) ?? []) {
         if (!routeShaped(m) || memo.has(m) || inflight.has(m)) continue;
-        if (batch.size >= BATCH_MAX) { more = true; cut = true; break; }
+        if (batch.size >= BATCH_MAX) { more = true; return false; }
         batch.add(m);
       }
-      if (cut) break;
       harvested.add(n);
+      return true;
+    };
+    const sels = [["script[src],iframe[src]", "src"], ["link[href],a[href],area[href]", "href"], ["img[src]", "src"]] as const;
+    for (const root of roots) {
+      if (root !== doc) {
+        const tag = String(root.tagName ?? "").toUpperCase();
+        if (tag === "SCRIPT" || tag === "IFRAME" || tag === "IMG") {
+          if (!checkAttr(root, "src")) break;
+          if (tag === "SCRIPT" && !checkScript(root)) break;
+        } else if (tag === "LINK" || tag === "A" || tag === "AREA") {
+          if (!checkAttr(root, "href")) break;
+        }
+        if (root.childElementCount === 0 || typeof root.querySelectorAll !== "function") continue;
+      }
+      for (const [sel, attrName] of sels) {
+        for (const n of root.querySelectorAll(sel) as Iterable<AnyRecord>) {
+          if (!checkAttr(n, attrName)) break;
+        }
+      }
+      for (const n of root.querySelectorAll("script:not([src])") as Iterable<AnyRecord>) {
+        if (!checkScript(n)) break;
+      }
     }
     if (batch.size) decodeBatch([...batch], more, (r, d) => {
       for (const [n, a, route] of rows) if (route === r) elMemo.set(n, { attr: a, dest: d ?? "" });
@@ -173,11 +197,25 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
     }
   }
   const MO = (w as AnyRecord).MutationObserver as
-    | (new (cb: () => void) => { observe(t: AnyRecord, o: AnyRecord): void })
+    | (new (cb: (muts?: Array<{ type?: string; target?: AnyRecord; addedNodes?: ArrayLike<AnyRecord> }>) => void) => { observe(t: AnyRecord, o: AnyRecord): void })
     | undefined;
   if (MO && doc && doc.documentElement) {
     try {
-      new MO(scheduleScan).observe(doc.documentElement, {
+      new MO((muts) => {
+        if (!Array.isArray(muts)) { scheduleScan(true); return; }
+        let hit = false;
+        for (const m of muts) {
+          if (m.type === "attributes") {
+            if (m.target && m.target.nodeType === 1) { dirty.add(m.target); hit = true; }
+          } else if (m.addedNodes) {
+            for (let i = 0; i < m.addedNodes.length; i++) {
+              const n = m.addedNodes[i];
+              if (n && n.nodeType === 1) { dirty.add(n); hit = true; }
+            }
+          }
+        }
+        if (hit) scheduleScan(dirty.size > 64);
+      }).observe(doc.documentElement, {
         childList: true,
         subtree: true, attributes: true, attributeFilter: ["href", "src"],
       });

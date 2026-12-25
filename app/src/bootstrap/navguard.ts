@@ -938,25 +938,33 @@ export function applyNavGuard(
       })
     | undefined;
   if (D && MO && D.documentElement) {
+    const elProto = (w.Element as AnyRecord | undefined)?.prototype as AnyRecord | undefined;
+    const rawGet = typeof elProto?.getAttribute === "function"
+      ? (elProto.getAttribute as (this: AnyRecord, n: string) => string | null)
+      : null;
+    const getAttr = (el: AnyRecord, n: string): string | null =>
+      rawGet && elProto && Object.prototype.isPrototypeOf.call(elProto, el)
+        ? rawGet.call(el, n)
+        : (typeof el.getAttribute === "function" ? el.getAttribute(n) : null);
     const rewired = (el: AnyRecord): void => {
       const tag = String(el.tagName ?? "").toUpperCase();
       if (tag !== "IFRAME" && tag !== "FRAME") return;
       const attr = (n: string, xf: (s: string) => string): void => {
-        const s = typeof el.getAttribute === "function" ? el.getAttribute(n) : null;
+        const s = getAttr(el, n);
         if (typeof s !== "string" || !s) return;
         const r = xf(s);
         if (r !== s && typeof el.setAttribute === "function") el.setAttribute(n, r);
       };
 
       {
-        const s0 = typeof el.getAttribute === "function" ? el.getAttribute("src") : null;
+        const s0 = getAttr(el, "src");
         if (typeof s0 === "string" && s0 && typeof el.setAttribute === "function") {
           const d = destAbs(s0);
           if (d !== null) {
             el.setAttribute("src", "");
             mintRoute(d, true).then((route) => {
               try {
-                if (el.getAttribute("src") === "") el.setAttribute("src", route ?? navEncode(d));
+                if (getAttr(el, "src") === "") el.setAttribute("src", route ?? navEncode(d));
               } catch {
               }
             });
