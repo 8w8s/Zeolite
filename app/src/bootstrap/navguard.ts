@@ -967,7 +967,7 @@ export function applyNavGuard(
     typeof elProto?.getAttribute === "function"
       ? (elProto.getAttribute as (this: AnyRecord, n: string) => string | null)
       : null;
-  if (D && MO && D.documentElement) {
+  if (D && MO && (D.documentElement || (w as unknown) !== (globalThis as unknown))) {
     const rewired = (el: AnyRecord): void => {
       const tag = String(el.tagName ?? "").toUpperCase();
       if (tag !== "IFRAME" && tag !== "FRAME") return;
@@ -1009,23 +1009,34 @@ export function applyNavGuard(
 
       guardChild(el);
     };
+    const isChildRealm = (w as unknown) !== (globalThis as unknown);
+    const scanRoot = (root: AnyRecord): void => {
+      if (!root || typeof root.querySelectorAll !== "function") return;
+      const frames = root.querySelectorAll("iframe,frame") as ArrayLike<AnyRecord>;
+      for (let i = 0; i < frames.length; i++) rewired(frames[i]);
+    };
     const scan = (n: AnyRecord): void => {
       if (!n || n.nodeType !== 1) return;
       rewired(n);
-      if (typeof n.querySelectorAll === "function") {
-        const frames = n.querySelectorAll("iframe,frame") as ArrayLike<AnyRecord>;
-        for (let i = 0; i < frames.length; i++) rewired(frames[i]);
-      }
+      scanRoot(n);
     };
     let obs: { observe(t: AnyRecord, o: AnyRecord): void } | null = null;
     safe(() => {
-      obs = new MO((muts) => {
-        for (const m of muts) {
-          if (m.type !== "childList") continue;
-          for (let i = 0; i < m.addedNodes.length; i++) scan(m.addedNodes[i]);
-        }
-      });
-      obs.observe(D.documentElement as unknown as AnyRecord, { childList: true, subtree: true });
+      if (isChildRealm) {
+        // Avoid reading addedNodes from parent realm: touching a freshly parsed
+        // child DOM node (e.g. <body>) from parent realm binds its V8 wrapper to
+        // parent.HTMLElement.prototype, breaking child instanceof checks.
+        obs = new MO(() => scanRoot(D as unknown as AnyRecord));
+        obs.observe(D as unknown as AnyRecord, { childList: true, subtree: true });
+      } else {
+        obs = new MO((muts) => {
+          for (const m of muts) {
+            if (m.type !== "childList") continue;
+            for (let i = 0; i < m.addedNodes.length; i++) scan(m.addedNodes[i]);
+          }
+        });
+        obs.observe(D.documentElement as unknown as AnyRecord, { childList: true, subtree: true });
+      }
     });
 
     const ES = w.Element as AnyRecord | undefined;
@@ -1034,7 +1045,10 @@ export function applyNavGuard(
       safe(() => {
         (ES as AnyRecord).prototype.attachShadow = function (this: AnyRecord, init: AnyRecord) {
           const root = OAS.call(this, init);
-          if (root) obs?.observe(root, { childList: true, subtree: true });
+          if (root) {
+            if (isChildRealm) safe(() => new MO(() => scanRoot(root)).observe(root, { childList: true, subtree: true }));
+            else obs?.observe(root, { childList: true, subtree: true });
+          }
           return root;
         };
         ((ES as AnyRecord).prototype.attachShadow as AnyRecord).__zlShadow = true;
@@ -1046,7 +1060,7 @@ export function applyNavGuard(
       for (let i = 0; i < frames.length; i++) guardChild(frames[i]);
     }
 
-    if (typeof D.querySelectorAll === "function") {
+    if (!isChildRealm && typeof D.querySelectorAll === "function") {
       let elsLeft = SWEEP_MAX_ELEMENTS;
       let rootsLeft = SWEEP_MAX_ROOTS;
       const seen = new Set<AnyRecord>();
