@@ -145,4 +145,15 @@ describe("postMessage wrappers present as native", () => {
     listeners[0]({ origin: ENGINE, data: "hi" });
     expect(seenOrigin).toBe("https://site.example");
   });
+
+  it("preserves constructors and static methods (Object.getOwnPropertyNames, Array.from) on child window proxies", () => {
+    const child = realm();
+    child.Object = Object;
+    child.Array = Array;
+    const px = mintChildProxy(ENGINE, child)!;
+    expect(px.Object).toBe(Object);
+    expect(typeof px.Object.getOwnPropertyNames).toBe("function");
+    expect(px.Object.getOwnPropertyNames({ a: 1 })).toEqual(["a"]);
+    expect(px.Array.from([1, 2])).toEqual([1, 2]);
+  });
 });

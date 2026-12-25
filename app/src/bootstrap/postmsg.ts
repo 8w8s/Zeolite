@@ -354,7 +354,9 @@ function proxyOf(
       const v = Reflect.get(t, p, t);
       if (typeof v !== "function") return v;
 
-      return d && !d.configurable ? v : (v as (...a: unknown[]) => unknown).bind(t);
+      const pd = Object.getOwnPropertyDescriptor(v, "prototype");
+      if ((d && !d.configurable) || (pd && !pd.writable)) return v;
+      return (v as (...a: unknown[]) => unknown).bind(t);
     },
 
     getOwnPropertyDescriptor(t: AnyRecord, p: string | symbol): PropertyDescriptor | undefined {
