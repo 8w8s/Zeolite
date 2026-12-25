@@ -35,6 +35,7 @@ site "creepjs.org" {
 
 site "poki.com" {
   location-origin "virtual"
+  perf-stack "on"
 }
 
 site "login.live.com" {

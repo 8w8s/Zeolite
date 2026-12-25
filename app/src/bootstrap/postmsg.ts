@@ -460,6 +460,16 @@ export function applySenderShim(w: AnyRecord, rawIdentity = false): void {
     return;
   }
   if (typeof np !== "function") return;
+  try {
+    const a = w.__zlVO;
+    const b = pw.__zlVO;
+    if (typeof a === "string" && a.length > 0 && a === b) {
+      // Same virtual origin: parent already owns ownPm on postMessage, so keep
+      // w.parent native so child.parent === parent and child.top === child.parent.
+      return;
+    }
+  } catch {
+  }
   const target = pw;
   // Build the parent proxy in this child's own realm (never shared via
   // target.__zlCP), otherwise Chromium stamps MessageEvent.source with the
