@@ -253,6 +253,7 @@ export function rewriteStream(
   onPrefetch?: (items: Array<[string, string]>) => void,
 
   frame = false,
+  skipLiterals = false,
 ): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
   const modP = rewriter();
@@ -342,6 +343,7 @@ export function rewriteStream(
         if (originPinningRelaxed(base)) rw.set_origin_pinning_skip?.(false);
 
         const skipInlineLiterals =
+          skipLiterals ||
           rule.literalRewrite === "off" ||
           /^https:\/\/(?:www\.)?(?:google\.com|recaptcha\.net)\/recaptcha\/(?:api2|enterprise)\/(?:anchor|bframe|fallback)(?:[?#]|$)/i.test(base);
         if (skipInlineLiterals) (rw as unknown as { set_literal_rewrite?: (on: boolean) => void }).set_literal_rewrite?.(false);
@@ -723,6 +725,7 @@ export async function rewriteJsBody(js: string, base: string, pageBase?: string,
         literalUnescape: ownerRule.literalUnescape === "on",
         evalRewrite: ownerRule.evalRewrite === "on",
         literalSplitOff: ownerRule.literalSplit === "off",
+        literalRewriteOff: base.includes("/cdn-cgi/challenge-platform/"),
         antiframeComputed: ownerRule.antiframeComputed === "on",
         metaDest,
       },
@@ -755,7 +758,9 @@ export async function rewriteJsBody(js: string, base: string, pageBase?: string,
   if (ownerRule.evalRewrite === "on") rw.set_eval_rewrite?.(true);
 
   if (ownerRule.literalSplit === "off") rw.set_literal_split?.(false);
-
+  if (base.includes("/cdn-cgi/challenge-platform/")) {
+    (rw as unknown as { set_literal_rewrite?: (on: boolean) => void }).set_literal_rewrite?.(false);
+  }
   if (ownerRule.antiframeComputed === "on") rw.set_antiframe_computed?.(true);
   try {
     const rs = rw.rewrite_script;

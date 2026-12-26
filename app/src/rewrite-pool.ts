@@ -24,6 +24,7 @@ export interface PoolJobFlags {
   evalRewrite: boolean;
   literalSplitOff: boolean;
   antiframeComputed: boolean;
+  literalRewriteOff?: boolean;
   metaDest: string | null;
 }
 export interface PoolJob {

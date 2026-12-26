@@ -12,6 +12,7 @@ interface JobFlags {
   evalRewrite: boolean;
   literalSplitOff: boolean;
   antiframeComputed: boolean;
+  literalRewriteOff?: boolean;
   metaDest: string | null;
 }
 interface Job {
@@ -74,6 +75,7 @@ async function run(job: Job, post: PostFn): Promise<void> {
         if (f.literalUnescape) rw.set_literal_unescape?.(true);
         if (f.evalRewrite) rw.set_eval_rewrite?.(true);
         if (f.literalSplitOff) rw.set_literal_split?.(false);
+        if (f.literalRewriteOff) rw.set_literal_rewrite?.(false);
         if (f.antiframeComputed) rw.set_antiframe_computed?.(true);
         out = rw.rewrite_script(job.js);
         events = typeof rw.take_location_events === "function" ? String(rw.take_location_events() ?? "") : "";

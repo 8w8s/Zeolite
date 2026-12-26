@@ -6220,6 +6220,7 @@ export function handleFetch(e: FetchEvent): void {
                   (items) => prefetchSinkFor(e, initiator).push(items),
 
                   docFrame,
+                  isChallengeMitigated(resp.headers),
                 ),
                 {
                   status: resp.status,
@@ -6245,6 +6246,7 @@ export function handleFetch(e: FetchEvent): void {
                   (items) => prefetchSinkFor(e, initiator).push(items),
 
                   docFrame,
+                  isChallengeMitigated(resp.headers),
                 ),
                 {
                   status: resp.status,
