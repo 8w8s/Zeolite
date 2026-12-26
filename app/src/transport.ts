@@ -396,8 +396,9 @@ async function fetchWithDeadlineRaw(
   init?.signal?.addEventListener("abort", forward, { once: true });
   if (init?.signal?.aborted) ctl.abort();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let resolved = false;
   try {
-    return await new Promise<Response>((resolve, reject) => {
+    const resp = await new Promise<Response>((resolve, reject) => {
       timer = setTimeout(() => {
         ctl.abort();
         reject(new WispStallError("wisp transport stall: no first byte within " + ms + "ms"));
@@ -405,6 +406,7 @@ async function fetchWithDeadlineRaw(
       fetcher(dest, { ...init, signal: ctl.signal }).then(
         (v) => {
           clearTimeout(timer);
+          resolved = true;
           resolve(v);
         },
         (err) => {
@@ -413,9 +415,11 @@ async function fetchWithDeadlineRaw(
         },
       );
     });
+    return resp;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
-    init?.signal?.removeEventListener("abort", forward);
+    // keep forwarding caller aborts while response body streams
+    if (!resolved) init?.signal?.removeEventListener("abort", forward);
   }
 }
 

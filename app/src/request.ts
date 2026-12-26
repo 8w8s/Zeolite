@@ -531,8 +531,9 @@ function disablePageCacheAfterEvictionFailure(): void {
 async function deletePageCacheEntry(req: Request, cache: Cache, index: Cache | null, identity: string): Promise<void> {
   await withPageCacheMutation(async () => {
     let removed = false;
-    try { removed = await cache.delete(req); } catch {  }
-    if (!removed) {
+    let deleteThrew = false;
+    try { removed = await cache.delete(req); } catch { deleteThrew = true; }
+    if (deleteThrew || (!removed && await cache.match(req).catch(() => null))) {
       disablePageCacheAfterEvictionFailure();
       return;
     }
@@ -1083,6 +1084,7 @@ export async function replayableInit(
       if (hopSpoolable || relaySpoolable) {
         try {
           const spool = await spoolFromReader(reader, { prefix: [...parts, value] });
+          init.headers?.set("content-length", String(spool.bytes));
           return { ...init, body: spool.file, spool };
         } catch (err) {
           if (!(err instanceof SpoolUnavailableError)) throw err;
