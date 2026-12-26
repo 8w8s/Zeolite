@@ -10,6 +10,30 @@ type AnyRecord = Record<string, any>;
 export const isChallengePath = (u: unknown): boolean =>
   typeof u === "string" && u.includes("/cdn-cgi/challenge-platform/");
 
+export function hookVerbatimParent(parent: AnyRecord, child: AnyRecord, real: string): void {
+  try {
+    if (!child || child === parent || "__ZL" in child || "__zlP" in child || child.__zlVerbPar) return;
+    const href = child.location?.href;
+    if (typeof href !== "string" || !href || href === "about:blank" || href === "about:srcdoc") return;
+    const npPar = parent.__zlNativePM as ((...a: unknown[]) => void) | undefined;
+    if (typeof npPar !== "function" || !real) return;
+    type ChildInvoke = (fn: (...a: unknown[]) => void, tgt: unknown, args: unknown[]) => void;
+    let childInvoke: ChildInvoke | null = null;
+    if (typeof child.Function === "function") {
+      childInvoke = (child.Function as FunctionConstructor)("fn", "t", "a", "return fn.apply(t,a)") as unknown as ChildInvoke;
+    }
+    if (!childInvoke) return;
+    const inv = (...a: unknown[]) => childInvoke!(npPar, parent, a);
+    const parentPx = proxyOf(parent, senderPm(parent, inv, real), real, child);
+    Object.defineProperty(child, "parent", {
+      get: nativeGetter("parent", () => parentPx) ?? (() => parentPx),
+      configurable: true,
+      enumerable: true,
+    });
+    Object.defineProperty(child, "__zlVerbPar", { value: 1, configurable: true, enumerable: false });
+  } catch {}
+}
+
 export function hookSubcontext(parent: AnyRecord, child: AnyRecord, opaque = false): void {
   try {
     const href = child.location?.href;
@@ -532,10 +556,12 @@ export function patchAncestorPm(w: AnyRecord, real: string): void {
 }
 
 function applyChildWindowShim(w: AnyRecord, real: string, rawIdentity = false): void {
+  const hookedLoad = new WeakSet<object>();
   const wrap = (child: unknown): unknown => {
     const c = child as AnyRecord | null;
     if (!c || typeof c !== "object") return child;
     hookSubcontext(w, c);
+    if (!rawIdentity) hookVerbatimParent(w, c, real);
     if (rawIdentity) {
 
       patchRawChildPm(c, real);
@@ -554,6 +580,17 @@ function applyChildWindowShim(w: AnyRecord, real: string, rawIdentity = false): 
     if ((d.get as AnyRecord).__zlCW) return;
     const orig = d.get as (this: AnyRecord) => unknown;
     const run = function (this: AnyRecord): unknown {
+      if (!rawIdentity && !hookedLoad.has(this) && typeof this.addEventListener === "function") {
+        hookedLoad.add(this);
+        try {
+          this.addEventListener("load", () => {
+            try {
+              const cw = orig.call(this);
+              if (cw && typeof cw === "object") hookVerbatimParent(w, cw as AnyRecord, real);
+            } catch {}
+          });
+        } catch {}
+      }
       try {
         return wrap(orig.call(this));
       } catch {

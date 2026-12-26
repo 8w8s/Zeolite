@@ -1,7 +1,7 @@
 import { decodePath } from "../codec";
 import { NativeURL } from "./anchorshim";
 import { swc, swOn } from "./siteid";
-import { childProxyByFrame, mintChildProxy, onlyStashlessProxy, patchRawChildPm } from "./postmsg";
+import { childProxyByFrame, hookVerbatimParent, mintChildProxy, onlyStashlessProxy, patchRawChildPm } from "./postmsg";
 import { nativeGetter } from "./native";
 
 const frameVOs = new Map<string, string>();
@@ -202,6 +202,7 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
           let bootstrapped = false;
           try { bootstrapped = "__zl" in (cw as Record<string, unknown>) || "__ZL" in (cw as Record<string, unknown>); } catch {}
           if (bootstrapped) continue;
+          if (!rawIdentity) hookVerbatimParent(w as Record<string, any>, cw as Record<string, any>, real);
           let chref = "";
           try { chref = String((cw as { location?: { href?: unknown } }).location?.href ?? ""); } catch { continue; }
           if (!chref) continue;
