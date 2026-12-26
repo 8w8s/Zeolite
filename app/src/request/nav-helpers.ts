@@ -156,3 +156,25 @@ export function zlStreamGuards(
   return { upstream, downstream };
 }
 
+
+export function mergeRouteSearch(dest: string, search: string): string {
+  if (!search) return dest;
+  if (!search.startsWith("?")) search = "?" + search;
+  const qi = dest.indexOf("?");
+  if (qi < 0) return dest + search;
+  const inner = dest.slice(qi + 1);
+  if (!inner) return dest.slice(0, qi) + search;
+  const innerP = new URLSearchParams(inner);
+  const outer = new URLSearchParams(search);
+  let conflict = false;
+  for (const k of outer.keys()) {
+    if (innerP.has(k)) {
+      conflict = true;
+      break;
+    }
+  }
+  if (!conflict) return dest + "&" + search.slice(1);
+  for (const [k, v] of outer) innerP.set(k, v);
+  return dest.slice(0, qi) + "?" + innerP.toString();
+}
+
