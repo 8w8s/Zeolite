@@ -21,7 +21,6 @@ import { loadPolicy, behaviorMatch, transportMatch, type CompiledPolicy } from "
 import { relayAvailable, relayFetch, requestRelayReRegister } from "./relayfetch";
 import { boundedBody, cssRewriteStream, isCss, isHtml, isJs, originPinningRelaxed, passthroughStream, rawFrom, recaptchaReleaseScript, rewriteJsBody, rewriteStream, scriptPinsOrigins, workerPrelude, type BoundedBody } from "./transform";
 import { ruleFor, siteRules } from "./siteconfig";
-import { applyOnRequest, applyOnResponse } from "./plugins";
 import { applyRules, loadRules, siteUaFor, type GhosteryRedirect, type ResourceType } from "./rules";
 import { makePrefetchSink, type PrefetchSink } from "./prefetch";
 import { ghosteryLoadInProgress } from "./ghostery";
@@ -531,8 +530,9 @@ function disablePageCacheAfterEvictionFailure(): void {
 async function deletePageCacheEntry(req: Request, cache: Cache, index: Cache | null, identity: string): Promise<void> {
   await withPageCacheMutation(async () => {
     let removed = false;
-    try { removed = await cache.delete(req); } catch {  }
-    if (!removed) {
+    let deleteThrew = false;
+    try { removed = await cache.delete(req); } catch { deleteThrew = true; }
+    if (deleteThrew || (!removed && await cache.match(req).catch(() => null))) {
       disablePageCacheAfterEvictionFailure();
       return;
     }
@@ -1083,6 +1083,7 @@ export async function replayableInit(
       if (hopSpoolable || relaySpoolable) {
         try {
           const spool = await spoolFromReader(reader, { prefix: [...parts, value] });
+          init.headers?.set("content-length", String(spool.bytes));
           return { ...init, body: spool.file, spool };
         } catch (err) {
           if (!(err instanceof SpoolUnavailableError)) throw err;
@@ -4896,7 +4897,6 @@ export function handleFetch(e: FetchEvent): void {
             });
           }
         }
-        const plugins = rule.plugins;
 
         let curStage: DiagStage = "UPSTREAM_REQUEST";
         try {
@@ -4928,10 +4928,7 @@ export function handleFetch(e: FetchEvent): void {
           const replaced = WEBREQ.beforeSendHeaders(wrDetails, fwd);
           const sendHeaders = replaced ?? fwd;
 
-          const prePlugin = new Set(sendHeaders.keys());
-          await applyOnRequest(plugins, target, sendHeaders);
           const injectedKeys = new Set(Object.keys(extraHeaders));
-          for (const k of sendHeaders.keys()) if (!prePlugin.has(k)) injectedKeys.add(k);
           for (const [k, v] of Object.entries(extraHeaders)) sendHeaders.set(k, v);
 
           let identityProfile = getFpProfile();
@@ -5637,8 +5634,6 @@ export function handleFetch(e: FetchEvent): void {
 
           mapRefreshHeader(outHeaders, finalDest ?? target);
 
-          void applyOnResponse(plugins, target, resp.status, outHeaders);
-
           if (e.request.method === "HEAD") {
             void resp.body?.cancel().catch(() => {});
             netLogPush({
@@ -5648,7 +5643,6 @@ export function handleFetch(e: FetchEvent): void {
               status: resp.status,
               ms: Date.now() - t0,
               bytes: Number(resp.headers.get("content-length") ?? -1),
-              verdict: plugins?.length ? "pass:" + plugins.length : undefined,
               rtype: classifyRtype(dest, resp.headers.get("content-type") ?? ""),
               transport: "NativeTransit",
               finalDest,
@@ -5690,7 +5684,6 @@ export function handleFetch(e: FetchEvent): void {
             status: resp.status,
             ms: Date.now() - t0,
             bytes: Number(resp.headers.get("content-length") ?? -1),
-            verdict: plugins?.length ? "pass:" + plugins.length : undefined,
             rtype: classifyRtype(dest, resp.headers.get("content-type") ?? ""),
             rewritten: dec.mode !== "RewriteFallback" ? undefined : DOC_DESTS.has(dest) && isHtml(resp) ? "html" : isCss(resp) ? "css" : isJs(resp, liveDestKey) && (liveDestKey === "script" || liveDestKey === "") ? "js" : undefined,
             transport: dec.mode,

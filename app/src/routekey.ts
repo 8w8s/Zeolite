@@ -5,15 +5,27 @@ const HIST_ID = "history";
 
 const KEY_HISTORY_LIMIT = 16;
 
+let cachedDb: Promise<IDBDatabase> | null = null;
+
 function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (cachedDb) return cachedDb;
+  cachedDb = new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, 1);
     req.onupgradeneeded = () => {
-      req.result.createObjectStore(STORE);
+      if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE);
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error("zl-route open failed"));
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onclose = () => { cachedDb = null; };
+      db.onversionchange = () => { db.close(); cachedDb = null; };
+      resolve(db);
+    };
+    req.onerror = () => {
+      cachedDb = null;
+      reject(req.error ?? new Error("zl-route open failed"));
+    };
   });
+  return cachedDb;
 }
 
 function getBytes(db: IDBDatabase, id: string): Promise<unknown> {

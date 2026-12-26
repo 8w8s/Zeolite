@@ -21,6 +21,14 @@ export function undotHost(h: string): string {
   return h.endsWith(".") ? h.slice(0, -1) : h;
 }
 
+export function originOf(dest: string): string | null {
+  try {
+    return new URL(dest).origin.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
 export function hostOf(dest: string): string | null {
   try {
     return new URL(dest).hostname || null;

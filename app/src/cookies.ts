@@ -132,6 +132,15 @@ let wasmCore: CookiesWasmCore | null = null;
 
 const jarChains = new Map<string, Promise<unknown>>();
 const JAR_CHAIN_GLOBAL = "\u0000jar";
+let wholeJarBarrier: Promise<void> = Promise.resolve();
+
+function setJarTail(key: string, p: Promise<unknown>): void {
+  const settled = p.then(() => undefined, () => undefined);
+  jarChains.set(key, settled);
+  void settled.finally(() => {
+    if (jarChains.get(key) === settled) jarChains.delete(key);
+  });
+}
 
 export function onJarChain<T>(key: string, fn: () => T): T {
   const prev = jarChains.get(key) ?? Promise.resolve();
@@ -144,23 +153,30 @@ export function onJarChain<T>(key: string, fn: () => T): T {
     threw = true;
     err = e;
   }
-  /* a sync throw already reached the caller; the stored chain must stay
-     settled or every later batch on this key inherits a rejection */
-  jarChains.set(key, prev.then(() => undefined, () => undefined));
+  setJarTail(key, prev);
   if (threw) throw err;
   return out;
 }
 
 export function withJarChain<T>(key: string, fn: () => T): Promise<T> {
   const prev = jarChains.get(key) ?? Promise.resolve();
-  const run = prev.then(fn, fn);
-  jarChains.set(key, run.then(() => undefined, () => undefined));
+  const gate = key === JAR_CHAIN_GLOBAL ? prev : Promise.all([prev, wholeJarBarrier]);
+  const run = gate.then(fn, fn);
+  setJarTail(key, run);
   return run;
 }
 
 async function withWholeJar<T>(fn: () => T): Promise<T> {
-  await Promise.all([...jarChains.values()].map((p) => p.catch(() => undefined)));
-  return withJarChain(JAR_CHAIN_GLOBAL, fn);
+  let release!: () => void;
+  const prevBarrier = wholeJarBarrier;
+  wholeJarBarrier = new Promise<void>((r) => { release = r; });
+  try {
+    await prevBarrier;
+    await Promise.all([...jarChains.values()].map((p) => p.catch(() => undefined)));
+    return await withJarChain(JAR_CHAIN_GLOBAL, fn);
+  } finally {
+    release();
+  }
 }
 
 interface WasmOutcome {

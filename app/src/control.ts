@@ -28,7 +28,6 @@ import { buildCompatibilityReport, compatibilityKdl } from "./compat-debugger";
 
 import { DL } from "./downloads";
 import { EXT_CONTROL_TYPES, dispatchExtControl } from "./extensions/control";
-import { MODULE_CONTROL_TYPES, dispatchModuleControl } from "./modules/control";
 import { ALARMS } from "./extensions/alarms";
 import { BOOKMARKS } from "./extensions/bookmarks";
 import { HISTORY } from "./extensions/history";
@@ -1925,8 +1924,6 @@ export async function handleControlEvent(
 
     if (msg && EXT_CONTROL_TYPES.has(msg.type)) {
     await dispatchExtControl(msg, { e, reply });
-  } else if (msg && MODULE_CONTROL_TYPES.has(msg.type)) {
-    await dispatchModuleControl(msg, { e, reply });
   } else {
     await dispatchCore(msg, { e, reply, port, persistRoute: deps.persistRoute });
   }

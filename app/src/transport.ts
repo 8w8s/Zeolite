@@ -1,3 +1,4 @@
+import { hostOf as parseHostOf } from "./origin";
 /// <reference lib="webworker" />
 
 import { attemptDelivery, deliveryResponse, deliveryState, prepareDelivery, deliveryFailure, type DeliveryTransport, TransportDeliveryError } from "./delivery";
@@ -236,13 +237,7 @@ const TLS_HANDSHAKE_EOF_RE = /tls handshake eof/i;
 let connectClassGraceMs = 500;
 const connectClassEvents: Array<{ at: number; host: string; tlsEof: boolean }> = [];
 
-function hostOf(url: string): string {
-  try {
-    return new URL(url).hostname.toLowerCase();
-  } catch {
-    return url;
-  }
-}
+const hostOf = (url: string): string => parseHostOf(url)?.toLowerCase() ?? url;
 
 function pruneConnectClass(now = Date.now()): void {
   while (connectClassEvents.length > 0 && now - connectClassEvents[0].at > CONNECT_CLASS_WINDOW_MS) {
@@ -396,8 +391,9 @@ async function fetchWithDeadlineRaw(
   init?.signal?.addEventListener("abort", forward, { once: true });
   if (init?.signal?.aborted) ctl.abort();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let resolved = false;
   try {
-    return await new Promise<Response>((resolve, reject) => {
+    const resp = await new Promise<Response>((resolve, reject) => {
       timer = setTimeout(() => {
         ctl.abort();
         reject(new WispStallError("wisp transport stall: no first byte within " + ms + "ms"));
@@ -405,6 +401,7 @@ async function fetchWithDeadlineRaw(
       fetcher(dest, { ...init, signal: ctl.signal }).then(
         (v) => {
           clearTimeout(timer);
+          resolved = true;
           resolve(v);
         },
         (err) => {
@@ -413,9 +410,11 @@ async function fetchWithDeadlineRaw(
         },
       );
     });
+    return resp;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
-    init?.signal?.removeEventListener("abort", forward);
+    // keep forwarding caller aborts while response body streams
+    if (!resolved) init?.signal?.removeEventListener("abort", forward);
   }
 }
 
