@@ -82,7 +82,7 @@ function setCookiesOf(h: Headers): string[] {
   const gsc = (h as Headers & { getSetCookie?: () => string[] }).getSetCookie;
   return typeof gsc === "function" ? gsc.call(h) : [];
 }
-import { classifyServeFailure, literalPassDemotion, noteDemotionServed, recordBodyPassFailure, recordJsServeOutcome, recordServeFailure } from "./adaptive-evidence";
+import { classifyServeFailure, isNativeCandidateHost, literalPassDemotion, noteDemotionServed, recordBodyPassFailure, recordJsServeOutcome, recordServeFailure } from "./adaptive-evidence";
 import { spoolBody, spoolFromReader, SpoolHandle, SpoolUnavailableError } from "./bodyspool";
 
 import { CS_ROUTE, EXT_ROUTE, WEBNAV, WEBREQ, wrTabFor, wrType, extensions, resolveContentScripts, rootedPageGrant, serveExtensionAsset, serveRootedExtPage, DNR, HISTORY } from "./extensions";
@@ -4336,7 +4336,7 @@ export function handleFetch(e: FetchEvent): void {
         const dest = reqDest(e.request);
         let decision = decideTransport(target, dest);
 
-        if (e.request.mode === "navigate") WEBNAV.beforeNavigate(target);
+        if (e.request.mode === "navigate") { warmRewritePool(2); WEBNAV.beforeNavigate(target); }
 
         const wrTypeOf = wrType(dest);
         const wrDetails = {
@@ -4616,7 +4616,8 @@ export function handleFetch(e: FetchEvent): void {
             const hitRules = await siteRules();
             const hitRwChal = ruleFor(hitRules, target).rewriteChallenge === "on";
             const hitVerbatim = !!contextOf(VCTX, e.clientId)?.verbatimChallenge;
-            const plan = planResponseTransit(decision, hit.headers.get("content-type") ?? "", dest, target, policyRule, hit.headers, hitRwChal, { verbatimChallenge: hitVerbatim });
+            const hitAdaptiveNative = adaptiveTransitEnabled() && isNativeCandidateHost(target);
+            const plan = planResponseTransit(decision, hit.headers.get("content-type") ?? "", dest, target, policyRule, hit.headers, hitRwChal, { verbatimChallenge: hitVerbatim, adaptiveNative: hitAdaptiveNative });
             const dec = plan.decision;
             const hitDestKey = dest.toLowerCase() === "empty" ? "" : dest.toLowerCase();
             if (experimentalEnabled("adaptiveTransit"))
@@ -4801,9 +4802,11 @@ export function handleFetch(e: FetchEvent): void {
                 wrBare,
               );
 
+              const hitRule = ruleFor(hitRules, target);
+              const skipStubLiterals = RECAPTCHA_API_RE.test(target);
               const pinRelaxed = originPinningRelaxed(initiator);
               let pinnedScript = false;
-              if (!pinRelaxed) {
+              if (!pinRelaxed && hitRule.literalRewrite !== "off" && !skipStubLiterals) {
                 try {
                   pinnedScript = await scriptPinsOrigins(src);
                 } catch {
@@ -4820,8 +4823,6 @@ export function handleFetch(e: FetchEvent): void {
               const afterSpecifiers = src;
               let literalOut: string | null = src;
 
-              const hitRule = ruleFor(hitRules, target);
-              const skipStubLiterals = RECAPTCHA_API_RE.test(target);
               if (hitRule.literalRewrite === "off" || skipStubLiterals) {
                 netLogAnnotateRewrite(traceId, "js-site-literal-off");
                 DIAG.stage(traceId, "SITE_LITERAL_OFF", { url: target, message: "literal pass skipped: siteconfig literal-rewrite \"off\"" });
@@ -4856,7 +4857,14 @@ export function handleFetch(e: FetchEvent): void {
               else if (jsOutcome.specifierChanged) netLogAnnotateRewrite(traceId, "js-specifier-rewritten");
               hitHeaders.set("content-type", utf8ContentType(jsCt));
               const out = new Response(src, { status: hit.status, headers: hitHeaders });
-              if (src !== raw0) void pageCacheStore(e.request, out.clone(), false, undefined, cookieClientId);
+              if (src !== raw0) {
+                const chJsHeaders = new Headers(hitHeaders);
+                chJsHeaders.set(
+                  ZL_PRETRANSFORMED,
+                  pretransformedKey("js", cacheRewriteBase(hit, target), `${hitRule.literalRewrite ?? ""}|${hitSubframe ? 1 : 0}`),
+                );
+                void pageCacheStore(e.request, new Response(src, { status: hit.status, headers: chJsHeaders }), false, undefined, cookieClientId);
+              }
               return out;
             }
             return new Response(hit.body, { status: hit.status, headers: hitHeaders });
@@ -5656,7 +5664,8 @@ export function handleFetch(e: FetchEvent): void {
           const rwChallenge = effectiveRule.rewriteChallenge === "on";
           const liveDestKey = dest.toLowerCase() === "empty" ? "" : dest.toLowerCase();
           const verbatimChallengeJs = !!ctx?.verbatimChallenge;
-          const plan = planResponseTransit(decision, resp.headers.get("content-type") ?? "", dest, effectiveTarget, effectivePolicy, resp.headers, rwChallenge, { verbatimChallenge: verbatimChallengeJs });
+          const adaptiveNative = adaptiveTransitEnabled() && isNativeCandidateHost(effectiveTarget);
+          const plan = planResponseTransit(decision, resp.headers.get("content-type") ?? "", dest, effectiveTarget, effectivePolicy, resp.headers, rwChallenge, { verbatimChallenge: verbatimChallengeJs, adaptiveNative });
           const dec = plan.decision;
           if (experimentalEnabled("adaptiveTransit"))
             traceDecision({ subsystem: "transport", rule: "adaptive-shadow",
@@ -5868,7 +5877,7 @@ export function handleFetch(e: FetchEvent): void {
               // upstream cuts (e.g. curl 18) still retry once and fall back to an
               // honest 502, while larger HTML pages stream progressively into
               // rewriteStream() as soon as the <head> window arrives.
-              const HTML_HEAD_PEEK = 16 * 1024;
+              const HTML_HEAD_PEEK = 4 * 1024;
               const readHeadOrStream = async (
                 src: ReadableStream<Uint8Array>,
               ): Promise<ReadableStream<Uint8Array>> => {
@@ -6172,9 +6181,10 @@ export function handleFetch(e: FetchEvent): void {
             const jsRaw = decodeBody(bbS.bytes.buffer as ArrayBuffer, respCt);
             let src = rewriteModuleWorkerImports(currentPrefix(), target, self.location.origin, jsRaw);
 
+            const skipStubLiterals = RECAPTCHA_API_RE.test(target);
             const pinRelaxed = originPinningRelaxed(initiator);
             let pinnedScript = false;
-            if (!pinRelaxed) {
+            if (!pinRelaxed && effectiveRule.literalRewrite !== "off" && !skipStubLiterals) {
               try {
                 pinnedScript = await scriptPinsOrigins(src);
               } catch {
@@ -6193,8 +6203,7 @@ export function handleFetch(e: FetchEvent): void {
             const afterSpecifiers = src;
             let literalOut: string | null = src;
 
-            const skipStubLiterals = RECAPTCHA_API_RE.test(target);
-            if (rule.literalRewrite === "off" || skipStubLiterals) {
+            if (effectiveRule.literalRewrite === "off" || skipStubLiterals) {
               netLogAnnotateRewrite(traceId, "js-site-literal-off");
               traceDecision({ subsystem: "rewriter", rule: "site-literal-rewrite-off", original: target, result: "literal-skip", resource: rtype, traceId });
               DIAG.stage(traceId, "SITE_LITERAL_OFF", { url: target, message: "literal pass skipped: siteconfig literal-rewrite \"off\"" });
