@@ -19,7 +19,7 @@ import { rewriteModuleWorkerImports } from "./worker-imports";
 import { deferredDocumentHop, decideTransport, isCdnCgiUrl, planJsServeOutcome, planResponseTransit, reasonOf, sniffsAsHtml, transitRecord, relayRecord, wispRecord, DOC_DESTS, JS_TRANSFORM_DESTS, rewriteRequiredDest, isChallengeMitigated, originOf, relabelChallengeZone, spliceChallengeFirewall, spliceChallengeFingerprint, spliceChallengeWs, CHALLENGE_ZONE_PATCH_CAP, type TransitDecision } from "./transit";
 import { loadPolicy, behaviorMatch, transportMatch, type CompiledPolicy } from "./policy";
 import { relayAvailable, relayFetch, requestRelayReRegister } from "./relayfetch";
-import { boundedBody, cssRewriteStream, isCss, isHtml, isJs, originPinningRelaxed, passthroughStream, rawFrom, recaptchaReleaseScript, rewriteJsBody, rewriteStream, scriptPinsOrigins, workerPrelude, type BoundedBody } from "./transform";
+import { boundedBody, cssRewriteStream, isCss, isHtml, isJs, originPinningRelaxed, passthroughStream, rawFrom, recaptchaReleaseScript, jsMayNeedRewrite, rewriteJsBody, rewriteStream, scriptPinsOrigins, workerPrelude, type BoundedBody } from "./transform";
 import { ruleFor, siteRules } from "./siteconfig";
 import { applyRules, loadRules, siteUaFor, type GhosteryRedirect, type ResourceType } from "./rules";
 import { makePrefetchSink, type PrefetchSink } from "./prefetch";
@@ -3547,7 +3547,7 @@ export function handleFetch(e: FetchEvent): void {
               } else {
                 try {
 
-                  src = await rewriteJsBody(src, cacheRewriteBase(hit, target), initiator, false, hitSubframe);
+                  const hitBase = cacheRewriteBase(hit, target); if (jsMayNeedRewrite(src, hitBase)) src = await rewriteJsBody(src, hitBase, initiator, false, hitSubframe);
                   literalOut = src;
                 } catch (err) {
 
@@ -4493,11 +4493,13 @@ export function handleFetch(e: FetchEvent): void {
           const scriptServe =
             dec.mode === "RewriteFallback" && JS_TRANSFORM_DESTS.has(liveDestKey) && isJs(resp, liveDestKey) && !!resp.body && !cdnCgiNative;
           const cssServe = dec.mode === "RewriteFallback" && isCss(resp) && !!resp.body && !cdnCgiNative;
+          const mediaStream = dest === "audio" || dest === "video";
           if (
             e.request.method === "GET" &&
             !workerServe &&
             !scriptServe &&
             !cssServe &&
+            !mediaStream &&
             !(DOC_DESTS.has(dest) && (respCt === "" || dec.mode === "NativeTransit"))
           ) {
             void pageCacheStore(e.request, resp.clone(), false, finalDest, cookieClientId);
@@ -4918,7 +4920,7 @@ export function handleFetch(e: FetchEvent): void {
             } else {
               try {
 
-                src = await rewriteJsBody(src, target, initiator, false, scriptSubframe);
+                if (jsMayNeedRewrite(src, target)) src = await rewriteJsBody(src, target, initiator, false, scriptSubframe);
                 literalOut = src;
               } catch (err) {
                 literalOut = null;

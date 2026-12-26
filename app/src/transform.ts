@@ -693,6 +693,16 @@ function wrapTurnstileVirtualLoc(src: string): string {
   );
 }
 
+// Conservative superset of globals.rs, literals.rs, meta.rs, and antiframe.rs triggers.
+const JS_REWRITE_CANDIDATE_RE =
+  /location|document|origin|domain|\b(?:top|parent|eval|import|from)\b|https?|wss?:|\/\/|\\\/|\\u00|\\x|['"`]\s*\.{0,2}\//;
+
+export function jsMayNeedRewrite(js: string, base: string): boolean {
+  if (!js) return false;
+  if (dynamicGlobalsScript(base) || TURNSTILE_API_RE.test(base)) return true;
+  return JS_REWRITE_CANDIDATE_RE.test(js);
+}
+
 export async function rewriteJsBody(js: string, base: string, pageBase?: string, relaxPinnedLiteral = false, frame = false): Promise<string> {
   const mod = await rewriter();
 

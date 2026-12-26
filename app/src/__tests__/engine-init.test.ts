@@ -38,7 +38,7 @@ describe("ZeoliteEngine.init() control verdict", () => {
     const pending = new ZeoliteEngine().init();
     await vi.advanceTimersByTimeAsync(5200);
     await pending;
-    expect(register).toHaveBeenCalledWith("/sw.js", { scope: "/", type: "module" });
+    expect(register).toHaveBeenCalledWith("/sw.js", { scope: "/", type: "module", updateViaCache: "none" });
   });
 
   it("resolves true and pushes config when the page is controlled", async () => {

@@ -34,12 +34,12 @@ export class ZeoliteEngine {
 
     setScheme(this.config.pathPrefix);
 
-    const reg = navigator.serviceWorker.register(swScriptUrl(typeof location === "undefined" ? "" : location.search), { scope: "/", type: "module" });
+    const reg = navigator.serviceWorker.register(swScriptUrl(typeof location === "undefined" ? "" : location.search), { scope: "/", type: "module", updateViaCache: "none" });
     if (!navigator.serviceWorker.controller) {
       await reg;
       await navigator.serviceWorker.ready;
     } else {
-      void reg.catch(() => {});
+      void reg.then((r) => r?.update?.().catch(() => {})).catch(() => {});
     }
 
     let tries = 0;
