@@ -361,7 +361,7 @@ describe("guest clients facade", () => {
         { id: "w1", url: "https://a.example/w.js", kind: "worker" },
       ],
     });
-    expect(await winP).toEqual([{ id: "c1", url: "https://a.example/", frameType: "top-level", type: "window" }]);
+    expect(await winP).toEqual([{ id: "c1", url: "https://a.example/", frameType: "top-level", type: "window", postMessage: expect.any(Function) }]);
 
     const allP = clients.matchAll({ type: "all", includeUncontrolled: true });
     guestPort.deliver({
@@ -369,14 +369,14 @@ describe("guest clients facade", () => {
       id: asks()[asks().length - 1].id,
       clients: [{ id: "w1", url: "https://a.example/w.js", kind: "worker" }],
     });
-    expect(await allP).toEqual([{ id: "w1", url: "https://a.example/w.js", frameType: "none", type: "worker" }]);
+    expect(await allP).toEqual([{ id: "w1", url: "https://a.example/w.js", frameType: "none", type: "worker", postMessage: expect.any(Function) }]);
     const getP = clients.get("c1");
     guestPort.deliver({
       zl: "guestClientsResult",
       id: asks()[asks().length - 1].id,
       clients: [{ id: "c1", url: "https://a.example/", kind: "window" }],
     });
-    expect(await getP).toEqual({ id: "c1", url: "https://a.example/", frameType: "top-level", type: "window" });
+    expect(await getP).toEqual({ id: "c1", url: "https://a.example/", frameType: "top-level", type: "window", postMessage: expect.any(Function) });
   });
 
   it("registration.unregister is truthful end to end and openWindow stays rejected", async () => {

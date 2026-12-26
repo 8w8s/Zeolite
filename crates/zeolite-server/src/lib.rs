@@ -3290,8 +3290,7 @@ mod tests {
     }
 
     fn encode_pkt(pkt: &Packet) -> Vec<u8> {
-        let frame =
-            encode_packet(pkt).expect("connect hostname exceeds the u8 length prefix");
+        let frame = encode_packet(pkt).expect("connect hostname exceeds the u8 length prefix");
         let mut buf = BytesMut::new();
         frame.encode_into(&mut buf);
         buf.to_vec()

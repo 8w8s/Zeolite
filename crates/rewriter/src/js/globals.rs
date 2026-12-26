@@ -402,11 +402,11 @@ impl Walker<'_, '_> {
     }
 
     fn native_exact(&self, s: Span) -> bool {
-        self.native_stack.iter().any(|t| *t == s)
+        self.native_stack.contains(&s)
     }
 
     fn delete_exact(&self, s: Span) -> bool {
-        self.delete_stack.iter().any(|t| *t == s)
+        self.delete_stack.contains(&s)
     }
 
     fn edit_covered(&mut self, s: Span) -> bool {
@@ -606,7 +606,11 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                         } else {
                             VLOC
                         };
-                        self.push_edit(id.span.start as usize, id.span.end as usize, Cow::Borrowed(repl));
+                        self.push_edit(
+                            id.span.start as usize,
+                            id.span.end as usize,
+                            Cow::Borrowed(repl),
+                        );
                     }
                 }
             }
@@ -618,7 +622,11 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                     && self.native_span_contains(m.span) =>
             {
                 if let Some(t) = self.native_target_covering(m.span) {
-                    self.push_edit(t.start as usize, t.end as usize, Cow::Borrowed(ANTFRAME_SINK));
+                    self.push_edit(
+                        t.start as usize,
+                        t.end as usize,
+                        Cow::Borrowed(ANTFRAME_SINK),
+                    );
                 }
             }
             AstKind::StaticMemberExpression(m) if m.property.name.as_str() == "location" => {
@@ -628,7 +636,11 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                         && self.unshadowed_global(obj)
                         && !self.native_exact(m.span)
                     {
-                        self.push_edit(m.span.start as usize, m.span.end as usize, Cow::Borrowed(VLOC));
+                        self.push_edit(
+                            m.span.start as usize,
+                            m.span.end as usize,
+                            Cow::Borrowed(VLOC),
+                        );
                     } else if self.frame
                         && !self.sentinel
                         && matches!(obj.name.as_str(), "top" | "parent")
@@ -637,14 +649,24 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                         && !self.native_span_contains(m.span)
                     {
                         self.push_edit(
-                            obj.span.start as usize, obj.span.start as usize, Cow::Borrowed(ANC_LOC_OPEN),
+                            obj.span.start as usize,
+                            obj.span.start as usize,
+                            Cow::Borrowed(ANC_LOC_OPEN),
                         );
-                        self.push_edit(obj.span.end as usize, m.span.end as usize, Cow::Borrowed(")"));
+                        self.push_edit(
+                            obj.span.end as usize,
+                            m.span.end as usize,
+                            Cow::Borrowed(")"),
+                        );
                     } else if !RECEIVERS.contains(&obj.name.as_str())
                         && !m.optional
                         && !self.native_exact(m.span)
                     {
-                        self.push_edit(obj.span.end as usize, m.span.end as usize, Cow::Borrowed(ZLPL_BRACKET));
+                        self.push_edit(
+                            obj.span.end as usize,
+                            m.span.end as usize,
+                            Cow::Borrowed(ZLPL_BRACKET),
+                        );
                     }
                 } else if self.frame
                     && !self.sentinel
@@ -653,11 +675,19 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                     && !self.native_span_contains(m.span)
                 {
                     let os = m.object.span();
-                    self.push_edit(os.start as usize, os.start as usize, Cow::Borrowed(ANC_LOC_OPEN));
+                    self.push_edit(
+                        os.start as usize,
+                        os.start as usize,
+                        Cow::Borrowed(ANC_LOC_OPEN),
+                    );
                     self.push_edit(os.end as usize, m.span.end as usize, Cow::Borrowed(")"));
                 } else if !m.optional && !self.native_exact(m.span) {
                     let oe = m.object.span();
-                    self.push_edit(oe.end as usize, m.span.end as usize, Cow::Borrowed(ZLPL_BRACKET));
+                    self.push_edit(
+                        oe.end as usize,
+                        m.span.end as usize,
+                        Cow::Borrowed(ZLPL_BRACKET),
+                    );
                 }
             }
 
@@ -683,7 +713,11 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                         && self.unshadowed_global(obj)
                         && !self.native_span_contains(m.span)
                     {
-                        self.push_edit(m.span.start as usize, m.span.end as usize, Cow::Borrowed(ANC));
+                        self.push_edit(
+                            m.span.start as usize,
+                            m.span.end as usize,
+                            Cow::Borrowed(ANC),
+                        );
                     }
                 }
             }
@@ -698,7 +732,11 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
             {
                 if let Expression::Identifier(obj) = &m.object {
                     if WINDOW_CLASS.contains(&obj.name.as_str()) && self.unshadowed_global(obj) {
-                        self.push_edit(m.span.start as usize, m.span.end as usize, Cow::Borrowed("self"));
+                        self.push_edit(
+                            m.span.start as usize,
+                            m.span.end as usize,
+                            Cow::Borrowed("self"),
+                        );
                     }
                 }
             }
@@ -708,40 +746,53 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
             {
                 if let Expression::Identifier(obj) = &m.object {
                     if obj.name.as_str() == "document" && self.unshadowed_global(obj) {
-                        self.push_edit(m.span.start as usize, m.span.end as usize, Cow::Borrowed(DOC_URL));
+                        self.push_edit(
+                            m.span.start as usize,
+                            m.span.end as usize,
+                            Cow::Borrowed(DOC_URL),
+                        );
                     }
                 }
             }
             AstKind::StaticMemberExpression(m)
-                if m.property.name.as_str() == "baseURI"
-                    && !self.native_exact(m.span) =>
+                if m.property.name.as_str() == "baseURI" && !self.native_exact(m.span) =>
             {
                 if let Expression::Identifier(obj) = &m.object {
                     if obj.name.as_str() == "document" && self.unshadowed_global(obj) {
-                        self.push_edit(m.span.start as usize, m.span.end as usize, Cow::Borrowed(DOC_BASE));
+                        self.push_edit(
+                            m.span.start as usize,
+                            m.span.end as usize,
+                            Cow::Borrowed(DOC_BASE),
+                        );
                     }
                 }
             }
             AstKind::StaticMemberExpression(m)
-                if m.property.name.as_str() == "domain"
-                    && !self.native_exact(m.span) =>
+                if m.property.name.as_str() == "domain" && !self.native_exact(m.span) =>
             {
                 if let Expression::Identifier(obj) = &m.object {
                     if obj.name.as_str() == "document" && self.unshadowed_global(obj) {
-                        self.push_edit(m.span.start as usize, m.span.end as usize, Cow::Borrowed(DOC_DOMAIN));
+                        self.push_edit(
+                            m.span.start as usize,
+                            m.span.end as usize,
+                            Cow::Borrowed(DOC_DOMAIN),
+                        );
                     }
                 }
             }
 
             AstKind::StaticMemberExpression(m)
-                if m.property.name.as_str() == "origin"
-                    && !self.native_exact(m.span) =>
+                if m.property.name.as_str() == "origin" && !self.native_exact(m.span) =>
             {
                 if let Expression::Identifier(obj) = &m.object {
                     if matches!(obj.name.as_str(), "window" | "self" | "globalThis")
                         && self.unshadowed_global(obj)
                     {
-                        self.push_edit(m.span.start as usize, m.span.end as usize, Cow::Borrowed(VLOC_ORIGIN));
+                        self.push_edit(
+                            m.span.start as usize,
+                            m.span.end as usize,
+                            Cow::Borrowed(VLOC_ORIGIN),
+                        );
                     }
                 }
             }
@@ -771,7 +822,9 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                                     && !self.native_exact(m.span)
                                 {
                                     self.push_edit(
-                                        m.span.start as usize, m.span.end as usize, Cow::Borrowed(VLOC),
+                                        m.span.start as usize,
+                                        m.span.end as usize,
+                                        Cow::Borrowed(VLOC),
                                     );
                                 } else if self.frame
                                     && !self.sentinel
@@ -781,7 +834,9 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                                     && !self.native_span_contains(m.span)
                                 {
                                     self.push_edit(
-                                        obj.span.start as usize, obj.span.start as usize, Cow::Borrowed(ANC_LOC_OPEN),
+                                        obj.span.start as usize,
+                                        obj.span.start as usize,
+                                        Cow::Borrowed(ANC_LOC_OPEN),
                                     );
                                     self.push_edit(
                                         obj.span.end as usize,
@@ -793,7 +848,9 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                                     && !self.native_exact(m.span)
                                 {
                                     self.push_edit(
-                                        m.expression.span().start as usize, m.expression.span().end as usize, Cow::Borrowed(ZLPL_KEY),
+                                        m.expression.span().start as usize,
+                                        m.expression.span().end as usize,
+                                        Cow::Borrowed(ZLPL_KEY),
                                     );
                                 }
                             } else if self.frame
@@ -804,12 +861,20 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                             {
                                 let os = m.object.span();
                                 self.push_edit(
-                                    os.start as usize, os.start as usize, Cow::Borrowed(ANC_LOC_OPEN),
+                                    os.start as usize,
+                                    os.start as usize,
+                                    Cow::Borrowed(ANC_LOC_OPEN),
                                 );
-                                self.push_edit(os.end as usize, m.span.end as usize, Cow::Borrowed(")"));
+                                self.push_edit(
+                                    os.end as usize,
+                                    m.span.end as usize,
+                                    Cow::Borrowed(")"),
+                                );
                             } else if !m.optional && !self.native_exact(m.span) {
                                 self.push_edit(
-                                    m.expression.span().start as usize, m.expression.span().end as usize, Cow::Borrowed(ZLPL_KEY),
+                                    m.expression.span().start as usize,
+                                    m.expression.span().end as usize,
+                                    Cow::Borrowed(ZLPL_KEY),
                                 );
                             }
                         }
@@ -820,7 +885,9 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                                     && !self.native_exact(m.span)
                                 {
                                     self.push_edit(
-                                        m.span.start as usize, m.span.end as usize, Cow::Borrowed(DOC_URL),
+                                        m.span.start as usize,
+                                        m.span.end as usize,
+                                        Cow::Borrowed(DOC_URL),
                                     );
                                 }
                             }
@@ -832,7 +899,9 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                                     && !self.native_exact(m.span)
                                 {
                                     self.push_edit(
-                                        m.span.start as usize, m.span.end as usize, Cow::Borrowed(DOC_BASE),
+                                        m.span.start as usize,
+                                        m.span.end as usize,
+                                        Cow::Borrowed(DOC_BASE),
                                     );
                                 }
                             }
@@ -844,7 +913,9 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                                     && !self.native_exact(m.span)
                                 {
                                     self.push_edit(
-                                        m.span.start as usize, m.span.end as usize, Cow::Borrowed(VLOC_ORIGIN),
+                                        m.span.start as usize,
+                                        m.span.end as usize,
+                                        Cow::Borrowed(VLOC_ORIGIN),
                                     );
                                 }
                             }
@@ -858,7 +929,9 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                                     && !self.native_exact(m.span)
                                 {
                                     self.push_edit(
-                                        m.span.start as usize, m.span.end as usize, Cow::Borrowed(DOC_DOMAIN),
+                                        m.span.start as usize,
+                                        m.span.end as usize,
+                                        Cow::Borrowed(DOC_DOMAIN),
                                     );
                                 }
                             }
@@ -871,7 +944,9 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                                     && !self.native_span_contains(m.span)
                                 {
                                     self.push_edit(
-                                        m.span.start as usize, m.span.end as usize, Cow::Borrowed(ANC),
+                                        m.span.start as usize,
+                                        m.span.end as usize,
+                                        Cow::Borrowed(ANC),
                                     );
                                 }
                             }
@@ -885,7 +960,9 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                                     && !self.edit_covered(m.span)
                                 {
                                     self.push_edit(
-                                        m.span.start as usize, m.span.end as usize, Cow::Borrowed("self"),
+                                        m.span.start as usize,
+                                        m.span.end as usize,
+                                        Cow::Borrowed("self"),
                                     );
                                 }
                             }
@@ -914,7 +991,11 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                         Expression::ThisExpression(_) => Cow::Borrowed("),this)"),
                         _ => Cow::Borrowed(ZLP_CLOSE),
                     };
-                    self.push_edit(es.start as usize, es.start as usize, Cow::Borrowed(ZLP_OPEN));
+                    self.push_edit(
+                        es.start as usize,
+                        es.start as usize,
+                        Cow::Borrowed(ZLP_OPEN),
+                    );
                     self.push_edit(es.end as usize, es.end as usize, close);
                 }
             }

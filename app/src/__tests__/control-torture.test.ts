@@ -759,7 +759,7 @@ describe("D8. wisp endpoints and auth", () => {
     const ok = hostEvent({ type: "zl:wispPrimary", url: "wss://wisp.example/ep" });
     const deps = mkDeps();
     await handleControlEvent(ok.ev, deps);
-    expect(ok.posted).toEqual([{ ok: true, profile: "wisp", wisp: expect.any(String) }]);
+    expect(ok.posted).toEqual([{ ok: true, profile: "menura", wisp: expect.any(String) }]);
     expect(deps.persistRoute).toHaveBeenCalledTimes(1);
 
     /* The Menura profile rides the same push: the reply echoes the

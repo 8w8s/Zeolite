@@ -191,7 +191,11 @@ fn collect_fold_patterns(s: &str) -> Vec<(String, String)> {
                 ) {
                     if !(ai == 3 && bi == 3) {
                         let op_idx = if b[i] == b'=' {
-                            if op_end - i == 2 { 0 } else { 1 }
+                            if op_end - i == 2 {
+                                0
+                            } else {
+                                1
+                            }
                         } else if op_end - i == 2 {
                             2
                         } else {
@@ -218,7 +222,10 @@ fn collect_fold_patterns(s: &str) -> Vec<(String, String)> {
         .map(|(ai, bi, op_idx, spaced)| {
             let op = OPS[op_idx];
             if spaced {
-                (format!("{} {op} {}", WS[ai], WS[bi]), format!("self {op} self"))
+                (
+                    format!("{} {op} {}", WS[ai], WS[bi]),
+                    format!("self {op} self"),
+                )
             } else {
                 (format!("{}{op}{}", WS[ai], WS[bi]), format!("self{op}self"))
             }

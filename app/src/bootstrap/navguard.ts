@@ -137,6 +137,7 @@ export function applyNavGuard(
   engineOrigin: string,
 
   site?: string,
+  childRealm = false,
 ): void {
 
   const destAbs = (v: string): string | null => {
@@ -839,7 +840,7 @@ export function applyNavGuard(
       snapshotSurface(win);
       const opaque = opaqueSandboxed.has(el);
       hookSubcontext(w, win, opaque);
-      applyNavGuard(win, String(doc.baseURI ?? loc), engineOrigin);
+      applyNavGuard(win, String(doc.baseURI ?? loc), engineOrigin, undefined, true);
 
       let routePath: string | undefined;
       let parentNavq: string | null = null;
@@ -980,7 +981,7 @@ export function applyNavGuard(
     typeof elProto?.getAttribute === "function"
       ? (elProto.getAttribute as (this: AnyRecord, n: string) => string | null)
       : null;
-  if (D && MO && (D.documentElement || (w as unknown) !== (globalThis as unknown))) {
+  if (D && MO && (D.documentElement || childRealm)) {
     const rewired = (el: AnyRecord): void => {
       const tag = String(el.tagName ?? "").toUpperCase();
       if (tag !== "IFRAME" && tag !== "FRAME") return;
@@ -1022,7 +1023,7 @@ export function applyNavGuard(
 
       guardChild(el);
     };
-    const isChildRealm = (w as unknown) !== (globalThis as unknown);
+    const isChildRealm = childRealm;
     const scanRoot = (root: AnyRecord): void => {
       if (!root || typeof root.querySelectorAll !== "function") return;
       const frames = root.querySelectorAll("iframe,frame") as ArrayLike<AnyRecord>;

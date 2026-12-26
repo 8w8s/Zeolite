@@ -216,7 +216,7 @@ describe("embedder popup routing", () => {
     const e = setup(); e.open("https://site.example/next"); await e.register(null);
     expect(e.nativeOpen).not.toHaveBeenCalled();
     expect(e.parent.postMessage).toHaveBeenCalledWith(
-      { zl: "navigate", data: { href: "https://site.example/next", newTab: true } }, "*");
+      { zl: "navigate", data: { href: "https://site.example/next", newTab: true } }, "https://engine.host");
   });
 });
 

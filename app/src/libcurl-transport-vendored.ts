@@ -316,6 +316,9 @@ export function setEpoxyUserAgent(ua: unknown): void {
 }
 
 async function loadEpoxyModule(): Promise<EpoxyModule> {
+  if (typeof self === "undefined" && typeof (globalThis as Record<string, unknown>).__ZL_EPOXY_URL__ !== "string") {
+    throw new Error(EPOXY_MISSING);
+  }
   const res = await fetchWithPrecache(epoxyModuleUrl(), { cache: "no-store" });
   if (!res.ok) throw new Error(EPOXY_MISSING);
   const src = stripEsmExports(inlineDataImports(await res.text()), epoxyWasmUrl());

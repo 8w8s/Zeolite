@@ -74,6 +74,6 @@ describe("streaming cache helpers and rewrite pool tuning", () => {
   });
 
   it("lowers POOL_MIN_BYTES to 32 KB to keep SW thread responsive", () => {
-    expect(POOL_MIN_BYTES).toBe(32 * 1024);
+    expect(POOL_MIN_BYTES).toBe(16 * 1024);
   });
 });

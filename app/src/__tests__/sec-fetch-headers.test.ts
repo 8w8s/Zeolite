@@ -312,7 +312,7 @@ describe("applyAcceptedChUa", () => {
     const reader = async (hints: string[]) => ({
       architecture: "x86",
       bitness: "64",
-      fullVersion: "159.0.8154.6",
+      uaFullVersion: "159.0.8154.6",
       fullVersionList: [{ brand: "Chromium", version: "159.0.8154.6" }, { brand: "Not/A)Brand", version: "8.0.0.0" }],
       model: "",
       platformVersion: "10.0.0",

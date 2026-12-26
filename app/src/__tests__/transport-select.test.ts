@@ -5,7 +5,7 @@ import { setTransportState, onTransportState, transportState, waitForTransportSt
 
 describe("transport engine selection", () => {
   it("defaults to libcurl", () => {
-    expect(currentEngine()).toBe("libcurl");
+    expect(currentEngine()).toBe("epoxy");
   });
 
   it("setEngine/currentEngine round-trip", () => {

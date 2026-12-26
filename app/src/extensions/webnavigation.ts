@@ -46,14 +46,8 @@ function portMatches(filter: NonNullable<NavigationUrlFilter["ports"]>, u: URL):
 }
 
 export function navigationFilterPredicate(f: NavigationUrlFilter): (url: string) => boolean {
-  let urlRe: RegExp | null = null;
-  let opRe: RegExp | null = null;
-  try {
-    urlRe = f.urlMatches !== undefined ? new RegExp(f.urlMatches) : null;
-    opRe = f.originAndPathMatches !== undefined ? new RegExp(f.originAndPathMatches) : null;
-  } catch {
-    return () => false;
-  }
+  const urlRe: RegExp | null = f.urlMatches !== undefined ? new RegExp(f.urlMatches) : null;
+  const opRe: RegExp | null = f.originAndPathMatches !== undefined ? new RegExp(f.originAndPathMatches) : null;
   return (url: string): boolean => {
     let u: URL;
     try {

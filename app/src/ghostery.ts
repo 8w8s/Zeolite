@@ -1,7 +1,7 @@
-import type {
+import {
   FiltersEngine,
   Request as GhosteryRequest,
-  RequestType,
+  type RequestType,
 } from "@ghostery/adblocker";
 import type { ResourceType } from "./rules";
 import { initAdblockWasm, type AdblockWasmGlue, type WasmAdblockLike } from "./adblockwasm";
@@ -39,7 +39,6 @@ export const WASM_LIST_URLS: readonly string[] = [
 
 let fetchLists: typeof fetch | null = null;
 let engine: FiltersEngine | null = null;
-let ghosteryRequestCtor: typeof GhosteryRequest | null = null;
 
 let wasmEngine: WasmAdblockLike | null = null;
 let wasmDead = false;
@@ -163,9 +162,7 @@ async function loadEngine(force = false): Promise<void> {
       if (!installed) {
 
         const bodies = await Promise.all(WASM_LIST_URLS.map(fetchListsText));
-        const mod = await import("@ghostery/adblocker");
-        ghosteryRequestCtor = mod.Request;
-        const fresh = await mod.FiltersEngine.parse(bodies.join("\n"), {
+        const fresh = await FiltersEngine.parse(bodies.join("\n"), {
           enableCompression: false,
         });
 
@@ -348,10 +345,10 @@ export function ghosteryBlock(
     }
   }
 
-  if (!engine || !ghosteryRequestCtor) return null;
+  if (!engine) return null;
   try {
     const result = engine.match(
-      ghosteryRequestCtor.fromRawDetails({
+      GhosteryRequest.fromRawDetails({
         url,
         sourceUrl: sourceUrl ?? "",
         type: requestType(type, destination),

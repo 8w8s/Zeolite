@@ -76,7 +76,7 @@ describe("upstream 4xx/5xx surfaces in the diagnostics ring through handleFetch"
     expect(served.status).toBe(502);
     expect(transportMock.urls).toEqual(["https://site.example/chunk-abc.js"]);
 
-    const evs = DIAG.eventsSince(before).filter((e) => e.message.includes(""));
+    const evs = DIAG.eventsSince(before).filter((e) => e.category === "UPSTREAM" && (e.severity === "error" || e.severity === "warning"));
     expect(evs).toHaveLength(1);
     expect(evs[0].category).toBe("UPSTREAM");
     expect(evs[0].severity).toBe("error");
@@ -94,7 +94,7 @@ describe("upstream 4xx/5xx surfaces in the diagnostics ring through handleFetch"
     handleFetch(ev);
     const served = await armed[0]!;
     expect(served.status).toBe(404);
-    const evs = DIAG.eventsSince(before).filter((e) => e.message.includes(""));
+    const evs = DIAG.eventsSince(before).filter((e) => e.category === "UPSTREAM" && (e.severity === "error" || e.severity === "warning"));
     expect(evs).toHaveLength(1);
     expect(evs[0].severity).toBe("warning");
     expect(evs[0].message).toContain("404");
@@ -109,7 +109,7 @@ describe("upstream 4xx/5xx surfaces in the diagnostics ring through handleFetch"
     handleFetch(ev);
     const served = await armed[0]!;
     expect(served.status).toBe(200);
-    expect(DIAG.eventsSince(before).filter((e) => e.message.includes(""))).toHaveLength(0);
+    expect(DIAG.eventsSince(before).filter((e) => e.category === "UPSTREAM" && (e.severity === "error" || e.severity === "warning"))).toHaveLength(0);
   });
 
   it("the UPSTREAM_RESPONSE row carries the response shape from a fixed allowlist, never other headers", async () => {
@@ -178,7 +178,7 @@ describe("upstream 202 with an empty body surfaces distinctly", () => {
     handleFetch(ev);
     const served = await armed[0]!;
     expect(served.status).toBe(202);
-    const evs = DIAG.eventsSince(before).filter((e) => e.message.includes(""));
+    const evs = DIAG.eventsSince(before).filter((e) => e.category === "UPSTREAM" && (e.severity === "error" || e.severity === "warning"));
     expect(evs).toHaveLength(1);
     expect(evs[0].category).toBe("UPSTREAM");
     expect(evs[0].severity).toBe("warning");
@@ -196,7 +196,7 @@ describe("upstream 202 with an empty body surfaces distinctly", () => {
     handleFetch(ev);
     const served = await armed[0]!;
     expect(served.status).toBe(202);
-    expect(DIAG.eventsSince(before).filter((e) => e.message.includes(""))).toHaveLength(0);
+    expect(DIAG.eventsSince(before).filter((e) => e.category === "UPSTREAM" && (e.severity === "error" || e.severity === "warning"))).toHaveLength(0);
   });
 
   it("a navigation answered 202 with an empty body gets the honest error page, not a white commit", async () => {
