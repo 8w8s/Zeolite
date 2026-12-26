@@ -228,7 +228,7 @@ export function challengeBridgeScript(): string {
     "window.removeEventListener=nat(function removeEventListener(t,l,o){return oRem(t,t==='message'&&l&&fwd.get(l)||l,o);},'removeEventListener');",
     "if(ctl){var cur='',last=0,ch=new MessageChannel();ch.port1.onmessage=function(ev){if(ev.data&&typeof ev.data.cookie==='string')cur=ev.data.cookie;};try{ctl.postMessage({type:'zl:docCookie'},[ch.port2]);}catch(_){}",
     "var sy=function(s){try{ch.port1.postMessage({set:s});}catch(_){}};",
-    "try{Object.defineProperty(document,'cookie',{configurable:true,get:nat(function(){var n=Date.now();if(n-last>50){last=n;sy();}return cur;},'get cookie'),set:nat(function(v){var raw=String(v),p=raw.split(';')[0],eq=p.indexOf('=');if(eq===0)return;var nm=(eq>0?p.slice(0,eq):p).trim();if(!nm)return;var vl=eq>0?p.slice(eq+1).trim():'';var kp=(cur?cur.split('; '):[]).filter(function(x){var i=x.indexOf('=');return(i<0?x:x.slice(0,i))!==nm;});if(!/(?:^|;)\\s*max-age\\s*=\\s*-?0(?:\\s*;|$)/i.test(raw))kp.push(nm+'='+vl);cur=kp.join('; ');sy(raw);},'set cookie')});sy();}catch(_){}}",
+    "try{Object.defineProperty(document,'cookie',{configurable:true,get:nat(function(){var n=Date.now();if(n-last>50){last=n;sy();}return cur;},'get cookie'),set:nat(function(v){var raw=String(v),p=raw.split(';')[0],eq=p.indexOf('=');if(eq===0)return;var nm=(eq>0?p.slice(0,eq):p).trim();if(!nm)return;var vl=eq>0?p.slice(eq+1).trim():'';var kp=(cur?cur.split('; '):[]).filter(function(x){var i=x.indexOf('=');return(i<0?x:x.slice(0,i))!==nm;});var ma=/(?:^|;)\\s*max-age\\s*=\\s*([^;]+)/i.exec(raw),ex=/(?:^|;)\\s*expires\\s*=\\s*([^;]+)/i.exec(raw);var dead=(ma&&Number(ma[1].trim())<=0)||(!ma&&ex&&Date.parse(ex[1].trim())<=Date.now());if(!dead)kp.push(nm+'='+vl);cur=kp.join('; ');sy(raw);},'set cookie')});sy();}catch(_){}}",
     "}catch(_){}})();",
   ].join("");
 }
@@ -256,6 +256,7 @@ export function extractCspNonce(html: string, cspHeader?: string | null): string
 
 function challengeWorkerFpHook(fpWrk: string): string {
   return `\ntry {
+  var zlN = typeof zlNat === "function" ? zlNat : function (f) { return f; };
   var zlWfp = ${JSON.stringify(fpWrk + "\n")};
   var zlU = globalThis.URL;
   var zlB = globalThis.Blob;
@@ -263,7 +264,7 @@ function challengeWorkerFpHook(fpWrk: string): string {
   if (zlU && typeof zlU.createObjectURL === "function" && zlB) {
     var zlOrigCreate = zlU.createObjectURL;
     var zlOrigRevoke = zlU.revokeObjectURL;
-    zlU.createObjectURL = zlNat(function (obj) {
+    zlU.createObjectURL = zlN(function (obj) {
       if (obj instanceof zlB) {
         if (/javascript/i.test(obj.type)) {
           return zlOrigCreate.call(this, new zlB([zlWfp, obj], { type: obj.type }));
@@ -278,14 +279,14 @@ function challengeWorkerFpHook(fpWrk: string): string {
       return zlOrigCreate.apply(this, arguments);
     }, "createObjectURL");
     if (typeof zlOrigRevoke === "function") {
-      zlU.revokeObjectURL = zlNat(function (u) {
+      zlU.revokeObjectURL = zlN(function (u) {
         zlBlobs.delete(String(u));
         return zlOrigRevoke.apply(this, arguments);
       }, "revokeObjectURL");
     }
     var zlOrigWorker = globalThis.Worker;
     if (typeof zlOrigWorker === "function") {
-      var zlWrapW = zlNat(class Worker extends zlOrigWorker {
+      var zlWrapW = zlN(class Worker extends zlOrigWorker {
         constructor(u, opts) {
           var su = String(u);
           var raw = zlBlobs.get(su);
@@ -355,7 +356,7 @@ function challengeWsScript(docReferrer?: string | null): string {
     "var disp=function(e){q=q.then(function(){fire(e);});};",
     "var fin=function(code,clean){if(done)return;done=true;st=3;disp(new CloseEvent('close',{code:code,wasClean:clean}));q=q.then(function(){try{ch.port1.close();}catch(_){}});};",
     "ch.port1.onmessage=function(ev){var m=ev.data||{};if(m.ev==='open'){if(st>=2)return;st=1;pr=m.protocol||'';disp(new Event('open'));}",
-    "else if(m.ev==='message'){if(st>=2)return;q=q.then(function(){var d=m.data;if(bt==='arraybuffer'&&d instanceof Blob)return d.arrayBuffer().then(function(ab){fire(new MessageEvent('message',{data:ab,origin:u.origin}));});fire(new MessageEvent('message',{data:d,origin:u.origin}));});}",
+    "else if(m.ev==='message'){if(st>=3)return;q=q.then(function(){var d=m.data;if(bt==='arraybuffer'&&d instanceof Blob)return d.arrayBuffer().then(function(ab){fire(new MessageEvent('message',{data:ab,origin:u.origin}));});fire(new MessageEvent('message',{data:d,origin:u.origin}));});}",
     "else if(m.ev==='drain'){if(typeof m.bytes==='number'&&m.bytes>=0)buf=Math.max(0,buf-m.bytes);}",
     "else if(m.ev==='error'||m.ok===false){if(done)return;disp(new Event('error'));fin(1006,false);}",
     "else if(m.ev==='close'){fin(m.code||1006,m.clean===true);}};",
@@ -364,7 +365,7 @@ function challengeWsScript(docReferrer?: string | null): string {
     "binaryType:{get:function(){return bt;},set:function(v){if(v==='blob'||v==='arraybuffer')bt=v;}},",
     "bufferedAmount:{get:function(){return buf;}},",
     "close:{value:function(code,reason){if(st>=2)return;st=2;ch.port1.postMessage({op:'close',code:code==null?1000:code,reason:reason||''});}},",
-    "send:{value:function(data){if(st===0)throw new DOMException('State','InvalidStateError');var n=typeof data==='string'?new TextEncoder().encode(data).byteLength:(data&&data.byteLength)||0;if(st>=2){buf+=n;return;}ch.port1.postMessage({op:'send',data:data});buf+=n;}}});",
+    "send:{value:function(data){if(st===0)throw new DOMException('State','InvalidStateError');var n=typeof data==='string'?new TextEncoder().encode(data).byteLength:(data&&(data.byteLength!=null?data.byteLength:data.size))||0;if(st>=2){buf+=n;return;}ch.port1.postMessage({op:'send',data:data});buf+=n;}}});",
     "return es;}}),'WebSocket');",
     "try{Object.defineProperty(globalThis,'WebSocket',{value:W,writable:true,configurable:true});}catch(_){globalThis.WebSocket=W;}",
     "}catch(_){}})();",
