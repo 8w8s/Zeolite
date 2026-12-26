@@ -1,7 +1,7 @@
 import { decodePath } from "../codec";
 import { NativeURL } from "./anchorshim";
 import { swc, swOn } from "./siteid";
-import { childProxyByFrame, hookVerbatimParent, mintChildProxy, onlyStashlessProxy, patchRawChildPm } from "./postmsg";
+import { childProxyByFrame, hookVerbatimParent, mintChildProxy, onlyStashlessProxy, patchRawChildPm, rchProxyOf } from "./postmsg";
 import { nativeGetter } from "./native";
 
 const frameVOs = new Map<string, string>();
@@ -268,11 +268,20 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
       if (!rawIdentity && svo === "https://challenges.cloudflare.com") {
         const d = (e as { data?: Record<string, unknown> }).data;
         if (d && typeof d === "object") {
+          let found: unknown;
+          if (typeof d.widgetId === "string" && d.widgetId) {
+            found = rchProxyOf(d.widgetId);
+          }
           const vals: string[] = [];
           for (const v of Object.values(d)) {
-            if (typeof v === "string" && v.length >= 4 && v.length <= 128) vals.push(v);
+            if (typeof v === "string" && v.length >= 4 && v.length <= 128) {
+              vals.push(v);
+              if (!found && v.length <= 64) found = rchProxyOf(v);
+            }
           }
-          if (vals.length) {
+          if (found) {
+            def(e, "source", found);
+          } else if (vals.length) {
             try {
               const len = Number((w as { length?: unknown }).length) || 0;
               outer: for (let i = 0; i < len; i++) {

@@ -292,6 +292,30 @@ export function mintChildProxy(
 }
 
 const stashlessMinted = new Map<string, AnyRecord>();
+const rchProxies = new Map<string, AnyRecord>();
+
+export function rchProxyOf(id: string): AnyRecord | undefined {
+  return rchProxies.get(id);
+}
+
+function noteRchProxy(el: AnyRecord, px: AnyRecord): void {
+  try {
+    const src = String(el.getAttribute?.("src") ?? el.src ?? "");
+    const m = src.match(/\/rch\/([^/?#]+)\//);
+    let key = m ? m[1] : "";
+    if (!key) {
+      const id = String(el.id ?? "");
+      const im = id.match(/^cf-chl-widget-([a-z0-9]+)$/i);
+      if (im) key = im[1];
+    }
+    if (!key) return;
+    if (rchProxies.size >= 64 && !rchProxies.has(key)) {
+      const oldest = rchProxies.keys().next().value;
+      if (oldest !== undefined) rchProxies.delete(oldest);
+    }
+    rchProxies.set(key, px);
+  } catch {}
+}
 
 export function onlyStashlessProxy(real: string): AnyRecord | undefined {
   return stashlessMinted.size === 1 ? stashlessMinted.get(real) : undefined;
@@ -602,7 +626,9 @@ function applyChildWindowShim(w: AnyRecord, real: string, rawIdentity = false): 
         } catch {}
       }
       try {
-        return wrap(orig.call(this));
+        const res = wrap(orig.call(this));
+        if (!rawIdentity && res && typeof res === "object") noteRchProxy(this, res as AnyRecord);
+        return res;
       } catch {
         return orig.call(this);
       }
