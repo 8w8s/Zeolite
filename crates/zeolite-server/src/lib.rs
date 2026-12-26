@@ -2,6 +2,8 @@ pub mod dns;
 pub mod policy;
 mod config;
 pub use config::Config;
+#[cfg(test)]
+use config::*;
 mod relay;
 use relay::*;
 
@@ -241,7 +243,7 @@ async fn race_connect(
             Box::pin(async move {
                 if i > 0 {
                     tokio::select! {
-                        _ = tokio::time::sleep(CONNECT_STAGGER) => {}
+                        _ = tokio::time::sleep(CONNECT_STAGGER.saturating_mul((i as u32).min(16))) => {}
                         _ = failed.notified() => {}
                     }
                 }
@@ -415,6 +417,11 @@ impl Shared {
         if let Ok(mut m) = self.auth_penalty.lock() {
             if m.len() >= AUTH_PENALTY_CAP {
                 prune_auth_penalty(&mut m);
+                if m.len() >= AUTH_PENALTY_CAP && !m.contains_key(ip) {
+                    if let Some(oldest) = m.iter().min_by_key(|(_, p)| p.last).map(|(k, _)| *k) {
+                        m.remove(&oldest);
+                    }
+                }
             }
             let now = Instant::now();
             let p = m.entry(*ip).or_insert(AuthPenalty {
@@ -680,14 +687,19 @@ pub async fn wisp_handler(
     // CSWSH guard: with ZL_ALLOWED_ORIGINS set, Origin must match
 
     // clients' origins.
-    if let Some(origin) = headers.get("origin").and_then(|v| v.to_str().ok()) {
+    if let Some(raw_origin) = headers.get("origin") {
+        let Ok(origin) = raw_origin.to_str() else {
+            tracing::warn!("wisp upgrade refused: non-UTF-8 origin");
+            return StatusCode::FORBIDDEN.into_response();
+        };
         let host = headers
             .get("host")
             .and_then(|v| v.to_str().ok())
             .unwrap_or("");
         let origin_host = origin
-            .trim_start_matches("https://")
-            .trim_start_matches("http://");
+            .strip_prefix("https://")
+            .or_else(|| origin.strip_prefix("http://"))
+            .unwrap_or(origin);
         let allowed = sh
             .cfg
             .allowed_origins
@@ -886,8 +898,8 @@ impl Session {
             if e.kind == StreamKind::Udp {
                 let bytes = e.udp_bytes.load(Ordering::Relaxed);
                 let packets = e.udp_packets.load(Ordering::Relaxed);
-                if bytes > self.shared.cfg.max_udp_bytes
-                    || packets > self.shared.cfg.max_udp_packets
+                if bytes >= self.shared.cfg.max_udp_bytes
+                    || packets >= self.shared.cfg.max_udp_packets
                 {
                     tracing::warn!(stream_id = *id, bytes, packets, "udp budget exceeded");
                     kill.push(*id);
@@ -986,7 +998,7 @@ async fn wisp_session(
         }
         if let Some(since) = draining_since {
             if sess.streams.is_empty() || Instant::now() > since + DRAIN_GRACE {
-                let _ = send_packet(
+                let _ = send_session_packet(
                     &ws_tx,
                     &Packet::Close {
                         stream_id: 0,
@@ -1131,14 +1143,17 @@ async fn wisp_session(
                         throttled,
                         "draining after max duration: CONNECT throttled, client should reconnect"
                     );
-                    let _ = send_packet(
+                    if !send_session_packet(
                         &ws_tx,
                         &Packet::Close {
                             stream_id,
                             reason: CloseReason::Throttled,
                         },
                     )
-                    .await;
+                    .await
+                    {
+                        break;
+                    }
                     continue;
                 }
                 if sess.streams.contains_key(&stream_id) {
@@ -1177,14 +1192,17 @@ async fn wisp_session(
                         throttled,
                         "resource limit: max streams per connection"
                     );
-                    let _ = send_packet(
+                    if !send_session_packet(
                         &ws_tx,
                         &Packet::Close {
                             stream_id,
                             reason: CloseReason::Throttled,
                         },
                     )
-                    .await;
+                    .await
+                    {
+                        break;
+                    }
                     continue;
                 }
                 // server-wide stream cap: one slot per relay.
@@ -1195,14 +1213,17 @@ async fn wisp_session(
                         throttled,
                         "resource limit: max open streams server-wide"
                     );
-                    let _ = send_packet(
+                    if !send_session_packet(
                         &ws_tx,
                         &Packet::Close {
                             stream_id,
                             reason: CloseReason::Throttled,
                         },
                     )
-                    .await;
+                    .await
+                    {
+                        break;
+                    }
                     continue;
                 }
                 match kind {
@@ -1226,7 +1247,7 @@ async fn wisp_session(
                         match entry.input.try_send(payload) {
                             Ok(()) => {}
                             Err(mpsc::error::TrySendError::Full(_)) => throttled = true,
-                            Err(mpsc::error::TrySendError::Closed(_)) => {}
+                            Err(mpsc::error::TrySendError::Closed(p)) => entry.budget.discharge(p.len()),
                         }
                     }
                 }
@@ -1239,14 +1260,17 @@ async fn wisp_session(
                         "stream input over budget: closing Throttled"
                     );
                     sess.close_stream(stream_id);
-                    let _ = send_packet(
+                    if !send_session_packet(
                         &ws_tx,
                         &Packet::Close {
                             stream_id,
                             reason: CloseReason::Throttled,
                         },
                     )
-                    .await;
+                    .await
+                    {
+                        break;
+                    }
                 }
             }
             Packet::Continue {
@@ -1268,14 +1292,17 @@ async fn wisp_session(
                 }
                 sess.reap_finished();
                 if sess.close_stream(stream_id) {
-                    let _ = send_packet(
+                    if !send_session_packet(
                         &ws_tx,
                         &Packet::Close {
                             stream_id,
                             reason: CloseReason::Voluntary,
                         },
                     )
-                    .await;
+                    .await
+                    {
+                        break;
+                    }
                 }
             }
             Packet::Info { stream_id, .. } => {
@@ -1293,6 +1320,15 @@ async fn wisp_session(
         shared.release_stream_slot();
         e.task.abort();
     }
+}
+
+const SESSION_SEND_TIMEOUT: Duration = Duration::from_secs(5);
+
+async fn send_session_packet(tx: &WsTx, pkt: &Packet) -> bool {
+    matches!(
+        tokio::time::timeout(SESSION_SEND_TIMEOUT, send_packet(tx, pkt)).await,
+        Ok(Ok(()))
+    )
 }
 
 pub async fn send_packet(tx: &WsTx, pkt: &Packet) -> Result<(), mpsc::error::SendError<Message>> {

@@ -23,7 +23,7 @@ Zeolite is a reusable proxy engine for web apps, proxy frontends, and embedded b
 - **Delivery tracking**: transport failures are classified as `definitely-not-delivered`, `delivered-response`, or `delivery-unknown`, so non-idempotent requests are not auto-retried blindly ([policy](docs/transport-lifecycle.md)).
 - **Site isolation**: virtual origins, per-site cookie jars, separated storage, and guest-realm service workers.
 - **Pluggable transports**: libcurl (WASM) and epoxy (rustls + hyper), with server-side SSRF and auth checks.
-- **Relay profiles**: standard Wisp v2.1 by default, with an optional Menura profile (`transport: menura`) that negotiates the `wisp+menura` subprotocol and extension `0x48 NATIVE`.
+- **Relay profiles**: Menura (`transport: menura`) by default — negotiating the `wisp+menura` subprotocol and extension `0x48 NATIVE` — with standard Wisp v2.1 mode (`transport: wisp`) still supported.
 - **WebExtension APIs**: partial Firefox-compatible subset ([gaps](docs/firefox-api-gaps.md)), plus downloads, WebSockets, and session import/export.
 - **Diagnostics**: scoped logs with secret redaction, compatibility debugger, and record/replay tools.
 

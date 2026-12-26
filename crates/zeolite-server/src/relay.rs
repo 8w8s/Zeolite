@@ -347,10 +347,10 @@ pub(super) async fn udp_relay_loop(
                 Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => continue,
                 Err(_) => break,
                 Ok(n) => {
-                    if bytes_ctr.load(Ordering::Relaxed) > max_bytes
-                        || pkt_ctr.load(Ordering::Relaxed) > max_packets
+                    if bytes_ctr.load(Ordering::Relaxed) >= max_bytes
+                        || pkt_ctr.load(Ordering::Relaxed) >= max_packets
                     {
-                        continue;
+                        break;
                     }
                     let data = Packet::Data {
                         stream_id,
@@ -368,20 +368,25 @@ pub(super) async fn udp_relay_loop(
             },
             m = input_rx.recv() => match m {
                 Some(dgram) => {
-                    if dgram.len() > max_dgram
-                        || bytes_ctr.load(Ordering::Relaxed) > max_bytes
-                        || pkt_ctr.load(Ordering::Relaxed) > max_packets
+                    if bytes_ctr.load(Ordering::Relaxed) >= max_bytes
+                        || pkt_ctr.load(Ordering::Relaxed) >= max_packets
                     {
+                        budget.discharge(dgram.len());
+                        break;
+                    }
+                    if dgram.len() > max_dgram {
                         budget.discharge(dgram.len());
                         continue;
                     }
                     match sock.send(&dgram).await {
                         Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => {
-                            // the datagram never left: release its budget
                             budget.discharge(dgram.len());
                             continue;
                         }
-                        Err(_) => break,
+                        Err(_) => {
+                            budget.discharge(dgram.len());
+                            break;
+                        }
                         Ok(_) => {}
                     }
                     budget.discharge(dgram.len());

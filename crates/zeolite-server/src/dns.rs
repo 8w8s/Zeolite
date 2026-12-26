@@ -165,12 +165,12 @@ pub async fn lookup(hostname: &str, port: u16) -> Result<Vec<SocketAddr>, Lookup
             Ok(a.iter().map(|ip| SocketAddr::new(ip, port)).collect())
         }
         Err(e) => {
-            if !e.is_no_records_found() {
-                return Err(LookupError::Pinned(e.to_string()));
-            }
-
             let Some(fb) = fallback_mode(active) else {
-                return Err(LookupError::NotFound);
+                return if e.is_no_records_found() {
+                    Err(LookupError::NotFound)
+                } else {
+                    Err(LookupError::Pinned(e.to_string()))
+                };
             };
             info!(
                 ?active,

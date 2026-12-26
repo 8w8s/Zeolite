@@ -29,7 +29,7 @@ impl Default for DestinationPolicy {
 
 impl DestinationPolicy {
     pub fn check_hostname(&self, hostname: &str) -> Verdict {
-        let h = hostname.trim_end_matches('.').to_ascii_lowercase();
+        let h = hostname.trim().trim_end_matches('.').to_ascii_lowercase();
         let ip_candidate = h
             .strip_prefix('[')
             .and_then(|s| s.strip_suffix(']'))
@@ -110,7 +110,10 @@ fn v6_blocked(v6: &Ipv6Addr) -> bool {
         || (s[0] & 0xffc0) == 0xfec0 // site-local fec0::/10
         || (s[0] == 0x0064 && s[1] == 0xff9b && s[2] == 0x0001)
         || (s[0] == 0x2001 && s[1] == 0x0db8) // documentation 2001:db8::/32
+        || (s[0] == 0x0100 && s[1] == 0 && s[2] == 0 && s[3] == 0) // RFC 6666 discard 100::/64
         || (s[0] == 0x2001 && s[1] == 0x0000) // Teredo 2001::/32
+        || (s[0] == 0x2001 && s[1] == 0x0002 && s[2] == 0) // RFC 5180 benchmarking 2001:2::/48
+        || (s[0] == 0x2001 && ((s[1] & 0xfff0) == 0x0010 || (s[1] & 0xfff0) == 0x0020)) // ORCHID/ORCHIDv2
 }
 
 fn embedded_v4(v6: &Ipv6Addr) -> Option<Ipv4Addr> {
@@ -155,6 +158,7 @@ mod tests {
     fn blocks_local_hostnames() {
         let p = DestinationPolicy::default();
         assert_eq!(p.check_hostname("localhost"), Verdict::Block);
+        assert_eq!(p.check_hostname(" localhost "), Verdict::Block);
         assert_eq!(p.check_hostname("metadata.google.internal"), Verdict::Block);
         assert_eq!(p.check_hostname("printer.local"), Verdict::Block);
         // RFC 6761: everything under .localhost is loopback
@@ -226,7 +230,11 @@ mod tests {
             "ff02::1",                  // multicast
             "fec0::1",                  // site-local
             "2001:db8::1",              // documentation
+            "100::1",                   // RFC 6666 discard 100::/64
             "2001::0.0.0.1",            // Teredo 2001::/32
+            "2001:2::1",                // RFC 5180 benchmarking 2001:2::/48
+            "2001:10::1",               // ORCHID
+            "2001:20::1",               // ORCHIDv2
         ] {
             let ip: IpAddr = s.parse().unwrap();
             assert_eq!(p.check_ip(&ip), Verdict::Block, "should block {s}");
