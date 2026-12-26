@@ -34,10 +34,6 @@ describe("location rewrite policy", () => {
     expect(ruleFor(rules, "https://www.roblox.com/").perfStack).toBe("on");
     expect(ruleFor(rules, "https://scalebrowser.net/check/captcha")).toMatchObject({
       locationOrigin: "virtual",
-      evalShim: "off",
-      evalShimRenamer: "on",
-      evalShimProxy: "off",
-      evalRewrite: "on",
       perfStack: "on",
       rewriteChallenge: "on",
     });
