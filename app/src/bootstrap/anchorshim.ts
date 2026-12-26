@@ -100,7 +100,7 @@ function scan(): void {
     const checkScript = (n: AnyRecord): boolean => {
       if (harvested.has(n)) return true;
       const t = typeof n.textContent === "string" ? n.textContent : "";
-      if (!t) { harvested.add(n); return true; }
+      if (!t || t.length > 262144 || (!t.includes("http") && !t.includes("/zl/"))) { harvested.add(n); return true; }
       for (const m of t.match(HARVEST_RE) ?? []) {
         if (!routeShaped(m) || memo.has(m) || inflight.has(m)) continue;
         if (batch.size >= BATCH_MAX) { more = true; return false; }
@@ -256,8 +256,15 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
   nativeGetAttr = O;
   proto.getAttribute = function (this: AnyRecord, n: string) {
     const v = O.call(this, n);
-    const low = String(n).toLowerCase();
-    if (((low === "href" && /^(a|area|link)$/i.test(this.tagName)) || (low === "src" && /^(script|iframe|img)$/i.test(this.tagName))) && v !== null) {
+    if (v === null) return v;
+    const len = typeof n === "string" ? n.length : 0;
+    if (len !== 3 && len !== 4) return v;
+    const low = n.toLowerCase();
+    const tag = typeof this.tagName === "string" ? this.tagName.toUpperCase() : "";
+    if (
+      (low === "href" && (tag === "A" || tag === "AREA" || tag === "LINK")) ||
+      (low === "src" && (tag === "SCRIPT" || tag === "IFRAME" || tag === "IMG"))
+    ) {
       const e = elMemo.get(this);
       return (e && e.attr === v ? e.dest : memo.get(v)) || v;
     }

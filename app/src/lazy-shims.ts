@@ -5,6 +5,8 @@ import { updateNoticeHandler } from "./bootstrap/update";
 
 const w = window as unknown as Record<string, unknown>;
 let updH: ((ev: MessageEvent) => void) | null = null;
+let erudaH: ((ev: MessageEvent) => void) | null = null;
+let findH: ((ev: MessageEvent) => void) | null = null;
 
 w.__zlLazyShims = {
   update: (replay?: unknown[]): void => {
@@ -35,7 +37,7 @@ w.__zlLazyShims = {
     const ns = nav && nav.serviceWorker;
     const ctl = (w as { __zlSwCtl?: unknown }).__zlSwCtl || (ns && ns.controller);
     if (!ctl) return;
-    const h = erudaHandler(w, ctl);
+    const h = (erudaH ??= erudaHandler(w, ctl));
     for (const ev of replay ?? []) {
       try {
         h(ev as MessageEvent);
@@ -45,7 +47,7 @@ w.__zlLazyShims = {
   },
   findload: (replay?: unknown[]): void => {
     const sw = (w.navigator as { serviceWorker?: { controller?: unknown } } | undefined)?.serviceWorker ?? {};
-    const h = findLoadHandler(w, sw);
+    const h = (findH ??= findLoadHandler(w, sw));
     for (const ev of replay ?? []) {
       try { h(ev as MessageEvent); } catch {}
     }

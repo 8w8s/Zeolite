@@ -51,6 +51,8 @@ function rows(w: Obj): Row[] {
   add(P("HTMLFormElement"), "action", "submit requestSubmit setAttribute");
   add(P("Document"), "URL documentURI baseURI referrer domain cookie", "write writeln");
   add(P("Location"), "", "reload");
+  add(P("History"), "", "pushState replaceState");
+  add(P("ServiceWorkerContainer"), "onmessage", "addEventListener removeEventListener");
   add(P("Navigator"), "webdriver serviceWorker");
   add(P("XMLHttpRequest"), "responseURL", "open setRequestHeader send abort");
   add(w.document, "cookie referrer");

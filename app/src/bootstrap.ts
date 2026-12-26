@@ -115,20 +115,45 @@ if (ZL.locationOrigin === "virtual") {
 }
 // Hide Zeolite's own zl:* SW control messages from page listeners (e.g. Telegram K).
 if (ZL.locationOrigin !== "virtual") runShim("swmsg", () => {
-  const n = (navigator as { serviceWorker?: EventTarget }).serviceWorker;
+  const n = (navigator as { serviceWorker?: EventTarget & { onmessage?: ((ev: MessageEvent) => unknown) | null } }).serviceWorker;
   if (!n?.addEventListener) return;
-  const A = n.addEventListener.bind(n), R = n.removeEventListener.bind(n), m = new WeakMap<object, EventListener>();
-  n.addEventListener = function (t: string, l: EventListenerOrEventListenerObject | null, o?: boolean | AddEventListenerOptions) {
-    if (t !== "message" || !l) return A(t, l, o);
+  const proto = (w as { ServiceWorkerContainer?: { prototype?: Record<string, unknown> } }).ServiceWorkerContainer?.prototype;
+  const A = n.addEventListener, R = n.removeEventListener, m = new WeakMap<object, EventListener>();
+  const isZl = (e: Event): boolean => {
+    const d = (e as MessageEvent).data as { type?: unknown } | null;
+    return !!d && typeof d.type === "string" && d.type.startsWith("zl:");
+  };
+  const addWrap = nativeFn(function (this: unknown, t: string, l: EventListenerOrEventListenerObject | null, o?: boolean | AddEventListenerOptions) {
+    if (this !== n || t !== "message" || !l) return A.call(this, t, l, o);
     let f = m.get(l);
     if (!f) m.set(l, f = (e: Event) => {
-      const d = (e as MessageEvent).data as { type?: unknown } | null;
-      if (!d || typeof d.type !== "string" || !d.type.startsWith("zl:"))
-        typeof l === "function" ? l.call(this, e) : l.handleEvent(e);
+      if (!isZl(e)) typeof l === "function" ? l.call(this, e) : l.handleEvent(e);
     });
-    return A(t, f, o);
-  };
-  n.removeEventListener = (t: string, l: EventListenerOrEventListenerObject | null, o?: boolean | AddEventListenerOptions) =>
-    R(t, (t === "message" && l && m.get(l)) || l, o);
+    return A.call(this, t, f, o);
+  }, "addEventListener", 2);
+  const remWrap = nativeFn(function (this: unknown, t: string, l: EventListenerOrEventListenerObject | null, o?: boolean | AddEventListenerOptions) {
+    return R.call(this, t, (this === n && t === "message" && l && m.get(l)) || l, o);
+  }, "removeEventListener", 2);
+  if (proto) {
+    try { Object.defineProperty(proto, "addEventListener", { value: addWrap, configurable: true, writable: true }); } catch {}
+    try { Object.defineProperty(proto, "removeEventListener", { value: remWrap, configurable: true, writable: true }); } catch {}
+    const omd = Object.getOwnPropertyDescriptor(proto, "onmessage");
+    if (omd?.configurable && typeof omd.get === "function" && typeof omd.set === "function") {
+      let cur: ((ev: MessageEvent) => unknown) | null = null;
+      const og = omd.get, os = omd.set;
+      Object.defineProperty(proto, "onmessage", {
+        ...omd,
+        get(this: unknown) { return this === n ? cur : og.call(this); },
+        set(this: unknown, fn: unknown) {
+          if (this !== n) { os.call(this, fn); return; }
+          cur = typeof fn === "function" ? (fn as (ev: MessageEvent) => unknown) : null;
+          os.call(this, cur ? (e: MessageEvent) => { if (!isZl(e)) return cur!.call(this, e); } : null);
+        },
+      });
+    }
+  } else {
+    n.addEventListener = addWrap as typeof n.addEventListener;
+    n.removeEventListener = remWrap as typeof n.removeEventListener;
+  }
 });
 presentSurface(w as Record<string, any>);

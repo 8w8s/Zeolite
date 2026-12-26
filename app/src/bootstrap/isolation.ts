@@ -16,10 +16,10 @@ type StorageHandler = (ev: StorageEvent) => unknown;
 export function applyIsolation(
   w: Record<string, unknown>,
   P: string,
-  st: ScopedStorages,
+  st: ScopedStorages | undefined,
 ): void {
 
-  if (st.installed) {
+  if (st?.installed) {
     const add = w.addEventListener as
       | ((t: string, l: unknown, o?: unknown) => void)
       | undefined;
@@ -66,7 +66,7 @@ export function applyIsolation(
             if (!byCap.has(cap)) byCap.set(cap, { h, once: onceOf(o) });
             if (sig) {
               try {
-                sig.addEventListener("abort", () => drop(l, cap));
+                sig.addEventListener("abort", () => drop(l, cap), { once: true });
               } catch {
 
               }
@@ -184,7 +184,7 @@ export function applyIsolation(
   }
 
   {
-    const SS = st.scopedSession;
+    const SS = st?.scopedSession;
     if (SS) {
       const KEY = "__zl-name";
       let nm = "";
