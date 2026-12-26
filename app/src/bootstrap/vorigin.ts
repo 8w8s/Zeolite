@@ -116,7 +116,7 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
         const u = new NativeURL(dec);
         if (/^https?:$/.test(u.protocol) && u.origin !== real) seed = u.origin;
       }
-    } else if (pn && !pn.startsWith("/j/") && !pn.startsWith("/zl/") && !pn.startsWith("/__zl_nav__/")) {
+    } else if (pn && !pn.startsWith("/j/") && !pn.startsWith("/zl/") && !pn.startsWith("/__zl_nav__/") && !pn.includes("/cdn-cgi/challenge-platform/")) {
       const pvo = (w.parent as Record<string, unknown> | undefined)?.__zlVO;
       if (typeof pvo === "string" && pvo) seed = pvo;
     }
@@ -192,18 +192,32 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
       let matched: unknown;
       let matchedHref: string | undefined;
       let matchedVo: string | undefined;
+      let multiSameVo = false;
       try {
         const len = Number((w as { length?: unknown }).length) || 0;
         for (let i = 0; i < len; i++) {
           let cw: unknown;
           try { cw = w[i]; } catch { continue; }
           if (!cw || typeof cw !== "object" || cw === w) continue;
+          let bootstrapped = false;
+          try { bootstrapped = "__zl" in (cw as Record<string, unknown>) || "__ZL" in (cw as Record<string, unknown>); } catch {}
+          if (bootstrapped) continue;
           let chref = "";
           try { chref = String((cw as { location?: { href?: unknown } }).location?.href ?? ""); } catch { continue; }
           if (!chref) continue;
-          const cvo = frameVOs.get(chref) ?? frameVOs.get(chref.split("#")[0]);
+          let cvo = frameVOs.get(chref) ?? frameVOs.get(chref.split("#")[0]);
+          if ((typeof cvo !== "string" || !cvo) && chref.includes("/cdn-cgi/challenge-platform/")) {
+            cvo = "https://challenges.cloudflare.com";
+          }
           if (typeof cvo === "string" && cvo && cvo !== own) {
-            if (matched) { matched = undefined; matchedHref = undefined; matchedVo = undefined; break; }
+            if (matchedVo) {
+              if (cvo === matchedVo) {
+                multiSameVo = true;
+                matched = undefined;
+                continue;
+              }
+              matched = undefined; matchedHref = undefined; matchedVo = undefined; multiSameVo = false; break;
+            }
             matched = cw;
             matchedHref = chref;
             matchedVo = cvo;
@@ -211,11 +225,11 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
         }
       } catch {}
 
-      if (matched && matchedVo) {
+      if (matchedVo) {
         svo = matchedVo;
         href = matchedHref;
         verbatim = true;
-        if (!rawIdentity) {
+        if (!rawIdentity && matched && !multiSameVo) {
           const spx = mintChildProxy(real, matched) ?? onlyStashlessProxy(real);
           if (spx) def(e, "source", spx);
         }
