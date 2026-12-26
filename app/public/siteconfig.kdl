@@ -145,5 +145,4 @@ site "humansecurity.com" {
 
 site "scalebrowser.net" {
   location-origin "virtual"
-  rewrite-challenge "on"
 }
