@@ -264,6 +264,26 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
         svo = "https://challenges.cloudflare.com";
         verbatim = true;
       }
+      if (!rawIdentity && svo === "https://challenges.cloudflare.com" && (!matched || multiSameVo)) {
+        const wid = (e as { data?: { widgetId?: unknown } }).data?.widgetId;
+        if (typeof wid === "string" && wid) {
+          try {
+            const len = Number((w as { length?: unknown }).length) || 0;
+            for (let i = 0; i < len; i++) {
+              let cw: unknown;
+              try { cw = w[i]; } catch { continue; }
+              if (!cw || typeof cw !== "object" || cw === w) continue;
+              let chref = "";
+              try { chref = String((cw as { location?: { href?: unknown } }).location?.href ?? ""); } catch { continue; }
+              if (chref.includes("/" + wid + "/")) {
+                const spx = mintChildProxy(real, cw);
+                if (spx) def(e, "source", spx);
+                break;
+              }
+            }
+          } catch {}
+        }
+      }
     }
     if (typeof svo === "string" && svo && svo !== own) {
 
