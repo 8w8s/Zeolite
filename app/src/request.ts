@@ -101,6 +101,7 @@ export function initEngine(ready: Promise<void>): void {
 
 const MAX_REDIRECT_HOPS = 10;
 
+const UTF8_DECODER = new TextDecoder();
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 const DNR_REDIRECT_HOPS = 5;
@@ -1795,7 +1796,7 @@ export function markerPathDest(dest: string): string | null {
     if (!bytes) return null;
     let inner: string;
     try {
-      inner = new TextDecoder().decode(bytes);
+      inner = UTF8_DECODER.decode(bytes);
     } catch {
       return null;
     }
@@ -1816,7 +1817,7 @@ export function navpResolve(pathname: string, engineOrigin?: string, baseFallbac
   if (parent.startsWith(NAV + "/")) {
     const b = b64uDecode(parent.slice(NAV.length + 1).split(/[?#]/)[0]);
     try {
-      const d = b ? new TextDecoder().decode(b) : null;
+      const d = b ? UTF8_DECODER.decode(b) : null;
       base = d && /^https?:\/\//.test(d) ? d : null;
     } catch {
       base = null;
@@ -3246,7 +3247,7 @@ export function handleFetch(e: FetchEvent): void {
       } else if (url.pathname.startsWith(NAV + "/")) {
 
         const navBytes = b64uDecode(url.pathname.slice(NAV.length + 1).split(/[?#]/)[0]);
-        const nav = navBytes ? new TextDecoder().decode(navBytes) : null;
+        const nav = navBytes ? UTF8_DECODER.decode(navBytes) : null;
 
         if (!nav || !/^https?:\/\//.test(nav)) return navOutcome(e, url, 404, "route", "zeolite: bad route");
 
@@ -4932,7 +4933,13 @@ export function handleFetch(e: FetchEvent): void {
           for (const [k, v] of Object.entries(extraHeaders)) sendHeaders.set(k, v);
 
           let identityProfile = getFpProfile();
-          if (!identityProfile) identityProfile = (await siteProfileFor(target))?.p ?? null;
+          const cachedCtx = contextOf(VCTX, e.clientId);
+          const [siteProf, , rehydratedCtx] = await Promise.all([
+            identityProfile ? Promise.resolve(null) : siteProfileFor(target),
+            primePhysicalFullVersion(),
+            cachedCtx ? Promise.resolve(undefined) : rehydrateClientContext(e.clientId),
+          ]);
+          if (!identityProfile) identityProfile = siteProf?.p ?? null;
           if (identityProfile) {
             sendHeaders.set("accept-language", acceptLanguageValue(identityProfile.languages));
             if (identityProfile.matchUserAgent !== false) sendHeaders.set("user-agent", identityProfile.userAgent);
@@ -4946,13 +4953,6 @@ export function handleFetch(e: FetchEvent): void {
           }
 
           const wireUa = sendHeaders.get("user-agent") ?? "";
-
-          // the build both the wire and the page report is the one the
-          // client runs, and the reduced UA token cannot answer it. Primed
-          // here so the first document of a session already carries it.
-          await primePhysicalFullVersion();
-
-          // low- and high-entropy brand lists can never disagree.
           const nativeIdentity = !identityProfile && wireUa === (e.request.headers.get("user-agent") ?? "");
           if (identityProfile?.matchUserAgent !== false) {
             applyChUa(sendHeaders, wireUa, nativeIdentity);
@@ -4962,8 +4962,7 @@ export function handleFetch(e: FetchEvent): void {
 
           applyGlifFlowHeader(sendHeaders, target);
 
-          const initCtx =
-            contextOf(VCTX, e.clientId) ?? (await rehydrateClientContext(e.clientId));
+          const initCtx = cachedCtx ?? rehydratedCtx;
           const reqCtx: CookieRequestContext = {
             clientId: cookieClientId,
 
@@ -5972,7 +5971,7 @@ export function handleFetch(e: FetchEvent): void {
               noteSentinelRealm(e.clientId, e.resultingClientId);
               const preview = bbD.over
                 ? "over cap"
-                : redactSecrets(new TextDecoder().decode(bbD.bytes.subarray(0, 400)))
+                : redactSecrets(UTF8_DECODER.decode(bbD.bytes.subarray(0, 400)))
                     .replace(/\s+/g, " ")
                     .trim();
               DIAG.stage(traceId, "REWRITE_STARTED", {
