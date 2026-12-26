@@ -260,6 +260,10 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
           }
         }
       }
+      if (!svo && (e as { data?: { source?: unknown } }).data?.source === "cloudflare-challenge") {
+        svo = "https://challenges.cloudflare.com";
+        verbatim = true;
+      }
     }
     if (typeof svo === "string" && svo && svo !== own) {
 
