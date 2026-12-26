@@ -91,7 +91,8 @@ async function run(job: Job, post: PostFn): Promise<void> {
       if (armMeta) mod.setImportMetaDest!(null);
       rw.free?.();
     }
-    post({ id: job.id, out, events, globalsFailed });
+    if (out === job.js) post({ id: job.id, unchanged: true, events, globalsFailed });
+    else post({ id: job.id, out, events, globalsFailed });
   } catch (err) {
     post({ id: job.id, err: String(err) });
   }

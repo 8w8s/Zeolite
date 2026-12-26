@@ -101,6 +101,7 @@ export function initEngine(ready: Promise<void>): void {
 
 const MAX_REDIRECT_HOPS = 10;
 
+const UTF8_DECODER = new TextDecoder();
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 const DNR_REDIRECT_HOPS = 5;
@@ -1008,356 +1009,8 @@ export function surfaceNotModified(h: Headers): Response {
 
 
 
-const RELAY_RE_REGISTER_MS = 3_000;
-
-let replayCapTripCount = 0;
-export function replayCapTrips(): number {
-  return replayCapTripCount;
-}
-
-export async function replayableInit(
-  init: { method: string; headers: Headers; body?: BodyInit | null; signal?: AbortSignal },
-  opts: {
-    relayPossible?: boolean;
-    relayFilePossible?: boolean;
-    hopReplay?: boolean;
-    spoolAuthorized?: boolean;
-    traceId?: string;
-  } = {},
-): Promise<{ method: string; headers: Headers; body?: BodyInit | null; signal?: AbortSignal; spool?: SpoolHandle }> {
-  const body = init.body;
-  if (body == null || typeof (body as ReadableStream).getReader !== "function") return init;
-
-  const hopSpoolable = opts.spoolAuthorized === true && opts.hopReplay === true;
-  const relaySpoolable = opts.spoolAuthorized === true && opts.relayFilePossible === true;
-  const trySpool = async (eligible: boolean): Promise<SpoolHandle | null> => {
-    if (!eligible) return null;
-    try {
-      return await spoolBody(body as ReadableStream<Uint8Array>);
-    } catch (err) {
-      if (err instanceof SpoolUnavailableError) {
-
-        DIAG.emit({
-          category: "TRANSPORT",
-          severity: "warning",
-          message: "replay spool unavailable; keeping the documented one-shot streaming for this body",
-        });
-        return null;
-      }
-
-      throw err;
-    }
-  };
-  const clRaw = init.headers?.get("content-length") ?? "";
-  if (/^\d+$/.test(clRaw)) {
-    if (Number(clRaw) > replayBodyCapBytes()) {
-      
-      const spool = await trySpool(hopSpoolable || relaySpoolable);
-      if (spool) {
-
-        init.headers.set("content-length", String(spool.bytes));
-        return { ...init, body: spool.file, spool };
-      }
-
-      replayCapTripCount++;
-      DIAG.emit({
-        category: "TRANSPORT",
-        severity: "info",
-        message: "announced body over the replay cap: streaming one-shot, no transport retry for this request",
-      });
-      return init;
-    }
-  } else if (!opts.relayPossible && !opts.hopReplay) {
-    return init;
-  }
-
-  const reader = (body as ReadableStream<Uint8Array>).getReader();
-  const parts: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > replayBodyCapBytes()) {
-      
-      if (hopSpoolable || relaySpoolable) {
-        try {
-          const spool = await spoolFromReader(reader, { prefix: [...parts, value] });
-          init.headers?.set("content-length", String(spool.bytes));
-          return { ...init, body: spool.file, spool };
-        } catch (err) {
-          if (!(err instanceof SpoolUnavailableError)) throw err;
-        }
-      }
-      replayCapTripCount++;
-      DIAG.emit({
-        category: "TRANSPORT",
-        severity: "warning",
-        message: "request body exceeds the replay buffer cap; serving the honest error strand",
-      });
-      try {
-        await reader.cancel();
-      } catch {
-      }
-      throw new Error("zeolite: request body exceeds the replay buffer cap");
-    }
-    parts.push(value);
-  }
-  const buf = new Uint8Array(total);
-  let off = 0;
-  for (const part of parts) {
-    buf.set(part, off);
-    off += part.byteLength;
-  }
-
-  init.headers?.set("content-length", String(total));
-  if (opts.traceId) {
-    DIAG.emit({
-      category: "TRANSPORT",
-      severity: "info",
-      message: "stream body buffered in memory: " + total + " bytes, content-length set",
-      traceId: opts.traceId,
-    });
-  }
-  return { ...init, body: buf.buffer };
-}
-
-export function singleFlightKey(
-  method: string,
-  dest: string,
-  headers: Headers,
-  body: unknown,
-): string | null {
-  const m = method.toUpperCase();
-  if (m !== "GET" && m !== "HEAD") return null;
-  if (body != null) return null;
-  return JSON.stringify([
-    m,
-    dest,
-    headers.get("cookie") ?? "",
-    headers.get("authorization") ?? "",
-    headers.get("accept") ?? "",
-    headers.get("range") ?? "",
-  ]);
-}
-
-export function makeSingleFlight() {
-  interface Entry {
-    done: Promise<Response[]>;
-    count: number;
-    aborted: number;
-    ctl: AbortController;
-  }
-  const inflight = new Map<string, Entry>();
-  return async function coalesce(
-    key: string | null,
-    signal: AbortSignal | undefined,
-    run: (sig: AbortSignal) => Promise<Response>,
-  ): Promise<Response> {
-    if (signal?.aborted) {
-      throw signal.reason ?? new DOMException("request aborted", "AbortError");
-    }
-    if (key === null) return run(signal ?? new AbortController().signal);
-    let entry = inflight.get(key);
-    if (!entry) {
-      const ctl = new AbortController();
-      const created: Entry = { done: null as unknown as Promise<Response[]>, count: 0, aborted: 0, ctl };
-      created.done = run(ctl.signal).then((resp) => {
-        const mk = (body: ReadableStream<Uint8Array> | null): Response => teeKeepRawHeaders(resp, body);
-        const n = created.count;
-        const out: Response[] = [];
-        let master = resp.body;
-        for (let i = 0; i < n; i++) {
-          if (!master) {
-            out.push(mk(null));
-          } else if (i === n - 1) {
-            out.push(mk(master));
-          } else {
-            const [mine, rest] = master.tee();
-            out.push(mk(mine));
-            master = rest;
-          }
-        }
-        return out;
-      });
-      entry = created;
-      inflight.set(key, entry);
-
-      void entry.done.then(
-        () => { if (inflight.get(key) === entry) inflight.delete(key); },
-        () => { if (inflight.get(key) === entry) inflight.delete(key); },
-      );
-    }
-    const e = entry;
-    const myIndex = e.count++;
-
-    const onAbort = () => {
-      e.aborted++;
-      if (e.aborted >= e.count) e.ctl.abort();
-    };
-    signal?.addEventListener("abort", onAbort, { once: true });
-    const cleanup = (): void => {
-      signal?.removeEventListener("abort", onAbort);
-    };
-    return e.done.then(
-      (resps) => {
-        cleanup();
-        if (signal?.aborted) throw signal.reason ?? new DOMException("request aborted", "AbortError");
-        return resps[myIndex];
-      },
-      (err) => {
-        cleanup();
-        throw err;
-      },
-    );
-  };
-}
-
-const upstreamSingleFlight = makeSingleFlight();
-
-async function upstreamFetch(
-  dest: string,
-  init: { method: string; headers: Headers; body?: BodyInit | null; signal?: AbortSignal },
-  policy: CompiledPolicy,
-  rtype: ResourceType,
-  traceId: string,
-
-  isolated = false,
-): Promise<Response> {
-  if (init.signal?.aborted) {
-    throw init.signal.reason ?? new DOMException("request aborted", "AbortError");
-  }
-
-  if (!isolated) {
-    const sfKey = singleFlightKey(init.method, dest, init.headers, init.body);
-    if (sfKey !== null) {
-      return upstreamSingleFlight(sfKey, init.signal, (sig) =>
-        upstreamFetchDirect(dest, { ...init, signal: sig }, policy, rtype, traceId, isolated),
-      );
-    }
-  }
-  return upstreamFetchDirect(dest, init, policy, rtype, traceId, isolated);
-}
-
-async function upstreamFetchDirect(
-  dest: string,
-  init: { method: string; headers: Headers; body?: BodyInit | null; signal?: AbortSignal },
-  policy: CompiledPolicy,
-  rtype: ResourceType,
-  traceId: string,
-  isolated = false,
-): Promise<Response> {
-  if (init.signal?.aborted) {
-    throw init.signal.reason ?? new DOMException("request aborted", "AbortError");
-  }
-
-  const rule = transportMatch(policy, dest, rtype);
-
-  if (rule && rule.route === "relay" && !relayAvailable()) {
-    await requestRelayReRegister(RELAY_RE_REGISTER_MS, traceId, dest);
-  }
-  const relayPossible = !!rule && rule.route === "relay" && relayAvailable();
-
-  const wispPossible = !!rule && rule.route === "wisp" && altConfigured();
-
-  init = await replayableInit(init, {
-    relayPossible: relayPossible || wispPossible,
-    relayFilePossible: relayPossible,
-    spoolAuthorized: spoolUploadsEnabled(),
-  });
-
-  const reqSpool = (init as { spool?: SpoolHandle }).spool;
-  try {
-    if (rule && rule.route === "relay") {
-      const rr = await relayFetch(dest, init, traceId);
-      if (rr) {
-        traceDecision({ subsystem: "policy", rule: rule.id, original: dest, result: "relay", resource: rtype, traceId });
-        relayRecord();
-        return rr;
-      }
-      DIAG.emit({
-        traceId,
-        requestId: traceId,
-        category: "TRANSPORT",
-        cause: "proxy",
-        severity: "warning",
-        stage: "UPSTREAM_REQUEST",
-        message: 'policy route "relay" without an embedder channel: fetch falls back to the wisp transport',
-        url: dest,
-      });
-    }
-
-    if (rule && rule.route === "wisp") {
-      if (!wispPossible) {
-        DIAG.emit({
-          traceId,
-          requestId: traceId,
-          category: "TRANSPORT",
-          cause: "proxy",
-          severity: "warning",
-          stage: "UPSTREAM_REQUEST",
-          message: 'policy route "wisp" without an announced public endpoint: fetch falls back to the default transport',
-          url: dest,
-        });
-      } else {
-        try {
-          const wr = await altWispFetch(dest, init, traceId);
-          traceDecision({ subsystem: "policy", rule: rule.id, original: dest, result: "wisp", resource: rtype, traceId });
-          wispRecord();
-          return wr;
-        } catch (err) {
-
-          if (
-            init.signal?.aborted ||
-            (err instanceof Error && err.name === "AbortError") ||
-            !canReplayAfterFailure(init, err)
-          ) {
-            DIAG.emit({
-              traceId, requestId: traceId, category: "TRANSPORT", cause: "proxy",
-              severity: "warning", stage: "UPSTREAM_REQUEST", url: dest,
-              message: 'policy route "wisp" failed: fallback refused because delivery is unknown, the body is one-shot, or the caller cancelled',
-              technicalReason: String(err),
-            });
-            throw err;
-          }
-          DIAG.emit({
-            traceId,
-            requestId: traceId,
-            category: "TRANSPORT",
-            cause: "proxy",
-            severity: "warning",
-            stage: "UPSTREAM_REQUEST",
-            message: 'policy route "wisp" fetch failed: falling back to the default transport',
-            technicalReason: String(err),
-            url: dest,
-          });
-        }
-      }
-    }
-
-    const priority: "high" | "normal" =
-      rtype === "document" || rtype === "script" || rtype === "style" ? "high" : "normal";
-    return wispTransport.fetch(dest, init, traceId, { isolated, priority });
-  } finally {
-    if (reqSpool) void reqSpool.release().catch(() => {});
-  }
-}
-
-export function recoveryUpstream(
-  policy: CompiledPolicy,
-  rtype: ResourceType,
-  traceId: string,
-): FlatFetch {
-  return (u, init) => upstreamFetch(u, init, policy, rtype, traceId);
-}
-
-export function ghosteryListFetch(dest: string, init?: RequestInit): Promise<Response> {
-  const headers = new Headers(init?.headers);
-  const method = init?.method ?? "GET";
-  return loadPolicy().then((policy) =>
-    upstreamFetch(dest, { method, headers }, policy, "fetch", DIAG.trace(), true),
-  );
-}
+import { replayCapTrips, replayableInit, singleFlightKey, makeSingleFlight, upstreamFetch, upstreamFetchDirect, recoveryUpstream, ghosteryListFetch } from "./request/upstream";
+export { replayCapTrips, replayableInit, singleFlightKey, makeSingleFlight, recoveryUpstream, ghosteryListFetch };
 
 guestWireFetch(async (r) => {
   const traceId = DIAG.trace();
@@ -1541,53 +1194,9 @@ async function revalidateBeforeUse(req: Request, hit: Response, context: CookieR
   }
 }
 
-export const REQUEST_INITIATOR_HEADER = "x-zl-i";
 
-export function requestInitiator(req: Request): string {
-  const marked = req.headers.get(REQUEST_INITIATOR_HEADER);
-  if (marked === "fetch") return "FETCH";
-  if (marked === "xhr") return "XHR";
-  if (marked === "beacon") return "SEND_BEACON";
-  if (marked === "worker") return "WORKER_FETCH";
-  if (req.mode === "navigate") return "NAVIGATION";
-  if ((req.headers.get("accept") ?? "").toLowerCase().includes("text/event-stream")) return "EVENTSOURCE";
-  if (req.destination) return "RESOURCE";
-  return "UNKNOWN";
-}
-
-export function extensionRequestHeaders(headers: Headers): Record<string, string> {
-  const out: Record<string, string> = {};
-  headers.forEach((value, name) => {
-    if (name.toLowerCase() !== REQUEST_INITIATOR_HEADER) out[name] = value;
-  });
-  return out;
-}
-
-export function reqDest(req: Request): string {
-  if (req.destination) return req.destination;
-  return (req.headers.get("sec-fetch-dest") ?? "").toLowerCase() || "empty";
-}
-
-export function classifyRtype(destHeader: string, contentType: string): string {
-  const d = destHeader.toLowerCase();
-  const ct = contentType.toLowerCase();
-  if (d === "document") return "DOCUMENT";
-
-  if (DOC_DESTS.has(d)) return "DOCUMENT";
-  if (d === "style" || ct.includes("text/css")) return "STYLE";
-  if (d === "script" || /javascript|ecmascript/.test(ct)) return "SCRIPT";
-  if (d === "image" || ct.startsWith("image/")) return "IMAGE";
-  if (d === "font" || /font|woff|ttf|otf/.test(ct)) return "FONT";
-  if (d === "audio" || d === "video" || ct.startsWith("audio/") || ct.startsWith("video/"))
-    return "MEDIA";
-  if (d === "worker" || d === "sharedworker" || d === "serviceworker") return "WORKER";
-  if (d === "manifest" || ct.includes("manifest")) return "MANIFEST";
-  if (d === "websocket") return "WEBSOCKET";
-  if (d === "eventsource" || ct.includes("event-stream")) return "EVENTSOURCE";
-  if (ct.includes("wasm")) return "WASM";
-  if (d === "empty") return "FETCH";
-  return "OTHER";
-}
+import { REQUEST_INITIATOR_HEADER, requestInitiator, extensionRequestHeaders, reqDest, classifyRtype, isErrorBeaconUrl, zlBwTokenParse, zlBwHead, zlStreamGuards } from "./request/nav-helpers";
+export { REQUEST_INITIATOR_HEADER, requestInitiator, extensionRequestHeaders, reqDest, classifyRtype, isErrorBeaconUrl, zlBwTokenParse, zlBwHead, zlStreamGuards };
 
 export function csInjectUrls(target: string, req: Request, parentUrl?: string): string[] {
   const exts = extensions.list();
@@ -1795,7 +1404,7 @@ export function markerPathDest(dest: string): string | null {
     if (!bytes) return null;
     let inner: string;
     try {
-      inner = new TextDecoder().decode(bytes);
+      inner = UTF8_DECODER.decode(bytes);
     } catch {
       return null;
     }
@@ -1816,7 +1425,7 @@ export function navpResolve(pathname: string, engineOrigin?: string, baseFallbac
   if (parent.startsWith(NAV + "/")) {
     const b = b64uDecode(parent.slice(NAV.length + 1).split(/[?#]/)[0]);
     try {
-      const d = b ? new TextDecoder().decode(b) : null;
+      const d = b ? UTF8_DECODER.decode(b) : null;
       base = d && /^https?:\/\//.test(d) ? d : null;
     } catch {
       base = null;
@@ -2248,114 +1857,6 @@ function ghosteryRedirectResponse(
 
 let jarPruneTicks = 0;
 let jarPruneInFlight = false;
-
-export function isErrorBeaconUrl(url: string): boolean {
-  let u: URL;
-  try {
-    u = new URL(url);
-  } catch {
-    return false;
-  }
-  if (u.pathname === "/jserror" || u.pathname.endsWith("/jserror")) return true;
-  if (u.pathname === "/gen_204" || u.pathname.endsWith("/gen_204")) {
-    for (const [k, v] of u.searchParams) {
-      if (k === "err" && v !== "") return true;
-    }
-  }
-  return false;
-}
-
-export function zlBwTokenParse(search: string): { s: string; b: string } | null {
-  let raw: string | null = null;
-  try {
-    raw = new URLSearchParams(search).get("c");
-  } catch {
-    return null;
-  }
-  if (!raw) return null;
-  try {
-    const t = JSON.parse(raw) as { s?: unknown; b?: unknown };
-    if (typeof t.s !== "string" || typeof t.b !== "string" || !t.s || !t.b) return null;
-    return { s: t.s, b: t.b };
-  } catch {
-    return null;
-  }
-}
-
-export function zlBwHead(prefix: string, site: string, base: string): string {
-  return (
-    "self.__ZL_PREFIX__=" + JSON.stringify(prefix) + ";\n" +
-    "self.__ZL_SITE__=" + JSON.stringify(site) + ";\n" +
-    "self.__ZL_WORKER_BASE__=" + JSON.stringify(base) + ";\n"
-  );
-}
-
-export interface ZlStreamGuards {
-  upstream: TransformStream<Uint8Array, Uint8Array>;
-  downstream: TransformStream<Uint8Array, Uint8Array>;
-}
-
-export function zlStreamGuards(
-  maxBytes: number,
-  firstOutputMs?: number,
-): ZlStreamGuards {
-  let seen = 0;
-  let firstOutput = false;
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let downstreamController: TransformStreamDefaultController<Uint8Array> | null =
-    null;
-  const kill = (message: string): void => {
-    if (timer !== null) {
-      clearTimeout(timer);
-      timer = null;
-    }
-    try {
-      downstreamController?.error(new Error(message));
-    } catch {
-    }
-  };
-  const upstream = new TransformStream<Uint8Array, Uint8Array>({
-    transform(chunk, controller) {
-      seen += chunk.byteLength;
-      if (seen > maxBytes) {
-        kill("zl: stream transform over the declared maxInputBytes");
-        controller.error(
-          new Error("zl: body over the declared transform cap"),
-        );
-        return;
-      }
-      if (timer === null && !firstOutput && firstOutputMs !== undefined) {
-        timer = setTimeout(
-          () => kill("zl: stream transform missed the first-output deadline"),
-          firstOutputMs,
-        );
-      }
-      controller.enqueue(chunk);
-    },
-  });
-  const downstream = new TransformStream<Uint8Array, Uint8Array>({
-    start(controller) {
-      downstreamController = controller;
-    },
-    transform(chunk, controller) {
-      if (!firstOutput) {
-        firstOutput = true;
-        if (timer !== null) {
-          clearTimeout(timer);
-          timer = null;
-        }
-      }
-      controller.enqueue(chunk);
-    },
-    flush() {
-      if (timer !== null) {
-        clearTimeout(timer);
-        timer = null;
-      }
-    },
-  });
-  return { upstream, downstream };
-}
 
 export function scheduleJarClientPrune(): void {
   if (++jarPruneTicks % 128 !== 0 || jarPruneInFlight) return;
@@ -3246,7 +2747,7 @@ export function handleFetch(e: FetchEvent): void {
       } else if (url.pathname.startsWith(NAV + "/")) {
 
         const navBytes = b64uDecode(url.pathname.slice(NAV.length + 1).split(/[?#]/)[0]);
-        const nav = navBytes ? new TextDecoder().decode(navBytes) : null;
+        const nav = navBytes ? UTF8_DECODER.decode(navBytes) : null;
 
         if (!nav || !/^https?:\/\//.test(nav)) return navOutcome(e, url, 404, "route", "zeolite: bad route");
 
@@ -4932,7 +4433,13 @@ export function handleFetch(e: FetchEvent): void {
           for (const [k, v] of Object.entries(extraHeaders)) sendHeaders.set(k, v);
 
           let identityProfile = getFpProfile();
-          if (!identityProfile) identityProfile = (await siteProfileFor(target))?.p ?? null;
+          const cachedCtx = contextOf(VCTX, e.clientId);
+          const [siteProf, , rehydratedCtx] = await Promise.all([
+            identityProfile ? Promise.resolve(null) : siteProfileFor(target),
+            primePhysicalFullVersion(),
+            cachedCtx ? Promise.resolve(undefined) : rehydrateClientContext(e.clientId),
+          ]);
+          if (!identityProfile) identityProfile = siteProf?.p ?? null;
           if (identityProfile) {
             sendHeaders.set("accept-language", acceptLanguageValue(identityProfile.languages));
             if (identityProfile.matchUserAgent !== false) sendHeaders.set("user-agent", identityProfile.userAgent);
@@ -4946,13 +4453,6 @@ export function handleFetch(e: FetchEvent): void {
           }
 
           const wireUa = sendHeaders.get("user-agent") ?? "";
-
-          // the build both the wire and the page report is the one the
-          // client runs, and the reduced UA token cannot answer it. Primed
-          // here so the first document of a session already carries it.
-          await primePhysicalFullVersion();
-
-          // low- and high-entropy brand lists can never disagree.
           const nativeIdentity = !identityProfile && wireUa === (e.request.headers.get("user-agent") ?? "");
           if (identityProfile?.matchUserAgent !== false) {
             applyChUa(sendHeaders, wireUa, nativeIdentity);
@@ -4962,8 +4462,7 @@ export function handleFetch(e: FetchEvent): void {
 
           applyGlifFlowHeader(sendHeaders, target);
 
-          const initCtx =
-            contextOf(VCTX, e.clientId) ?? (await rehydrateClientContext(e.clientId));
+          const initCtx = cachedCtx ?? rehydratedCtx;
           const reqCtx: CookieRequestContext = {
             clientId: cookieClientId,
 
@@ -5972,7 +5471,7 @@ export function handleFetch(e: FetchEvent): void {
               noteSentinelRealm(e.clientId, e.resultingClientId);
               const preview = bbD.over
                 ? "over cap"
-                : redactSecrets(new TextDecoder().decode(bbD.bytes.subarray(0, 400)))
+                : redactSecrets(UTF8_DECODER.decode(bbD.bytes.subarray(0, 400)))
                     .replace(/\s+/g, " ")
                     .trim();
               DIAG.stage(traceId, "REWRITE_STARTED", {

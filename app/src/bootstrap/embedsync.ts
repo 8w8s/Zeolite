@@ -608,7 +608,11 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
   const doc = w.document as Document | undefined;
   if (typeof MO === "function" && doc) {
     try {
-      const mo = new MO(() => emit());
+      let headTimer: ReturnType<typeof setTimeout> | undefined;
+      const mo = new MO(() => {
+        if (headTimer !== undefined) return;
+        headTimer = setTimeout(() => { headTimer = undefined; emit(); }, 100);
+      });
       if (doc.head) mo.observe(doc.head, { subtree: true, characterData: true, childList: true,
         attributes: true, attributeFilter: ["href", "rel"] });
     } catch {  }

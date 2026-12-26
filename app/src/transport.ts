@@ -285,7 +285,7 @@ let WISP_DISPATCH_WAIT_BUDGET_MS = 10_000;
 const WISP_DISPATCH_CONCURRENCY = 128;
 let dispatchInFlight = 0;
 
-type DispatchPriority = "high" | "normal";
+export type DispatchPriority = "high" | "normal";
 
 const dispatchWaitersHigh: Array<() => void> = [];
 const dispatchWaiters: Array<() => void> = [];

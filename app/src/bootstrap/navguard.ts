@@ -1061,7 +1061,19 @@ export function applyNavGuard(
         (ES as AnyRecord).prototype.attachShadow = function (this: AnyRecord, init: AnyRecord) {
           const root = OAS.call(this, init);
           if (root) {
-            if (isChildRealm) safe(() => new MO(() => scanRoot(root)).observe(root, { childList: true, subtree: true }));
+            if (isChildRealm) safe(() => new MO((recs: Array<{ addedNodes?: ArrayLike<AnyRecord> }>) => {
+              for (let r = 0; r < recs.length; r++) {
+                const added = recs[r]?.addedNodes;
+                if (!added) continue;
+                for (let k = 0; k < added.length; k++) {
+                  const n = added[k];
+                  if (!n || n.nodeType !== 1) continue;
+                  const tag = String(n.tagName || "").toUpperCase();
+                  if (tag === "IFRAME" || tag === "FRAME") guardChild(n);
+                  else if (n.childElementCount) scanRoot(n);
+                }
+              }
+            }).observe(root, { childList: true, subtree: true }));
             else obs?.observe(root, { childList: true, subtree: true });
           }
           return root;

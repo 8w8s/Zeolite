@@ -68,6 +68,7 @@ interface Pending {
   rec: Rec | null;
   bridge?: BridgeRec;
   bytes: number;
+  js: string;
   resolve: (r: PoolResult) => void;
   reject: (e: Error) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -132,7 +133,7 @@ export function registerRewritePool(port: RewritePortLike, owner?: string): bool
     rec.inFlight--;
     inFlightBytes -= p.bytes;
     if (data.err) p.reject(new Error(String(data.err)));
-    else p.resolve({ out: String(data.out ?? ""), events: String(data.events ?? ""), globalsFailed: Number(data.globalsFailed ?? -1) });
+    else p.resolve({ out: data.unchanged ? p.js : String(data.out ?? ""), events: String(data.events ?? ""), globalsFailed: Number(data.globalsFailed ?? -1) });
   };
   port.onmessageerror = () => dropBridge(rec, "rewrite bridge messageerror");
   try { port.start?.(); } catch {}
@@ -227,7 +228,7 @@ function onMsg(rec: Rec, data: any): void {
   rec.inFlight--;
   inFlightBytes -= p.bytes;
   if (data.err) p.reject(new Error(String(data.err)));
-  else p.resolve({ out: String(data.out ?? ""), events: String(data.events ?? ""), globalsFailed: Number(data.globalsFailed ?? -1) });
+  else p.resolve({ out: data.unchanged ? p.js : String(data.out ?? ""), events: String(data.events ?? ""), globalsFailed: Number(data.globalsFailed ?? -1) });
 }
 
 function acquire(): Rec | null {
@@ -256,7 +257,7 @@ export function poolRewrite(job: PoolJob): Promise<PoolResult | null> {
     inFlightBytes += job.js.length;
     return new Promise<PoolResult | null>((resolve, reject) => {
       const timer = setTimeout(() => dropBridge(bp, "rewrite bridge timeout"), POOL_JOB_TIMEOUT_MS);
-      jobs.set(id, { rec: null, bridge: bp, bytes: job.js.length, resolve: resolve as (r: PoolResult) => void, reject, timer });
+      jobs.set(id, { rec: null, bridge: bp, bytes: job.js.length, js: job.js, resolve: resolve as (r: PoolResult) => void, reject, timer });
       try {
         bp.port.postMessage({ id, js: job.js, origin: job.origin, base: job.base, prefix: job.prefix, scheme: job.scheme, key: job.key, flags: job.flags });
       } catch (err) {
@@ -278,7 +279,7 @@ export function poolRewrite(job: PoolJob): Promise<PoolResult | null> {
   inFlightBytes += job.js.length;
   return new Promise<PoolResult | null>((resolve, reject) => {
     const timer = setTimeout(() => failRec(rec, "rewrite job timeout"), POOL_JOB_TIMEOUT_MS);
-    jobs.set(id, { rec, bytes: job.js.length, resolve: resolve as (r: PoolResult) => void, reject, timer });
+    jobs.set(id, { rec, bytes: job.js.length, js: job.js, resolve: resolve as (r: PoolResult) => void, reject, timer });
     try {
       rec.worker.postMessage({ id, js: job.js, origin: job.origin, base: job.base, prefix: job.prefix, scheme: job.scheme, key: job.key, flags: job.flags });
     } catch (err) {
