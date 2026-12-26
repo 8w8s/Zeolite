@@ -30,7 +30,6 @@ import { runRequestInterception, runResponseInterception, BODY_LIMIT, type Inter
 import { DIAG, classifyStageFailure, captureErrorBodyPrefix, redactSecrets, recordUpstreamEmptyAccepted, recordUpstreamStatus, type DiagStage } from "./diag";
 import { navLoopBlocked, navLoopBreakHtml, recordNavigation } from "./navloop";
 import { recordChallengeServe, type ChallengeProvider } from "./challengeloop";
-import { formatWrbRefusals, isBatchexecuteUrl, parseWrbRefusals } from "./rpcsniff";
 import { hintFromBody } from "./wisp-hints";
 import { isTelemetryBeaconUrl, scrubTelemetryBody, scrubTelemetryUrl } from "./telemetry-scrub";
 
@@ -807,6 +806,64 @@ export function mergeRouteSearch(dest: string, search: string): string {
   if (!conflict) return dest + "&" + search.slice(1);
   for (const [k, v] of outer) innerP.set(k, v);
   return dest.slice(0, qi) + "?" + innerP.toString();
+}
+
+const RECAPTCHA_API_RE = /^https:\/\/(?:www\.)?(?:google\.com|recaptcha\.net)\/recaptcha\/(?:api|enterprise)\.js(?:[?#]|$)/i;
+
+interface OriginRewrite {
+  apply: (target: string, referrer: string, engineOrigin: string, initiator?: string) => string;
+  message: string;
+  challenge?: boolean;
+  captchaNote?: string;
+}
+
+const EMBED_ORIGIN_REWRITES: readonly OriginRewrite[] = [
+  { apply: virtualOgsOrigin, message: "ogs origin= virtualized to the page origin" },
+  { apply: virtualGsiOrigin, message: "gsi origin parameter virtualized to the page origin" },
+  { apply: virtualGoogleFrameOrigin, message: "google frame origin parameter virtualized to the page origin" },
+  { apply: virtualHcaptchaHost, message: "hcaptcha host= virtualized to the page origin", challenge: true, captchaNote: "hcaptcha host= virtualized" },
+  { apply: virtualTwitchParent, message: "twitch parent= virtualized to the page origin" },
+  { apply: virtualNeverminedParentOrigin, message: "nevermined parentOrigin= virtualized to the page origin" },
+  { apply: virtualYouTubeEmbedDomain, message: "embed_domain= virtualized to the page origin" },
+];
+
+const PAGE_ORIGIN_REWRITES: readonly OriginRewrite[] = [
+  { apply: virtualDisqusPageUrl, message: "disqus t_u/t_i virtualized to the page url" },
+  { apply: virtualDiscourseEmbed, message: "discourse embed_url virtualized to the page url" },
+  { apply: virtualGiscusOrigin, message: "giscus origin virtualized to the page url" },
+  { apply: virtualUtterancesOrigin, message: "utterances origin virtualized to the page url" },
+  { apply: virtualTelegramOrigin, message: "telegram origin= virtualized to the page origin" },
+  { apply: virtualPersonaIframeOrigin, message: "persona iframe-origin virtualized to the page origin" },
+  { apply: virtualCaptchafoxSite, message: "captchafox site= virtualized to the page url", challenge: true },
+  { apply: virtualVkWidgetUrl, message: "vk widget url=/location= virtualized to the page url" },
+  { apply: virtualYandexCaptchaUrl, message: "yandex smartcaptcha host=/href= virtualized to the page", challenge: true },
+];
+
+function runOriginRewrites(
+  rewrites: readonly OriginRewrite[],
+  target: string,
+  e: FetchEvent,
+  initiator: string | undefined,
+): string {
+  for (const { apply, message, challenge, captchaNote } of rewrites) {
+    const fixed = apply(target, e.request.referrer, self.location.origin, initiator);
+    if (fixed === target) continue;
+    const tid = DIAG.trace(e.resultingClientId || e.clientId);
+    DIAG.emit({
+      traceId: tid,
+      requestId: tid,
+      ...(challenge ? { category: "CHALLENGE", cause: "challenge" } as const : { category: "REWRITE" } as const),
+      severity: "info",
+      stage: "REQUEST_INTERCEPTED",
+      message,
+      url: target,
+    });
+    if (captchaNote) {
+      CAPTCHA_TRACE.observe({ attemptId: tid, clientId: e.resultingClientId || e.clientId, stage: e.request.destination === "iframe" || e.request.destination === "frame" ? "FRAME_HANDSHAKE" : "ASSET_LOAD", url: target, note: captchaNote });
+    }
+    target = fixed;
+  }
+  return target;
 }
 
 export function virtualizeCommittedPathInSearch(dest: string, committedUrl?: string, virtualDest?: string): string {
@@ -3895,113 +3952,7 @@ export function handleFetch(e: FetchEvent): void {
         target = coFixed;
       }
 
-      const ogsFixed = virtualOgsOrigin(target, e.request.referrer, self.location.origin, initiator);
-      if (ogsFixed !== target) {
-        const otid = DIAG.trace(e.resultingClientId || e.clientId);
-        DIAG.emit({
-          traceId: otid,
-          requestId: otid,
-          category: "REWRITE",
-          severity: "info",
-          stage: "REQUEST_INTERCEPTED",
-          message: "ogs origin= virtualized to the page origin",
-          url: target,
-        });
-        target = ogsFixed;
-      }
-
-      const gsiFixed = virtualGsiOrigin(target, e.request.referrer, self.location.origin, initiator);
-      if (gsiFixed !== target) {
-        const gtid = DIAG.trace(e.resultingClientId || e.clientId);
-        DIAG.emit({
-          traceId: gtid,
-          requestId: gtid,
-          category: "REWRITE",
-          severity: "info",
-          stage: "REQUEST_INTERCEPTED",
-          message: "gsi origin parameter virtualized to the page origin",
-          url: target,
-        });
-        target = gsiFixed;
-      }
-
-      const gframeFixed = virtualGoogleFrameOrigin(target, e.request.referrer, self.location.origin, initiator);
-      if (gframeFixed !== target) {
-        const gftid = DIAG.trace(e.resultingClientId || e.clientId);
-        DIAG.emit({
-          traceId: gftid,
-          requestId: gftid,
-          category: "REWRITE",
-          severity: "info",
-          stage: "REQUEST_INTERCEPTED",
-          message: "google frame origin parameter virtualized to the page origin",
-          url: target,
-        });
-        target = gframeFixed;
-      }
-
-      const hcFixed = virtualHcaptchaHost(target, e.request.referrer, self.location.origin, initiator);
-      if (hcFixed !== target) {
-        const htid = DIAG.trace(e.resultingClientId || e.clientId);
-        DIAG.emit({
-          traceId: htid,
-          requestId: htid,
-          category: "CHALLENGE",
-          cause: "challenge",
-          severity: "info",
-          stage: "REQUEST_INTERCEPTED",
-          message: "hcaptcha host= virtualized to the page origin",
-          url: target,
-        });
-
-        CAPTCHA_TRACE.observe({ attemptId: htid, clientId: e.resultingClientId || e.clientId, stage: e.request.destination === "iframe" || e.request.destination === "frame" ? "FRAME_HANDSHAKE" : "ASSET_LOAD", url: target, note: "hcaptcha host= virtualized" });
-        target = hcFixed;
-      }
-
-      const twFixed = virtualTwitchParent(target, e.request.referrer, self.location.origin, initiator);
-      if (twFixed !== target) {
-        const ttid = DIAG.trace(e.resultingClientId || e.clientId);
-        DIAG.emit({
-          traceId: ttid,
-          requestId: ttid,
-          category: "REWRITE",
-          severity: "info",
-          stage: "REQUEST_INTERCEPTED",
-          message: "twitch parent= virtualized to the page origin",
-          url: target,
-        });
-        target = twFixed;
-      }
-
-      const nmFixed = virtualNeverminedParentOrigin(target, e.request.referrer, self.location.origin, initiator);
-      if (nmFixed !== target) {
-        const nmid = DIAG.trace(e.resultingClientId || e.clientId);
-        DIAG.emit({
-          traceId: nmid,
-          requestId: nmid,
-          category: "REWRITE",
-          severity: "info",
-          stage: "REQUEST_INTERCEPTED",
-          message: "nevermined parentOrigin= virtualized to the page origin",
-          url: target,
-        });
-        target = nmFixed;
-      }
-
-      const ytFixed = virtualYouTubeEmbedDomain(target, e.request.referrer, self.location.origin, initiator);
-      if (ytFixed !== target) {
-        const tid = DIAG.trace(e.resultingClientId || e.clientId);
-        DIAG.emit({
-          traceId: tid,
-          requestId: tid,
-          category: "REWRITE",
-          severity: "info",
-          stage: "REQUEST_INTERCEPTED",
-          message: "embed_domain= virtualized to the page origin",
-          url: target,
-        });
-        target = ytFixed;
-      }
+      target = runOriginRewrites(EMBED_ORIGIN_REWRITES, target, e, initiator);
 
       let navRootHome: string | null = null;
       const navRootTok = queryHandleToken(url.search);
@@ -4139,142 +4090,7 @@ export function handleFetch(e: FetchEvent): void {
         }
       }
 
-      const dqFixed = virtualDisqusPageUrl(target, e.request.referrer, self.location.origin, initiator);
-      if (dqFixed !== target) {
-        const dqid = DIAG.trace(e.resultingClientId || e.clientId);
-        DIAG.emit({
-          traceId: dqid,
-          requestId: dqid,
-          category: "REWRITE",
-          severity: "info",
-          stage: "REQUEST_INTERCEPTED",
-          message: "disqus t_u/t_i virtualized to the page url",
-          url: target,
-        });
-        target = dqFixed;
-      }
-
-      const deFixed = virtualDiscourseEmbed(target, e.request.referrer, self.location.origin, initiator);
-      if (deFixed !== target) {
-        const deid = DIAG.trace(e.resultingClientId || e.clientId);
-        DIAG.emit({
-          traceId: deid,
-          requestId: deid,
-          category: "REWRITE",
-          severity: "info",
-          stage: "REQUEST_INTERCEPTED",
-          message: "discourse embed_url virtualized to the page url",
-          url: target,
-        });
-        target = deFixed;
-      }
-
-      const gcFixed = virtualGiscusOrigin(target, e.request.referrer, self.location.origin, initiator);
-      if (gcFixed !== target) {
-        const gtid = DIAG.trace(e.resultingClientId || e.clientId);
-        DIAG.emit({
-          traceId: gtid,
-          requestId: gtid,
-          category: "REWRITE",
-          severity: "info",
-          stage: "REQUEST_INTERCEPTED",
-          message: "giscus origin virtualized to the page url",
-          url: target,
-        });
-        target = gcFixed;
-      }
-
-      const utFixed = virtualUtterancesOrigin(target, e.request.referrer, self.location.origin, initiator);
-      if (utFixed !== target) {
-        const utid = DIAG.trace(e.resultingClientId || e.clientId);
-        DIAG.emit({
-          traceId: utid,
-          requestId: utid,
-          category: "REWRITE",
-          severity: "info",
-          stage: "REQUEST_INTERCEPTED",
-          message: "utterances origin virtualized to the page url",
-          url: target,
-        });
-        target = utFixed;
-      }
-
-      const tgFixed = virtualTelegramOrigin(target, e.request.referrer, self.location.origin, initiator);
-      if (tgFixed !== target) {
-        const tgid = DIAG.trace(e.resultingClientId || e.clientId);
-        DIAG.emit({
-          traceId: tgid,
-          requestId: tgid,
-          category: "REWRITE",
-          severity: "info",
-          stage: "REQUEST_INTERCEPTED",
-          message: "telegram origin= virtualized to the page origin",
-          url: target,
-        });
-        target = tgFixed;
-      }
-
-      const poFixed = virtualPersonaIframeOrigin(target, e.request.referrer, self.location.origin, initiator);
-      if (poFixed !== target) {
-        const poid = DIAG.trace(e.resultingClientId || e.clientId);
-        DIAG.emit({
-          traceId: poid,
-          requestId: poid,
-          category: "REWRITE",
-          severity: "info",
-          stage: "REQUEST_INTERCEPTED",
-          message: "persona iframe-origin virtualized to the page origin",
-          url: target,
-        });
-        target = poFixed;
-      }
-
-      const cfxFixed = virtualCaptchafoxSite(target, e.request.referrer, self.location.origin, initiator);
-      if (cfxFixed !== target) {
-        const cfxid = DIAG.trace(e.resultingClientId || e.clientId);
-        DIAG.emit({
-          traceId: cfxid,
-          requestId: cfxid,
-          category: "CHALLENGE",
-          cause: "challenge",
-          severity: "info",
-          stage: "REQUEST_INTERCEPTED",
-          message: "captchafox site= virtualized to the page url",
-          url: target,
-        });
-        target = cfxFixed;
-      }
-
-      const vkFixed = virtualVkWidgetUrl(target, e.request.referrer, self.location.origin, initiator);
-      if (vkFixed !== target) {
-        const vkid = DIAG.trace(e.resultingClientId || e.clientId);
-        DIAG.emit({
-          traceId: vkid,
-          requestId: vkid,
-          category: "REWRITE",
-          severity: "info",
-          stage: "REQUEST_INTERCEPTED",
-          message: "vk widget url=/location= virtualized to the page url",
-          url: target,
-        });
-        target = vkFixed;
-      }
-
-      const ynxFixed = virtualYandexCaptchaUrl(target, e.request.referrer, self.location.origin, initiator);
-      if (ynxFixed !== target) {
-        const ynxid = DIAG.trace(e.resultingClientId || e.clientId);
-        DIAG.emit({
-          traceId: ynxid,
-          requestId: ynxid,
-          category: "CHALLENGE",
-          cause: "challenge",
-          severity: "info",
-          stage: "REQUEST_INTERCEPTED",
-          message: "yandex smartcaptcha host=/href= virtualized to the page",
-          url: target,
-        });
-        target = ynxFixed;
-      }
+      target = runOriginRewrites(PAGE_ORIGIN_REWRITES, target, e, initiator);
 
       if (isTelemetryBeaconUrl(target)) {
         const telPage = referrerPageUrl(e.request.referrer, initiator);
@@ -4994,7 +4810,7 @@ export function handleFetch(e: FetchEvent): void {
               let literalOut: string | null = src;
 
               const hitRule = ruleFor(await siteRules(), target);
-              const skipStubLiterals = /^https:\/\/(?:www\.)?(?:google\.com|recaptcha\.net)\/recaptcha\/(?:api|enterprise)\.js(?:[?#]|$)/i.test(target);
+              const skipStubLiterals = RECAPTCHA_API_RE.test(target);
               if (hitRule.literalRewrite === "off" || skipStubLiterals) {
                 netLogAnnotateRewrite(traceId, "js-site-literal-off");
                 DIAG.stage(traceId, "SITE_LITERAL_OFF", { url: target, message: "literal pass skipped: siteconfig literal-rewrite \"off\"" });
@@ -5662,42 +5478,6 @@ export function handleFetch(e: FetchEvent): void {
             }
           }
 
-          if (resp.status < 400 && resp.body && isBatchexecuteUrl(hopUrl)) {
-            try {
-              const sniffStatus = resp.status;
-              const [pageBranch, diagBranch] = resp.body.tee();
-              resp = teeKeepRawHeaders(resp, pageBranch);
-              void captureErrorBodyPrefix(diagBranch).then((prefix) => {
-                const refusals = parseWrbRefusals(prefix);
-                if (!refusals.length) return;
-                const names = formatWrbRefusals(refusals);
-                DIAG.emit({
-                  traceId,
-                  requestId: traceId,
-                  category: "SERVICE_WORKER",
-                  severity: "warning",
-                  stage: "UPSTREAM_RESPONSE",
-                  message: "batchexecute rpc refusal over HTTP 200: " + names,
-                  url: hopUrl,
-                });
-                const sniffMs = Date.now() - t0;
-                netLogPush({
-                  method: e.request.method,
-                  traceId,
-                  path: internalUrl,
-                  dest: target,
-                  status: sniffStatus,
-                  ms: sniffMs,
-                  bytes: -1,
-                  rtype,
-                  verdict: "engine: batchexecute rpc refused: " + names,
-                  transport: "engine",
-                  detail: { internalUrl, ttfb: sniffMs },
-                });
-              });
-            } catch {
-            }
-          }
           if (isErrorBeaconUrl(hopUrl)) {
             DIAG.emit({
               traceId,
@@ -6399,7 +6179,7 @@ export function handleFetch(e: FetchEvent): void {
             const afterSpecifiers = src;
             let literalOut: string | null = src;
 
-            const skipStubLiterals = /^https:\/\/(?:www\.)?(?:google\.com|recaptcha\.net)\/recaptcha\/(?:api|enterprise)\.js(?:[?#]|$)/i.test(target);
+            const skipStubLiterals = RECAPTCHA_API_RE.test(target);
             if (rule.literalRewrite === "off" || skipStubLiterals) {
               netLogAnnotateRewrite(traceId, "js-site-literal-off");
               traceDecision({ subsystem: "rewriter", rule: "site-literal-rewrite-off", original: target, result: "literal-skip", resource: rtype, traceId });

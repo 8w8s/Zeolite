@@ -642,11 +642,10 @@ function reportLocation(rw: JsRewriter, owner?: string): void {
   reportLocationEvents(rw.take_location_events?.(), owner);
 }
 
-const ORIGIN_PINNING_RELAX_HOSTS = new Set(["accounts.google.com"]);
 export function originPinningRelaxed(pageBase: string | undefined | null): boolean {
   if (!pageBase) return false;
   try {
-    return ORIGIN_PINNING_RELAX_HOSTS.has(new URL(pageBase).hostname);
+    return new URL(pageBase).hostname === "accounts.google.com";
   } catch {
     return false;
   }

@@ -295,6 +295,8 @@ export function virtualPersonaIframeOrigin(target: string, referrer: string, eng
   return u.href.replace(m[0], m[1] + "iframe-origin=" + encodeURIComponent(parent));
 }
 
+const BARE_HOST_KEYS = new Set(["host", "parent", "site", "embed_domain", "origin", "domain"]);
+
 export function virtualNavQueryEngineOrigins(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
   let u: URL;
   try {
@@ -311,6 +313,8 @@ export function virtualNavQueryEngineOrigins(target: string, referrer: string, e
 
   const heads = [engineOrigin, engineOrigin + ":443", engineOrigin + ":80"];
   const prefix = currentPrefix();
+  const eu = new URL(engineOrigin);
+  const hu = new URL(home);
   const changed = u.search.slice(1).split("&").map((part) => {
     const eq = part.indexOf("=");
     if (eq < 1) return part;
@@ -318,7 +322,12 @@ export function virtualNavQueryEngineOrigins(target: string, referrer: string, e
     if (key === NAVQ_PARAM) return part;
     const dec = percentDecode(part.slice(eq + 1));
     const head = heads.find((h) => dec.startsWith(h) && (dec.length === h.length || dec[h.length] === "/" || dec[h.length] === "?"));
-    if (!head) return part;
+    if (!head) {
+      if (!BARE_HOST_KEYS.has(key.toLowerCase())) return part;
+      if (dec === eu.host) return key + "=" + encodeURIComponent(hu.host);
+      if (dec === eu.hostname) return key + "=" + encodeURIComponent(hu.hostname);
+      return part;
+    }
     const tail = dec.slice(head.length);
 
     if (

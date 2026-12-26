@@ -128,6 +128,16 @@ describe("virtualNavQueryEngineOrigins (hotlink-guard chain class)", () => {
       );
   });
 
+  it("rewrites bare engine host values only under host-carrying keys", () => {
+    const engineHost = new URL(ENGINE).host;
+    const siteHost = new URL(SITE).host;
+    const query = (h: string) =>
+      "/?host=" + h + "&Parent=" + h + "&site=" + h + "&embed_domain=" + h + "&ORIGIN=" + h + "&domain=" + h;
+    const other = "&q=" + engineHost + "&host=not-" + engineHost;
+    expect(virtualNavQueryEngineOrigins(SITE + query(engineHost) + other, "", ENGINE, SITE + "/"))
+      .toBe(SITE + query(siteHost) + other);
+  });
+
   it("passes non-http and query-less targets through unchanged", () => {
     expect(virtualNavQueryEngineOrigins("about:blank", "", ENGINE, SITE + "/")).toBe("about:blank");
     const plain = SITE + "/watch?v=1";
