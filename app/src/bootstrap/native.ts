@@ -10,8 +10,20 @@ export interface EvalBridge {
   nativeGetter: typeof nativeGetter;
 }
 
+export const EVAL_SUB = Symbol.for("__zlEvalSub");
+
+export interface EvalSub {
+  installIEval: (w: Record<string, unknown>, frame: boolean, rgOf?: () => unknown) => unknown;
+  installRuntimeEvalHooks: (w: Record<string, unknown>, frame: boolean, rgOf?: () => unknown) => void;
+  applyPerfStackShim: (w: Record<string, unknown>) => void;
+}
+
 export function evalBridge(w: unknown): EvalBridge | undefined {
   return (w as Record<symbol, EvalBridge | undefined> | null | undefined)?.[EVAL_BRIDGE];
+}
+
+export function evalSub(w: unknown): EvalSub | undefined {
+  return (w as Record<symbol, EvalSub | undefined> | null | undefined)?.[EVAL_SUB];
 }
 
 const nativeNames = new WeakMap<object, string>();

@@ -1,8 +1,6 @@
 import { NativeURL } from "./anchorshim";
-import { installIEval, installRuntimeEvalHooks } from "./evalshim";
 import { applyLocMap } from "./locmap";
-import { installToString, nativeGetter, nativeMethod } from "./native";
-import { applyPerfStackShim } from "./perfstack";
+import { evalSub, installToString, nativeGetter, nativeMethod } from "./native";
 import { inertServiceWorker } from "./siteid";
 import { applyVloc } from "./vloc";
 type AnyRecord = Record<string, any>;
@@ -108,14 +106,18 @@ export function hookSubcontext(parent: AnyRecord, child: AnyRecord, opaque = fal
         } catch {
         }
       }
-      if (parent.__zlPerfStack || (parent.__ZL as { perfStack?: unknown } | undefined)?.perfStack === "on") {
-        applyPerfStackShim(child);
+      const esub = evalSub(parent);
+      if (esub && (parent.__zlPerfStack || (parent.__ZL as { perfStack?: unknown } | undefined)?.perfStack === "on")) {
+        esub.applyPerfStackShim(child);
       }
     }
     const rg = () => parent.__zlRG;
     Object.defineProperty(child, "__zlRG", { configurable: true, get: rg });
-    installRuntimeEvalHooks(child, true, rg);
-    installIEval(child, true, rg);
+    const esub = evalSub(parent);
+    if (esub) {
+      esub.installRuntimeEvalHooks(child, true, rg);
+      esub.installIEval(child, true, rg);
+    }
     if (parentVirtual && !child.__zlSubMsg) {
       try {
         Object.defineProperty(child, "__zlSubMsg", { value: 1, configurable: true, enumerable: false });

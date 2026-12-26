@@ -98,16 +98,18 @@ const fire = (e: Event) => {
 const disp = (e: Event) => {
   q = q.then(() => {
     fire(e);
-  });
+  }).catch(() => {});
 };
       let done = false;
       /* terminal transition: state, exactly one close event, then the port goes */
       const finish = (code: number, clean: boolean, reason = "") => {
         if (done) return;
         done = true;
-        wsState = 3;
-        disp(new CloseEvent("close", { code, wasClean: clean, reason }));
+        if (wsState < 2) wsState = 2;
         q = q.then(() => {
+          wsState = 3;
+          fire(new CloseEvent("close", { code, wasClean: clean, reason }));
+        }).catch(() => {}).then(() => {
           try {
             ch.port1.close();
           } catch {  }
@@ -133,6 +135,7 @@ const disp = (e: Event) => {
         } else if (m.ev === "message") {
           if (wsState >= 2) return;
           q = q.then(async () => {
+            if (wsState >= 2) return;
             let data: unknown = m.data;
             if (binType === "arraybuffer" && data instanceof Blob) {
               data = await data.arrayBuffer();
@@ -143,8 +146,9 @@ const disp = (e: Event) => {
                   : new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice();
               data = new Blob([bytes]);
             }
+            if (wsState >= 2) return;
             fire(new MessageEvent("message", { data, origin: u.origin }));
-          });
+          }).catch(() => {});
         } else if (m.ev === "drain") {
 
           if (typeof m.bytes === "number" && Number.isSafeInteger(m.bytes) && m.bytes >= 0)

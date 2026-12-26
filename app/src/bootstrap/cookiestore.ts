@@ -55,8 +55,8 @@ export function applyCookieStore(
     }
     if (!changed.length && !deleted.length) return;
     const ev: ChangeEv = { type: "change", changed, deleted };
-    if (onchg) onchg(ev);
-    for (const h of [...subs]) h(ev);
+    if (onchg) { try { onchg(ev); } catch {} }
+    for (const h of [...subs]) { try { h(ev); } catch {} }
   };
   /* the port dies with the worker, so re-arm before every send */
   const wire = (): void => {
@@ -82,6 +82,7 @@ export function applyCookieStore(
         for (const pending of waiting.values()) pending(LOST);
         waiting.clear();
         armed = now;
+        try { ch.port1.close(); } catch {}
         if (!armed) {
           res(LOST);
           return;

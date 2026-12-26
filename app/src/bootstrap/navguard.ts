@@ -226,7 +226,7 @@ export function applyNavGuard(
           if (rw && !/^[a-z][a-z0-9+.-]*:/i.test(rw)) {
             const base = (w.__zl as { href?: unknown } | undefined)?.href;
             if (typeof base === "string" && base) {
-              try { return new URL(rw, base).href; } catch {}
+              try { return new NativeURL(rw, base).href; } catch {}
             }
           }
           return rw;
