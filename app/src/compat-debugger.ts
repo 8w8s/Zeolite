@@ -42,14 +42,14 @@ const decisions = new Set(["NativeTransit","RewriteFallback","Blocked","browser"
 const fallbackReasons = new Set([
   "DOCUMENT_REWRITE_REQUIRED","CSS_URL_REWRITE_REQUIRED","JS_LITERAL_REWRITE_REQUIRED",
   "XML_DOCUMENT_REWRITE_REQUIRED","UNSUPPORTED_PROTOCOL","POLICY_REWRITE",
-  "NON_DOCUMENT_RESOURCE","POLICY_NATIVE","CDN_CGI_NATIVE","CF_CHALLENGE_VERBATIM",
+  "NON_DOCUMENT_RESOURCE","POLICY_NATIVE","CDN_CGI_NATIVE","CF_CHALLENGE_VERBATIM","CHALLENGE_SUBRESOURCE_NATIVE","ADAPTIVE_NATIVE",
   "BLOCKED_RULES","BLOCKED_INTERCEPT","BLOCKED_WEBREQUEST",
 ]);
 const rewrites = new Set(["html","css","js","js-pinned"]);
 const subsystems = new Set(["rules","intercept","transport","rewriter","websocket"]);
 const adaptiveStrategies = new Set(["native","light","full","required","blocked"]);
 const adaptiveEvidence = new Set([
-  "default","request-destination","response-content-type","manual-policy","challenge-namespace",
+  "default","request-destination","response-content-type","manual-policy","challenge-namespace","adaptive-evidence",
 ]);
 const deliveryStates = new Set([
   "definitely-not-delivered","delivered-response","delivery-unknown",

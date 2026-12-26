@@ -8,7 +8,7 @@ export type FallbackReason =
   | "UNSUPPORTED_PROTOCOL"
   | "POLICY_REWRITE";
 
-export type NativeReason = "NON_DOCUMENT_RESOURCE" | "POLICY_NATIVE" | "CDN_CGI_NATIVE" | "CF_CHALLENGE_VERBATIM";
+export type NativeReason = "NON_DOCUMENT_RESOURCE" | "POLICY_NATIVE" | "CDN_CGI_NATIVE" | "CF_CHALLENGE_VERBATIM" | "CHALLENGE_SUBRESOURCE_NATIVE" | "ADAPTIVE_NATIVE";
 export type BlockReason = "BLOCKED_RULES" | "BLOCKED_INTERCEPT" | "BLOCKED_WEBREQUEST" | "BLOCKED_CSP"
   | "BLOCKED_DNR";
 export type TransitReason = FallbackReason | NativeReason | BlockReason;
@@ -445,7 +445,8 @@ export type AdaptiveEvidence =
   | "request-destination"
   | "response-content-type"
   | "manual-policy"
-  | "challenge-namespace";
+  | "challenge-namespace"
+  | "adaptive-evidence";
 
 export interface AdaptiveTransitPlan {
   decision: TransitDecision;
@@ -458,6 +459,11 @@ export interface BehaviorOverride {
   route: string;
 }
 
+export interface PlanTransitOptions {
+  verbatimChallenge?: boolean;
+  adaptiveNative?: boolean;
+}
+
 export function planResponseTransit(
   initial: TransitDecision,
   contentType: string,
@@ -466,24 +472,33 @@ export function planResponseTransit(
   override: BehaviorOverride | null = null,
   respHeaders?: { get(name: string): string | null },
   rewriteChallenge = false,
+  opts?: PlanTransitOptions,
 ): AdaptiveTransitPlan {
 
-  const destKey = dest.toLowerCase() === "empty" ? "" : dest;
+  const destLower = dest.toLowerCase();
+  const destKey = destLower === "empty" ? "" : destLower;
   let decision = refineWithContent(initial, contentType, destKey);
   let evidence: AdaptiveEvidence = initial.mode === "RewriteFallback" && initial.reason === "POLICY_REWRITE"
     ? "manual-policy"
-    : DOC_DESTS.has(destKey.toLowerCase()) ? "request-destination"
+    : DOC_DESTS.has(destKey) ? "request-destination"
     : decision.mode === "RewriteFallback" ? "response-content-type"
     : "default";
 
   if (
     decision.mode === "RewriteFallback" &&
     decision.reason === "JS_LITERAL_REWRITE_REQUIRED" &&
-    override?.route === "native" &&
     (destKey === "script" || destKey === "")
   ) {
-    decision = { mode: "NativeTransit", reason: "POLICY_NATIVE", ruleId: override.id };
-    evidence = "manual-policy";
+    if (override?.route === "native") {
+      decision = { mode: "NativeTransit", reason: "POLICY_NATIVE", ruleId: override.id };
+      evidence = "manual-policy";
+    } else if (opts?.verbatimChallenge) {
+      decision = { mode: "NativeTransit", reason: "CHALLENGE_SUBRESOURCE_NATIVE" };
+      evidence = "challenge-namespace";
+    } else if (opts?.adaptiveNative) {
+      decision = { mode: "NativeTransit", reason: "ADAPTIVE_NATIVE" };
+      evidence = "adaptive-evidence";
+    }
   }
 
   if (!rewriteChallenge && decision.mode === "RewriteFallback" && isCdnCgiUrl(target)) {
