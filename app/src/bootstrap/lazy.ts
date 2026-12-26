@@ -4,12 +4,14 @@ export function applyLazy(w: Record<string, unknown>): void {
     | { serviceWorker?: { controller?: unknown; addEventListener?: (t: string, f: (ev: MessageEvent) => void) => void } }
     | undefined;
   const sw = nav && nav.serviceWorker;
-  const ctl = ((w as { __zlSwCtl?: unknown }).__zlSwCtl || (sw && sw.controller)) as
-    | { postMessage?: (m: unknown) => void }
-    | undefined;
+  const liveCtl = () =>
+    ((w as { __zlSwCtl?: unknown }).__zlSwCtl || (sw && sw.controller)) as
+      | { postMessage?: (m: unknown) => void }
+      | undefined;
+  const nativeEval = w.eval as ((s: string) => unknown) | undefined;
   const want = (name: string): void => {
     try {
-      ctl?.postMessage?.({ type: "zl:wantLazy", name });
+      liveCtl()?.postMessage?.({ type: "zl:wantLazy", name });
     } catch {
     }
   };
@@ -40,7 +42,7 @@ export function applyLazy(w: Record<string, unknown>): void {
     a.push(ev);
     if (a.length > cap) a.shift();
   };
-  if (sw && ctl && typeof sw.addEventListener === "function") {
+  if (sw && liveCtl() && typeof sw.addEventListener === "function") {
     sw.addEventListener("message", (ev: MessageEvent) => {
       // resolve the live controller: a swap must not mute the listener
     const active =
@@ -50,7 +52,7 @@ export function applyLazy(w: Record<string, unknown>): void {
       if (!m || typeof m.type !== "string") return;
       if (m.type === "zl:lazy" && typeof m.name === "string" && typeof m.code === "string") {
         try {
-          if (!reg()) (w.eval as (s: string) => unknown)(m.code);
+          if (!reg()) (nativeEval ?? (w.eval as (s: string) => unknown))(m.code);
           install(m.name);
         } catch {
         }
