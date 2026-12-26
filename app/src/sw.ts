@@ -8,7 +8,7 @@ import { epoxyVoiceDefaultForUserAgent, initTransport, setEpoxyIdentityVoice, se
 import { configureGhostery } from "./ghostery";
 
 import { initTransform, prewarmRewriter } from "./transform";
-import { fetchWithPrecache } from "./engine-precache";
+import { enginePrecache, fetchWithPrecache } from "./engine-precache";
 import { initSeamWasm } from "./seam";
 
 import { bootExtensionSubsystem, installLifecycle, raceBoot, wireDispatchers } from "./lifecycle";
@@ -141,6 +141,7 @@ self.addEventListener("activate", (e) => {
         navHydrate(),
         syncCacheGeneration(),
         ensureSplitConfigSeeded(),
+        enginePrecache.warm(),
       ]);
     })(),
   );
