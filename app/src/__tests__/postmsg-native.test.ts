@@ -194,4 +194,63 @@ describe("postMessage wrappers present as native", () => {
     listeners[0]({ origin: ENGINE, source: parent, data: { type: "cap:finalize" } });
     expect(seenSource).toBe(child.parent);
   });
+
+  it("uses parent real origin and child realm invocation for about:blank subcontexts with null location.origin", () => {
+    const parent = realm();
+    parent.__zlVO = "https://site.example";
+    parent.__ZL = { locationOrigin: "virtual" };
+    parent.__zlRG = (x: string) => x;
+    const parentSent: unknown[][] = [];
+    parent.postMessage = (...a: unknown[]) => { parentSent.push(a); };
+    const listeners: Array<(ev: any) => void> = [];
+    const child = realm();
+    child.location = { origin: "null", href: "about:blank" };
+    child.parent = parent;
+    let invokedInChild = false;
+    child.Function = (...fnArgs: string[]) => {
+      const compiled = new Function(...fnArgs);
+      return (...callArgs: unknown[]) => {
+        invokedInChild = true;
+        return compiled(...callArgs);
+      };
+    };
+    child.addEventListener = (t: string, fn: (ev: any) => void) => { if (t === "message") listeners.push(fn); };
+    child.removeEventListener = () => {};
+    const proto: Record<string, any> = {};
+    Object.defineProperty(proto, "contentWindow", { get() { return child; }, configurable: true });
+    parent.HTMLIFrameElement = { prototype: proto };
+    applyPostMessage(parent);
+    const el = Object.create(proto);
+    void el.contentWindow;
+    child.parent.postMessage({ ping: 1 }, "https://site.example");
+    expect(invokedInChild).toBe(true);
+    expect(parentSent).toEqual([[{ ping: 1 }, ENGINE]]);
+    let seen: { origin?: string; source?: unknown } = {};
+    child.addEventListener("message", (ev: { origin: string; source: unknown }) => { seen = ev; });
+    listeners[0]({ origin: ENGINE, source: parent, data: "pong" });
+    expect(seen.origin).toBe("https://site.example");
+    expect(seen.source).toBe(child.parent);
+  });
+
+  it("wraps sibling frame lookups on parent.frames and virtualizes cross-frame location via __zl", () => {
+    const parent = realm();
+    parent.__zl = { origin: "https://site.example", href: "https://site.example/" };
+    parent.frames = parent;
+    const sibSent: unknown[][] = [];
+    const sibling = realm();
+    sibling.__zl = { origin: "https://site.example", href: "https://site.example/sib" };
+    sibling.postMessage = (...a: unknown[]) => { sibSent.push(a); };
+    applyPostMessage(parent);
+    applyPostMessage(sibling);
+    parent["sib-frame"] = sibling;
+
+    const child = realm();
+    child.parent = parent;
+    applyPostMessage(child);
+    expect(child.parent.location).toBe(parent.__zl);
+    const sibPx = child.parent.frames["sib-frame"];
+    expect(sibPx.location).toBe(sibling.__zl);
+    sibPx.postMessage("hello", "https://site.example");
+    expect(sibSent).toEqual([["hello", ENGINE]]);
+  });
 });

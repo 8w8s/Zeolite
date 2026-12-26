@@ -341,6 +341,11 @@ export function rewriteStream(
 
         if (originPinningRelaxed(base)) rw.set_origin_pinning_skip?.(false);
 
+        const skipInlineLiterals =
+          rule.literalRewrite === "off" ||
+          /^https:\/\/(?:www\.)?(?:google\.com|recaptcha\.net)\/recaptcha\/(?:api2|enterprise)\/(?:anchor|bframe|fallback)(?:[?#]|$)/i.test(base);
+        if (skipInlineLiterals) (rw as unknown as { set_literal_rewrite?: (on: boolean) => void }).set_literal_rewrite?.(false);
+
         if (rule.literalUnescape === "on") rw.set_literal_unescape?.(true);
 
         if (rule.evalRewrite === "on") rw.set_eval_rewrite?.(true);

@@ -116,7 +116,7 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
         const u = new NativeURL(dec);
         if (/^https?:$/.test(u.protocol) && u.origin !== real) seed = u.origin;
       }
-    } else if (pn === "/_/bscframe") {
+    } else if (pn && !pn.startsWith("/j/") && !pn.startsWith("/zl/") && !pn.startsWith("/__zl_nav__/")) {
       const pvo = (w.parent as Record<string, unknown> | undefined)?.__zlVO;
       if (typeof pvo === "string" && pvo) seed = pvo;
     }

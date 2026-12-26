@@ -56,6 +56,11 @@ impl JsRewriter {
         self.inner.set_literal_unescape(on);
     }
 
+    #[wasm_bindgen(js_name = "set_literal_rewrite")]
+    pub fn set_literal_rewrite(&mut self, on: bool) {
+        self.inner.set_literal_rewrite(on);
+    }
+
     #[wasm_bindgen(js_name = "set_eval_rewrite")]
     pub fn set_eval_rewrite(&mut self, on: bool) {
         self.inner.set_eval_rewrite(on);

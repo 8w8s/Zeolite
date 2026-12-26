@@ -219,11 +219,24 @@ export function applyNavGuard(
       enumerable: true,
       get(this: AnyRecord) {
         const rw = raw.get(this)?.[prop];
-        if (rw !== undefined) return rw;
+        if (rw !== undefined) {
+          if (rw && !/^[a-z][a-z0-9+.-]*:/i.test(rw)) {
+            const base = (w.__zl as { href?: unknown } | undefined)?.href;
+            if (typeof base === "string" && base) {
+              try { return new URL(rw, base).href; } catch {}
+            }
+          }
+          return rw;
+        }
         const n = d.get!.call(this);
 
         const v = anchorVirtual(n);
         if (v !== undefined) return v;
+        const vo = w.__zlVO;
+        const orig = (w.location as Location | undefined)?.origin;
+        if (typeof vo === "string" && vo && orig && typeof n === "string" && n.startsWith(orig + "/") && !n.includes("/j/") && !n.includes("/__zl_")) {
+          return vo + n.slice(orig.length);
+        }
         return n;
       },
       set(this: AnyRecord, v: string) {

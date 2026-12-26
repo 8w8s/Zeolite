@@ -96,12 +96,37 @@ export function hookSubcontext(parent: AnyRecord, child: AnyRecord, opaque = fal
       try {
         Object.defineProperty(child, "__zlSubMsg", { value: 1, configurable: true, enumerable: false });
       } catch {}
-      applyPostMessage(child, false);
-      applySenderShim(child, false);
-      const ppx = child.parent !== parent ? child.parent : undefined;
       const realOrigin = (() => {
+        try {
+          const po = String((parent.location as Location | undefined)?.origin ?? "");
+          if (po && po !== "null") return po;
+        } catch {}
         try { return String((child.location as Location | undefined)?.origin ?? ""); } catch { return ""; }
       })();
+      applyPostMessage(child, false, realOrigin || undefined);
+      const npPar = parent.__zlNativePM as ((...a: unknown[]) => void) | undefined;
+      let parentPx: AnyRecord | undefined;
+      if (typeof npPar === "function" && realOrigin) {
+        type ChildInvoke = (fn: (...a: unknown[]) => void, tgt: unknown, args: unknown[]) => void;
+        let childInvoke: ChildInvoke | null = null;
+        try {
+          if (typeof child.Function === "function") {
+            childInvoke = (child.Function as FunctionConstructor)("fn", "t", "a", "return fn.apply(t,a)") as unknown as ChildInvoke;
+          }
+        } catch {}
+        const inv = childInvoke
+          ? (...a: unknown[]) => childInvoke!(npPar, parent, a)
+          : (...a: unknown[]) => npPar.apply(parent, a);
+        parentPx = proxyOf(parent, senderPm(parent, inv, realOrigin));
+        try {
+          Object.defineProperty(child, "parent", {
+            get: nativeGetter("parent", () => parentPx) ?? (() => parentPx),
+            configurable: true,
+            enumerable: true,
+          });
+          parentProxies.set(parent, parentPx);
+        } catch {}
+      }
       if (realOrigin && typeof child.addEventListener === "function") {
         const natAdd = (child.addEventListener as (...a: unknown[]) => unknown).bind(child);
         const natRem = typeof child.removeEventListener === "function"
@@ -116,8 +141,8 @@ export function hookSubcontext(parent: AnyRecord, child: AnyRecord, opaque = fal
               try { Object.defineProperty(e, "origin", { get: nativeGetter("origin", () => vo)!, configurable: true }); } catch {}
             }
           }
-          if (ppx && e.source === parent) {
-            try { Object.defineProperty(e, "source", { get: nativeGetter("source", () => ppx)!, configurable: true }); } catch {}
+          if (parentPx && e.source === parent) {
+            try { Object.defineProperty(e, "source", { get: nativeGetter("source", () => parentPx)!, configurable: true }); } catch {}
           }
           return ev;
         };
@@ -354,11 +379,20 @@ function senderPm(
 function proxyOf(
   target: AnyRecord,
   pm: (msg: unknown, a2: unknown, a3: unknown) => void,
+  real?: string,
+  owner?: AnyRecord,
 ): AnyRecord {
   const send = nativeMethod(pm, "postMessage", 1, target);
-  return new Proxy(target, {
+  const subProxies = real ? new WeakMap<object, AnyRecord>() : null;
+  const px: AnyRecord = new Proxy(target, {
     get(t: AnyRecord, p: string | symbol): unknown {
       if (p === "postMessage") return send;
+      if (p === "location") {
+        try {
+          const zl = (t as AnyRecord).__zl;
+          if (zl && typeof zl === "object") return zl;
+        } catch {}
+      }
       if (p === "top") {
         const zlTop = (t as Record<PropertyKey, unknown>)[Symbol.for("__zlTop")];
         if (zlTop) return zlTop;
@@ -369,6 +403,19 @@ function proxyOf(
       }
       const d = Reflect.getOwnPropertyDescriptor(t, p);
       const v = Reflect.get(t, p, t);
+      if ((p === "frames" || p === "self" || p === "window") && v === t) return px;
+      if (subProxies && v && typeof v === "object" && v !== t && v !== owner) {
+        let np: unknown;
+        try { np = (v as AnyRecord).__zlNativePM; } catch {}
+        if (typeof np === "function") {
+          let sp = subProxies.get(v as object);
+          if (!sp) {
+            sp = proxyOf(v as AnyRecord, senderPm(v as AnyRecord, np as (...a: unknown[]) => void, real!), real, owner);
+            subProxies.set(v as object, sp);
+          }
+          return sp;
+        }
+      }
       if (typeof v !== "function") return v;
 
       const pd = Object.getOwnPropertyDescriptor(v, "prototype");
@@ -388,6 +435,7 @@ function proxyOf(
       return Reflect.set(t, p, v, t);
     },
   });
+  return px;
 }
 
 function rewriteOptions(
@@ -581,7 +629,7 @@ export function applySenderShim(w: AnyRecord, rawIdentity = false): void {
   // Build the parent proxy in this child's own realm (never shared via
   // target.__zlCP), otherwise Chromium stamps MessageEvent.source with the
   // first sibling iframe's realm for every later sibling's parent.postMessage.
-  const parentPx = proxyOf(target, senderPm(target, np, real, w));
+  const parentPx = proxyOf(target, senderPm(target, np, real, w), real, w);
   try {
     Object.defineProperty(w, "parent", {
 
@@ -594,14 +642,22 @@ export function applySenderShim(w: AnyRecord, rawIdentity = false): void {
   }
 }
 
-export function applyPostMessage(w: AnyRecord, rawIdentity = false): void {
+export function applyPostMessage(w: AnyRecord, rawIdentity = false, realOverride?: string): void {
   const native = w.postMessage as ((...a: unknown[]) => void) | undefined;
   if (typeof native !== "function") return;
-  let real = "";
-  try {
-    real = (w.location as Location | undefined)?.origin ?? "";
-  } catch {
-    return;
+  let real = realOverride ?? "";
+  if (!real) {
+    try {
+      real = (w.location as Location | undefined)?.origin ?? "";
+    } catch {
+      return;
+    }
+  }
+  if (!real || real === "null") {
+    try {
+      const po = ((w.parent as AnyRecord | undefined)?.location as Location | undefined)?.origin ?? "";
+      if (po && po !== "null") real = po;
+    } catch {}
   }
   if (!real) return;
 

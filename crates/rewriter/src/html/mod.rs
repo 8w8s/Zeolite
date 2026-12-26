@@ -129,6 +129,10 @@ impl Rewriter {
         self.literal_unescape = on;
     }
 
+    pub fn set_literal_rewrite(&mut self, on: bool) {
+        self.cfg.rewrite_js_literals = on;
+    }
+
     pub fn set_eval_rewrite(&mut self, on: bool) {
         self.eval_rewrite = on;
     }

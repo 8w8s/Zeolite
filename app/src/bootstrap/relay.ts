@@ -231,7 +231,7 @@ export const zlWrapWorkerUrl = (
 };
 
 const zlRelativizeWorkerUrl = (w: Record<string, unknown>, u: string | URL): string | URL => {
- const s = typeof u === "string" ? u : u instanceof URL ? u.href : "";
+ const s = typeof u === "string" ? u : u instanceof URL ? u.href : (u != null ? String(u) : "");
  const vo = typeof w.__zlVO === "string" ? w.__zlVO : "";
  if (vo && s.startsWith(vo) && (s.length === vo.length || s[vo.length] === "/" || s[vo.length] === "?" || s[vo.length] === "#")) {
   return s.slice(vo.length) || "/";

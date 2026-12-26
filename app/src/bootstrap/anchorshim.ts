@@ -333,7 +333,19 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
       const d = Object.getOwnPropertyDescriptor(hp, prop);
       if (!d || !d.get) continue;
       Object.defineProperty(hp, prop, { ...d, get(this: AnyRecord) {
-        try { return (new NativeURL(this.href) as unknown as AnyRecord)[prop]; }
+        try {
+          const href = String(this.href ?? "");
+          if (!href) return d.get!.call(this);
+          const zlHref = ((w as AnyRecord).__zl as { href?: unknown } | undefined)?.href;
+          const base = typeof zlHref === "string" && zlHref ? zlHref : (w as AnyRecord).location?.href;
+          let u = base ? new NativeURL(href, base) : new NativeURL(href);
+          const vo = (w as AnyRecord).__zlVO;
+          const orig = (w as AnyRecord).location?.origin;
+          if (typeof vo === "string" && vo && orig && u.origin === orig && !routeShaped(u.href)) {
+            u = new NativeURL(vo + u.pathname + u.search + u.hash);
+          }
+          return (u as unknown as AnyRecord)[prop];
+        }
         catch { return d.get!.call(this); }
       } });
     }

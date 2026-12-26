@@ -22,6 +22,14 @@ export function applyLocMap(w: Record<string, unknown>): void {
         if (this === w || this === doc) {
           return zl() ?? (this as { location?: unknown }).location;
         }
+        if (this && typeof this === "object") {
+          try {
+            const ozl = (this as { __zl?: unknown }).__zl;
+            if (ozl && typeof ozl === "object") return ozl;
+            const dv = (this as { defaultView?: { __zl?: unknown } }).defaultView;
+            if (dv && typeof dv.__zl === "object" && dv.__zl) return dv.__zl;
+          } catch {}
+        }
         return (this as { location?: unknown }).location;
       },
       set(this: unknown, v: unknown): void {
