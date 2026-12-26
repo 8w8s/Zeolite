@@ -1,3 +1,4 @@
+import { hostOf as parseHostOf } from "./origin";
 /// <reference lib="webworker" />
 
 import { attemptDelivery, deliveryResponse, deliveryState, prepareDelivery, deliveryFailure, type DeliveryTransport, TransportDeliveryError } from "./delivery";
@@ -236,13 +237,7 @@ const TLS_HANDSHAKE_EOF_RE = /tls handshake eof/i;
 let connectClassGraceMs = 500;
 const connectClassEvents: Array<{ at: number; host: string; tlsEof: boolean }> = [];
 
-function hostOf(url: string): string {
-  try {
-    return new URL(url).hostname.toLowerCase();
-  } catch {
-    return url;
-  }
-}
+const hostOf = (url: string): string => parseHostOf(url)?.toLowerCase() ?? url;
 
 function pruneConnectClass(now = Date.now()): void {
   while (connectClassEvents.length > 0 && now - connectClassEvents[0].at > CONNECT_CLASS_WINDOW_MS) {

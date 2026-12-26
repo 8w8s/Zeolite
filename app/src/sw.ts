@@ -12,7 +12,6 @@ import { fetchWithPrecache } from "./engine-precache";
 import { initSeamWasm } from "./seam";
 
 import { bootExtensionSubsystem, installLifecycle, raceBoot, wireDispatchers } from "./lifecycle";
-import { bindInstalledModules } from "./modules/bind";
 
 import { ensureSplitConfigSeeded, getFpScript, getRouteKey, getTopSite, isImageLazy, setEngineDegraded, setTopSite, siteProfileFor, ZEOLITE_VERSION } from "./swstate";
 import { decodePath, encodeDest, isEnginePath } from "./codec";
@@ -111,8 +110,6 @@ const initReady = (async () => {
     wireAlarm: () => ALARMS.setWake(wakeExtension),
     wireMgmt: () => MGMT.wire(extensions),
   });
-
-  try { await bindInstalledModules(); } catch {}
 
   wireDispatchers({ tabs: TABS, scripting: SCRIPTING, downloads: DOWNLOADS, notify: NOTIFY, action: ACTION, devtools: DEVTOOLS });
 

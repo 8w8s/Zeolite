@@ -1,3 +1,4 @@
+import { originOf } from "../origin";
 import { isObj, trackInflight, type DnrRulesetSpec, type ExtensionId } from "./types";
 import { openDb, idbGet, idbGetAllKeys, idbPut, idbDelete, STORE_DNR, STORE_FILES } from "./idb";
 import { hostPatternsMatch } from "./permissions";
@@ -273,13 +274,7 @@ function domainMatches(host: string, domain: string): boolean {
   return host === domain || host.endsWith("." + domain);
 }
 
-function originOf(url: string): string | null {
-  try {
-    return new URL(url).origin.toLowerCase();
-  } catch {
-    return null;
-  }
-}
+
 
 function matchRule(r: NormRule, f: DnrRequestFacts): boolean {
   const host = hostOf(f.url);
