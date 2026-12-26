@@ -79,6 +79,22 @@ describe("document.cookie optimistic copy", () => {
     expect((doc as unknown as Document).cookie).toBe("a=9");
   });
 
+  it("rejects single-label TLD and mismatched Domain= writes from the optimistic copy", async () => {
+    const { jarPort, doc } = installRealm();
+    doc.defaultView = { __zl: { hostname: "scalebrowser.net" } };
+    jarPort!.postMessage({ cookie: "a=1" });
+    await ticks(() => (doc as unknown as Document).cookie === "a=1");
+
+    (doc as unknown as Document).cookie = "_pxttld=1; Domain=.net; Path=/";
+    expect((doc as unknown as Document).cookie).toBe("a=1");
+
+    (doc as unknown as Document).cookie = "_pxttld=1; Domain=evil.com; Path=/";
+    expect((doc as unknown as Document).cookie).toBe("a=1");
+
+    (doc as unknown as Document).cookie = "_pxttld=1; Domain=.scalebrowser.net; Path=/";
+    expect((doc as unknown as Document).cookie).toBe("a=1; _pxttld=1");
+  });
+
   it("wraps Document.prototype.cookie so descriptor access stays in the virtual jar", async () => {
     const captured: { port: PortLike | null } = { port: null };
     const prevNav = Object.getOwnPropertyDescriptor(globalThis, "navigator");

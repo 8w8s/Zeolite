@@ -10,6 +10,7 @@ describe("PerimeterX / HUMAN proxy leak fixes", () => {
     expect(dynamicGlobalsScript("https://tzm.px-cloud.net/ns?c=1")).toBe(true);
     expect(dynamicGlobalsScript("https://client.perimeterx.net/PXu6b0qd2S/main.min.js")).toBe(true);
     expect(dynamicGlobalsScript("https://cdn.humansecurity.com/auditor.js")).toBe(true);
+    expect(dynamicGlobalsScript("https://iframe.hsprotect.net/main.js")).toBe(true);
     expect(dynamicGlobalsScript("https://pxchk.net/sensor.js")).toBe(true);
     expect(dynamicGlobalsScript("https://s.px-client.net/a.js")).toBe(true);
     expect(dynamicGlobalsScript("https://www.roblox.com/PXbf8PROpW/main.min.js")).toBe(true);
@@ -381,5 +382,36 @@ describe("PerimeterX srcdoc/about:blank subrealm and perfstack fixes", () => {
     hookSubcontext(parent, proxiedRoute, false);
     expect("__zlVO" in proxiedRoute).toBe(false);
     expect("__zl" in proxiedRoute).toBe(false);
+  });
+
+  it("virtualizes XMLHttpRequest.prototype.responseURL for minted and virtual-origin requests", async () => {
+    const { applyReemit, recordMinted } = await import("../bootstrap/mint");
+    class FakeXHR {
+      _url = "";
+      open(_m: string, u: string) { this._url = u; }
+      setRequestHeader() {}
+      send() {}
+      abort() {}
+      get responseURL(): string { return this._url; }
+    }
+    const w: Record<string, unknown> = {
+      __zlVO: "https://scalebrowser.net",
+      location: { href: "https://engine.host/check/captcha", origin: "https://engine.host" },
+      XMLHttpRequest: FakeXHR,
+    };
+    applyReemit(w);
+    recordMinted("/zl/mintedTok123456", "https://collector.px-cloud.net/api/v2/collector");
+
+    const x1 = new FakeXHR();
+    x1._url = "https://engine.host/zl/mintedTok123456";
+    expect(x1.responseURL).toBe("https://collector.px-cloud.net/api/v2/collector");
+
+    const x2 = new FakeXHR();
+    x2._url = "https://engine.host/api/verify";
+    expect(x2.responseURL).toBe("https://scalebrowser.net/api/verify");
+
+    const x3 = new FakeXHR();
+    x3._url = "";
+    expect(x3.responseURL).toBe("");
   });
 });

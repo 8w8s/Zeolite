@@ -33,7 +33,8 @@ function rows(w: Obj): Row[] {
   };
   const anc = "protocol host hostname port pathname search hash origin";
   const P = (n: string) => w[n]?.prototype;
-  add(w, "parent origin cookieStore localStorage sessionStorage indexedDB caches frameElement name onmessage onstorage", "postMessage fetch addEventListener removeEventListener", "BroadcastChannel WebSocket Function URL Worker SharedWorker");
+  add(w, "parent origin cookieStore localStorage sessionStorage indexedDB caches frameElement name onmessage onstorage", "postMessage fetch open addEventListener removeEventListener", "BroadcastChannel WebSocket EventSource Function URL Worker SharedWorker");
+  add(w.navigator, "", "sendBeacon");
   add(P("Window"), "", "addEventListener removeEventListener");
   add(P("Node"), "baseURI");
   add(P("Element"), "", "getAttribute attachShadow");
@@ -48,10 +49,10 @@ function rows(w: Obj): Row[] {
   add(P("HTMLImageElement"), "src");
   add(P("StyleSheet"), "href");
   add(P("HTMLFormElement"), "action", "submit requestSubmit setAttribute");
-  add(P("Document"), "URL documentURI baseURI referrer domain", "write writeln");
+  add(P("Document"), "URL documentURI baseURI referrer domain cookie", "write writeln");
   add(P("Location"), "", "reload");
   add(P("Navigator"), "webdriver serviceWorker");
-  add(P("XMLHttpRequest"), "", "open setRequestHeader send abort");
+  add(P("XMLHttpRequest"), "responseURL", "open setRequestHeader send abort");
   add(w.document, "cookie referrer");
   add(w.trustedTypes, "", "createPolicy");
   add(w.__zl, anc + " href ancestorOrigins", "assign replace reload toString");

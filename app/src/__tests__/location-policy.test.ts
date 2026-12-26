@@ -32,6 +32,15 @@ describe("location rewrite policy", () => {
     expect(ruleFor(rules, "https://www.youtube.com/").locationOrigin).toBe("virtual");
     expect(ruleFor(rules, "https://www.roblox.com/").locationOrigin).toBe("virtual");
     expect(ruleFor(rules, "https://www.roblox.com/").perfStack).toBe("on");
+    expect(ruleFor(rules, "https://scalebrowser.net/check/captcha")).toMatchObject({
+      locationOrigin: "virtual",
+      evalShim: "off",
+      evalShimRenamer: "on",
+      evalShimProxy: "off",
+      evalRewrite: "on",
+      perfStack: "on",
+      rewriteChallenge: "on",
+    });
     expect(ruleFor(rules, "https://ic.px-cloud.net/bd/sync.html").locationOrigin).toBe("virtual");
     expect(ruleFor(rules, "https://ic.px-cloud.net/bd/sync.html").perfStack).toBe("on");
     expect(ruleFor(rules, "https://www.rokori.com/").locationOrigin).toBe("virtual");

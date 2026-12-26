@@ -179,6 +179,12 @@ describe("shipped rules.kdl", () => {
     expect(
       applyRules(r, "https://collector.perimeterx.net/api/v2/collector", "fetch"),
     ).toMatchObject({ action: "allow", matched: "perimeterx.net" });
+    expect(
+      applyRules(r, "https://iframe.hsprotect.net/main.js", "script"),
+    ).toMatchObject({ action: "allow", matched: "hsprotect.net" });
+    expect(
+      applyRules(r, "https://cdn.humansecurity.com/auditor.js", "script"),
+    ).toMatchObject({ action: "allow", matched: "humansecurity.com" });
     globalThis.fetch = orig;
   });
 describe("site overrides (zl:rules)", () => {

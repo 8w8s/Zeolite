@@ -38,6 +38,8 @@ allow "px-cdn.net"
 allow "pxchk.net"
 allow "px-client.net"
 allow "perimeterx.net"
+allow "hsprotect.net"
+allow "humansecurity.com"
 
 allow "play.google.com" { types "fetch" }
 // Sign-in gen204 beacons: BotGuard scoring consumes them.

@@ -221,6 +221,7 @@ export function applyReemit(
     const OHdr = OX.prototype.setRequestHeader as (...a: unknown[]) => unknown;
     const OSend = OX.prototype.send as (...a: unknown[]) => unknown;
     const pend = new WeakMap<object, Pend>();
+    const xhrVirtUrl = new WeakMap<object, string>();
     OX.prototype.open = function (this: AnyRecord, ...a: unknown[]) {
       const s =
         typeof a[1] === "string" ? a[1] : a[1] instanceof URL ? (a[1] as URL).href : String(a[1] ?? "");
@@ -228,6 +229,7 @@ export function applyReemit(
       const dest = isAsync ? crossDest(s) : null;
       if (!dest) {
         pend.delete(this);
+        xhrVirtUrl.delete(this);
         delete this.readyState;
 
         const rel = isAsync ? relRoute(s) : null;
@@ -236,6 +238,7 @@ export function applyReemit(
           : OOpen.apply(this, a);
         return result;
       }
+      xhrVirtUrl.set(this, dest);
       pend.set(this, {
         method: String(a[0]),
         url: dest,
@@ -279,6 +282,30 @@ export function applyReemit(
       delete this.readyState;
       return OAbort?.apply(this, a);
     };
+    const rDesc = Object.getOwnPropertyDescriptor(OX.prototype, "responseURL");
+    if (rDesc?.configurable && typeof rDesc.get === "function") {
+      const origRespUrl = rDesc.get as (this: AnyRecord) => string;
+      Object.defineProperty(OX.prototype, "responseURL", {
+        configurable: true,
+        enumerable: rDesc.enumerable,
+        get(this: AnyRecord): string {
+          const raw = origRespUrl.call(this);
+          if (!raw || typeof raw !== "string") return raw;
+          if (raw.startsWith(loc.origin + "/")) {
+            const rest = raw.slice(loc.origin.length);
+            const minted = lookupMinted(rest);
+            if (minted) return minted;
+            const tracked = xhrVirtUrl.get(this);
+            if (tracked && (rest.startsWith("/zl/") || rest.startsWith("/j/"))) return tracked;
+            const vo = (w as AnyRecord).__zlVO;
+            if (typeof vo === "string" && vo && !rest.startsWith("/j/") && !rest.startsWith("/zl/")) {
+              return vo + rest;
+            }
+          }
+          return raw;
+        },
+      });
+    }
   }
 
   const OES = w.EventSource as

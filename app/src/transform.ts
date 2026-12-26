@@ -662,7 +662,7 @@ export function recaptchaReleaseScript(url: string | undefined | null): boolean 
 }
 
 const DYNAMIC_GLOBALS_HOST_RE =
-  /(?:^|\.)(?:px-cdn\.net|px-cloud\.net|pxchk\.net|px-client\.net|perimeterx\.net|humansecurity\.com)$/i;
+  /(?:^|\.)(?:px-cdn\.net|px-cloud\.net|pxchk\.net|px-client\.net|perimeterx\.net|humansecurity\.com|hsprotect\.net)$/i;
 const DYNAMIC_GLOBALS_PX_PATH_RE = /^\/PX[A-Za-z0-9]{6,12}\/(?:init|main|captcha)/i;
 export function dynamicGlobalsScript(url: string | undefined | null): boolean {
   if (!url) return false;

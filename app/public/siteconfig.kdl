@@ -145,5 +145,10 @@ site "humansecurity.com" {
 
 site "scalebrowser.net" {
   location-origin "virtual"
+  eval-shim "off"
+  eval-shim-renamer "on"
+  eval-shim-proxy "off"
+  eval-rewrite "on"
+  perf-stack "on"
   rewrite-challenge "on"
 }

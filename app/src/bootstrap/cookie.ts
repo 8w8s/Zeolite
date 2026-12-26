@@ -18,6 +18,36 @@ export function deletionShaped(v: string): boolean {
   return expires !== null && expires <= Date.now();
 }
 
+export function domainAllowed(raw: string, doc: Document = document): boolean {
+  let dom = "";
+  for (const part of raw.split(";").slice(1)) {
+    const i = part.indexOf("=");
+    if (i < 0) continue;
+    if (part.slice(0, i).trim().toLowerCase() === "domain") {
+      dom = part.slice(i + 1).trim().toLowerCase().replace(/^\./, "");
+    }
+  }
+  if (!dom) return true;
+  let host = "";
+  try {
+    const w = ((doc as { defaultView?: Record<string, unknown> | null }).defaultView ??
+      (globalThis as Record<string, unknown>)) as Record<string, unknown>;
+    const zlHost = (w.__zl as { hostname?: unknown } | undefined)?.hostname;
+    if (typeof zlHost === "string" && zlHost) host = zlHost.toLowerCase();
+    else if (typeof w.__zlVO === "string" && w.__zlVO) host = new URL(w.__zlVO).hostname.toLowerCase();
+    else {
+      const lh = (w.location as { hostname?: unknown } | undefined)?.hostname;
+      if (typeof lh === "string" && lh) host = lh.toLowerCase();
+    }
+  } catch {
+  }
+  if (!dom.includes(".")) {
+    if (host ? host.includes(".") : dom !== "localhost") return false;
+  }
+  if (host && host !== dom && !host.endsWith("." + dom)) return false;
+  return true;
+}
+
 export function applyCookie(site: string, doc: Document = document): void {
 
 {
@@ -64,6 +94,10 @@ export function applyCookie(site: string, doc: Document = document): void {
  if (eq === 0) return;
  const name = (eq > 0 ? pair.slice(0, eq) : pair).trim();
  if (!name) return;
+ if (!domainAllowed(raw, doc)) {
+ sy(raw);
+ return;
+ }
  const val = eq > 0 ? pair.slice(eq + 1).trim() : "";
  const keep = (cur ? cur.split("; ") : []).filter((p) => {
  const i = p.indexOf("=");
