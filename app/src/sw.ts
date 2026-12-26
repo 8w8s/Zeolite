@@ -26,7 +26,7 @@ import { startLoopLag } from "./looplag";
 
 import { ghosteryListFetch, handleFetch, initEngine, persistRoute, routeReady, syncCacheGeneration } from "./request";
 import { zlRwArm } from "./zlrw";
-import { mayRecaptureStrayTopLevelDeep, mintedTopLevelNav, recaptureStrayTopLevel, shouldRecaptureStrayTopLevel, strayTopLevelLoadIsBreakout } from "./stray-toplevel";
+import { isOuterAnubisPath, mayRecaptureStrayTopLevelDeep, mintedTopLevelNav, recaptureStrayTopLevel, shouldRecaptureStrayTopLevel, strayTopLevelLoadIsBreakout } from "./stray-toplevel";
 import { navHydrate } from "./navstore";
 
 import { withCorp } from "./corp";
@@ -162,6 +162,7 @@ self.addEventListener("fetch", (e) => {
   let corpCoiSkip = false;
   try {
     const cu = new URL(e.request.url);
+    if (isOuterAnubisPath(e, cu)) return;
     corpPath = cu.pathname;
     
     corpCoiSkip = mintedTopLevelNav(e, cu);
