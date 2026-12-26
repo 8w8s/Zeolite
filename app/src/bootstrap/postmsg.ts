@@ -682,7 +682,7 @@ export function applySenderShim(w: AnyRecord, rawIdentity = false): void {
   } catch {
     return;
   }
-  if (!pw || (pw as unknown) === (w as unknown)) return;
+  if (!pw || (pw as unknown) === (w as unknown) || proxyTargets.has(pw)) return;
   if (rawIdentity) {
     // gsign: raw mode keeps the ancestor handles themselves native so page
     // identity checks still hold, but the send path cannot stay native. A raw
