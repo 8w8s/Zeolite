@@ -8,6 +8,19 @@ const CACHE_MAX = 1024;
 const suffixCache = new Map<string, string | null>();
 const domainCache = new Map<string, string | null>();
 
+export interface WasmPslCore {
+  getPublicSuffix(input: string, allowPrivate: boolean): string | undefined;
+  getDomain(input: string, allowPrivate: boolean): string | undefined;
+}
+
+let wasmPsl: WasmPslCore | null = null;
+
+export function attachWasmPsl(core: WasmPslCore | null): void {
+  wasmPsl = core;
+  suffixCache.clear();
+  domainCache.clear();
+}
+
 let icannRules: Set<string> | null = null;
 let privRules: Set<string> | null = null;
 let icannExc: Set<string> | null = null;
@@ -181,9 +194,15 @@ export function getPublicSuffix(input: string, opts?: PslOptions): string | null
   const hit = suffixCache.get(key);
   if (hit !== undefined) return hit;
 
+  if (wasmPsl) {
+    const res = wasmPsl.getPublicSuffix(input, allowPrivate) ?? null;
+    cacheSet(suffixCache, key, res);
+    return res;
+  }
+
   const host = normalizeHost(input);
   const res = host ? lookupSuffix(host, allowPrivate) : null;
-  cacheSet(suffixCache, key, res);
+  if (PSL_ICANN) cacheSet(suffixCache, key, res);
   return res;
 }
 
@@ -192,6 +211,12 @@ export function getDomain(input: string, opts?: PslOptions): string | null {
   const key = (allowPrivate ? "1:" : "0:") + input;
   const hit = domainCache.get(key);
   if (hit !== undefined) return hit;
+
+  if (wasmPsl) {
+    const res = wasmPsl.getDomain(input, allowPrivate) ?? null;
+    cacheSet(domainCache, key, res);
+    return res;
+  }
 
   const host = normalizeHost(input);
   let res: string | null = null;
@@ -204,6 +229,6 @@ export function getDomain(input: string, opts?: PslOptions): string | null {
       if (regLabel) res = regLabel + "." + suffix;
     }
   }
-  cacheSet(domainCache, key, res);
+  if (PSL_ICANN) cacheSet(domainCache, key, res);
   return res;
 }

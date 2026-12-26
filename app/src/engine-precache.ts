@@ -13,6 +13,7 @@ const STATE_PATH = "/__zl_precache_state__";
 const WARM_CONCURRENCY = 3;
 const ROOT_ALIASES = new Set([
   "bootstrap.js",
+  "bootstrap-eval.js",
   "evalrw.js",
   "guest-host.html",
   "rewriter_wasm.js",
@@ -32,6 +33,7 @@ type PrecacheAsset = Pick<Asset, "path" | "resolve">;
 
 // Dist entries absent from Doctor's core probes.
 const EXTRA_ASSETS: readonly PrecacheAsset[] = [
+  { path: "bootstrap-eval.js", resolve: "sibling" },
   { path: "devtools.html", resolve: "sibling" },
   { path: "devtools.js", resolve: "sibling" },
   { path: "dominspect.js", resolve: "sibling" },

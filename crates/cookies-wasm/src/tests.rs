@@ -46,19 +46,19 @@ fn store_and_match_roundtrip() {
 }
 
 #[test]
-fn psl_unset_fails_closed() {
+fn psl_builtin_rejects_public_suffix() {
     let out = store_batch(
         "default",
         "A",
-        "https://a.example.com/",
-        &headers(&["k=1; Domain=example.com"]),
+        "https://a.co.uk/",
+        &headers(&["k=1; Domain=co.uk"]),
         false,
         NOW,
     );
     assert_eq!(arr(&out)[0]["rejected"], "domain");
     let m = arr(&match_request_js(
         "default",
-        "https://a.example.com/",
+        "https://a.co.uk/",
         LATER,
     ));
     assert_eq!(m["matched"].as_array().map(Vec::len), Some(0));

@@ -3,6 +3,8 @@ import { fetchWithPrecache } from "./engine-precache";
 
 export interface CookiesWasmCore {
   setPsl(f: (domain: string) => boolean): void;
+  getPublicSuffix?(input: string, allowPrivate: boolean): string | undefined;
+  getDomain?(input: string, allowPrivate: boolean): string | undefined;
 
   storeBatch(ns: string, bucket: string, originUrl: string, headersJson: string, fromScript: boolean, now: number): string;
 

@@ -357,6 +357,12 @@ export function rewriteStream(
         if (rule.antiframeComputed === "on") rw.set_antiframe_computed?.(true);
 
         if (tracingEnabled()) rw.set_trace?.(true);
+        if (
+          locOrigin === "virtual" &&
+          (rule.evalShim === "on" || rule.evalShimRenamer === "on" || rule.evalRewrite === "on" || rule.perfStack === "on")
+        ) {
+          rw.add_injection("/bootstrap-eval.js");
+        }
         for (const path of rule.inject ?? []) rw.add_injection(path);
 
         let lastVbase: string | null = null;

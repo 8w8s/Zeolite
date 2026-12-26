@@ -1,3 +1,6 @@
+mod psl;
+mod psl_data;
+
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
@@ -15,12 +18,13 @@ thread_local! {
 
 fn is_public_suffix(domain: &str) -> bool {
     PSL.with(|cell| {
-        let f = cell.borrow().clone();
-        let Some(f) = f else { return true };
-        match f.call1(&JsValue::NULL, &JsValue::from(domain)) {
-            Ok(v) => v.as_bool().unwrap_or(true),
-            Err(_) => true,
+        if let Some(f) = cell.borrow().clone() {
+            return match f.call1(&JsValue::NULL, &JsValue::from(domain)) {
+                Ok(v) => v.as_bool().unwrap_or(true),
+                Err(_) => true,
+            };
         }
+        psl::is_public_suffix(domain)
     })
 }
 
@@ -189,6 +193,16 @@ fn profile_entries(p: &Profile) -> Value {
 #[wasm_bindgen(js_name = "setPsl")]
 pub fn set_psl(f: js_sys::Function) {
     PSL.with(|cell| *cell.borrow_mut() = Some(f));
+}
+
+#[wasm_bindgen(js_name = "getPublicSuffix")]
+pub fn get_public_suffix_js(input: &str, allow_private: bool) -> Option<String> {
+    psl::get_public_suffix(input, allow_private)
+}
+
+#[wasm_bindgen(js_name = "getDomain")]
+pub fn get_domain_js(input: &str, allow_private: bool) -> Option<String> {
+    psl::get_domain(input, allow_private)
 }
 
 #[wasm_bindgen(js_name = "storeBatch")]

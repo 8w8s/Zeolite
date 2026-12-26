@@ -4,25 +4,23 @@ import { applyIsolation } from "./bootstrap/isolation";
 import { applyCookie } from "./bootstrap/cookie";
 import { applyRelay } from "./bootstrap/relay";
 import { applyWs } from "./bootstrap/ws";
-import { applyReemit, routeAnchor } from "./bootstrap/mint";
+import { applyReemit, lookupMinted, routeAnchor } from "./bootstrap/mint";
 import { applyNavGuard, navqToken } from "./bootstrap/navguard";
 import { applyPostMessage } from "./bootstrap/postmsg";
 import { applyVirtualOrigin } from "./bootstrap/vorigin";
 import { applyVloc, applyAncLoc, installReloadGuard } from "./bootstrap/vloc";
 import { applyDocView } from "./bootstrap/docview";
 import { applyLocMap } from "./bootstrap/locmap";
-import { applyEvalShim } from "./bootstrap/evalshim";
-import { applySCTextShim } from "./bootstrap/sctextshim";
 import { applyEmbedSync } from "./bootstrap/embedsync";
-import { applyAnchorShim, applyUrlShim } from "./bootstrap/anchorshim";
+import { anchorVirtual, applyAnchorShim, applyUrlShim, NativeURL } from "./bootstrap/anchorshim";
 import { runShim } from "./bootstrap/apply";
 import { applyLazy } from "./bootstrap/lazy";
 import { snapshotSurface, presentSurface } from "./bootstrap/present";
-import { nativeFn } from "./bootstrap/native";
+import { EVAL_BRIDGE, markNative, nativeFn, nativeGetter } from "./bootstrap/native";
 
 const w = window as unknown as Record<string, unknown>;
 const loc = w.location as Location;
-const ZL = (w.__ZL as { site?: string; vpath?: string; locationOrigin?: "virtual"; evalShim?: "on"; evalProxy?: "on"; queryRoutes?: "on"; evalShimRenamer?: "on"; evalRewrite?: "on"; evalSentinel?: "on"; ancPath?: string; rawFrame?: "on" } | undefined) ?? {};
+const ZL = (w.__ZL as { site?: string; vpath?: string; locationOrigin?: "virtual"; evalShim?: "on"; evalProxy?: "on"; queryRoutes?: "on"; evalShimRenamer?: "on"; evalRewrite?: "on"; evalSentinel?: "on"; perfStack?: "on"; ancPath?: string; rawFrame?: "on" } | undefined) ?? {};
 
 hideInitMark(w);
 snapshotSurface(w as Record<string, any>);
@@ -78,9 +76,15 @@ runShim("chrome", () => {
 
 runShim("locmap", applyLocMap, w);
 
-runShim("evalshim", applyEvalShim, w, ZL.locationOrigin, ZL.evalShim, ZL.evalProxy, undefined, ZL.evalShimRenamer, ZL.evalRewrite, ZL.evalSentinel, ZL.ancPath);
-
-runShim("sctext", applySCTextShim, w, ZL.locationOrigin, ZL.evalShim);
+if (ZL.locationOrigin === "virtual" && (ZL.evalShim === "on" || ZL.evalShimRenamer === "on" || ZL.evalRewrite === "on" || ZL.perfStack === "on")) {
+  try {
+    Object.defineProperty(w, EVAL_BRIDGE, {
+      value: { lookupMinted, anchorVirtual, NativeURL, markNative, nativeGetter },
+      configurable: true,
+      enumerable: false,
+    });
+  } catch {}
+}
 
 runShim("embedsync", applyEmbedSync, w);
 if (ZL.locationOrigin === "virtual") {

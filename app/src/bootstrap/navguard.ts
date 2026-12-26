@@ -55,6 +55,7 @@ export const navExcluded = (v: string, engPrefix?: string): boolean =>
   v.startsWith("//") ||
   v.startsWith("/__zl_") ||
   v === "/bootstrap.js" ||
+  v === "/bootstrap-eval.js" ||
 
   v === "/evalrw.js" ||
   v === "/rewriter_wasm.js" ||
