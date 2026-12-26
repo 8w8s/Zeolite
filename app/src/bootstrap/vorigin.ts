@@ -261,48 +261,51 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
           }
         }
       }
-      if (!svo && (e as { data?: { source?: unknown } }).data?.source === "cloudflare-challenge") {
-        svo = "https://challenges.cloudflare.com";
-        verbatim = true;
-      }
-      if (!rawIdentity && svo === "https://challenges.cloudflare.com") {
-        const d = (e as { data?: Record<string, unknown> }).data;
-        if (d && typeof d === "object") {
-          let found: unknown;
-          if (typeof d.widgetId === "string" && d.widgetId) {
-            found = rchProxyOf(d.widgetId);
+    }
+    if (
+      (typeof svo !== "string" || !svo || svo === own) &&
+      (e as { data?: { source?: unknown } }).data?.source === "cloudflare-challenge"
+    ) {
+      svo = "https://challenges.cloudflare.com";
+      verbatim = true;
+    }
+    if (!rawIdentity && svo === "https://challenges.cloudflare.com") {
+      const d = (e as { data?: Record<string, unknown> }).data;
+      if (d && typeof d === "object") {
+        let found: unknown;
+        if (typeof d.widgetId === "string" && d.widgetId) {
+          found = rchProxyOf(d.widgetId);
+        }
+        const vals: string[] = [];
+        for (const v of Object.values(d)) {
+          if (typeof v === "string" && v.length >= 4 && v.length <= 128) {
+            vals.push(v);
+            if (!found && v.length <= 64) found = rchProxyOf(v);
           }
-          const vals: string[] = [];
-          for (const v of Object.values(d)) {
-            if (typeof v === "string" && v.length >= 4 && v.length <= 128) {
-              vals.push(v);
-              if (!found && v.length <= 64) found = rchProxyOf(v);
-            }
-          }
-          if (found) {
-            def(e, "source", found);
-          } else if (vals.length) {
-            try {
-              const len = Number((w as { length?: unknown }).length) || 0;
-              outer: for (let i = 0; i < len; i++) {
-                let cw: unknown;
-                try { cw = w[i]; } catch { continue; }
-                if (!cw || typeof cw !== "object" || cw === w) continue;
-                let chref = "";
-                try { chref = String((cw as { location?: { href?: unknown } }).location?.href ?? ""); } catch { continue; }
-                const m = chref.match(/\/rch\/([^/?#]+)\//);
-                if (!m) continue;
-                const rch = m[1];
-                for (const val of vals) {
-                  if (val.includes(rch)) {
-                    const spx = mintChildProxy(real, cw);
-                    if (spx) def(e, "source", spx);
-                    break outer;
-                  }
+        }
+        if (found) {
+          def(e, "source", found);
+        } else if (src === w && vals.length) {
+          try {
+            const len = Number((w as { length?: unknown }).length) || 0;
+            outer: for (let i = 0; i < len; i++) {
+              let cw: unknown;
+              try { cw = w[i]; } catch { continue; }
+              if (!cw || typeof cw !== "object" || cw === w) continue;
+              let chref = "";
+              try { chref = String((cw as { location?: { href?: unknown } }).location?.href ?? ""); } catch { continue; }
+              const m = chref.match(/\/rch\/([^/?#]+)\//);
+              if (!m) continue;
+              const rch = m[1];
+              for (const val of vals) {
+                if (val.includes(rch)) {
+                  const spx = mintChildProxy(real, cw);
+                  if (spx) def(e, "source", spx);
+                  break outer;
                 }
               }
-            } catch {}
-          }
+            }
+          } catch {}
         }
       }
     }
