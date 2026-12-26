@@ -4442,7 +4442,7 @@ export function handleFetch(e: FetchEvent): void {
         const [engineRules, policy] = await Promise.all([loadRules(), loadPolicy()]);
         const rtype = classifyRtype(dest, "").toLowerCase() as ResourceType;
 
-        const policyRule = behaviorMatch(policy, target, rtype);
+        let policyRule = behaviorMatch(policy, target, rtype);
         if (policyRule && policyRule.route === "rewrite" && decision.mode === "NativeTransit") {
           decision = {
             mode: "RewriteFallback",
@@ -4542,7 +4542,13 @@ export function handleFetch(e: FetchEvent): void {
           }
           return navOutcome(e, url, 403, "blocked", "zeolite: request blocked");
         }
-        if (ruleDec.url || ic.url) target = destUpgraded(ic.url ?? ruleDec.url ?? target);
+        if (ruleDec.url || ic.url) {
+          target = destUpgraded(ic.url ?? ruleDec.url ?? target);
+          policyRule = behaviorMatch(policy, target, rtype);
+          if (policyRule && policyRule.route === "rewrite" && decision.mode === "NativeTransit") {
+            decision = { mode: "RewriteFallback", reason: "POLICY_REWRITE", ruleId: policyRule.id };
+          }
+        }
 
         if (e.request.mode !== "navigate" && !isWorkerDestination(e.request.destination)) {
           const cspDec = cspGate(CSPREG, e.clientId, dest, target);
@@ -4607,9 +4613,12 @@ export function handleFetch(e: FetchEvent): void {
 
           if (hit && !(experimentalEnabled("cspTranslation") && DOC_DESTS.has(dest.toLowerCase()))) {
 
-            const hitRwChal = ruleFor(await siteRules(), target).rewriteChallenge === "on";
-            const plan = planResponseTransit(decision, hit.headers.get("content-type") ?? "", dest, target, policyRule, hit.headers, hitRwChal);
+            const hitRules = await siteRules();
+            const hitRwChal = ruleFor(hitRules, target).rewriteChallenge === "on";
+            const hitVerbatim = !!contextOf(VCTX, e.clientId)?.verbatimChallenge;
+            const plan = planResponseTransit(decision, hit.headers.get("content-type") ?? "", dest, target, policyRule, hit.headers, hitRwChal, { verbatimChallenge: hitVerbatim });
             const dec = plan.decision;
+            const hitDestKey = dest.toLowerCase() === "empty" ? "" : dest.toLowerCase();
             if (experimentalEnabled("adaptiveTransit"))
               traceDecision({ subsystem: "transport", rule: "adaptive-shadow",
                 original: decision.mode, result: plan.strategy + ":" + plan.evidence,
@@ -4640,13 +4649,15 @@ export function handleFetch(e: FetchEvent): void {
               bytes: Number(hit.headers.get("content-length") ?? -1),
               verdict: "cache",
               rewritten:
-                hit.status === 200 && DOC_DESTS.has(dest) && isHtml(hit)
-                  ? "html"
-                  : hit.status === 200 && isCss(hit)
-                    ? "css"
-                    : hit.status === 200 && isJs(hit, dest) && (dest === "script" || dest === "")
-                      ? "js"
-                      : undefined,
+                dec.mode !== "RewriteFallback"
+                  ? undefined
+                  : hit.status === 200 && DOC_DESTS.has(dest) && isHtml(hit)
+                    ? "html"
+                    : hit.status === 200 && isCss(hit)
+                      ? "css"
+                      : hit.status === 200 && isJs(hit, hitDestKey) && (hitDestKey === "script" || hitDestKey === "")
+                        ? "js"
+                        : undefined,
               transport: dec.mode,
               fallbackReason: reasonOf(dec),
               detail: mkDetail(hit),
@@ -4672,8 +4683,7 @@ export function handleFetch(e: FetchEvent): void {
             hitHeaders.delete("content-length");
 
             if (DOC_DESTS.has(dest) && isHtml(hit) && hit.body && !chNative && dec.mode === "RewriteFallback") {
-              const chRules = await siteRules();
-              const chRule = ruleFor(chRules, target);
+              const chRule = ruleFor(hitRules, target);
               const csInject = csInjectUrls(target, e.request, e.request.referrer);
 
               const cosmeticStyle = await ghosteryCosmeticsForDocument(engineRules, target, dest, traceId);
@@ -4693,7 +4703,7 @@ export function handleFetch(e: FetchEvent): void {
                 { status: hit.status, headers: hitHeaders },
               );
             }
-            if (isCss(hit) && hit.body && !chNative) {
+            if (isCss(hit) && hit.body && !chNative && dec.mode === "RewriteFallback") {
               const hitCt = hit.headers.get("content-type") ?? "text/css";
 
               const cssExp =
@@ -4732,11 +4742,12 @@ export function handleFetch(e: FetchEvent): void {
             }
 
             if (
-              isJs(hit, e.request.destination) &&
-              (e.request.destination === "script" || e.request.destination === "") &&
+              dec.mode === "RewriteFallback" &&
+              isJs(hit, hitDestKey) &&
+              (hitDestKey === "script" || hitDestKey === "") &&
               hit.body &&
               !chNative &&
-              !contextOf(VCTX, e.clientId)?.verbatimChallenge
+              !hitVerbatim
             ) {
               const jsCt = hit.headers.get("content-type") ?? "";
               const hitSubframe =
@@ -4750,7 +4761,7 @@ export function handleFetch(e: FetchEvent): void {
                   ? sriExpectation(SRI, e.clientId, target)
                   : undefined;
               if (!jsExp) {
-                const hitRuleFast = ruleFor(await siteRules(), target);
+                const hitRuleFast = ruleFor(hitRules, target);
                 const fastTag = pretransformedKey(
                   "js",
                   cacheRewriteBase(hit, target),
@@ -4809,7 +4820,7 @@ export function handleFetch(e: FetchEvent): void {
               const afterSpecifiers = src;
               let literalOut: string | null = src;
 
-              const hitRule = ruleFor(await siteRules(), target);
+              const hitRule = ruleFor(hitRules, target);
               const skipStubLiterals = RECAPTCHA_API_RE.test(target);
               if (hitRule.literalRewrite === "off" || skipStubLiterals) {
                 netLogAnnotateRewrite(traceId, "js-site-literal-off");
@@ -5608,7 +5619,8 @@ export function handleFetch(e: FetchEvent): void {
               }
             }
           }
-          if (!isCdnCgiUrl(target) && !isChallengeMitigated(resp.headers)) outHeaders.set("x-zl-proxy", "1");
+          const effectiveTarget = finalDest ?? target;
+          if (!isCdnCgiUrl(effectiveTarget) && !isChallengeMitigated(resp.headers)) outHeaders.set("x-zl-proxy", "1");
 
           if (outHeaders.has("location")) {
 
@@ -5639,8 +5651,12 @@ export function handleFetch(e: FetchEvent): void {
             return new Response(null, { status: resp.status, headers: outHeaders });
           }
 
-          const rwChallenge = rule.rewriteChallenge === "on";
-          const plan = planResponseTransit(decision, resp.headers.get("content-type") ?? "", dest, target, policyRule, resp.headers, rwChallenge);
+          const effectiveRule = finalDest ? ruleFor(rules, finalDest) : rule;
+          const effectivePolicy = finalDest ? behaviorMatch(policy, finalDest, rtype) : policyRule;
+          const rwChallenge = effectiveRule.rewriteChallenge === "on";
+          const liveDestKey = dest.toLowerCase() === "empty" ? "" : dest.toLowerCase();
+          const verbatimChallengeJs = !!ctx?.verbatimChallenge;
+          const plan = planResponseTransit(decision, resp.headers.get("content-type") ?? "", dest, effectiveTarget, effectivePolicy, resp.headers, rwChallenge, { verbatimChallenge: verbatimChallengeJs });
           const dec = plan.decision;
           if (experimentalEnabled("adaptiveTransit"))
             traceDecision({ subsystem: "transport", rule: "adaptive-shadow",
@@ -5649,8 +5665,8 @@ export function handleFetch(e: FetchEvent): void {
           traceDecision({ subsystem: "transport", rule: "adaptive-picker", original: dec.mode,
             result: plan.strategy + ":" + plan.evidence, resource: rtype, traceId });
           if (dec.mode === "NativeTransit" && dec.reason === "POLICY_NATIVE")
-            traceDecision({ subsystem: "policy", rule: policyRule!.id, original: target, result: "native", resource: rtype, traceId });
-          const cdnCgiNative = !rwChallenge && isCdnCgiUrl(target);
+            traceDecision({ subsystem: "policy", rule: effectivePolicy!.id, original: effectiveTarget, result: "native", resource: rtype, traceId });
+          const cdnCgiNative = !rwChallenge && isCdnCgiUrl(effectiveTarget);
 
           if (dec.mode === "RewriteFallback")
             DIAG.stage(traceId, "TRANSPORT_FALLBACK", { url: target, message: dec.reason + (dec.ruleId ? " (policy " + dec.ruleId + ")" : "") });
@@ -5667,7 +5683,7 @@ export function handleFetch(e: FetchEvent): void {
             bytes: Number(resp.headers.get("content-length") ?? -1),
             verdict: plugins?.length ? "pass:" + plugins.length : undefined,
             rtype: classifyRtype(dest, resp.headers.get("content-type") ?? ""),
-            rewritten: DOC_DESTS.has(dest) && isHtml(resp) ? "html" : isCss(resp) ? "css" : isJs(resp, dest) && (dest === "script" || dest === "") ? "js" : undefined,
+            rewritten: dec.mode !== "RewriteFallback" ? undefined : DOC_DESTS.has(dest) && isHtml(resp) ? "html" : isCss(resp) ? "css" : isJs(resp, liveDestKey) && (liveDestKey === "script" || liveDestKey === "") ? "js" : undefined,
             transport: dec.mode,
             fallbackReason: reasonOf(dec),
             finalDest,
@@ -5763,10 +5779,9 @@ export function handleFetch(e: FetchEvent): void {
 
           const workerServe = isWorkerDestination(e.request.destination) && !!resp.body;
 
-          const policyNativeJs = dec.mode === "NativeTransit" && dec.reason === "POLICY_NATIVE";
           const scriptServe =
-            JS_TRANSFORM_DESTS.has(e.request.destination) && isJs(resp, e.request.destination) && !!resp.body && !policyNativeJs && !cdnCgiNative;
-          const cssServe = isCss(resp) && !!resp.body && !cdnCgiNative;
+            dec.mode === "RewriteFallback" && JS_TRANSFORM_DESTS.has(liveDestKey) && isJs(resp, liveDestKey) && !!resp.body && !cdnCgiNative;
+          const cssServe = dec.mode === "RewriteFallback" && isCss(resp) && !!resp.body && !cdnCgiNative;
           if (
             e.request.method === "GET" &&
             !workerServe &&
@@ -6039,7 +6054,7 @@ export function handleFetch(e: FetchEvent): void {
               headers: outHeaders,
             });
           }
-          if (isCss(resp) && resp.body && !cdnCgiNative) {
+          if (dec.mode === "RewriteFallback" && isCss(resp) && resp.body && !cdnCgiNative) {
 
             curStage = "REWRITE_STARTED";
             DIAG.stage(traceId, "REWRITE_STARTED", { url: target, message: "css rewrite stream wired" });
@@ -6129,13 +6144,12 @@ export function handleFetch(e: FetchEvent): void {
             return out;
           }
 
-          const verbatimChallengeJs = !!ctx?.verbatimChallenge;
           const scriptSubframe =
             !!ctx?.subframe ||
             rawClientUrl === "about:srcdoc" ||
             rawClientUrl === "about:blank" ||
             (!ctx && rawClientFrameType === "nested");
-          if (JS_TRANSFORM_DESTS.has(e.request.destination) && isJs(resp, e.request.destination) && resp.body && !policyNativeJs && !cdnCgiNative && !verbatimChallengeJs) {
+          if (dec.mode === "RewriteFallback" && JS_TRANSFORM_DESTS.has(liveDestKey) && isJs(resp, liveDestKey) && resp.body && !cdnCgiNative && !verbatimChallengeJs) {
             curStage = "REWRITE_STARTED";
 
             recordServeFailure(target, classifyServeFailure(resp.status, null, isChallengeMitigated(resp.headers)));
@@ -6263,8 +6277,7 @@ export function handleFetch(e: FetchEvent): void {
             dec.reason === "CF_CHALLENGE_VERBATIM" &&
             DOC_DESTS.has(dest) &&
             isHtml(resp) &&
-            resp.body &&
-            e.request.method === "GET"
+            resp.body
           ) {
             const vctxChal = contextOf(VCTX, e.resultingClientId || e.clientId);
             if (vctxChal) vctxChal.verbatimChallenge = true;
@@ -6321,8 +6334,7 @@ export function handleFetch(e: FetchEvent): void {
             dec.reason === "CDN_CGI_NATIVE" &&
             DOC_DESTS.has(dest) &&
             isHtml(resp) &&
-            resp.body &&
-            e.request.method === "GET"
+            resp.body
           ) {
             const vctxCgi = contextOf(VCTX, e.resultingClientId || e.clientId);
             if (vctxCgi) vctxCgi.verbatimChallenge = true;
