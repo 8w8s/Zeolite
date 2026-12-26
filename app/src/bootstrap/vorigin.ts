@@ -267,11 +267,11 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
       if (!rawIdentity && svo === "https://challenges.cloudflare.com" && (!matched || multiSameVo)) {
         const d = (e as { data?: Record<string, unknown> }).data;
         if (d && typeof d === "object") {
-          const toks: string[] = [];
+          const vals: string[] = [];
           for (const v of Object.values(d)) {
-            if (typeof v === "string" && /^[a-z0-9]{4,12}$/i.test(v)) toks.push(v);
+            if (typeof v === "string" && v.length >= 4 && v.length <= 128) vals.push(v);
           }
-          if (toks.length) {
+          if (vals.length) {
             try {
               const len = Number((w as { length?: unknown }).length) || 0;
               outer: for (let i = 0; i < len; i++) {
@@ -280,9 +280,11 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
                 if (!cw || typeof cw !== "object" || cw === w) continue;
                 let chref = "";
                 try { chref = String((cw as { location?: { href?: unknown } }).location?.href ?? ""); } catch { continue; }
-                if (!chref.includes("/cdn-cgi/challenge-platform/")) continue;
-                for (const tok of toks) {
-                  if (chref.includes("/rch/" + tok + "/")) {
+                const m = chref.match(/\/rch\/([^/?#]+)\//);
+                if (!m) continue;
+                const rch = m[1];
+                for (const val of vals) {
+                  if (val.includes(rch)) {
                     const spx = mintChildProxy(real, cw);
                     if (spx) def(e, "source", spx);
                     break outer;
