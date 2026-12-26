@@ -324,6 +324,10 @@ export function onlyStashlessProxy(real: string): AnyRecord | undefined {
   return stashlessMinted.size === 1 ? stashlessMinted.get(real) : undefined;
 }
 
+const proxyTargets = new WeakMap<object, AnyRecord>();
+const unwrapProxy = (v: unknown): unknown =>
+  v && typeof v === "object" ? (proxyTargets.get(v) ?? v) : v;
+
 const notChild = new WeakMap<object, WeakSet<object>>();
 
 export function childProxyByFrame(w: AnyRecord, real: string, src: unknown): AnyRecord | undefined {
@@ -333,7 +337,7 @@ export function childProxyByFrame(w: AnyRecord, real: string, src: unknown): Any
   if (notChild.get(w)?.has(src)) return undefined;
   try {
     const p = (src as AnyRecord).parent;
-    if (p === w || p?.window === w) return mintChildProxy(real, src);
+    if (p === w || unwrapProxy(p) === w || p?.window === w) return mintChildProxy(real, src);
     const seen = new Set<object>();
     const find = (root: AnyRecord): AnyRecord | undefined => {
       const ifP = (w.HTMLIFrameElement as { prototype?: object } | undefined)?.prototype;
@@ -347,7 +351,7 @@ export function childProxyByFrame(w: AnyRecord, real: string, src: unknown): Any
             : frP && frG && Object.prototype.isPrototypeOf.call(frP, el)
               ? frG.call(el)
               : el.contentWindow) as AnyRecord | null | undefined;
-          if (cw?.window === src) return mintChildProxy(real, src);
+          if (cw === src || unwrapProxy(cw) === src || cw?.window === src) return mintChildProxy(real, src);
         } catch {}
       }
       for (const el of root.querySelectorAll("*") as Iterable<AnyRecord>) {
@@ -496,6 +500,7 @@ function proxyOf(
       return Reflect.set(t, p, v, t);
     },
   });
+  proxyTargets.set(px, target);
   return px;
 }
 

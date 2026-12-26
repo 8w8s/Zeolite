@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPostMessage, applySenderShim, childProxyByFrame, childProxyOf, isChallengePath, mintChildProxy, patchRawChildPm } from "../bootstrap/postmsg";
+import { applyPostMessage, applySenderShim, childProxyByFrame, childProxyOf, hookSubcontext, isChallengePath, mintChildProxy, patchRawChildPm } from "../bootstrap/postmsg";
 
 const ENGINE = "https://engine.example";
 
@@ -252,5 +252,30 @@ describe("postMessage wrappers present as native", () => {
     expect(sibPx.location).toBe(sibling.__zl);
     sibPx.postMessage("hello", "https://site.example");
     expect(sibSent).toEqual([["hello", ENGINE]]);
+  });
+
+  it("relabels cap:ready e.source for about:srcdoc before contentWindow is ever read", () => {
+    const parent = realm();
+    parent.__zlVO = "https://trycap.dev";
+    parent.__ZL = { locationOrigin: "virtual" };
+    parent.__zlRG = (x: string) => x;
+    parent.postMessage = () => {};
+    const child = realm();
+    child.location = { origin: ENGINE, href: "about:srcdoc" };
+    child.parent = parent;
+    child.addEventListener = () => {};
+    child.removeEventListener = () => {};
+    const proto: Record<string, any> = {};
+    Object.defineProperty(proto, "contentWindow", { get() { return child; }, configurable: true });
+    parent.HTMLIFrameElement = { prototype: proto };
+    const el = Object.create(proto);
+    parent.document = {
+      querySelectorAll: (sel: string) => (sel === "iframe,frame" ? [el] : []),
+    };
+    applyPostMessage(parent);
+    hookSubcontext(parent, child);
+    const relabeled = childProxyByFrame(parent, ENGINE, child);
+    expect(relabeled).toBeDefined();
+    expect(relabeled).toBe(el.contentWindow);
   });
 });
