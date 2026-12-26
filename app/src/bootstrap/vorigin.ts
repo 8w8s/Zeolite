@@ -265,23 +265,32 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
         verbatim = true;
       }
       if (!rawIdentity && svo === "https://challenges.cloudflare.com" && (!matched || multiSameVo)) {
-        const wid = (e as { data?: { widgetId?: unknown } }).data?.widgetId;
-        if (typeof wid === "string" && wid) {
-          try {
-            const len = Number((w as { length?: unknown }).length) || 0;
-            for (let i = 0; i < len; i++) {
-              let cw: unknown;
-              try { cw = w[i]; } catch { continue; }
-              if (!cw || typeof cw !== "object" || cw === w) continue;
-              let chref = "";
-              try { chref = String((cw as { location?: { href?: unknown } }).location?.href ?? ""); } catch { continue; }
-              if (chref.includes("/" + wid + "/")) {
-                const spx = mintChildProxy(real, cw);
-                if (spx) def(e, "source", spx);
-                break;
+        const d = (e as { data?: Record<string, unknown> }).data;
+        if (d && typeof d === "object") {
+          const toks: string[] = [];
+          for (const v of Object.values(d)) {
+            if (typeof v === "string" && /^[a-z0-9]{4,12}$/i.test(v)) toks.push(v);
+          }
+          if (toks.length) {
+            try {
+              const len = Number((w as { length?: unknown }).length) || 0;
+              outer: for (let i = 0; i < len; i++) {
+                let cw: unknown;
+                try { cw = w[i]; } catch { continue; }
+                if (!cw || typeof cw !== "object" || cw === w) continue;
+                let chref = "";
+                try { chref = String((cw as { location?: { href?: unknown } }).location?.href ?? ""); } catch { continue; }
+                if (!chref.includes("/cdn-cgi/challenge-platform/")) continue;
+                for (const tok of toks) {
+                  if (chref.includes("/rch/" + tok + "/")) {
+                    const spx = mintChildProxy(real, cw);
+                    if (spx) def(e, "source", spx);
+                    break outer;
+                  }
+                }
               }
-            }
-          } catch {}
+            } catch {}
+          }
         }
       }
     }
