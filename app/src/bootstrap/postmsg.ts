@@ -14,7 +14,7 @@ export function hookVerbatimParent(parent: AnyRecord, child: AnyRecord, real: st
   try {
     if (!child || child === parent || "__ZL" in child || "__zlP" in child || child.__zlVerbPar) return;
     const href = child.location?.href;
-    if (typeof href !== "string" || !href || href === "about:blank" || href === "about:srcdoc") return;
+    if (typeof href !== "string" || !href || href === "about:blank" || href === "about:srcdoc" || isChallengePath(href)) return;
     const npPar = parent.__zlNativePM as ((...a: unknown[]) => void) | undefined;
     if (typeof npPar !== "function" || !real) return;
     type ChildInvoke = (fn: (...a: unknown[]) => void, tgt: unknown, args: unknown[]) => void;
@@ -271,7 +271,17 @@ export function mintChildProxy(
     return undefined;
   }
   if (typeof np !== "function") return undefined;
-  const px = proxyOf(c, senderPm(c, np, real));
+  const livePm = (...a: unknown[]): void => {
+    let fn: ((...x: unknown[]) => void) | undefined;
+    try {
+      fn = typeof c.__zlNativePM === "function"
+        ? (c.__zlNativePM as (...x: unknown[]) => void)
+        : (c.postMessage as ((...x: unknown[]) => void) | undefined);
+    } catch {}
+    if (typeof fn === "function") fn.apply(c, a);
+    else np!.apply(c, a);
+  };
+  const px = proxyOf(c, senderPm(c, livePm, real));
   if (m) m.set(real, px);
   childProxies.set(c, px);
   if (stashless) {

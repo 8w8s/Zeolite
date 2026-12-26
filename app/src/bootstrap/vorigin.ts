@@ -265,7 +265,7 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
         svo = "https://challenges.cloudflare.com";
         verbatim = true;
       }
-      if (!rawIdentity && svo === "https://challenges.cloudflare.com" && (!matched || multiSameVo)) {
+      if (!rawIdentity && svo === "https://challenges.cloudflare.com") {
         const d = (e as { data?: Record<string, unknown> }).data;
         if (d && typeof d === "object") {
           const vals: string[] = [];
