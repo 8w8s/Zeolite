@@ -1,5 +1,5 @@
 import { NativeURL } from "./anchorshim";
-import { markNative, nativeGetter } from "./native";
+import { evalBridge, markNative, nativeGetter } from "./native";
 
 // captured before this module patches anything
 const NATIVE_FUNCTION = Function;
@@ -27,7 +27,8 @@ function installAncestorStandIn(w: Record<string, unknown>, ancPath?: string): v
     const m = w.__zlVO;
     if (typeof m !== "string" || m === "") return null;
     try {
-      const u = new NativeURL(m);
+      const URLCtor = evalBridge(w)?.NativeURL ?? NativeURL;
+      const u = new URLCtor(m);
       return /^https?:$/.test(u.protocol) ? u.origin : null;
     } catch {
       return null;
@@ -75,7 +76,8 @@ function installAncestorStandIn(w: Record<string, unknown>, ancPath?: string): v
 
     if (typeof ancPath === "string" && ancPath.startsWith("/")) {
       try {
-        const u = new NativeURL(ancPath, "https://zl-anc.invalid");
+        const URLCtor = evalBridge(w)?.NativeURL ?? NativeURL;
+        const u = new URLCtor(ancPath, "https://zl-anc.invalid");
         swAnc = [u.pathname, u.search, u.hash];
       } catch {
       }
@@ -246,7 +248,7 @@ function installSentinelLocation(w: Record<string, unknown>): void {
         Object.defineProperty(LP, k, {
           configurable: true,
           enumerable: true,
-          get: nativeGetter(k, impl) ?? impl,
+          get: (evalBridge(w)?.nativeGetter ?? nativeGetter)(k, impl) ?? impl,
         });
       } catch {
       }
@@ -262,7 +264,7 @@ function installSentinelNative(w: Record<string, unknown>): void {
     if (NP) {
       try {
         const wdGet = () => false;
-        Object.defineProperty(NP, "webdriver", { configurable: true, enumerable: true, get: nativeGetter("webdriver", wdGet) ?? wdGet });
+        Object.defineProperty(NP, "webdriver", { configurable: true, enumerable: true, get: (evalBridge(w)?.nativeGetter ?? nativeGetter)("webdriver", wdGet) ?? wdGet });
       } catch {
       }
     }
@@ -317,7 +319,8 @@ export function installIEval(
     if (!compiles(src)) return Reflect.apply(target, w, args);
     return Reflect.apply(target, w, [first, ...args.slice(1)]);
   };
-  const wrapped = markNative(new Proxy(nat, {
+  const mn = evalBridge(w)?.markNative ?? markNative;
+  const wrapped = mn(new Proxy(nat, {
     apply(target: typeof nat, _thisArg: unknown, args: unknown[]) {
       const rg = rgOf() as ((js: string, frame?: boolean, sentinel?: boolean) => string) | undefined;
       const s = args[0];
@@ -370,12 +373,13 @@ export function installRuntimeEvalHooks(
     const tt = (w as { trustedTypes?: Record<string, unknown> }).trustedTypes;
     if (tt && typeof tt.createPolicy === "function") {
       const natCP = tt.createPolicy.bind(tt);
-      const wrappedCP = markNative(new Proxy(tt.createPolicy, {
+      const mn = evalBridge(w)?.markNative ?? markNative;
+      const wrappedCP = mn(new Proxy(tt.createPolicy, {
         apply(_target: unknown, _thisArg: unknown, args: unknown[]) {
           const policy = Reflect.apply(natCP, tt, args) as Record<string, unknown> | undefined;
           if (!policy || typeof policy.createScript !== "function") return policy;
           const natCS = (policy.createScript as (...a: unknown[]) => unknown).bind(policy);
-          const wrappedCS = markNative(new Proxy(policy.createScript, {
+          const wrappedCS = mn(new Proxy(policy.createScript, {
             apply(_t: unknown, _ia: unknown, csArgs: unknown[]) {
               const rg = rgOf() as ((js: string, frame?: boolean, sentinel?: boolean) => string) | undefined;
               const src = csArgs[0];
@@ -443,7 +447,8 @@ export function installRuntimeEvalHooks(
         }
         return args.slice(0, -1).concat(renamed);
       };
-      const wrappedF = markNative(new Proxy(natF, {
+      const mn = evalBridge(w)?.markNative ?? markNative;
+      const wrappedF = mn(new Proxy(natF, {
         apply(target: typeof natF, _thisArg: unknown, args: unknown[]) {
           const ra = renameFArgs(args);
           if (ra === args) return Reflect.apply(target, w, args);

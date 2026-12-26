@@ -99,7 +99,7 @@ function fixture(script = SCRIPT) {
 describe("engine precache manifest", () => {
   it("covers static dist files, exact root aliases and vendored transports", () => {
     const entries = precacheEntries(SCRIPT);
-    expect(entries).toHaveLength(35);
+    expect(entries).toHaveLength(37);
     expect(entries).toContain("https://engine.test/zlsw/codec.js");
     expect(entries).not.toContain("https://engine.test/codec.js");
     expect(entries).toContain("https://engine.test/zlsw/evalrw.js");
@@ -154,22 +154,22 @@ describe("engine precache warm and request reads", () => {
     const second = f.runtime.warm();
     expect(second).toBe(first);
     const report = await first;
-    expect(report).toMatchObject({ cached: 35, total: 35, failed: [], complete: true });
-    expect(f.doFetch).toHaveBeenCalledTimes(35);
+    expect(report).toMatchObject({ cached: 37, total: 37, failed: [], complete: true });
+    expect(f.doFetch).toHaveBeenCalledTimes(37);
 
     const canonical = await f.runtime.fetch(new Request("https://engine.test/zlsw/evalrw.js"))!;
     const alias = await f.runtime.fetch(new Request("https://engine.test/evalrw.js"))!;
     expect(await canonical.text()).toBe("body:/zlsw/evalrw.js");
     expect(await alias.text()).toBe("body:/evalrw.js");
-    expect(f.doFetch).toHaveBeenCalledTimes(35);
+    expect(f.doFetch).toHaveBeenCalledTimes(37);
 
     f.setNow(PRECACHE_RETRY_MS - 1);
     await f.runtime.warm();
-    expect(f.doFetch).toHaveBeenCalledTimes(35);
+    expect(f.doFetch).toHaveBeenCalledTimes(37);
     f.setNow(PRECACHE_RETRY_MS);
     const later = await f.runtime.warm();
     expect(later.complete).toBe(true);
-    expect(f.doFetch).toHaveBeenCalledTimes(35);
+    expect(f.doFetch).toHaveBeenCalledTimes(37);
   });
 
   it("stores a request miss and serves the next request without network", async () => {
@@ -192,7 +192,7 @@ describe("engine precache warm and request reads", () => {
 
     const partial = await f.runtime.warm();
     expect(partial.complete).toBe(false);
-    expect(partial.cached).toBe(34);
+    expect(partial.cached).toBe(36);
     expect(partial.failed).toEqual(["https://engine.test/zlsw/seam_wasm_bg.wasm"]);
     expect(f.deleted).toEqual([]);
     const calls = f.doFetch.mock.calls.length;
@@ -205,7 +205,7 @@ describe("engine precache warm and request reads", () => {
     f.setNow(PRECACHE_RETRY_MS);
     const complete = await f.runtime.warm();
     expect(complete.complete).toBe(true);
-    expect(complete.cached).toBe(35);
+    expect(complete.cached).toBe(37);
     expect(f.doFetch).toHaveBeenCalledTimes(calls + 1);
     expect(f.deleted).toEqual([old]);
     expect(f.stores.has("zeolite-engine-v1")).toBe(true);
@@ -400,7 +400,7 @@ describe("engine precache warm and request reads", () => {
     f.setNow(PRECACHE_RETRY_MS);
     const partial = await f.runtime.warm();
     expect(partial.complete).toBe(false);
-    expect(partial.cached).toBe(34);
+    expect(partial.cached).toBe(36);
     expect(f.stores.has(cacheA)).toBe(true);
     expect(f.stores.has(cacheB)).toBe(true);
     f.setFailPath("");

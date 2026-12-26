@@ -25,8 +25,22 @@ function wasmGlueTestFallback(): Plugin {
   };
 }
 
+function pslDataProdStub(): Plugin {
+  const stubPath = resolve(process.cwd(), "./src/psl-data-empty.ts");
+  return {
+    name: "zl-psl-data-prod-stub",
+    enforce: "pre",
+    resolveId(id) {
+      if (id === "./psl-data" || id.endsWith("/psl-data") || id.endsWith("/psl-data.ts")) {
+        return stubPath;
+      }
+      return null;
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [wasm(), ...(process.env.VITEST ? [wasmGlueTestFallback()] : [])],
+  plugins: [wasm(), ...(process.env.VITEST ? [wasmGlueTestFallback()] : [pslDataProdStub()])],
 
   define: {
     __ZL_LISTS_ORIGIN__: JSON.stringify(process.env.VITE_ZL_LISTS_ORIGIN ?? "https://raw.githubusercontent.com"),

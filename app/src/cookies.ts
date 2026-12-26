@@ -3,7 +3,7 @@ import { DIAG } from "./diag";
 import { traceDecision } from "./tracing";
 import { openDb, idbGet, idbPut, STORE_COOKIES } from "./extensions/idb";
 
-import { getDomain, getPublicSuffix } from "./psl";
+import { attachWasmPsl, getDomain, getPublicSuffix } from "./psl";
 import { initCookiesWasmGlue, type CookiesWasmCore } from "./cookieswasm";
 
 export type SameSite = "strict" | "lax" | "none";
@@ -209,13 +209,20 @@ function migrateJarsIntoWasm(core: CookiesWasmCore): void {
 
 export async function initCookiesWasm(): Promise<void> {
   const core = await initCookiesWasmGlue();
-  core.setPsl((d: string) => {
-    try {
-      return isPublicSuffix(d);
-    } catch {
-      return true;
-    }
-  });
+  if (typeof core.getPublicSuffix === "function" && typeof core.getDomain === "function") {
+    attachWasmPsl({
+      getPublicSuffix: (input, allowPrivate) => core.getPublicSuffix!(input, allowPrivate),
+      getDomain: (input, allowPrivate) => core.getDomain!(input, allowPrivate),
+    });
+  } else {
+    core.setPsl((d: string) => {
+      try {
+        return isPublicSuffix(d);
+      } catch {
+        return true;
+      }
+    });
+  }
 
   await withWholeJar(() => {
     migrateJarsIntoWasm(core);

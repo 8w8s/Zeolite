@@ -1,7 +1,7 @@
 import { b64uDecodeText, decodePath, engineOwnedPath } from "../codec";
 import { anchorVirtual } from "./anchorshim";
 import { lookupMinted } from "./mint";
-import { markNative } from "./native";
+import { evalBridge, markNative } from "./native";
 
 type Relabel = (u: string) => string | null;
 
@@ -62,7 +62,8 @@ function makeRelabel(w: Record<string, unknown>): {
 
       }
 
-      const minted = lookupMinted(rest) ?? anchorVirtual(u) ?? anchorVirtual(rest);
+      const br = evalBridge(w);
+      const minted = (br?.lookupMinted ?? lookupMinted)(rest) ?? (br?.anchorVirtual ?? anchorVirtual)(u) ?? (br?.anchorVirtual ?? anchorVirtual)(rest);
       if (minted) return navResolved(minted);
 
       if (engineOwnedPath(rest)) return null;
@@ -229,7 +230,7 @@ export function applyPerfStackShim(w: Record<string, unknown>): void {
       if (typeof nat !== "function") continue;
       try {
         Object.defineProperty(perf, m, {
-          value: markNative(function (this: unknown, ...args: unknown[]) {
+          value: (evalBridge(w)?.markNative ?? markNative)(function (this: unknown, ...args: unknown[]) {
             const out = Reflect.apply(nat as (...a: unknown[]) => unknown, this, args);
             return Array.isArray(out)
               ? out.map((e) => relabelEntry(e, relabel, navHref)).filter((e) => e !== null)
@@ -244,7 +245,7 @@ export function applyPerfStackShim(w: Record<string, unknown>): void {
     if (typeof natGetEntriesByName === "function") {
       try {
         Object.defineProperty(perf, "getEntriesByName", {
-          value: markNative(function (this: unknown, name: unknown, type?: unknown) {
+          value: (evalBridge(w)?.markNative ?? markNative)(function (this: unknown, name: unknown, type?: unknown) {
             const raw =
               type !== undefined && typeof natGetEntriesByType === "function"
                 ? Reflect.apply(natGetEntriesByType as (...a: unknown[]) => unknown, this, [type])
@@ -273,7 +274,7 @@ export function applyPerfStackShim(w: Record<string, unknown>): void {
         return (cb as (...a: unknown[]) => unknown).call(this, relabelList(list, relabel, navHref), obs);
       };
     };
-    const wrapped = markNative(new Proxy(PO as (...a: unknown[]) => unknown, {
+    const wrapped = (evalBridge(w)?.markNative ?? markNative)(new Proxy(PO as (...a: unknown[]) => unknown, {
       construct(t, args) {
         args[0] = wrapCb(args[0]);
         return Reflect.construct(t, args);

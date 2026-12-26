@@ -1,5 +1,19 @@
 type Fn = (...a: any[]) => any;
 
+export const EVAL_BRIDGE = Symbol.for("__zlEvalBridge");
+
+export interface EvalBridge {
+  lookupMinted: (route: string) => string | null;
+  anchorVirtual: (v: string) => string | undefined;
+  NativeURL: typeof URL;
+  markNative: typeof markNative;
+  nativeGetter: typeof nativeGetter;
+}
+
+export function evalBridge(w: unknown): EvalBridge | undefined {
+  return (w as Record<symbol, EvalBridge | undefined> | null | undefined)?.[EVAL_BRIDGE];
+}
+
 const nativeNames = new WeakMap<object, string>();
 const patchedFnProto = new WeakSet<object>();
 
