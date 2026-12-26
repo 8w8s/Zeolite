@@ -38,6 +38,14 @@ export function applyLocMap(w: Record<string, unknown>): void {
           z.href = v as string;
           return;
         }
+        if (this && typeof this === "object") {
+          try {
+            const ozl = (this as { __zl?: { href: string } }).__zl;
+            if (ozl && typeof ozl === "object") { ozl.href = v as string; return; }
+            const dv = (this as { defaultView?: { __zl?: { href: string } } }).defaultView;
+            if (dv && typeof dv.__zl === "object" && dv.__zl) { dv.__zl.href = v as string; return; }
+          } catch {}
+        }
         (this as { location?: unknown }).location = v;
       },
       configurable: false,

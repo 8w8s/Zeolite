@@ -1,7 +1,8 @@
-import { applyEvalShim } from "./bootstrap/evalshim";
+import { applyEvalShim, installIEval, installRuntimeEvalHooks } from "./bootstrap/evalshim";
+import { applyPerfStackShim } from "./bootstrap/perfstack";
 import { applySCTextShim } from "./bootstrap/sctextshim";
 import { runShim } from "./bootstrap/apply";
-import { EVAL_BRIDGE } from "./bootstrap/native";
+import { EVAL_BRIDGE, EVAL_SUB } from "./bootstrap/native";
 
 const w = window as unknown as Record<string, unknown>;
 const ZL = (w.__ZL as {
@@ -28,6 +29,14 @@ runShim(
   ZL.ancPath,
 );
 runShim("sctext", applySCTextShim, w, ZL.locationOrigin, ZL.evalShim);
+try {
+  Object.defineProperty(w, EVAL_SUB, {
+    value: { installIEval, installRuntimeEvalHooks, applyPerfStackShim },
+    configurable: true,
+    enumerable: false,
+  });
+} catch {
+}
 
 try {
   delete (w as Record<symbol, unknown>)[EVAL_BRIDGE];

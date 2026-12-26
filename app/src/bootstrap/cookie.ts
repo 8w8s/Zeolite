@@ -1,3 +1,4 @@
+import { NativeURL } from "./anchorshim";
 import { nativeGetter } from "./native";
 import { swc } from "./siteid";
 
@@ -34,7 +35,7 @@ export function domainAllowed(raw: string, doc: Document = document): boolean {
       (globalThis as Record<string, unknown>)) as Record<string, unknown>;
     const zlHost = (w.__zl as { hostname?: unknown } | undefined)?.hostname;
     if (typeof zlHost === "string" && zlHost) host = zlHost.toLowerCase();
-    else if (typeof w.__zlVO === "string" && w.__zlVO) host = new URL(w.__zlVO).hostname.toLowerCase();
+    else if (typeof w.__zlVO === "string" && w.__zlVO) host = new NativeURL(w.__zlVO).hostname.toLowerCase();
     else {
       const lh = (w.location as { hostname?: unknown } | undefined)?.hostname;
       if (typeof lh === "string" && lh) host = lh.toLowerCase();
@@ -72,6 +73,7 @@ export function applyCookie(site: string, doc: Document = document): void {
  const now = swc();
  if (now && now !== armed) {
  armed = now;
+ try { ch.port1.close(); } catch {}
  ch = new MessageChannel();
  wire();
  }

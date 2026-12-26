@@ -171,7 +171,7 @@ const zlVbaseOf = (w: Record<string, unknown>, pageUrl: string): string => {
   const vh = (w.__zl as { href?: unknown } | undefined)?.href;
   if (typeof vh === "string" && vh.startsWith(vo)) return vh;
   try {
-   const u = new URL(pageUrl);
+   const u = new NativeURL(pageUrl);
    if (!u.pathname.startsWith("/j/") && !u.pathname.startsWith("/zl/")) {
     return vo + u.pathname + u.search + u.hash;
    }
@@ -194,7 +194,7 @@ export const zlWrapWorkerUrl = (
  if (!ctl || typeof ctl.scriptURL !== "string") return null;
  let origin = "";
  try {
-  origin = new URL(ctl.scriptURL).origin;
+  origin = new NativeURL(ctl.scriptURL).origin;
  } catch {
   return null;
  }
@@ -254,7 +254,7 @@ try {
  const ctl0 = swc();
  const b0 = zlVbaseOf(w, pageUrl);
  if (ctl0 && typeof ctl0.scriptURL === "string" && b0) {
-  const o0 = new URL(ctl0.scriptURL).origin;
+  const o0 = new NativeURL(ctl0.scriptURL).origin;
   void zlBwPreludeWarm(zlBwUrl(o0, site, b0));
   queueMicrotask(() => {
    try {
