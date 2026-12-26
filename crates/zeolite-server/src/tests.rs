@@ -985,7 +985,7 @@ async fn udp_relay_enforces_budget_in_recv_arm() {
             Arc::new(Mutex::new(Instant::now())),
             4096,
             16 * 1024 * 1024,
-            1, // one relayed datagram, then over budget
+            2, // 1 outbound + 1 inbound datagram, then over budget
         )
         .await
     });
@@ -1010,7 +1010,7 @@ async fn udp_relay_enforces_budget_in_recv_arm() {
         ws_rx.try_recv().is_err(),
         "over-budget datagram must be dropped, not relayed"
     );
-    assert!(!relay.is_finished(), "a drop is not stream death");
+    assert!(relay.is_finished(), "over-budget stream terminates cleanly instead of spinning");
     relay.abort();
     echo_task.abort();
 }
