@@ -491,6 +491,9 @@ export async function pageCacheMatch(
     }
     return await rangeFromEntry(hit, rangeHeader);
   }
+  if (ageMs < ttl && hit.status === 200) {
+    memoRemember(req, hit, context.clientId, hit.headers.get(ZL_FINAL_URL) ?? undefined);
+  }
   cacheServed();
   return hit;
 }
@@ -572,9 +575,16 @@ export async function pageCacheStore(
   clientId?: string,
 ): Promise<Response | null> {
   const bk = cacheBucketFor(req);
-  // Fires before every eligibility gate below: the memo is memory-only and
-  // client-scoped, so it is allowed where the durable cache is not.
-  memoRemember(req, resp, clientId);
+  let decodedTarget = finalUrl;
+  if (!decodedTarget) {
+    try {
+      const su0 = new URL(req.url);
+      const r0 = decodePath(su0.pathname) || recoverPath(su0.pathname);
+      if (r0) decodedTarget = mergeRouteSearch(r0, su0.search);
+    } catch {}
+  }
+  // Fires before every eligibility gate below: memory-only and client-scoped.
+  memoRemember(req, resp, clientId, decodedTarget);
 
   if (pageCacheDisabled) {
     cacheReason("store:disabled");

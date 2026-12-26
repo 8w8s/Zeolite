@@ -25,7 +25,7 @@ import { applyRules, loadRules, siteUaFor, type GhosteryRedirect, type ResourceT
 import { makePrefetchSink, type PrefetchSink } from "./prefetch";
 import { ghosteryLoadInProgress } from "./ghostery";
 import { ghosteryCosmeticsForDocument } from "./cosmetics";
-import { runRequestInterception, runResponseInterception, BODY_LIMIT, type InterceptKind } from "./intercept";
+import { hasRequestInterceptors, runRequestInterception, runResponseInterception, BODY_LIMIT, type InterceptKind } from "./intercept";
 import { DIAG, classifyStageFailure, captureErrorBodyPrefix, redactSecrets, recordUpstreamEmptyAccepted, recordUpstreamStatus, type DiagStage } from "./diag";
 import { navLoopBlocked, navLoopBreakHtml, recordNavigation } from "./navloop";
 import { recordChallengeServe, type ChallengeProvider } from "./challengeloop";
@@ -3059,7 +3059,7 @@ export function handleFetch(e: FetchEvent): void {
 
         let dnrTarget = target;
         let dnrHops = 0;
-        for (;;) {
+        if (DNR.hasActiveRules()) for (;;) {
           const dnrVerdict = await DNR.decideRequestVerdict({ ...wrDetails, url: dnrTarget, initiator });
           if (dnrVerdict.kind === "none") break;
           if (dnrVerdict.kind === "block") {
@@ -3165,18 +3165,23 @@ export function handleFetch(e: FetchEvent): void {
           });
         }
         const ruleDec = applyRules(engineRules, target, rtype, initiator, e.request.destination);
-        const kinds: Exclude<InterceptKind, "response">[] = ["request"];
-        if (e.request.mode === "navigate") kinds.push("navigation");
-        if (rtype === "worker") kinds.push("worker");
-        if (rtype === "websocket") kinds.push("websocket");
-        if (rtype === "fetch") kinds.push("fetch");
-        const flatReq = extensionRequestHeaders(e.request.headers);
-        const ic = runRequestInterception(kinds, {
-          url: ruleDec.url ?? target,
-          method: e.request.method,
-          rtype,
-          headers: flatReq,
-        });
+        let ic: ReturnType<typeof runRequestInterception> = {};
+        let kinds: Exclude<InterceptKind, "response">[] | null = null;
+        let flatReq: Record<string, string> | null = null;
+        if (hasRequestInterceptors()) {
+          kinds = ["request"];
+          if (e.request.mode === "navigate") kinds.push("navigation");
+          if (rtype === "worker") kinds.push("worker");
+          if (rtype === "websocket") kinds.push("websocket");
+          if (rtype === "fetch") kinds.push("fetch");
+          flatReq = extensionRequestHeaders(e.request.headers);
+          ic = runRequestInterception(kinds, {
+            url: ruleDec.url ?? target,
+            method: e.request.method,
+            rtype,
+            headers: flatReq,
+          });
+        }
         const extraHeaders: Record<string, string> = {
           ...(ruleDec.headers ?? {}),
           ...(ic.headers ?? {}),
@@ -3319,8 +3324,9 @@ export function handleFetch(e: FetchEvent): void {
 
           if (hit && !(experimentalEnabled("cspTranslation") && DOC_DESTS.has(dest.toLowerCase()))) {
 
-            const hitRules = await siteRules();
-            const hitRwChal = ruleFor(hitRules, target).rewriteChallenge === "on";
+            const hitStaticBin = dest === "image" || dest === "font" || dest === "audio" || dest === "video" || dest === "track";
+            const hitRules = hitStaticBin ? ({} as Awaited<ReturnType<typeof siteRules>>) : await siteRules();
+            const hitRwChal = hitStaticBin ? false : ruleFor(hitRules, target).rewriteChallenge === "on";
             const hitVerbatim = !!contextOf(VCTX, e.clientId)?.verbatimChallenge;
             const hitAdaptiveNative = adaptiveTransitEnabled() && isNativeCandidateHost(target);
             const plan = planResponseTransit(decision, hit.headers.get("content-type") ?? "", dest, target, policyRule, hit.headers, hitRwChal, { verbatimChallenge: hitVerbatim, adaptiveNative: hitAdaptiveNative });
@@ -3921,7 +3927,7 @@ export function handleFetch(e: FetchEvent): void {
             if (hopDisabled) hopBlockReason = "BLOCKED_RULES";
             else if (hopRule.action === "block") hopBlockReason = "BLOCKED_RULES";
             else if (WEBREQ.beforeRequest({ ...wrDetails, url: hopUrl })) hopBlockReason = "BLOCKED_WEBREQUEST";
-            else if (runRequestInterception(kinds, { url: hopRule.url ?? hopUrl, method: hopMethod, rtype, headers: flatReq }).block) hopBlockReason = "BLOCKED_INTERCEPT";
+            else if (kinds && flatReq && runRequestInterception(kinds, { url: hopRule.url ?? hopUrl, method: hopMethod, rtype, headers: flatReq }).block) hopBlockReason = "BLOCKED_INTERCEPT";
             if (hopBlockReason) {
               const ghosteryResponse =
                 hopBlockReason === "BLOCKED_RULES" && !hopDisabled && hopRule.ghosteryRedirect

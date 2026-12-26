@@ -79,4 +79,12 @@ describe("memo immutable tier", () => {
     vi.advanceTimersByTime(31_000);
     expect(memoMatch(mkReq(HASHED_FONT, "font"), "c-1")).not.toBeNull();
   });
+
+  it("checks the decoded target URL for content-hashed immutable proxy routes", async () => {
+    const proxied = "https://proxy.example/p/opaque-token";
+    memoRemember(mkReq(proxied), new Response("const B=2;", { headers: IMM }), "c-1", HASHED);
+    await flush();
+    vi.advanceTimersByTime(31_000);
+    expect(memoMatch(mkReq(proxied), "c-1")).not.toBeNull();
+  });
 });

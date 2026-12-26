@@ -448,6 +448,16 @@ export class DnrRegistry {
     return entry;
   }
 
+  hasActiveRules(): boolean {
+    const views = this.provider?.();
+    if (!views || views.length === 0) return false;
+    for (const v of views) {
+      if (!v.enabled) continue;
+      if (this.dynamic.has(v.id) || this.session.has(v.id) || v.staticRulesets.length > 0) return true;
+    }
+    return false;
+  }
+
   async decideRequestVerdict(f: DnrRequestFacts): Promise<DnrVerdict> {
     const views = this.provider?.() ?? [];
     let redirect: string | null = null;

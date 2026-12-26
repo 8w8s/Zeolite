@@ -83,6 +83,20 @@ export function intercept(
   };
 }
 
+export function hasRequestInterceptors(): boolean {
+  return (
+    reqHandlers.request.length > 0 ||
+    reqHandlers.fetch.length > 0 ||
+    reqHandlers.navigation.length > 0 ||
+    reqHandlers.worker.length > 0 ||
+    reqHandlers.websocket.length > 0
+  );
+}
+
+export function hasResponseInterceptors(): boolean {
+  return resHandlers.length > 0;
+}
+
 export function runRequestInterception(
   kinds: Exclude<InterceptKind, "response">[],
   ctx: InterceptRequestCtx,

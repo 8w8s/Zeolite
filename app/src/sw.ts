@@ -42,6 +42,8 @@ if (bootUa) {
   setEpoxyUserAgent(bootUa);
   setEpoxyIdentityVoice(epoxyVoiceDefaultForUserAgent(bootUa));
 }
+// Overlap Wisp WebSocket/TLS handshake with SW startup IDB loads.
+void wispTransport.ready().catch(() => {});
 
 configureGhostery((input, init) => {
   const dest = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -99,17 +101,19 @@ const initReady = (async () => {
 
   stampNetGeneration();
 
-  await Promise.allSettled([jarLoad(), DL.load(), DOWNLOADS.load()]);
-
   DL.setResumeFetch((url, init) => wispTransport.fetch(url, { method: "GET", headers: init.headers }));
 
-  await bootExtensionSubsystem({
-    startup: () => extensions.startup(),
-    boot: () => bootEnabled(),
-
-    wireAlarm: () => ALARMS.setWake(wakeExtension),
-    wireMgmt: () => MGMT.wire(extensions),
-  });
+  await Promise.allSettled([
+    jarLoad(),
+    DL.load(),
+    DOWNLOADS.load(),
+    bootExtensionSubsystem({
+      startup: () => extensions.startup(),
+      boot: () => bootEnabled(),
+      wireAlarm: () => ALARMS.setWake(wakeExtension),
+      wireMgmt: () => MGMT.wire(extensions),
+    }),
+  ]);
 
   wireDispatchers({ tabs: TABS, scripting: SCRIPTING, downloads: DOWNLOADS, notify: NOTIFY, action: ACTION, devtools: DEVTOOLS });
 

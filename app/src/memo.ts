@@ -43,11 +43,12 @@ function memoMaxAge(headers: Headers): number {
   return MEMO_TTL_MS;
 }
 
-function memoImmutableTtl(req: Request, headers: Headers): number {
+function memoImmutableTtl(req: Request, headers: Headers, targetUrl?: string): number {
   const cc = (headers.get("cache-control") ?? "").toLowerCase();
   if (!/\bimmutable\b/.test(cc) || /\bno-store\b|\bno-cache\b/.test(cc)) return 0;
-  let path = req.url;
-  try { path = new URL(req.url).pathname; } catch { return 0; }
+  const raw = targetUrl ?? req.url;
+  let path = raw;
+  try { path = new URL(raw).pathname; } catch { return 0; }
   if (!HASHED_PATH.test(path)) return 0;
   const m = /(?:^|[,\s])max-age=(\d+)/.exec(cc);
   return m ? Math.min(Number(m[1]) * 1000, MEMO_IMMUTABLE_TTL_MS) : MEMO_IMMUTABLE_TTL_MS;
@@ -120,13 +121,13 @@ async function readMemoBody(resp: Response, cap: number): Promise<Uint8Array | n
   return out;
 }
 
-export function memoRemember(req: Request, resp: Response, clientId?: string): void {
+export function memoRemember(req: Request, resp: Response, clientId?: string, targetUrl?: string): void {
   const key = memoKey(req, clientId);
   if (!key || resp.status !== 200 || !resp.body) return;
   const cc = (resp.headers.get("cache-control") ?? "").toLowerCase();
   if (/\bno-store\b|\bno-cache\b|\bprivate\b/.test(cc)) return;
   if (resp.headers.has("set-cookie")) return;
-  const immTtl = memoImmutableTtl(req, resp.headers);
+  const immTtl = memoImmutableTtl(req, resp.headers, targetUrl);
   const ttl = immTtl || memoMaxAge(resp.headers);
   if (ttl < 5_000) return;
   const storeKey = immTtl > 0 ? "imm " + req.url : key;
