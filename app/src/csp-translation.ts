@@ -10,6 +10,7 @@ export type CspTranslationPlan =
 const DENY_ONLY = new Set(["object-src", "base-uri", "form-action", "worker-src", "frame-src", "child-src"]);
 const MAX_POLICY_BYTES = 8192;
 const MAX_DIRECTIVES = 64;
+const CSP_ENC = new TextEncoder();
 
 import { activeSeam } from "./seam";
 
@@ -26,7 +27,7 @@ export function planCspTranslation(
     }
   }
   if (options.reportOnly) return { kind: "unsupported", reason: "report-only" };
-  if (new TextEncoder().encode(raw).length > MAX_POLICY_BYTES)
+  if (CSP_ENC.encode(raw).length > MAX_POLICY_BYTES)
     return { kind: "unsupported", reason: "oversize" };
 
   if (!raw.trim() || /[\x00-\x1f\x7f,]/.test(raw))

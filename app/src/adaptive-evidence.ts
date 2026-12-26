@@ -174,6 +174,19 @@ function isNativeCandidate(e: AdaptiveOriginEvidence): boolean {
   return e.observed >= NATIVE_CANDIDATE_MIN_SERVES && e.provenUnchanged === e.observed && e.bodyPassFailures === 0;
 }
 
+export function isNativeCandidateHost(target: string): boolean {
+  versionGate();
+  const h = hostOf(target);
+  if (!h) return false;
+  const e = evidence.get(h);
+  if (!e) return false;
+  if (Date.now() - e.lastSeen > ADAPTIVE_TTL_MS) {
+    evidence.delete(h);
+    return false;
+  }
+  return isNativeCandidate(e);
+}
+
 export function adaptiveEvidenceSnapshot(): {
   version: string;
   origins: number;

@@ -109,8 +109,10 @@ const registry = new Map<string, VirtualOrigin>();
 
 const originById = new Map<string, string>();
 
+const COOKIE_ENC = new TextEncoder();
+
 function originJarId(origin: string): string {
-  return "o" + Array.from(new TextEncoder().encode(new URL(origin).origin), b => b.toString(16).padStart(2, "0")).join("");
+  return "o" + Array.from(COOKIE_ENC.encode(new URL(origin).origin), b => b.toString(16).padStart(2, "0")).join("");
 }
 
 export function registerOrigin(origin: string): VirtualOrigin {

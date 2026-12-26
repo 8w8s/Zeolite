@@ -115,9 +115,10 @@ export function makeRel(
   };
 }
 
+const NG_ENC = new TextEncoder();
 function navB64u(s: string): string {
   let binary = "";
-  for (const byte of new TextEncoder().encode(s)) binary += String.fromCharCode(byte);
+  for (const byte of NG_ENC.encode(s)) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
