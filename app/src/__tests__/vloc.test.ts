@@ -143,6 +143,35 @@ describe("applyVloc", () => {
     expect(zl(w).search).toBe("?k=2");
   });
 
+  it("restores the prior clean route on popstate after pushState", () => {
+    const { w, state, fire } = makeWin(ENGINE + "/foryou");
+    applyVloc(w, "/foryou", "virtual", true);
+    const seen: string[] = [];
+    onVlocChange((v) => seen.push(v));
+    const h = w.history as { pushState(s: unknown, t: string, u?: string | null): void };
+    h.pushState({ modal: true }, "", "/@doctorhaw/video/7718322018315308308");
+    expect(state.href).toBe(ENGINE + "/@doctorhaw/video/7718322018315308308");
+    expect(zl(w).pathname).toBe("/@doctorhaw/video/7718322018315308308");
+    state.href = ENGINE + "/foryou";
+    fire("popstate");
+    expect(zl(w).pathname).toBe("/foryou");
+    expect(seen).toEqual(["/@doctorhaw/video/7718322018315308308", "/foryou"]);
+  });
+
+  it("restores the initial opaque entry route on popstate back from pushState", () => {
+    const { w, state, fire } = makeWin(ENGINE + ENTRY);
+    applyVloc(w, "/home");
+    const seen: string[] = [];
+    onVlocChange((v) => seen.push(v));
+    const h = w.history as { pushState(s: unknown, t: string, u?: string | null): void };
+    h.pushState({}, "", "/@doctorhaw/video/7718322018315308308");
+    expect(zl(w).pathname).toBe("/@doctorhaw/video/7718322018315308308");
+    state.href = ENGINE + ENTRY;
+    fire("popstate");
+    expect(zl(w).pathname).toBe("/home");
+    expect(seen).toEqual(["/@doctorhaw/video/7718322018315308308", "/home"]);
+  });
+
   it("restores the virtual path on popstate (deep-link reload shape)", () => {
     const { w, state, fire } = makeWin(ENGINE + ENTRY);
     applyVloc(w, "/home");

@@ -448,6 +448,9 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
 
       return u.hash ? d.split("#")[0] + u.hash : d;
     }
+    if (cleanRoutes && navq === null) {
+      return restoreLeading(pn) + u.search + u.hash;
+    }
     return null;
   };
 
@@ -459,6 +462,7 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
   if (typeof vpath === "string" && vpath.startsWith("/") && !vpath.includes("#") && natUrl.hash) {
     cur = cur.split("#")[0] + natUrl.hash;
   }
+  const initialBase = typeof vpath === "string" && vpath.startsWith("/") ? cur.split("#")[0] : null;
 
   const toVirtual = (v: string): string | null => {
     const s = String(v);
@@ -667,6 +671,12 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
     if (p !== null) {
       cur = p;
       moved(p);
+      return;
+    }
+    if (initialBase !== null && u.pathname === entry && u.search === natUrl.search && cur.split("#")[0] !== initialBase) {
+      const back = initialBase + u.hash;
+      cur = back;
+      moved(back);
       return;
     }
 
