@@ -116,7 +116,7 @@ export function hookSubcontext(parent: AnyRecord, child: AnyRecord, opaque = fal
     Object.defineProperty(child, "__zlRG", { configurable: true, get: rg });
     installRuntimeEvalHooks(child, true, rg);
     installIEval(child, true, rg);
-    if (parentVirtual && !opaque && !child.__zlSubMsg) {
+    if (parentVirtual && !child.__zlSubMsg) {
       try {
         Object.defineProperty(child, "__zlSubMsg", { value: 1, configurable: true, enumerable: false });
       } catch {}
@@ -160,7 +160,10 @@ export function hookSubcontext(parent: AnyRecord, child: AnyRecord, opaque = fal
           const e = ev as { origin?: unknown; source?: unknown } | null;
           if (!e) return ev;
           if (e.origin === realOrigin) {
-            const vo = child.__zlVO;
+            const vo =
+              e.source === parent && typeof parent.__zlVO === "string" && parent.__zlVO
+                ? parent.__zlVO
+                : child.__zlVO;
             if (typeof vo === "string" && vo) {
               try { Object.defineProperty(e, "origin", { get: nativeGetter("origin", () => vo)!, configurable: true }); } catch {}
             }
