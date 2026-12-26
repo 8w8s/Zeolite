@@ -60,6 +60,18 @@ export function isStrayTopLevelLoad(
   if (legacyRouteShaped(pathname)) return false;
 
   if (engineOwnedPath(pathname)) return false;
+  if (pathname.startsWith("/.within.website/")) return false;
+  return true;
+}
+
+// Bypass outer Anubis gate for unproxied clients
+export function isOuterAnubisPath(e: FetchEvent, url: URL): boolean {
+  if (url.origin !== self.location.origin) return false;
+  if (!url.pathname.startsWith("/.within.website/")) return false;
+  const cid = e.clientId;
+  if (cid && (contextOf(VCTX, cid)?.currentUrl || isProxiedClientId(cid))) return false;
+  if (attributedNavRecord(e, url)) return false;
+  if (e.request.referrer && referrerDest(e.request.referrer, url.pathname + url.search)) return false;
   return true;
 }
 
