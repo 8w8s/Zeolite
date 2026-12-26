@@ -87,5 +87,24 @@ describe("fetch(new Request(...)) goes through the mint", () => {
     expect(seen[0].method).toBe("POST");
     expect(seen[0].body).toBe("f.req=1");
   });
+
+  it("virtualizes Response.url on same-origin fetches under __zlVO", async () => {
+    const w: Record<string, unknown> = {
+      __zlVO: "https://www.google.com",
+      location: {
+        href: "https://engine.example/search?q=rust&udm=50",
+        origin: "https://engine.example",
+        pathname: "/search",
+      },
+      fetch: async () => {
+        const res = new Response("ok");
+        Object.defineProperty(res, "url", { value: "https://engine.example/async/folwr?q=rust", configurable: true });
+        return res;
+      },
+    };
+    applyReemit(w);
+    const res = await (w.fetch as typeof fetch)("/async/folwr?q=rust");
+    expect(res.url).toBe("https://www.google.com/async/folwr?q=rust");
+  });
 });
 

@@ -97,6 +97,25 @@ export function applyReemit(
 
   const OF = w.fetch as typeof fetch | undefined;
   if (typeof OF === "function") {
+    const virtualizeResp = (p: Promise<Response>, virtUrl?: string): Promise<Response> =>
+      p.then((res) => {
+        try {
+          if (!res || typeof res.url !== "string") return res;
+          let next = "";
+          if (virtUrl && !res.redirected && res.url !== virtUrl) {
+            next = virtUrl;
+          } else {
+            const vo = (w as AnyRecord).__zlVO;
+            if (typeof vo === "string" && vo && res.url.startsWith(loc.origin + "/") && !res.url.startsWith(loc.origin + "/j/")) {
+              next = vo + res.url.slice(loc.origin.length);
+            }
+          }
+          if (next) {
+            Object.defineProperty(res, "url", { value: next, configurable: true, enumerable: true });
+          }
+        } catch {}
+        return res;
+      });
     w.fetch = function (input: RequestInfo | URL, init?: RequestInit) {
       // a Request carries its own url, method, headers and body
       const req =
@@ -109,7 +128,7 @@ export function applyReemit(
             : req
               ? req.url
               : null;
-      if (url === null) return OF(input, init);
+      if (url === null) return virtualizeResp(OF(input, init));
       const rel = relRoute(url);
       const d = rel ? null : crossDest(url);
       if ((rel || d) && init?.integrity) init = { ...init, integrity: undefined };
@@ -124,20 +143,20 @@ export function applyReemit(
       };
       if (rel) {
         const mapped = toFetchInput(rel);
-        return OF((mapped ?? input) as RequestInfo, init);
+        return virtualizeResp(OF((mapped ?? input) as RequestInfo, init));
       }
-      if (!d) return OF(input, init);
+      if (!d) return virtualizeResp(OF(input, init));
       return mintRoute(d).then((route) => {
-        if (!route) return OF(input, init);
-        if (!req) return OF(route as RequestInfo, mark(init, "fetch"));
+        if (!route) return virtualizeResp(OF(input, init));
+        if (!req) return virtualizeResp(OF(route as RequestInfo, mark(init, "fetch")), d);
         const copy = toFetchInput(route) as Request | null;
-        if (!copy) return OF(input, init);
+        if (!copy) return virtualizeResp(OF(input, init));
         try {
           copy.headers.set("x-zl-i", "fetch");
         } catch {
 
         }
-        return OF(copy as RequestInfo, init);
+        return virtualizeResp(OF(copy as RequestInfo, init), d);
       });
     };
   }
