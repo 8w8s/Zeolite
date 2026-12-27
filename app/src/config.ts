@@ -1,9 +1,11 @@
 const g = globalThis as typeof globalThis & {
+  ZL_MENURA_URL?: string;
   ZL_WISP_URL?: string;
   location?: Location;
 };
 
 const ZL_WISP_URL: string =
+  g.ZL_MENURA_URL ??
   g.ZL_WISP_URL ??
   ((g.location?.protocol === "https:" ? "wss://" : "ws://") +
     (g.location?.host ?? "localhost:6002") +
@@ -42,7 +44,8 @@ export function httpsUpgraded(dest: string, enabled: boolean): string {
     : dest;
 }
 
-export type TransportProfile = "wisp" | "menura";
+// Menura is the primary transport. Standard WISP servers use Menura in WISP mode ("wisp").
+export type TransportProfile = "menura" | "wisp";
 
 let transportProfileValue: TransportProfile = "menura";
 
@@ -50,8 +53,17 @@ export function transportProfile(): TransportProfile {
   return transportProfileValue;
 }
 
+export function menuraWispMode(): boolean {
+  return transportProfileValue === "wisp";
+}
+
+export function setMenuraWispMode(enabled: boolean): TransportProfile {
+  transportProfileValue = enabled ? "wisp" : "menura";
+  return transportProfileValue;
+}
+
 export function setTransportProfile(value: unknown): TransportProfile {
-  transportProfileValue = value === "menura" ? "menura" : "wisp";
+  transportProfileValue = value === "wisp" || value === "menura-wisp" ? "wisp" : "menura";
   return transportProfileValue;
 }
 

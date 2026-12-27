@@ -42,7 +42,7 @@ import { bscframeDoc, siteToken, vPath as hostlessPath } from "./pageload";
 import { GUEST_FETCH_BODY_MAX, guestDispatchFetchForUrl, guestWireClients, guestWireFetch } from "./kernel/guests/executor";
 
 import { altConfigured, altEndpoint, altRegister, altWispFetch, canReplayAfterFailure, wispTransport } from "./transport";
-import { normalizeWispUrl, primaryWispOverrideValue, setPrimaryWispOverride, setTransportProfile, transportProfile } from "./config";
+import { menuraWispMode, normalizeWispUrl, primaryWispOverrideValue, setPrimaryWispOverride, setTransportProfile, transportProfile } from "./config";
 import { configureTransportNegotiation } from "./wisp-auth";
 import { raceBoot } from "./lifecycle";
 import { enginePrecache } from "./engine-precache";
@@ -473,15 +473,20 @@ const routeRestore: Promise<void> = (async () => {
 
         if (typeof node.props["wisp-endpoint"] === "string") altRegister(node.props["wisp-endpoint"]);
 
-        if (typeof node.props["wisp-primary"] === "string") {
-          const p = normalizeWispUrl(node.props["wisp-primary"]);
+        const primaryProp = node.props["menura-primary"] ?? node.props["wisp-primary"];
+        if (typeof primaryProp === "string") {
+          const p = normalizeWispUrl(primaryProp);
           if (p) setPrimaryWispOverride(p);
         }
 
+        const wm = node.props["menura-wisp-mode"];
         const wt = node.props["wisp-transport"];
-        if (wt === "wisp" || wt === "menura") {
-          setTransportProfile(wt);
-          configureTransportNegotiation(wt);
+        if (typeof wm === "boolean") {
+          const prof = setTransportProfile(wm ? "wisp" : "menura");
+          configureTransportNegotiation(prof);
+        } else if (wt === "wisp" || wt === "menura" || wt === "menura-wisp") {
+          const prof = setTransportProfile(wt);
+          configureTransportNegotiation(prof);
         }
       }
     } else {
@@ -543,6 +548,7 @@ export async function persistRoute(prefix: string): Promise<void> {
           (coiEnabled() ? "#true" : "#false") +
           (altEndpoint() ? " wisp-endpoint " + JSON.stringify(altEndpoint()) : "") +
           (primaryWispOverrideValue() ? " wisp-primary " + JSON.stringify(primaryWispOverrideValue()) : "") +
+          " menura-wisp-mode " + (menuraWispMode() ? "#true" : "#false") +
           " wisp-transport " + JSON.stringify(transportProfile()),
       ),
     );
@@ -1319,7 +1325,7 @@ export function handleFetch(e: FetchEvent): void {
 
   const foreign = url.origin !== self.location.origin;
   if (!foreign) {
-    if (url.pathname.startsWith("/wisp/")) return; // transport endpoint: passthrough
+    if (url.pathname.startsWith("/menura/") || url.pathname.startsWith("/wisp/")) return; // transport endpoint: passthrough
 
     if (url.pathname === "/zl-bw/") {
       const tok = zlBwTokenParse(url.search);

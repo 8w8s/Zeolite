@@ -755,26 +755,37 @@ describe("D7. guest kernel registration arms", () => {
 });
 
 describe("D8. wisp endpoints and auth", () => {
-  it("zl:wispPrimary accepts a ws(s) url, persists, and refuses garbage", async () => {
-    const ok = hostEvent({ type: "zl:wispPrimary", url: "wss://wisp.example/ep" });
+  it("zl:menuraPrimary / zl:wispPrimary defaults to Menura, supports WISP mode, and refuses garbage", async () => {
+    const ok = hostEvent({ type: "zl:menuraPrimary", url: "wss://menura.example/ep" });
     const deps = mkDeps();
     await handleControlEvent(ok.ev, deps);
-    expect(ok.posted).toEqual([{ ok: true, profile: "menura", wisp: expect.any(String) }]);
+    expect(ok.posted).toEqual([{ ok: true, profile: "menura", wispMode: false, wisp: expect.any(String) }]);
     expect(deps.persistRoute).toHaveBeenCalledTimes(1);
 
-    /* The Menura profile rides the same push: the reply echoes the
-       requested profile, and an unknown profile refuses. */
-    const menura = hostEvent({ type: "zl:wispPrimary", url: "wss://menura.example/", transport: "menura" });
-    await handleControlEvent(menura.ev, mkDeps());
-    expect(menura.posted).toEqual([{ ok: true, profile: "menura", wisp: expect.any(String) }]);
+    const wispModeOn = hostEvent({ type: "zl:menuraPrimary", url: "wss://wisp.example/ep", wispMode: true });
+    await handleControlEvent(wispModeOn.ev, mkDeps());
+    expect(wispModeOn.posted).toEqual([{ ok: true, profile: "wisp", wispMode: true, wisp: expect.any(String) }]);
+
+    const wispModeOff = hostEvent({ type: "zl:wispPrimary", url: "wss://menura.example/", wispMode: false });
+    await handleControlEvent(wispModeOff.ev, mkDeps());
+    expect(wispModeOff.posted).toEqual([{ ok: true, profile: "menura", wispMode: false, wisp: expect.any(String) }]);
+
+    const alias = hostEvent({ type: "zl:wispPrimary", url: "wss://wisp.example/", transport: "menura-wisp" });
+    await handleControlEvent(alias.ev, mkDeps());
+    expect(alias.posted).toEqual([{ ok: true, profile: "wisp", wispMode: true, wisp: expect.any(String) }]);
+
     const bogus = hostEvent({ type: "zl:wispPrimary", url: "wss://x.example/", transport: "nope" });
     await handleControlEvent(bogus.ev, mkDeps());
-    expect(bogus.posted).toEqual([{ ok: false, error: "wisp transport needs wisp or menura" }]);
+    expect(bogus.posted).toEqual([{ ok: false, error: "wisp transport needs menura or wisp" }]);
+
+    const badMode = hostEvent({ type: "zl:menuraPrimary", url: "wss://x.example/", wispMode: "yes" });
+    await handleControlEvent(badMode.ev, mkDeps());
+    expect(badMode.posted).toEqual([{ ok: false, error: "menura wispMode must be a boolean" }]);
 
     const bad = hostEvent({ type: "zl:wispPrimary", url: "http://wisp.example" });
     await handleControlEvent(bad.ev, mkDeps());
     expect(bad.posted).toEqual([
-      { ok: false, error: "primary wisp needs a ws(s):// url or an empty string" },
+      { ok: false, error: "primary relay needs a ws(s):// url or an empty string" },
     ]);
   });
 
@@ -1233,7 +1244,7 @@ describe("F. seeded message-soup fuzz (seed 0x5ee17c)", () => {
     "zl:pauseDownload", "zl:resumeDownload", "zl:saveDownload", "zl:exportSession",
     "zl:importSession", "zl:sameSite", "zl:teardown", "zl:getNetLog", "zl:getDiag",
     "zl:doctor", "zl:exportDiagnostics", "zl:captchaTrace", "zl:domInspect", "zl:loadState",
-    "zl:relayRegister", "zl:reloadBypass", "zl:navLoopBypass", "zl:wispRegister", "zl:wispPrimary",
+    "zl:relayRegister", "zl:reloadBypass", "zl:navLoopBypass", "zl:wispRegister", "zl:wispPrimary", "zl:menuraPrimary",
     "zl:guestHost", "zl:guestSpawn", "zl:guestTerminate", "zl:guestRegister", "zl:guestUnregister",
     "zl:", "zl:nop", "", "ZL:PING", "zl:config ", "ping", undefined, 42, null,
   ];

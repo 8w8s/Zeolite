@@ -14,16 +14,15 @@ A standalone interception and proxy engine for browser-based hosts.
 
 ## Overview
 
-Zeolite is a reusable proxy engine for web apps, proxy frontends, and embedded browser shells. It routes traffic over a Wisp relay, isolates per-site state, and rewrites HTML, CSS, and JS in Rust/WASM where native browser behavior falls short.
+Zeolite is a reusable proxy engine for web apps, proxy frontends, and embedded browser shells. It routes traffic over Menura by default (with Menura WISP mode for standard Wisp servers), isolates per-site state, and rewrites HTML, CSS, and JS in Rust/WASM where native browser behavior falls short.
 
 ## What works
 
-- **Wisp v2.1 transport**: handshake, TCP CONNECT, bidirectional relay, upstream status preservation, Set-Cookie relay, and media/download streaming (`suite/capabilities.mjs`).
+- **Menura-first relay transport**: negotiates `wisp+menura` first with extensions `0x48 NATIVE` and `0x49 HINTS`, with Menura WISP mode (`wispMode: true` / `transport: wisp`) for standard Wisp v2.1 servers (`suite/capabilities.mjs`).
 - **Rust-to-WASM rewriters**: streaming HTML/CSS rewriting, JS URL and module transforms, and pre-execution location rewriting ([details](docs/hybrid-location-rewrite.md)).
 - **Delivery tracking**: transport failures are classified as `definitely-not-delivered`, `delivered-response`, or `delivery-unknown`, so non-idempotent requests are not auto-retried blindly ([policy](docs/transport-lifecycle.md)).
 - **Site isolation**: virtual origins, per-site cookie jars, separated storage, and guest-realm service workers.
 - **Pluggable transports**: libcurl (WASM) and epoxy (rustls + hyper), with server-side SSRF and auth checks.
-- **Relay profiles**: Menura (`transport: menura`) by default — negotiating the `wisp+menura` subprotocol and extension `0x48 NATIVE` — with standard Wisp v2.1 mode (`transport: wisp`) still supported.
 - **WebExtension APIs**: partial Firefox-compatible subset ([gaps](docs/firefox-api-gaps.md)), plus downloads, WebSockets, and session import/export.
 - **Diagnostics**: scoped logs with secret redaction, compatibility debugger, and record/replay tools.
 

@@ -7,7 +7,13 @@ import {
   installWispAuthSocket,
   transportNegotiation,
 } from "../wisp-auth";
-import { setPrimaryWispOverride, setTransportProfile, transportProfile } from "../config";
+import {
+  menuraWispMode,
+  setMenuraWispMode,
+  setPrimaryWispOverride,
+  setTransportProfile,
+  transportProfile,
+} from "../config";
 
 interface FakeSocket {
   url: string;
@@ -63,22 +69,32 @@ function fakeGlobal(): {
   return { g, sent, sockets };
 }
 
-describe("transport profile", () => {
+describe("transport profile (Menura first, WISP mode optional)", () => {
   beforeEach(() => {
     clearWispAuth();
     setPrimaryWispOverride(null);
-    setTransportProfile("wisp");
-    configureTransportNegotiation("wisp");
+    setTransportProfile("menura");
+    configureTransportNegotiation("menura");
   });
 
-  it("keeps the profile to wisp or menura", () => {
-    expect(transportProfile()).toBe("wisp");
-    expect(setTransportProfile("menura")).toBe("menura");
+  it("defaults to menura and enters WISP mode only when explicitly selected", () => {
     expect(transportProfile()).toBe("menura");
-    expect(setTransportProfile("nonsense")).toBe("wisp");
-    expect(setTransportProfile(undefined)).toBe("wisp");
+    expect(menuraWispMode()).toBe(false);
+    expect(setTransportProfile("wisp")).toBe("wisp");
+    expect(menuraWispMode()).toBe(true);
+    expect(setTransportProfile("menura-wisp")).toBe("wisp");
+    expect(menuraWispMode()).toBe(true);
+    expect(setTransportProfile("nonsense")).toBe("menura");
+    expect(setTransportProfile(undefined)).toBe("menura");
+    expect(menuraWispMode()).toBe(false);
+    expect(setMenuraWispMode(true)).toBe("wisp");
+    expect(setMenuraWispMode(false)).toBe("menura");
     configureTransportNegotiation("menura");
     expect(transportNegotiation().profile).toBe("menura");
+    expect(transportNegotiation().wispMode).toBe(false);
+    configureTransportNegotiation("wisp");
+    expect(transportNegotiation().profile).toBe("wisp");
+    expect(transportNegotiation().wispMode).toBe(true);
   });
 
   it("adds NATIVE to a client INFO and keeps the extensions already there", () => {
@@ -93,13 +109,13 @@ describe("transport profile", () => {
     expect(appendNativeExtension(new Uint8Array([0x01, 0, 0, 0, 0, 0, 0, 0]))).toBeNull();
   });
 
-  it("offers wisp+menura and announces NATIVE and HINTS once when the profile is menura", () => {
+  it("offers wisp+menura first and announces NATIVE and HINTS once in default Menura mode", () => {
     setPrimaryWispOverride("ws://127.0.0.1:6002/wisp/");
     setTransportProfile("menura");
     configureTransportNegotiation("menura");
     const { g, sent, sockets } = fakeGlobal();
     const sock = new g.WebSocket("ws://127.0.0.1:6002/wisp/", ["wisp"]);
-    expect(sockets[0]!.protocols).toEqual(["wisp", MENURA_SUBPROTOCOL]);
+    expect(sockets[0]!.protocols).toEqual([MENURA_SUBPROTOCOL, "wisp"]);
     sock.send(infoFrame([]));
     expect(sent.length).toBe(1);
     const first = sent[0] as Uint8Array;
@@ -110,8 +126,10 @@ describe("transport profile", () => {
     expect((sent[1] as Uint8Array).length).toBe(7);
   });
 
-  it("leaves the socket alone on stock wisp", () => {
+  it("speaks standard WISP only when Menura is in WISP mode", () => {
     setPrimaryWispOverride("ws://127.0.0.1:6002/wisp/");
+    setTransportProfile("wisp");
+    configureTransportNegotiation("wisp");
     const { g, sent, sockets } = fakeGlobal();
     const sock = new g.WebSocket("ws://127.0.0.1:6002/wisp/", ["wisp"]);
     expect(sockets[0]!.protocols).toEqual(["wisp"]);
@@ -128,4 +146,3 @@ describe("transport profile", () => {
     expect(sockets[0]!.protocols).toEqual(["wisp"]);
   });
 });
-
