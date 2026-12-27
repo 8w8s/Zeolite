@@ -1,25 +1,30 @@
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("../adblockwasm", () => ({
+  initAdblockWasm: async () => ({
+    WasmAdblock: class {
+      constructor(_listsJson: string) {}
+      check_network(url: string): string | null {
+        if (!url.includes("cdn.other.example")) return null;
+        return JSON.stringify({
+          matched: true,
+          exception: false,
+          redirect: "data:application/javascript;base64," + btoa("/* blocked */"),
+        });
+      }
+      cosmetic(): string { return "{}"; }
+      hidden_css(): string { return ""; }
+      input_rules(): number { return 1200; }
+      canary_blocks(): boolean { return true; }
+    },
+  }),
+}));
+
 const cap = vi.hoisted(() => ({
   inits: [] as unknown[],
 }));
 
-vi.mock("@ghostery/adblocker", () => ({
-  FiltersEngine: {
-    parse: async () => {
-      return {
-        getFilters: () => ({ networkFilters: new Array(1200), cosmeticFilters: [] }),
-        match: () => ({          match: true,
-          filter: { getHostname: () => "ads.example" },
-          redirect: { body: "/* blocked */", contentType: "application/javascript" },
-        }),
-      };
-    },
-  },
-  Request: { fromRawDetails: (d: unknown) => d },
-}));
-
-import { applyRules, loadRules } from "../rules";
+import { applyRules, compileRules } from "../rules";
 import { streamAlive, streamDone } from "../streams-alive";
 import {
   configureGhostery,
@@ -68,10 +73,10 @@ describe("applyRules + Ghostery integration", () => {
         { status: 200 },
       )) as typeof fetch;
     try {
-      const r = await loadRules();
+      const r = compileRules({ allow: [{ host: "ads.example" }], block: [{ host: "tracker.example" }] });
       const gh = applyRules(r, "https://cdn.other.example/ad.js", "script");
       expect(gh.action).toBe("block");
-      expect(gh.matched).toBe("Ghostery: ads.example");
+      expect(gh.matched).toBe("Ghostery: cdn.other.example");
       expect(gh.ghosteryRedirect).toEqual({
         body: "/* blocked */",
         contentType: "application/javascript",
