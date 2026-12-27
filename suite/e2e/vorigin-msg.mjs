@@ -60,6 +60,8 @@ function childBody(pageId) {
 '  })();' +
 '  function run(vo) {' +
 '    C.vo = vo; C.realOrigin = location.origin;' +
+'    try { C.parentOrigin = window.parent.location.origin; } catch (e) { C.parentOrigin = "throw:" + String(e); }' +
+'    try { C.topOrigin = window.top.location.origin; } catch (e) { C.topOrigin = "throw:" + String(e); }' +
 '    C.selfPost = post(window, { kind: "selfEcho" }, vo);' +
 '    C.up = post(window.parent, { kind: "voPost", page: C.page }, vo);' +
 '    C.wrong = post(window.parent, { kind: "wrongPost", page: C.page }, "https://definitely-not-there.example");' +
@@ -353,25 +355,19 @@ function assertPass(mode, f) {
   ok(pm.leafDown === "ok", mode + " parent reached leaf through mid document", pm.leafDown);
   ok(pm.midAccess === "ok", mode + " mid contentDocument readable", pm.midAccess);
   const childEvOrigin = same && same.log.length ? same.log[0].origin : "";
-  ok(E ? childEvOrigin === ENGINE : childEvOrigin === A, mode + " child ev.origin is " + (E ? "the engine origin (documented)" : "the site origin"), childEvOrigin);
+  ok(childEvOrigin === A, mode + " child ev.origin is site A", childEvOrigin);
+  ok(!!same && same.parentOrigin === A, mode + " parent location.origin is site A", same && same.parentOrigin);
+  ok(!!same && same.topOrigin === A, mode + " top location.origin is site A", same && same.topOrigin);
   const aliveCross = pm.log.find((e) => e.kind === "alive" && e.page === "c-cross");
-  ok(!!aliveCross && (E ? aliveCross.origin === ENGINE : aliveCross.origin === B), mode + " cross child ev.origin", aliveCross && aliveCross.origin);
+  ok(!!aliveCross && aliveCross.origin === B, mode + " cross child ev.origin is site B", aliveCross && aliveCross.origin);
   const topIdx = logIndexOf(pm, "topPath");
-  ok(E ? topIdx === -1 : topIdx !== -1, mode + " top-path routing " + (E ? "goes to the UI frame (documented divergence)" : "reaches the top page"));
+  ok(topIdx !== -1, mode + " top-path routing reaches the top page", topIdx);
   const slashIdx = logIndexOf(pm, "slashPost", "c-same");
   ok(!!same && same.slash === "ok" && slashIdx !== -1, mode + " / target delivers to own origin");
   const slashCrossIdx = logIndexOf(pm, "slashCrossPong");
-  if (E) {
-    ok(slashCrossIdx !== -1, "proxied / target reaches cross-site frame (documented divergence)");
-  } else {
-    ok(slashCrossIdx === -1, "direct / target drops cross-site delivery");
-  }
+  ok(slashCrossIdx === -1, mode + " / target drops cross-site delivery");
   const wrongIdx = logIndexOf(pm, "wrongPost");
-  if (E) {
-    ok(wrongIdx !== -1, "proxied wrong-origin target delivered (literal targetOrigin rewrite, documented divergence)");
-  } else {
-    ok(wrongIdx === -1, "direct wrong-origin target dropped");
-  }
+  ok(wrongIdx === -1, mode + " wrong-origin target dropped", wrongIdx);
   ok(!!same && String(same.malformed).indexOf("throw:") === 0 && logIndexOf(pm, "malPost") === -1, mode + " malformed target rejected", same && same.malformed);
   ok(pm.crossVO === "ok", mode + " cross-target post accepted", pm.crossVO);
   ok(logIndexOf(pm, "crossVOPong") !== -1, mode + " cross-target post round trip");
@@ -406,6 +402,10 @@ function assertPass(mode, f) {
 }
 
 function observe(name, f) {
+  if (!f.pm) {
+    console.log("OBSERVE " + name + " missing parent " + JSON.stringify(f));
+    return;
+  }
   const kinds = {};
   f.pm.log.forEach((e) => { kinds[e.kind] = (kinds[e.kind] || 0) + 1; });
   console.log("OBSERVE " + name + " kinds=" + JSON.stringify(kinds));

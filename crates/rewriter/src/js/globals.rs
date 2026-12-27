@@ -33,6 +33,7 @@ const ZLEVAL_BRACKET: &str = "[Symbol.for(\"__zlEval\")]";
 const ZLP_OPEN: &str = "__zlP((";
 const ZLP_CLOSE: &str = "))";
 const ANC_LOC_OPEN: &str = "__zlAncLoc(";
+const ANC_PM_OPEN: &str = "__zlAncPm(";
 
 const ANTFRAME_SINK: &str = "self.zl_antiframe";
 
@@ -121,7 +122,11 @@ fn has_globals_candidate(js: &str, frame: bool, sentinel: bool) -> bool {
     if has_win && (has_ident_word(js, "origin") || has_ident_word(js, "domain")) {
         return true;
     }
-    (!frame || sentinel) && (has_ident_word(js, "top") || has_ident_word(js, "parent"))
+    let has_ancestor = has_ident_word(js, "top") || has_ident_word(js, "parent");
+    if has_ancestor && (!frame || sentinel) {
+        return true;
+    }
+    frame && !sentinel && has_ancestor && has_ident_word(js, "postMessage")
 }
 
 struct CandidateCheck {
@@ -151,6 +156,7 @@ impl<'a> Visit<'a> for CandidateCheck {
                     p,
                     "location" | "URL" | "documentURI" | "baseURI" | "domain" | "origin"
                 ) || ((!self.frame || self.sentinel) && matches!(p, "top" | "parent"))
+                    || (self.frame && !self.sentinel && p == "postMessage")
                 {
                     self.found = true;
                 }
@@ -162,6 +168,7 @@ impl<'a> Visit<'a> for CandidateCheck {
                         "location" | "URL" | "documentURI" | "baseURI" | "domain" | "origin"
                     ) || ((!self.frame || self.sentinel)
                         && matches!(key.as_str(), "top" | "parent"))
+                        || (self.frame && !self.sentinel && key == "postMessage")
                     {
                         self.found = true;
                     }
@@ -485,6 +492,76 @@ impl Walker<'_, '_> {
         }
     }
 
+    fn ancestor_pm_base(&self, e: &Expression) -> bool {
+        match e {
+            Expression::Identifier(id) => {
+                WINDOW_CLASS.contains(&id.name.as_str()) && self.unshadowed_global(id)
+            }
+            Expression::StaticMemberExpression(_) | Expression::ComputedMemberExpression(_) => {
+                self.ancestor_pm_receiver(e)
+            }
+            Expression::ParenthesizedExpression(p) => self.ancestor_pm_base(&p.expression),
+            _ => false,
+        }
+    }
+
+    fn ancestor_pm_receiver(&self, e: &Expression) -> bool {
+        match e {
+            Expression::Identifier(id) => {
+                matches!(id.name.as_str(), "top" | "parent") && self.unshadowed_global(id)
+            }
+            Expression::StaticMemberExpression(m) => {
+                matches!(m.property.name.as_str(), "top" | "parent")
+                    && !m.optional
+                    && self.ancestor_pm_base(&m.object)
+            }
+            Expression::ComputedMemberExpression(m) => {
+                matches!(
+                    fold_computed_key(&m.expression).as_deref(),
+                    Some("top" | "parent")
+                ) && !m.optional
+                    && self.ancestor_pm_base(&m.object)
+            }
+            Expression::ParenthesizedExpression(p) => self.ancestor_pm_receiver(&p.expression),
+            _ => false,
+        }
+    }
+
+    fn wrap_ancestor_pm(&mut self, c: &CallExpression) {
+        if !self.frame || self.sentinel || c.optional || self.native_span_contains(c.span) {
+            return;
+        }
+        let object = match &c.callee {
+            Expression::StaticMemberExpression(m)
+                if m.property.name == "postMessage" && !m.optional =>
+            {
+                &m.object
+            }
+            Expression::ComputedMemberExpression(m)
+                if matches!(
+                    fold_computed_key(&m.expression).as_deref(),
+                    Some("postMessage")
+                ) && !m.optional =>
+            {
+                &m.object
+            }
+            _ => return,
+        };
+        if !self.ancestor_pm_receiver(object) {
+            return;
+        }
+        let span = object.span();
+        if self.edit_covered(span) {
+            return;
+        }
+        self.push_edit(
+            span.start as usize,
+            span.start as usize,
+            Cow::Borrowed(ANC_PM_OPEN),
+        );
+        self.push_edit(span.end as usize, span.end as usize, Cow::Borrowed(")"));
+    }
+
     fn ancestor_member_root(&self, e: &Expression) -> bool {
         match e {
             Expression::StaticMemberExpression(m) => {
@@ -576,6 +653,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
 
     fn enter_node(&mut self, kind: AstKind<'a>) {
         match kind {
+            AstKind::CallExpression(c) => self.wrap_ancestor_pm(c),
             AstKind::IdentifierReference(id) => {
                 let anc = self.sentinel && matches!(id.name.as_str(), "top" | "parent");
 

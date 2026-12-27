@@ -156,4 +156,3 @@ if (ZL.locationOrigin !== "virtual") runShim("swmsg", () => {
     n.removeEventListener = remWrap as typeof n.removeEventListener;
   }
 });
-presentSurface(w as Record<string, any>);

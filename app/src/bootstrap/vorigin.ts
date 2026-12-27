@@ -1,7 +1,7 @@
 import { decodePath } from "../codec";
 import { NativeURL } from "./anchorshim";
 import { swc, swOn } from "./siteid";
-import { childProxyByFrame, hookVerbatimParent, mintChildProxy, onlyStashlessProxy, patchRawChildPm, rchProxyOf } from "./postmsg";
+import { beginVirtualOriginVerification, childProxyByFrame, completeVirtualOriginVerification, hookVerbatimParent, mintChildProxy, onlyStashlessProxy, patchRawChildPm, rchProxyOf, verifiedOriginOf } from "./postmsg";
 import { nativeGetter } from "./native";
 
 const frameVOs = new Map<string, string>();
@@ -28,7 +28,6 @@ const VO_WAIT_MS = 2500;
 
 export function requestVirtualOrigin(
   ctl: { postMessage: (msg: unknown, transfer: Transferable[]) => void },
-  href: string,
   onDone: (vo: string | null, meta: { timedOut: boolean; retries: number }) => void,
   timeoutMs = VO_WAIT_MS,
 ): boolean {
@@ -72,7 +71,7 @@ export function requestVirtualOrigin(
       }
     }, timeoutMs);
     try {
-      ctl.postMessage(href ? { type: "zl:getVirtualOrigin", href } : { type: "zl:getVirtualOrigin" }, [ch.port2]);
+      ctl.postMessage({ type: "zl:getVirtualOrigin" }, [ch.port2]);
       return true;
     } catch {
       cleanup();
@@ -84,8 +83,20 @@ export function requestVirtualOrigin(
 }
 
 export function applyVirtualOrigin(w: Record<string, unknown>): void {
+  const virtual = (w.__ZL as { locationOrigin?: unknown } | undefined)?.locationOrigin === "virtual";
+  const verification = virtual ? beginVirtualOriginVerification(w) : undefined;
+  if (virtual && !verification) return;
+  const failVerification = (): void => {
+    if (!verification) return;
+    completeVirtualOriginVerification(w, verification, null);
+    try { delete w.__zlVO; } catch {}
+  };
+
   const ctl = swc();
-  if (!ctl) return;
+  if (!ctl) {
+    failVerification();
+    return;
+  }
 
   let rawIdentity = false;
   try {
@@ -99,7 +110,10 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
   } catch {
     return;
   }
-  if (!real) return;
+  if (!real) {
+    failVerification();
+    return;
+  }
 
   const setVo = (v: string): void => {
     try {
@@ -124,11 +138,18 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
   } catch {
   }
 
-  const href = String((w.location as Location | undefined)?.href ?? "");
-  if (!requestVirtualOrigin(ctl, href, (vo) => {
+  if (!requestVirtualOrigin(ctl, (vo) => {
+    if (verification) {
+      const verified = completeVirtualOriginVerification(w, verification, vo);
+      if (verified === undefined) return;
+      if (verified) setVo(verified);
+      else { try { delete w.__zlVO; } catch {} }
+      return;
+    }
     if (typeof vo === "string" && vo) setVo(vo);
     else { try { delete w.__zlVO; } catch {} }
   })) {
+    failVerification();
     return;
   }
 
@@ -161,13 +182,17 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
       }
     }
 
-    const own = (w as Record<string, unknown>).__zlVO;
+    const verifiedOwn = verifiedOriginOf(w);
+    const own = verifiedOwn === undefined ? (w as Record<string, unknown>).__zlVO : verifiedOwn || undefined;
     let svo: unknown;
     let href: string | undefined;
     let verbatim = false;
     if (src && typeof src === "object" && (src as object) !== (w as object)) {
       try {
-        svo = (src as Record<string, unknown>).__zlVO;
+        const verifiedSender = verifiedOriginOf(src as Record<string, unknown>);
+        svo = verifiedSender === undefined
+          ? (src as Record<string, unknown>).__zlVO
+          : verifiedSender || undefined;
       } catch {
         svo = undefined;
       }
@@ -231,7 +256,7 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
         href = matchedHref;
         verbatim = true;
         if (!rawIdentity && matched && !multiSameVo) {
-          const spx = mintChildProxy(real, matched) ?? onlyStashlessProxy(real);
+          const spx = mintChildProxy(real, matched, w as Record<string, unknown>) ?? onlyStashlessProxy(real);
           if (spx) def(e, "source", spx);
         }
       } else {
@@ -299,7 +324,7 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
               const rch = m[1];
               for (const val of vals) {
                 if (val.includes(rch)) {
-                  const spx = mintChildProxy(real, cw);
+                  const spx = mintChildProxy(real, cw, w as Record<string, unknown>);
                   if (spx) def(e, "source", spx);
                   break outer;
                 }
@@ -316,7 +341,8 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
     } else if (
       typeof own === "string" &&
       own &&
-      (w.__ZL as { locationOrigin?: unknown } | undefined)?.locationOrigin === "virtual"
+      (w.__ZL as { locationOrigin?: unknown } | undefined)?.locationOrigin === "virtual" &&
+      (src === w || svo === own)
     ) {
       def(e, "origin", own);
     }

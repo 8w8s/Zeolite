@@ -152,4 +152,57 @@ describe("native presentation", () => {
     expect(childFnProto.toString.call(parentGet)).toBe("function get contentDocument() { [native code] }");
     expect(childFnProto.toString.call(childGet)).toBe("function get contentDocument() { [native code] }");
   });
+  it("leaves pending engine-routed child postMessage to its own bootstrap", () => {
+    const childFnProto = { toString: Function.prototype.toString };
+    const originalChildFnToString = childFnProto.toString;
+    const childIfrProto: Record<string, any> = { get contentDocument() { return null; } };
+    const originalChildDocGet = Object.getOwnPropertyDescriptor(childIfrProto, "contentDocument")!.get;
+    const nativePostMessage = function postMessage() {};
+    const childWin: Record<string, any> = {
+      Function: { prototype: childFnProto },
+      HTMLIFrameElement: { prototype: childIfrProto },
+      Document: { prototype: { write() {} } },
+      addEventListener() {},
+      removeEventListener() {},
+      postMessage: nativePostMessage,
+      location: { href: "about:blank", origin: "https://engine.test" },
+      document: { baseURI: "https://engine.test/j/parent" },
+    };
+    childWin.document.defaultView = childWin;
+    childWin.window = childWin;
+
+    const parentFnProto = { toString: Function.prototype.toString };
+    const parentIfrProto: Record<string, any> = {
+      get contentDocument() { return childWin.document; },
+      get contentWindow() { return childWin; },
+    };
+    const parentWin: Record<string, any> = {
+      Function: { prototype: parentFnProto },
+      HTMLIFrameElement: { prototype: parentIfrProto },
+      Document: { prototype: { write() {} } },
+      location: { href: "https://engine.test/j/parent", origin: "https://engine.test" },
+      document: {},
+    };
+    parentWin.top = parentWin;
+    parentWin.parent = parentWin;
+    childWin.top = parentWin;
+    childWin.parent = parentWin;
+
+    const frame = Object.assign(Object.create(parentIfrProto), {
+      addEventListener() {},
+      src: "https://engine.test/j/child",
+      getAttribute(name: string) { return name === "src" ? this.src : null; },
+    });
+    childWin.frameElement = frame;
+
+    snapshotSurface(parentWin);
+    applyNavGuard(parentWin, "https://www.roblox.com/", "https://engine.test");
+    presentSurface(parentWin);
+    void frame.contentDocument;
+
+    expect(childWin.postMessage).toBe(nativePostMessage);
+    expect(Object.getOwnPropertyDescriptor(childIfrProto, "contentDocument")!.get).toBe(originalChildDocGet);
+    expect(childFnProto.toString).toBe(originalChildFnToString);
+  });
+
 });

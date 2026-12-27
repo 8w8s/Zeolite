@@ -14,6 +14,30 @@ function realm(): Record<string, any> {
   return w;
 }
 
+function pendingRealm() {
+  const parent = realm();
+  parent.__zlVO = "https://site.example";
+  parent.__ZL = { locationOrigin: "virtual" };
+  parent.__zlRG = (x: string) => x;
+  parent.__zlSwCtl = { postMessage: () => {} };
+  const child = realm();
+  child.location = { origin: ENGINE, href: "about:blank" };
+  child.parent = parent;
+  child.navigator = { serviceWorker: { controller: null, addEventListener: () => {} } };
+  child.Navigator = { prototype: { serviceWorker: {} } };
+  const src = ENGINE + "/j/pending-child";
+  const frame = {
+    src,
+    srcdoc: "",
+    getAttribute: (name: string) => name === "src" ? src : null,
+  };
+  Object.defineProperty(child, "frameElement", { value: frame, configurable: true });
+  const proto: Record<string, any> = {};
+  Object.defineProperty(proto, "contentWindow", { get() { return child; }, configurable: true });
+  parent.HTMLIFrameElement = { prototype: proto };
+  return { parent, child, proto };
+}
+
 function looksNative(fn: any): void {
   expect(Function.prototype.toString.call(fn)).toContain("[native code]");
   expect(Function.prototype.toString.call(fn)).not.toContain("__zl");
@@ -144,6 +168,26 @@ describe("postMessage wrappers present as native", () => {
     child.addEventListener("message", (ev: { origin: string }) => { seenOrigin = ev.origin; });
     listeners[0]({ origin: ENGINE, data: "hi" });
     expect(seenOrigin).toBe("https://site.example");
+  });
+
+  it("leaves a pending engine-route subcontext to its own bootstrap", () => {
+    const { parent, child } = pendingRealm();
+    applyPostMessage(parent);
+
+    hookSubcontext(parent, child);
+
+    expect("__zlVO" in child).toBe(false);
+    expect("__zlSwCtl" in child).toBe(false);
+    expect(child.__zlNativePM).toBeUndefined();
+  });
+
+  it("returns a pending engine-route contentWindow without parent hooks", () => {
+    const { parent, child, proto } = pendingRealm();
+    applyPostMessage(parent);
+
+    expect(proto.contentWindow).toBe(child);
+    expect(childProxyOf(child, ENGINE)).toBeUndefined();
+    expect("__zlSwCtl" in child).toBe(false);
   });
 
   it("preserves constructors and static methods (Object.getOwnPropertyNames, Array.from) on child window proxies", () => {

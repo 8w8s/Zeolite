@@ -1324,48 +1324,31 @@ case "zl:tracing":
       break;
     }
     case "zl:getVirtualOrigin": {
-
-      const src = e.source as { id?: string } | null;
-      let vo: string | null = null;
-      // Same-origin about:blank iframes navigated to /j/<token> can carry a
-      // stale parent URL on e.source.url; prefer a valid keyed route href.
-      const rawHref = (msg as unknown as { href?: unknown }).href;
-      const msgHref = typeof rawHref === "string" ? rawHref : "";
-      if (msgHref) {
+      const src = e.source as Client | null;
+      const originOf = (value: unknown): string | null => {
+        if (typeof value !== "string" || !value) return null;
         try {
-          const hu = new URL(msgHref, self.location.origin);
-          if (hu.origin === self.location.origin && isEnginePath(hu.pathname)) {
-            const dec = decodeClientUrl(hu);
-            if (dec) vo = new URL(dec).origin;
-          }
-        } catch { }
-      }
-      vo = vo ?? senderOrigin(e);
-      if (!vo && src?.id) {
-        const cur = contextOf(VCTX, src.id)?.currentUrl ?? null;
-        if (cur) {
-          try { vo = new URL(cur).origin; } catch { }
+          const u = new URL(value);
+          return u.protocol === "http:" || u.protocol === "https:" ? u.origin : null;
+        } catch {
+          return null;
         }
-      }
-      if (!vo && src?.id && (e.source as Client | null)?.url) {
+      };
+      let vo: string | null = null;
+      if (src?.id && src.url) {
         try {
-          const cu = new URL((e.source as Client).url, self.location.origin);
+          const cu = new URL(src.url, self.location.origin);
           const rec = await navGet(src.id, cu);
           const committed = rec ? decodeCommittedHandle(cu, rec.token) : null;
-          if (committed) vo = new URL(committed.destination).origin;
-        } catch { }
+          vo = originOf(committed?.destination);
+        } catch {}
       }
+      vo = vo ?? senderOrigin(e);
+      vo = vo ?? originOf(src?.id ? contextOf(VCTX, src.id)?.currentUrl : null);
       vo = vo ?? realmOriginFor(src?.id);
-      DIAG.emit({
-        clientId: src?.id ?? undefined,
-        category: "NAVIGATION",
-        severity: vo ? "info" : "warning",
-        stage: "SCRIPT_EXECUTION",
-        message: "virtual-origin reply vo=" + (vo ?? "null") + " src=" + String((e.source as Client | null)?.url ?? "").slice(0, 120),
-      });
       reply({ ok: true, vo });
       break;
-}
+    }
     case "zl:embedderOrigin": {
 
       const o = typeof msg.origin === "string" ? msg.origin : "";

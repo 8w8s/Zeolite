@@ -442,9 +442,13 @@ describe("zl:teardown clears engine state", () => {
 
 describe("zl:getVirtualOrigin", () => {
   beforeEach(() => {
+    VCTX.clear();
+    realmOriginReset();
     vi.stubGlobal("self", { location: { origin: "https://w.example.org" } });
   });
   afterEach(() => {
+    VCTX.clear();
+    realmOriginReset();
     vi.unstubAllGlobals();
   });
 
@@ -455,6 +459,19 @@ describe("zl:getVirtualOrigin", () => {
     );
     await handleControlEvent(ev, deps);
     expect(posted).toEqual([{ ok: true, vo: "https://www.google.com" }]);
+  });
+
+  it("prefers the sender's own decodable route over a stale context", async () => {
+    VCTX.clear();
+    realmOriginReset();
+    establishContext(VCTX, "c1", "https://context.example/private/path");
+    const { ev, posted } = mkEvent(
+      "https://w.example.org/j/aHR0cHM6Ly93d3cuZ29vZ2xlLmNvbQ",
+      { type: "zl:getVirtualOrigin" },
+    );
+    await handleControlEvent(ev, deps);
+    expect(posted).toEqual([{ ok: true, vo: "https://www.google.com" }]);
+    VCTX.clear();
   });
 
   it("fails closed for an undecodable route", async () => {
@@ -485,6 +502,32 @@ describe("zl:getVirtualOrigin", () => {
     await handleControlEvent(ev, deps);
     expect(posted).toEqual([{ ok: true, vo: null }]);
     realmOriginReset();
+  });
+
+  it("ignores a page-supplied href when the sender has no verified origin", async () => {
+    VCTX.delete("c1");
+    realmOriginReset();
+    const { ev, posted } = mkEvent("https://w.example.org/j/abc", {
+      type: "zl:getVirtualOrigin",
+      href: "https://w.example.org/j/aHR0cHM6Ly93d3cuZ29vZ2xlLmNvbQ",
+    } as unknown as ControlMessage);
+    await handleControlEvent(ev, deps);
+    expect(posted).toEqual([{ ok: true, vo: null }]);
+  });
+
+  it("uses only the authenticated context origin and never replays its query", async () => {
+    VCTX.clear();
+    realmOriginReset();
+    establishContext(VCTX, "c1", "https://context.example/private/path?secret=do-not-replay");
+    const { ev, posted } = mkEvent("https://w.example.org/j/abc", {
+      type: "zl:getVirtualOrigin",
+      href: "https://w.example.org/j/aHR0cHM6Ly93d3cuZ29vZ2xlLmNvbQ",
+    } as unknown as ControlMessage);
+    await handleControlEvent(ev, deps);
+    expect(posted).toEqual([{ ok: true, vo: "https://context.example" }]);
+    expect(JSON.stringify(posted)).not.toContain("do-not-replay");
+    expect(JSON.stringify(posted)).not.toContain("private/path");
+    VCTX.clear();
   });
 });
 

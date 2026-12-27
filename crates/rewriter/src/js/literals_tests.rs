@@ -533,3 +533,73 @@ fn turnstile_challenge_script_literals_stay_verbatim() {
     let out = rewrite_script(js, &enc);
     assert_eq!(out, js);
 }
+
+#[test]
+fn post_message_origin_literals_stay_verbatim() {
+    let js = r#"window.top.postMessage("hello", "https://outer.example"); window.parent.postMessage("legacy", [port], "https://legacy.example"); window.parent.postMessage("options", { targetOrigin: "https://options.example", transfer: [port] }); fetch("https://api.example/x");"#;
+    let out = rewrite_script(js, &|u| format!("[{}]", u));
+    assert!(out.contains(r#""https://outer.example""#), "{out}");
+    assert!(out.contains(r#""https://legacy.example""#), "{out}");
+    assert!(out.contains(r#""https://options.example""#), "{out}");
+    assert!(out.contains(r#"fetch("[https://api.example/x]")"#), "{out}");
+}
+
+#[test]
+fn post_message_helper_origin_literals_stay_verbatim() {
+    let js = r#"post(window.top, "hello", "https://helper.example"); function post(t, d, o, p) { if (p) t.postMessage(d, o, p); else t.postMessage(d, o); } fetch("https://api.example/y");"#;
+    let out = rewrite_script(js, &|u| format!("[{}]", u));
+    assert!(out.contains(r#""https://helper.example""#), "{out}");
+    assert!(out.contains(r#"fetch("[https://api.example/y]")"#), "{out}");
+}
+
+#[test]
+fn post_message_helper_resolution_honors_shadowing() {
+    let js = r#"function post(t, d, o) { t.postMessage(d, o); } function f(post) { post(window.top, "hello", "https://shadowed.example"); } post(window.top, "hello", "https://resolved.example");"#;
+    let out = rewrite_script(js, &|u| format!("[{}]", u));
+    assert!(out.contains(r#""[https://shadowed.example]""#), "{out}");
+    assert!(out.contains(r#""https://resolved.example""#), "{out}");
+}
+
+#[test]
+fn unrelated_post_message_names_do_not_protect_fetch_urls() {
+    let js = r#"object.notpostMessage("https://api.example/a"); postMessage("https://api.example/b"); function helper(o) { return o; } helper("https://api.example/c");"#;
+    let out = rewrite_script(js, &|u| format!("[{}]", u));
+    assert!(out.contains(r#""[https://api.example/a]""#), "{out}");
+    assert!(out.contains(r#""[https://api.example/b]""#), "{out}");
+    assert!(out.contains(r#""[https://api.example/c]""#), "{out}");
+}
+
+#[test]
+fn post_message_computed_and_template_origins_stay_verbatim() {
+    let js = r#"window.top["postMessage"]("direct", "https://computed.example"); window.top[("postMessage")]("parenthesized", "https://parenthesized.example");"#;
+    let out = rewrite_script(js, &|u| format!("[{}]", u));
+    assert!(out.contains(r#""https://computed.example""#), "{out}");
+    assert!(out.contains(r#""https://parenthesized.example""#), "{out}");
+
+    let template = format!(
+        "window.top.postMessage(\"template\", {}https://template.example{});",
+        96 as char, 96 as char
+    );
+    assert_eq!(rewrite_script(&template, &|u| format!("[{}]", u)), template);
+}
+
+#[test]
+fn post_message_helper_legacy_options_and_message_positions() {
+    let js = r#"legacy(window.top, "https://message.example/", [port], "https://legacy-helper.example"); options(window.top, "https://options-message.example/", "https://options-helper.example"); function legacy(t, d, p, o) { t.postMessage(d, p, o); } function options(t, d, o) { t.postMessage(d, { targetOrigin: o }); }"#;
+    let out = rewrite_script(js, &|u| format!("[{}]", u));
+    assert!(out.contains(r#""[https://message.example/]""#), "{out}");
+    assert!(
+        out.contains(r#""[https://options-message.example/]""#),
+        "{out}"
+    );
+    assert!(out.contains(r#""https://legacy-helper.example""#), "{out}");
+    assert!(out.contains(r#""https://options-helper.example""#), "{out}");
+}
+
+#[test]
+fn post_message_options_protect_only_the_origin_property() {
+    let js = r#"window.top.postMessage("hello", { targetOrigin: "https://options.example", returnValue: "https://return.example/" });"#;
+    let out = rewrite_script(js, &|u| format!("[{}]", u));
+    assert!(out.contains(r#""https://options.example""#), "{out}");
+    assert!(out.contains(r#""[https://return.example/]""#), "{out}");
+}
