@@ -1,8 +1,8 @@
 import { engineBindingError, resolveProfile, type FingerprintProfile } from "./fingerprint";
 import { fetchWithPrecache } from "./engine-precache";
-import { parseKdl, type KdlNode } from "./kdl";
+import type { KdlNode } from "./kdl";
 import { memoClear } from "./memo";
-import { activeSeam } from "./seam";
+import { requireSeam } from "./seam";
 import { hostOf, undotHost } from "./origin";
 
 export interface LocationPolicy { mode: "legacy" | "hybrid" | "off"; maxBytes: number }
@@ -65,24 +65,9 @@ export function siteRules(): Promise<SiteRules> {
         if (!resp.ok) { doctorState = resp.status === 404 ? "missing" : "unavailable"; return {}; }
         const body = await resp.text();
         parsing = true;
-        const w = activeSeam();
-        let result: SiteRules;
-        if (w) {
-          const j = w.parseSiteconfigKdl(body);
-          if (j === null) throw new Error("siteconfig kdl parse failed");
-          result = JSON.parse(j) as SiteRules;
-
-          const tsRules = rulesFromNodes(parseKdl(body));
-          for (const k of Object.keys(tsRules)) {
-            const t = tsRules[k] as Record<string, unknown>;
-            const r = (result[k] ??= {}) as Record<string, unknown>;
-            for (const prop of Object.keys(t)) {
-              if (r[prop] === undefined && t[prop] !== undefined) r[prop] = t[prop];
-            }
-          }
-        } else {
-          result = rulesFromNodes(parseKdl(body));
-        }
+        const j = requireSeam().parseSiteconfigKdl(body);
+        if (j === null) throw new Error("siteconfig kdl parse failed");
+        const result = JSON.parse(j) as SiteRules;
         doctorState = "loaded";
         // Rules changed (reload, first load after a 5xx): drop memoized bytes
         // that may have been served under the previous rule set.
@@ -183,8 +168,6 @@ export function rulesFromNodes(nodes: KdlNode[]): SiteRules {
   }
   return rules;
 }
-
-
 
 export function ruleFor(rules: SiteRules, target: string): SiteRule {
   const hostRaw = hostOf(target);

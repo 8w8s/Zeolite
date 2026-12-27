@@ -205,8 +205,14 @@ pub struct SiteRule {
     pub eval_shim_renamer: Option<EvalShimMode>,
     pub eval_shim_proxy: Option<EvalShimMode>,
     pub eval_rewrite: Option<EvalShimMode>,
+    pub import_meta_origin: Option<LocationOriginMode>,
+    pub perf_stack: Option<EvalShimMode>,
     pub literal_unescape: Option<EvalShimMode>,
     pub literal_split: Option<EvalShimMode>,
+    pub antiframe_computed: Option<EvalShimMode>,
+    pub literal_rewrite: Option<EvalShimMode>,
+    pub raw_frame: Option<EvalShimMode>,
+    pub rewrite_challenge: Option<EvalShimMode>,
     pub inject: Option<Vec<String>>,
     pub block: Option<Vec<String>>,
     pub plugins: Option<Vec<String>>,
@@ -342,8 +348,22 @@ pub fn rules_from_nodes(nodes: &[KdlNode]) -> SiteRules {
                 "eval-shim-renamer" => apply_eval_shim_renamer(&mut rule, child),
                 "eval-shim-proxy" => apply_eval_shim_proxy(&mut rule, child),
                 "eval-rewrite" => apply_eval_rewrite(&mut rule, child),
+                "import-meta-origin" => {
+                    if let Some(crate::KdlValue::Str(m)) = child.args.first() {
+                        rule.import_meta_origin = match m.as_str() {
+                            "native" => Some(LocationOriginMode::Native),
+                            "virtual" => Some(LocationOriginMode::Virtual),
+                            _ => rule.import_meta_origin,
+                        };
+                    }
+                }
+                "perf-stack" => set_eval_mode(&mut rule.perf_stack, child),
                 "js-literal-unescape" => apply_js_literal_unescape(&mut rule, child),
                 "js-literal-split" => apply_js_literal_split(&mut rule, child),
+                "antiframe-computed" => set_eval_mode(&mut rule.antiframe_computed, child),
+                "literal-rewrite" => set_eval_mode(&mut rule.literal_rewrite, child),
+                "raw-frame-identity" => set_eval_mode(&mut rule.raw_frame, child),
+                "rewrite-challenge" => set_eval_mode(&mut rule.rewrite_challenge, child),
                 "inject" => rule.inject = Some(strs),
                 "block" => rule.block = Some(strs),
                 "plugins" => rule.plugins = Some(strs),

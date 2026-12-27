@@ -57,7 +57,7 @@ fn looks_like_ip(host: &str) -> bool {
             .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
 }
 
-pub(crate) fn domain_match(host: &str, domain: &str) -> bool {
+pub fn domain_match(host: &str, domain: &str) -> bool {
     host == domain || (host.ends_with(&format!(".{}", domain)) && !looks_like_ip(host))
 }
 
@@ -87,7 +87,7 @@ fn default_path(req_path: &str) -> String {
     req_path[..idx].to_string()
 }
 
-pub(crate) fn path_match(req_path: &str, cookie_path: &str) -> bool {
+pub fn path_match(req_path: &str, cookie_path: &str) -> bool {
     cookie_path == "/"
         || req_path == cookie_path
         || (req_path.starts_with(cookie_path)

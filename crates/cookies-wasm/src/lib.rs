@@ -81,8 +81,8 @@ fn cookie_from_json(v: &Value) -> Option<Cookie> {
         Some(Value::String(s)) => match s.as_str() {
             "lax" => Some(SameSite::Lax),
             "strict" => Some(SameSite::Strict),
-            "none" => Some(SameSite::None),
-            _ => return None,
+            "none" | "no_restriction" => Some(SameSite::None),
+            _ => None,
         },
         _ => return None,
     };
@@ -412,6 +412,21 @@ pub fn clear_scoped_js(ns: &str, host: &str) -> String {
 #[wasm_bindgen(js_name = "clearAll")]
 pub fn clear_all_js() {
     REGISTRY.with(|cell| cell.borrow_mut().clear());
+}
+
+#[wasm_bindgen(js_name = "parseCookieDate")]
+pub fn parse_cookie_date_js(s: &str) -> Option<f64> {
+    zeolite_cookies::parse_cookie_date(s).map(|ms| ms as f64)
+}
+
+#[wasm_bindgen(js_name = "domainMatch")]
+pub fn domain_match_js(host: &str, domain: &str) -> bool {
+    zeolite_cookies::domain_match(host, domain)
+}
+
+#[wasm_bindgen(js_name = "pathMatch")]
+pub fn path_match_js(req_path: &str, cookie_path: &str) -> bool {
+    zeolite_cookies::path_match(req_path, cookie_path)
 }
 
 #[cfg(test)]

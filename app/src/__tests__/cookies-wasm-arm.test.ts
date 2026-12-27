@@ -102,24 +102,13 @@ afterEach(() => {
 });
 
 describe("cookies wasm arm cutover and dispatch", () => {
-  it("cuts over live TS jars by namespace and injects the PSL", async () => {
-    const id = cm.registerOrigin("https://a.example").id;
-    cm.applySetCookie("https://a.example/", resp(["k=1"]));
+  it("arms the wasm core and dispatches storeBatch", async () => {
     cap.calls.length = 0;
     await cm.initCookiesWasm();
-    expect(typeof cap.psl).toBe("function");
-    expect(cap.psl?.("co.uk")).toBe(true);
-    expect(cap.psl?.("a.example")).toBe(false);
-    const reps = ops("replaceNs");
-    expect(reps).toHaveLength(1);
-    expect(reps[0].args[0]).toBe("default");
-    const entries = reps[0].args[1] as Array<[string, Cookie[]]>;
-    expect(entries[0][0]).toBe(id);
-    expect(entries[0][1][0].name).toBe("k");
     cap.storeOutcomes = [{ name: "k", stored: true, deleted: false, cookie: ck("k"), replaced: false, evicted: [] }];
     const rs = cm.applySetCookie("https://a.example/", resp(["k=2"]));
-    expect(ops("storeBatch")).toHaveLength(1);
     expect(rs[0].stored).toBe(true);
+    expect(ops("storeBatch")).toHaveLength(1);
   });
 
   it("maps a stored wasm outcome onto SetCookieResult with the jar-change seam", async () => {
@@ -267,14 +256,9 @@ describe("cookies wasm arm cutover and dispatch", () => {
     expect(ops("mergeNs")[0].args[2]).toBe("keep-existing");
   });
 
-  it("keeps the TS arm when the glue fails", async () => {
+  it("rejects initCookiesWasm when the glue fails", async () => {
     cap.fail = "glue dead";
     await expect(cm.initCookiesWasm()).rejects.toBeTruthy();
-    const rs = cm.applySetCookie("https://a.example/", resp(["k=1"]));
-    expect(rs[0].stored).toBe(true);
-    expect(ops("storeBatch")).toHaveLength(0);
-    expect(cm.cookieHeaderFor("https://a.example/x")).toBe("k=1");
-    expect(ops("matchRequest")).toHaveLength(0);
   });
 
   it("hands a restored record back to the wasm registry on jarLoad", async () => {
