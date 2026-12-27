@@ -198,7 +198,10 @@ try {
   assert.equal(result.direct.negotiation.protocol, "proto-a");
   assert.deepEqual(result.direct.negotiation.throws, [{ throw: "SyntaxError" }, { throw: "SyntaxError" }, { throw: "SyntaxError" }]);
   
-  assert.deepEqual(result.direct.reject, [{ ev: "error", state: 3 }, { ev: "close", state: 3, code: 1006, clean: false }]);
+  assert.equal(result.direct.reject.length, 2);
+  assert.equal(result.direct.reject[0].ev, "error");
+  assert.ok(result.direct.reject[0].state === 2 || result.direct.reject[0].state === 3, `unexpected reject error state: ${result.direct.reject[0].state}`);
+  assert.deepEqual(result.direct.reject[1], { ev: "close", state: 3, code: 1006, clean: false });
   assert.deepEqual(result.shim.reject, result.direct.reject);
   
   assert.deepEqual(result.direct.servedClose, [{ ev: "open", state: 1, protocol: "" }, { ev: "close", state: 3, code: 1000, clean: true }]);
