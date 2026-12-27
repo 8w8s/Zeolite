@@ -257,6 +257,72 @@ pub fn match_request_js(ns: &str, request_url: &str, now: f64) -> String {
     .unwrap_or_else(empty_match_json)
 }
 
+fn format_cookie_pairs(cookies: &[Cookie], same_site_mode: u8, out: &mut String) {
+    let mut first = true;
+    for c in cookies {
+        let allowed = match same_site_mode {
+            0 => true,
+            1 => !matches!(c.same_site, Some(SameSite::Strict)),
+            _ => matches!(c.same_site, Some(SameSite::None)),
+        };
+        if !allowed {
+            continue;
+        }
+        if !first {
+            out.push_str("; ");
+        }
+        first = false;
+        out.push_str(&c.name);
+        out.push('=');
+        out.push_str(&c.value);
+    }
+}
+
+/// Hot-path alternative to `matchRequest`: avoids serde_json serialization and
+/// JS JSON.parse on every fetch. First byte is '1' if any expired cookie was
+/// purged (caller should persist), '0' otherwise; remainder is the formatted
+/// Cookie header value.
+/// `same_site_mode`: 0 = allow all, 1 = cross-site navigation (Lax/None/unset),
+/// 2 = cross-site subresource (None only).
+#[wasm_bindgen(js_name = "matchRequestHeader")]
+pub fn match_request_header_js(
+    ns: &str,
+    request_url: &str,
+    now: f64,
+    same_site_mode: u8,
+) -> String {
+    let Some(origin) = parse_http_url(request_url) else {
+        return "0".to_string();
+    };
+    with_ns(ns, false, |p| {
+        let (matched, purged) = p.match_request(&origin, now as i64);
+        let mut out = String::with_capacity(1 + matched.len() * 32);
+        out.push(if purged.is_empty() { '0' } else { '1' });
+        format_cookie_pairs(&matched, same_site_mode, &mut out);
+        out
+    })
+    .unwrap_or_else(|| "0".to_string())
+}
+
+/// Hot-path alternative to `matchDocument`: returns the formatted
+/// `document.cookie` string directly without JSON serialization.
+#[wasm_bindgen(js_name = "matchDocumentHeader")]
+pub fn match_document_header_js(ns: &str, page_url: &str, now: f64) -> String {
+    let Some(origin) = parse_http_url(page_url) else {
+        return String::new();
+    };
+    REGISTRY.with(|cell| {
+        let reg = cell.borrow();
+        let Some(p) = reg.get(ns) else {
+            return String::new();
+        };
+        let matched = p.match_document(&origin, now as i64);
+        let mut out = String::with_capacity(matched.len() * 32);
+        format_cookie_pairs(&matched, 0, &mut out);
+        out
+    })
+}
+
 #[wasm_bindgen(js_name = "matchDocument")]
 pub fn match_document_js(ns: &str, page_url: &str, now: f64) -> String {
     let Some(origin) = parse_http_url(page_url) else {
@@ -431,3 +497,44 @@ pub fn path_match_js(req_path: &str, cookie_path: &str) -> bool {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod hotpath_tests {
+    use super::*;
+
+    #[test]
+    fn match_request_and_document_header_skip_json() {
+        clear_all_js();
+        let headers = serde_json::to_string(&[
+            "a=1; Path=/; SameSite=Strict",
+            "b=2; Path=/; SameSite=Lax",
+            "c=3; Path=/; Secure; SameSite=None",
+            "h=4; Path=/; HttpOnly; SameSite=Lax",
+        ])
+        .unwrap();
+        let _ = store_batch("t1", "b1", "https://example.com/", &headers, false, 1000.0);
+
+        let all = match_request_header_js("t1", "https://example.com/", 1000.0, 0);
+        assert!(all.starts_with('0'));
+        assert!(all.contains("a=1"));
+        assert!(all.contains("b=2"));
+        assert!(all.contains("c=3"));
+        assert!(all.contains("h=4"));
+
+        let nav = match_request_header_js("t1", "https://example.com/", 1000.0, 1);
+        assert!(!nav.contains("a=1"));
+        assert!(nav.contains("b=2"));
+        assert!(nav.contains("c=3"));
+
+        let sub = match_request_header_js("t1", "https://example.com/", 1000.0, 2);
+        assert!(!sub.contains("a=1"));
+        assert!(!sub.contains("b=2"));
+        assert!(sub.contains("c=3"));
+
+        let doc = match_document_header_js("t1", "https://example.com/", 1000.0);
+        assert!(doc.contains("a=1"));
+        assert!(doc.contains("b=2"));
+        assert!(doc.contains("c=3"));
+        assert!(!doc.contains("h=4"));
+    }
+}

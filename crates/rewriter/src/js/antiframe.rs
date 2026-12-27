@@ -39,18 +39,21 @@ fn antiframe_opts(js: &str, frame: bool) -> String {
     antiframe_scan(&s, false)
 }
 
-pub fn antiframe_computed(js: &str) -> String {
-    // replace on every other origin's bodies.
+pub fn antiframe_computed_cow<'a>(js: &'a str) -> std::borrow::Cow<'a, str> {
     if !js.contains("top") || !js.contains('[') {
-        return js.to_string();
+        return std::borrow::Cow::Borrowed(js);
     }
-    let mut s = js.to_string();
+    let mut s = std::borrow::Cow::Borrowed(js);
     for ident in top_key_idents(js) {
         if let Some(out) = replace_bound_opt(&s, &format!("window[{ident}]"), "window", false) {
-            s = out;
+            s = std::borrow::Cow::Owned(out);
         }
     }
     s
+}
+
+pub fn antiframe_computed(js: &str) -> String {
+    antiframe_computed_cow(js).into_owned()
 }
 
 fn top_key_idents(js: &str) -> Vec<String> {
