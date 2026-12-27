@@ -42,7 +42,7 @@ import { bscframeDoc, siteToken, vPath as hostlessPath } from "./pageload";
 import { GUEST_FETCH_BODY_MAX, guestDispatchFetchForUrl, guestWireClients, guestWireFetch } from "./kernel/guests/executor";
 
 import { altConfigured, altEndpoint, altRegister, altWispFetch, canReplayAfterFailure, wispTransport } from "./transport";
-import { menuraWispMode, normalizeWispUrl, primaryWispOverrideValue, setPrimaryWispOverride, setTransportProfile, transportProfile } from "./config";
+import { normalizeWispUrl, primaryWispOverrideValue, setPrimaryWispOverride, transportProfile } from "./config";
 import { configureTransportNegotiation } from "./wisp-auth";
 import { raceBoot } from "./lifecycle";
 import { enginePrecache } from "./engine-precache";
@@ -122,6 +122,7 @@ const NAV_TTFB_DEADLINE_MS = 30_000;
 const PRE_DEADLINE_BOUND_MS = 1_500;
 
 const PRUNE_DEAD_CTX_BUDGET_MS = 150;
+let lastDeadCtxPruneAt = 0;
 
 const VOUCH_SURFACE_BUDGET_MS = 150;
 
@@ -479,15 +480,7 @@ const routeRestore: Promise<void> = (async () => {
           if (p) setPrimaryWispOverride(p);
         }
 
-        const wm = node.props["menura-wisp-mode"];
-        const wt = node.props["wisp-transport"];
-        if (typeof wm === "boolean") {
-          const prof = setTransportProfile(wm ? "wisp" : "menura");
-          configureTransportNegotiation(prof);
-        } else if (wt === "wisp" || wt === "menura" || wt === "menura-wisp") {
-          const prof = setTransportProfile(wt);
-          configureTransportNegotiation(prof);
-        }
+        configureTransportNegotiation("menura");
       }
     } else {
       const legacy = await cache.match(routeKeyUrlLegacy());
@@ -548,7 +541,6 @@ export async function persistRoute(prefix: string): Promise<void> {
           (coiEnabled() ? "#true" : "#false") +
           (altEndpoint() ? " wisp-endpoint " + JSON.stringify(altEndpoint()) : "") +
           (primaryWispOverrideValue() ? " wisp-primary " + JSON.stringify(primaryWispOverrideValue()) : "") +
-          " menura-wisp-mode " + (menuraWispMode() ? "#true" : "#false") +
           " wisp-transport " + JSON.stringify(transportProfile()),
       ),
     );
@@ -1937,7 +1929,7 @@ export function handleFetch(e: FetchEvent): void {
         const navpDest = navpResolve(url.pathname, undefined, navpBase, effBase7, url.search);
         if (!navpDest) return navOutcome(e, url, 404, "route", "zeolite: bad route");
 
-        if (e.request.method === "GET" && e.request.mode === "navigate") {
+        if (e.request.method === "GET" && e.request.mode === "navigate" && e.request.destination === "document") {
 
           const navc = queryRoutesEnabled()
             ? navCommitLocation(navpDest, navpTok ? decodeNavHandleRoot(navpTok) ?? undefined : undefined)
@@ -2316,13 +2308,17 @@ export function handleFetch(e: FetchEvent): void {
               let realmDest = cdnRealmDest;
               if (!realmDest) {
 
-                await pruneDeadWindowContexts(
-                  VCTX,
-                  self.clients,
-                  new Promise((resolve) =>
-                    setTimeout(resolve, PRUNE_DEAD_CTX_BUDGET_MS),
-                  ),
-                );
+                const pruneNow = Date.now();
+                if (pruneNow - lastDeadCtxPruneAt >= 5000) {
+                  lastDeadCtxPruneAt = pruneNow;
+                  await pruneDeadWindowContexts(
+                    VCTX,
+                    self.clients,
+                    new Promise((resolve) =>
+                      setTimeout(resolve, PRUNE_DEAD_CTX_BUDGET_MS),
+                    ),
+                  );
+                }
                 realmDest = navRealmDest(
                   VCTX,
                   e.request.method,
@@ -2617,6 +2613,8 @@ export function handleFetch(e: FetchEvent): void {
       const hostShellParent =
         e.request.mode === "navigate" &&
         e.request.destination === "iframe" &&
+        !bscframeDoc(target) &&
+        !(e.clientId && contextOf(VCTX, e.clientId)) &&
         ((!!e.request.referrer && senderIsHostPage(e.request.referrer, self.location.origin)) ||
           (!!rawClientUrl && senderIsHostPage(rawClientUrl, self.location.origin)));
       const replacesMainSurface =

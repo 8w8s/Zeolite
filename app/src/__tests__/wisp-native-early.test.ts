@@ -7,7 +7,7 @@ import {
 } from "../wisp-auth";
 
 describe("menura NATIVE (0x48) early data gate", () => {
-  afterEach(() => configureTransportNegotiation("wisp"));
+  afterEach(() => configureTransportNegotiation("menura"));
 
   it("needs the subprotocol and 0x48 in the relay info", () => {
     expect(nativeEarlyEnabled(MENURA_SUBPROTOCOL, [0x40, 0x48, 0x49])).toBe(true);

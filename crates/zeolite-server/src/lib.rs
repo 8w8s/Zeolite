@@ -657,7 +657,6 @@ pub fn build_app(shared: Arc<Shared>) -> Router {
         });
     Router::new()
         .route("/menura/", get(wisp_handler))
-        .route("/wisp/", get(wisp_handler))
         .route("/j/{*rest}", get(engine_bypass_notice))
         .route("/__zl_nav__/{*rest}", get(engine_bypass_notice))
         .route("/__zl_prel__/{*rest}", get(engine_bypass_notice))

@@ -34,7 +34,7 @@ const enc = new TextEncoder();
 
 let cred: { endpoint: string; user: string; password: string; secure: boolean } | null = null;
 let lastOutcome: WispAuthOutcome | null = null;
-let menuraProfile = true;
+const menuraProfile = true;
 let lastRelayExts: number[] = [];
 let nativeEarly = false;
 // Relay sockets that negotiated NATIVE; the flag stays on while any is open.
@@ -97,24 +97,18 @@ export function clearWispAuth(): void {
   lastOutcome = null;
 }
 
-export function configureTransportNegotiation(profile: "menura" | "wisp"): void {
-  const nextMenura = profile !== "wisp";
-  // Re-saving the same profile must not wipe what the live relay socket already told us.
-  if (menuraProfile === nextMenura) return;
-  menuraProfile = nextMenura;
-  lastRelayExts = [];
-  earlySockets.clear();
-  publishNativeEarly(false);
+export function configureTransportNegotiation(_profile: "menura"): void {
+  // Zeolite is Menura-only.
 }
 
 export function transportNegotiation(): {
-  profile: "menura" | "wisp";
-  wispMode: boolean;
+  profile: "menura";
+  wispMode: false;
   extensions: number[];
 } {
   return {
-    profile: menuraProfile ? "menura" : "wisp",
-    wispMode: !menuraProfile,
+    profile: "menura",
+    wispMode: false,
     extensions: [...lastRelayExts],
   };
 }

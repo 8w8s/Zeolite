@@ -260,10 +260,8 @@ export async function upstreamFetchDirect(
   }
   const relayPossible = !!rule && rule.route === "relay" && relayAvailable();
 
-  const wispPossible = !!rule && rule.route === "wisp" && altConfigured();
-
   init = await replayableInit(init, {
-    relayPossible: relayPossible || wispPossible,
+    relayPossible,
     relayFilePossible: relayPossible,
     spoolAuthorized: spoolUploadsEnabled(),
   });
@@ -287,54 +285,6 @@ export async function upstreamFetchDirect(
         message: 'policy route "relay" without an embedder channel: fetch falls back to the wisp transport',
         url: dest,
       });
-    }
-
-    if (rule && rule.route === "wisp") {
-      if (!wispPossible) {
-        DIAG.emit({
-          traceId,
-          requestId: traceId,
-          category: "TRANSPORT",
-          cause: "proxy",
-          severity: "warning",
-          stage: "UPSTREAM_REQUEST",
-          message: 'policy route "wisp" without an announced public endpoint: fetch falls back to the default transport',
-          url: dest,
-        });
-      } else {
-        try {
-          const wr = await altWispFetch(dest, init, traceId);
-          traceDecision({ subsystem: "policy", rule: rule.id, original: dest, result: "wisp", resource: rtype, traceId });
-          wispRecord();
-          return wr;
-        } catch (err) {
-
-          if (
-            init.signal?.aborted ||
-            (err instanceof Error && err.name === "AbortError") ||
-            !canReplayAfterFailure(init, err)
-          ) {
-            DIAG.emit({
-              traceId, requestId: traceId, category: "TRANSPORT", cause: "proxy",
-              severity: "warning", stage: "UPSTREAM_REQUEST", url: dest,
-              message: 'policy route "wisp" failed: fallback refused because delivery is unknown, the body is one-shot, or the caller cancelled',
-              technicalReason: String(err),
-            });
-            throw err;
-          }
-          DIAG.emit({
-            traceId,
-            requestId: traceId,
-            category: "TRANSPORT",
-            cause: "proxy",
-            severity: "warning",
-            stage: "UPSTREAM_REQUEST",
-            message: 'policy route "wisp" fetch failed: falling back to the default transport',
-            technicalReason: String(err),
-            url: dest,
-          });
-        }
-      }
     }
 
     const priority: "high" | "normal" =

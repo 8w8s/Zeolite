@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../transport", () => ({
-  currentEngine: () => "libcurl",
+  currentEngine: () => "epoxy",
   wispTransport: {
     ready: async () => {},
     fetch: async () => new Response("unexpected proxied fetch", { status: 500 }),
@@ -85,7 +85,7 @@ describe("engine request precache integration", () => {
 
   beforeEach(() => {
     resetVendoredTransport();
-    setVendoredEngine("libcurl");
+    setVendoredEngine("epoxy");
     setScheme("/j/");
     caches = cachesFixture();
     doFetch = vi.fn(async (input: RequestInfo | URL) => responseFor(input));
@@ -100,7 +100,7 @@ describe("engine request precache integration", () => {
 
   afterEach(() => {
     resetVendoredTransport();
-    setVendoredEngine("libcurl");
+    setVendoredEngine("epoxy");
     delete (globalThis as Record<string, unknown>).__precacheEpoxyInit;
     rulesResetForTests();
     setScheme("/j/");
@@ -223,7 +223,7 @@ describe("engine request precache integration", () => {
     caches.store(CACHE).set(url, new Response(source, {
       headers: { "content-type": "text/javascript" },
     }));
-    setVendoredEngine("libcurl");
+    setVendoredEngine("epoxy");
     await initVendoredTransport({ websocket: "wss://relay.example" });
     expect(assetCalls()).toBe(0);
   });

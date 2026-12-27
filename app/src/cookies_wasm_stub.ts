@@ -7,9 +7,6 @@ function missing(): never {
   );
 }
 
-export function setPsl(): void {
-  missing();
-}
 export function getPublicSuffix(): string | undefined {
   return missing();
 }

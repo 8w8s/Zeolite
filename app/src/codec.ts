@@ -953,6 +953,9 @@ export function isEngineAsset(path: string): boolean {
     case "/rewriter_wasm.js":
     // content hook shipped in public/hooks, armed per site by siteconfig `inject`
     case "/hooks/x-passkey.js":
+    case "/zlsw-register":
+    case "/guest-host.html":
+    case "/build":
       return true;
 
     default:
@@ -965,7 +968,6 @@ export function engineOwnedPath(path: string): boolean {
   if (path.startsWith("/__zl_")) return true;
   if (path.startsWith("/zlsw")) return true;
   if (path.startsWith("/zl-")) return true;
-  if (path.startsWith("/libcurl")) return true;
   if (prefix !== "/" && path.startsWith(prefix)) return true;
   if ((path.split("/")[1] ?? "") === "zl") return true;
   return false;

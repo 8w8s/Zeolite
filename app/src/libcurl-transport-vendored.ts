@@ -56,17 +56,14 @@ export function bustWispUrl(url: string, generation: number): string {
   return base + sep + "zlG=" + generation + "/";
 }
 
-export type TransportEngine = "libcurl" | "epoxy";
+export type TransportEngine = "epoxy";
 
-const ENGINE_DEFAULT: TransportEngine =
-  ((globalThis as typeof globalThis & { __ZL_TRANSPORT__?: string }).__ZL_TRANSPORT__ === "libcurl")
-    ? "libcurl"
-    : "epoxy";
+const ENGINE_DEFAULT: TransportEngine = "epoxy";
 
 let engine: TransportEngine = ENGINE_DEFAULT;
 
 export function setEngine(e: TransportEngine): void {
-  if (e !== "libcurl" && e !== "epoxy") {
+  if (e !== "epoxy") {
     throw new Error("zeolite: unknown transport engine " + String(e));
   }
   engine = e;
@@ -1170,7 +1167,7 @@ export function installWispCloseGuard(g: CloseGuardGlobal = globalThis as CloseG
       super(url, protocols);
       try {
 
-        if (engine !== "libcurl") return;
+        return;
         const base = g.location?.href ?? "https://localhost/";
         const target = new URL(String(url), base);
         const sameEndpoint = (raw: string | null): boolean => {

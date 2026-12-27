@@ -24,7 +24,7 @@ export function initSeamWasm(): Promise<void> {
   if (!seamInit) {
     seamInit = (async () => {
       const mod = seamWasm as unknown as SeamWasm;
-      await mod.default(await fetchWithPrecache(new URL("seam_wasm_bg.wasm", self.location.href)));
+      await mod.default({ module_or_path: await fetchWithPrecache(new URL("seam_wasm_bg.wasm", self.location.href)) });
       seam = mod;
     })();
   }

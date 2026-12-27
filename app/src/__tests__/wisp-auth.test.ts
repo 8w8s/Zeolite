@@ -455,7 +455,7 @@ describe("wisp auth socket wrapper", () => {
       ws.dispatch(new Uint8Array([0x02, 1, 0, 0, 0, 0x41]).buffer);
       expect(received).toEqual([0x02]);
     } finally {
-      configureTransportNegotiation("wisp");
+      configureTransportNegotiation("menura");
       setPrimaryWispOverride(null);
     }
   });

@@ -1390,10 +1390,13 @@ impl Rewriter {
                         } else {
                             let is_script_preload = name == "link"
                                 && lower == "href"
-                                && link_as.eq_ignore_ascii_case("script")
-                                && link_rel
-                                    .split_whitespace()
-                                    .any(|w| w.eq_ignore_ascii_case("preload"));
+                                && ((link_as.eq_ignore_ascii_case("script")
+                                    && link_rel
+                                        .split_whitespace()
+                                        .any(|w| w.eq_ignore_ascii_case("preload")))
+                                    || link_rel
+                                        .split_whitespace()
+                                        .any(|w| w.eq_ignore_ascii_case("modulepreload")));
                             let mut e = if (name == "script"
                                 && matches!(lower.as_str(), "src" | "href"))
                                 || is_script_preload

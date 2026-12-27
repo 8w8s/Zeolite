@@ -69,10 +69,16 @@ export function homeReferer(
   return h.origin + "/";
 }
 
+let lastOriginIn = "";
+let lastOriginOut = "";
 function normalizeOrigin(origin: string): string {
+  if (origin === lastOriginIn) return lastOriginOut;
+  let out = origin;
   try {
-    return new URL(origin).origin;
+    out = new URL(origin).origin;
   } catch {
-    return origin;
   }
+  lastOriginIn = origin;
+  lastOriginOut = out;
+  return out;
 }

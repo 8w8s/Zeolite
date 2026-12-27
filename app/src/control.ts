@@ -713,37 +713,11 @@ export async function dispatchCore(msg: ControlMessage, ctx: CoreCtx): Promise<v
 
     case "zl:menuraPrimary":
     case "zl:wispPrimary": {
-      const wispModeWanted = (msg as { wispMode?: unknown }).wispMode;
-      if (wispModeWanted !== undefined && typeof wispModeWanted !== "boolean") {
-        reply({ ok: false, error: "menura wispMode must be a boolean" });
-        break;
-      }
-      const transportWanted = (msg as { transport?: unknown }).transport;
-      if (
-        transportWanted !== undefined &&
-        transportWanted !== "menura" &&
-        transportWanted !== "wisp" &&
-        transportWanted !== "menura-wisp"
-      ) {
-        reply({ ok: false, error: "wisp transport needs menura or wisp" });
-        break;
-      }
-      const transportNext =
-        typeof wispModeWanted === "boolean"
-          ? wispModeWanted
-            ? "wisp"
-            : "menura"
-          : transportWanted === "wisp" || transportWanted === "menura-wisp"
-            ? "wisp"
-            : transportWanted === "menura"
-              ? "menura"
-              : transportProfile();
-      if (typeof msg.url === "string" && setTransport(transportNext, msg.url)) {
+      if (typeof msg.url === "string" && setTransport("menura", msg.url)) {
         void persistRoute(currentPrefix());
         reply({
           ok: true,
-          profile: transportNext,
-          wispMode: transportNext === "wisp",
+          profile: "menura",
           wisp: primaryWispUrl(),
         });
       } else {
@@ -1025,10 +999,10 @@ export async function dispatchCore(msg: ControlMessage, ctx: CoreCtx): Promise<v
       if (eng === undefined) {
         await engineReady(); // answer the restored choice, not the pre-restore default
         reply({ ok: true, engine: currentEngine() });
-      } else if (eng !== "libcurl" && eng !== "epoxy") {
-        reply({ ok: false, error: "transport needs engine libcurl|epoxy" });
+      } else if (eng !== "epoxy") {
+        reply({ ok: false, error: "transport only supports engine epoxy" });
       } else {
-        wispTransport.switchEngine(eng);
+        wispTransport.switchEngine("epoxy");
         reply({ ok: true, engine: currentEngine() });
       }
       break;

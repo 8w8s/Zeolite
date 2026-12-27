@@ -124,13 +124,22 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
   try {
     const pn = (w.location as Location | undefined)?.pathname ?? "";
     let seed = "";
-    if (pn.startsWith("/j/")) {
+    const zl = w.__ZL as { voSeed?: unknown } | undefined;
+    if (zl && typeof zl.voSeed === "string" && zl.voSeed) {
+      const dec = decodePath(zl.voSeed);
+      try { delete zl.voSeed; } catch {}
+      if (dec) {
+        const u = new NativeURL(dec);
+        if (/^https?:$/.test(u.protocol) && u.origin !== real) seed = u.origin;
+      }
+    }
+    if (!seed && pn.startsWith("/j/")) {
       const dec = decodePath(pn);
       if (dec) {
         const u = new NativeURL(dec);
         if (/^https?:$/.test(u.protocol) && u.origin !== real) seed = u.origin;
       }
-    } else if (pn && !pn.startsWith("/j/") && !pn.startsWith("/zl/") && !pn.startsWith("/__zl_nav__/") && !pn.includes("/cdn-cgi/challenge-platform/")) {
+    } else if (!seed && pn && !pn.startsWith("/j/") && !pn.startsWith("/zl/") && !pn.startsWith("/__zl_nav__/") && !pn.includes("/cdn-cgi/challenge-platform/")) {
       const pvo = (w.parent as Record<string, unknown> | undefined)?.__zlVO;
       if (typeof pvo === "string" && pvo) seed = pvo;
     }

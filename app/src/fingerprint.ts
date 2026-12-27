@@ -48,7 +48,7 @@ export interface FingerprintProfile {
 
   timezoneInconsistent?: boolean;
 
-  engines: Array<"libcurl" | "epoxy">;
+  engines: Array<"epoxy">;
 }
 
 export const DEFAULT_PROFILE: FingerprintProfile = {
@@ -67,7 +67,7 @@ export const DEFAULT_PROFILE: FingerprintProfile = {
     "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 (0x00002504) Direct3D11 vs_5_0 ps_5_0, D3D11)",
   audioNoise: false,
   canvasSeed: "zeolite-telluride",
-  engines: ["libcurl", "epoxy"],
+  engines: ["epoxy"],
 };
 
 function platformForUa(ua: string): string {
@@ -264,15 +264,15 @@ export function resolveProfile(input: unknown): FingerprintProfile {
     throw new Error("audioNoise must be a boolean");
   } else audioNoise = p.audioNoise;
 
-  let engines: Array<"libcurl" | "epoxy">;
+  let engines: Array<"epoxy">;
   if (p.engines === undefined || p.engines === null) {
-    engines = ["libcurl", "epoxy"];
+    engines = ["epoxy"];
   } else if (
     !Array.isArray(p.engines) ||
     p.engines.length === 0 ||
-    !p.engines.every((e) => e === "libcurl" || e === "epoxy")
+    !p.engines.every((e) => e === "epoxy")
   ) {
-    throw new Error("engines must be a non-empty array of libcurl|epoxy");
+    throw new Error("engines must be a non-empty array of epoxy");
   } else {
     engines = [...new Set(p.engines)];
   }
@@ -300,7 +300,7 @@ export function resolveProfile(input: unknown): FingerprintProfile {
 }
 
 export function engineBindingError(p: FingerprintProfile, engine: string): string | null {
-  if (p.engines.includes(engine as "libcurl" | "epoxy")) return null;
+  if (p.engines.includes(engine as "epoxy")) return null;
   return (
     "profile is bound to " + p.engines.join("|") + "; current engine is " + engine
   );

@@ -10,7 +10,6 @@ import {
   primaryWispOverrideValue,
   primaryWispUrl,
   setPrimaryWispOverride,
-  setTransportProfile,
   transportProfile,
   type TransportProfile,
 } from "./config";
@@ -71,7 +70,7 @@ export function setTransport(profile: TransportProfile, url: string): boolean {
   // Validate before touching state: a rejected URL must not clear the live relay's negotiation.
   if (url !== "" && normalizeWispUrl(url) === null) return false;
   const before = transportProfile();
-  setTransportProfile(profile);
+  
   configureTransportNegotiation(transportProfile());
   setPrimaryWisp(url);
   if (before !== transportProfile()) {
@@ -95,7 +94,7 @@ export function engineReady(): Promise<void> {
           await caches.open(ENGINE_CACHE)
         ).match(new Request(engineOrigin() + "/zl-engine-choice"));
         const eng = hit ? await hit.text() : "";
-        if (eng === "libcurl" || eng === "epoxy") setEngine(eng);
+        if (eng === "epoxy") setEngine(eng);
       } catch {
       }
     })();
@@ -528,7 +527,7 @@ async function wispFetch(dest: string, init?: RequestInit, traceId?: string, opt
     }
     await prepareDelivery("wisp", ensureCurl, traceId);
 
-    if (!(currentEngine() === "libcurl" && uploadStreamingSupported())) {
+    if (!(false)) {
       await materializeBlobBody(init ?? {});
     }
     const curlGen = curlGeneration;
@@ -730,7 +729,7 @@ export async function altWispFetch(dest: string, init?: RequestInit, traceId?: s
   const altGen = altGeneration;
   try {
 
-    if (!(currentEngine() === "libcurl" && uploadStreamingSupported())) {
+    if (!(false)) {
       await materializeBlobBody(init ?? {});
     }
     try {

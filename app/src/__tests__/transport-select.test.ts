@@ -12,10 +12,10 @@ describe("transport engine selection", () => {
     try {
       setEngine("epoxy");
       expect(currentEngine()).toBe("epoxy");
-      setEngine("libcurl");
-      expect(currentEngine()).toBe("libcurl");
+      setEngine("epoxy");
+      expect(currentEngine()).toBe("epoxy");
     } finally {
-      setEngine("libcurl");
+      setEngine("epoxy");
     }
   });
 
@@ -107,9 +107,9 @@ describe("transport reset", () => {
   });
 
   it("reset() never throws and leaves the engine selection intact", () => {
-    setEngine("libcurl");
+    setEngine("epoxy");
     expect(() => reset()).not.toThrow();
-    expect(currentEngine()).toBe("libcurl");
+    expect(currentEngine()).toBe("epoxy");
   });
 });
 
@@ -226,7 +226,7 @@ describe("wisp close guard", () => {
   afterEach(() => {
     clearWispAuth();
     altRegister("");
-    setEngine("libcurl");
+    setEngine("epoxy");
     setTransportState("idle", "test cleanup");
   });
 
@@ -300,7 +300,7 @@ describe("wisp close guard", () => {
       ws.dispatchEvent(msg(frame(4, 0, [0xc2])));
       expect(seen).toHaveLength(1);
     } finally {
-      setEngine("libcurl");
+      setEngine("epoxy");
     }
   });
 });

@@ -7,7 +7,7 @@ import {
   nativeEarlyActive,
   transportNegotiation,
 } from "../wisp-auth";
-import { setPrimaryWispOverride, setTransportProfile } from "../config";
+import { setPrimaryWispOverride } from "../config";
 import { setTransport } from "../transport";
 
 const URL_ = "ws://127.0.0.1:6002/wisp/";
@@ -42,7 +42,7 @@ describe("menura relay reconnect", () => {
     made.length = 0;
     clearWispAuth();
     setPrimaryWispOverride(URL_);
-    setTransportProfile("menura");
+    
     configureTransportNegotiation("menura");
   });
 
@@ -69,7 +69,7 @@ describe("menura relay reconnect", () => {
     configureTransportNegotiation("menura");
     expect(nativeEarlyActive()).toBe(true);
     expect(transportNegotiation().extensions).toEqual([0x48, 0x49]);
-    configureTransportNegotiation("wisp");
+    configureTransportNegotiation("menura");
     expect(nativeEarlyActive()).toBe(false);
     expect(transportNegotiation().extensions).toEqual([]);
   });

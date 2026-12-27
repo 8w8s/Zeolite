@@ -138,19 +138,27 @@ function isEngineOriginValue(v: string, engineOrigin: string): boolean {
   return v === engineOrigin || v === engineOrigin + ":443" || v === engineOrigin + ":80";
 }
 
+let cachedEngineOrigin = "";
+let cachedEngineHostname = "";
+let cachedEngineHost = "";
 function isEngineHostValue(v: string, engineOrigin: string, withHostPorts = true): boolean {
   if (isEngineOriginValue(v, engineOrigin)) return true;
-  let eo: URL;
-  try {
-    eo = new URL(engineOrigin);
-  } catch {
-    return false;
+  if (engineOrigin !== cachedEngineOrigin) {
+    try {
+      const eo = new URL(engineOrigin);
+      cachedEngineOrigin = engineOrigin;
+      cachedEngineHostname = eo.hostname;
+      cachedEngineHost = eo.host;
+    } catch {
+      return false;
+    }
   }
-  if (v === eo.hostname || v === eo.host) return true;
-  return withHostPorts && (v === eo.host + ":443" || v === eo.host + ":80");
+  if (v === cachedEngineHostname || v === cachedEngineHost) return true;
+  return withHostPorts && (v === cachedEngineHost + ":443" || v === cachedEngineHost + ":80");
 }
 
 export function virtualRecaptchaCo(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
+  if (!target.includes("/recaptcha/")) return target;
   let u: URL;
   try {
     u = new URL(target);
@@ -190,6 +198,7 @@ export function virtualRecaptchaCo(target: string, referrer: string, engineOrigi
 }
 
 export function virtualOgsOrigin(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
+  if (!target.includes("ogs.google.com/widget/")) return target;
   let u: URL;
   try {
     u = new URL(target);
@@ -1096,7 +1105,7 @@ export function virtualYandexCaptchaUrl(target: string, referrer: string, engine
 }
 
 export function virtualHcaptchaFrameFragment(target: string, engineOrigin: string, initiator?: string): string {
-  if (!initiator) return target;
+  if (!initiator || !target.includes("newassets.hcaptcha.com")) return target;
   let u: URL;
   try { u = new URL(target); } catch { return target; }
   if (!/^https?:$/.test(u.protocol) || u.host !== "newassets.hcaptcha.com") return target;
@@ -1115,6 +1124,7 @@ export function virtualHcaptchaFrameFragment(target: string, engineOrigin: strin
 }
 
 export function isChallengeFrameUrl(target: string): boolean {
+  if (!target.includes("recaptcha") && !target.includes("challenges.cloudflare.com") && !target.includes("hcaptcha.com")) return false;
   let u: URL;
   try {
     u = new URL(target);
@@ -1132,6 +1142,7 @@ export function isChallengeFrameUrl(target: string): boolean {
 }
 
 export function challengeHostHint(target: string): CaptchaProvider | null {
+  if (!target.includes("recaptcha") && !target.includes("challenges.cloudflare.com") && !target.includes("hcaptcha.com")) return null;
   let u: URL;
   try {
     u = new URL(target);
@@ -1149,6 +1160,7 @@ export function challengeHostHint(target: string): CaptchaProvider | null {
 }
 
 export function isCaptchaVerifyUrl(target: string): boolean {
+  if (!target.includes("/userverify") && !target.includes("/checkcaptcha")) return false;
   let u: URL;
   try {
     u = new URL(target);

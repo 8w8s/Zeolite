@@ -13,7 +13,7 @@ interface PolicyRule {
   types: Set<ResourceType> | null;
   reason: string | null;
 
-  route: "rewrite" | "native" | "relay" | "wisp";
+  route: "rewrite" | "native" | "relay";
 }
 
 export interface CompiledPolicy {
@@ -100,8 +100,8 @@ export function compilePolicy(source: string): CompiledPolicy {
       if (types.size === 0) types = null;
     }
     const rv = child(node, "route")?.args[0];
-    if (rv !== "rewrite" && rv !== "native" && rv !== "relay" && rv !== "wisp") {
-      throw new Error('policy: rule "' + id + '": route must be "rewrite", "native", "relay" or "wisp"');
+    if (rv !== "rewrite" && rv !== "native" && rv !== "relay") {
+      throw new Error('policy: rule "' + id + '": route must be "rewrite", "native" or "relay"');
     }
     let reason: string | null = null;
     const rsn = child(node, "reason");
@@ -156,7 +156,7 @@ export function behaviorMatch(p: CompiledPolicy, url: string, rtype: ResourceTyp
 }
 
 export function transportMatch(p: CompiledPolicy, url: string, rtype: ResourceType): PolicyRule | null {
-  const transports = p.rules.filter((r) => r.route === "relay" || r.route === "wisp");
+  const transports = p.rules.filter((r) => r.route === "relay");
   return transports.length === 0 ? null : policyMatch({ rules: transports }, url, rtype);
 }
 
