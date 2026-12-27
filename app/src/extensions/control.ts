@@ -20,7 +20,7 @@ import { contentScriptMayUseSession } from "./storage";
 import { TABS, tabView } from "./tabs";
 import { WEBNAV } from "./webnavigation";
 
-export interface ExtCtx {
+interface ExtCtx {
   e: ExtendableMessageEvent;
   reply: (data: any) => void;
 }

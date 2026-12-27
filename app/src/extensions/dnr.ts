@@ -31,20 +31,20 @@ const ACTION_CLASS: Record<string, number> = {
   modifyHeaders: 5,
 };
 
-export interface DnrModifyHeaderOp {
+interface DnrModifyHeaderOp {
   header: string;
   operation: "set" | "remove" | "append";
   value?: string;
 }
 
-export interface DnrRequestFacts {
+interface DnrRequestFacts {
   url: string;
   method: string;
   type: string;
   initiator?: string;
 }
 
-export interface DnrExtView {
+interface DnrExtView {
   id: ExtensionId;
   hosts: string[];
   withHostAccess: boolean;
@@ -52,9 +52,9 @@ export interface DnrExtView {
   staticRulesets: DnrRulesetSpec[];
 }
 
-export type DnrVerdict = { kind: "none" } | { kind: "block" } | { kind: "redirect"; url: string };
+type DnrVerdict = { kind: "none" } | { kind: "block" } | { kind: "redirect"; url: string };
 
-export type DnrPermProvider = () => DnrExtView[];
+type DnrPermProvider = () => DnrExtView[];
 
 type DnrMatchSource = "session" | "dynamic" | "static";
 
@@ -349,7 +349,7 @@ interface StaticCacheEntry {
   load: Promise<void>;
 }
 
-export class DnrRegistry {
+class DnrRegistry {
   private readonly dynamic = new Map<ExtensionId, Map<number, NormRule>>();
   private readonly session = new Map<ExtensionId, Map<number, NormRule>>();
 

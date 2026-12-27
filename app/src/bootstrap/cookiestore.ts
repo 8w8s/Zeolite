@@ -1,6 +1,6 @@
 import { swc } from "./siteid";
 
-export interface FacadeRecord {
+interface FacadeRecord {
   name: string;
   value: string;
   path?: string;

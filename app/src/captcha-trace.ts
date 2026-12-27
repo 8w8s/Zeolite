@@ -2,16 +2,16 @@ import { DIAG, redactSecrets } from "./diag";
 
 export type CaptchaProvider = "recaptcha" | "hcaptcha" | "turnstile" | "unknown";
 
-export type CaptchaStage =
+type CaptchaStage =
   | "BOOTSTRAP_SEEN"
   | "ASSET_LOAD"
   | "FRAME_HANDSHAKE"
   | "SUBMISSION"
   | "VERIFY_OUTCOME";
 
-export type CaptchaOutcome = "200" | "403" | "429" | "other-status" | "transport-failure";
+type CaptchaOutcome = "200" | "403" | "429" | "other-status" | "transport-failure";
 
-export interface CaptchaStageRecord {
+interface CaptchaStageRecord {
   stage: CaptchaStage;
   ts: number;
   outcome?: CaptchaOutcome;
@@ -26,7 +26,7 @@ export interface CaptchaStageRecord {
   unknown?: boolean;
 }
 
-export interface CaptchaObservationBase {
+interface CaptchaObservationBase {
 
   attemptId?: string;
   clientId?: string;
@@ -36,7 +36,7 @@ export interface CaptchaObservationBase {
   ts?: number;
 }
 
-export interface CaptchaAttempt {
+interface CaptchaAttempt {
   attemptId: string;
   clientId?: string;
   provider: CaptchaProvider;
@@ -48,7 +48,7 @@ export interface CaptchaAttempt {
   closed: boolean;
 }
 
-export interface CaptchaTraceSnapshot {
+interface CaptchaTraceSnapshot {
   attempts: CaptchaAttempt[];
   droppedAttempts: number;
   droppedStages: number;
@@ -87,7 +87,7 @@ export function outcomeOf(status: number): CaptchaOutcome {
   return "other-status";
 }
 
-export interface CaptchaObservation extends CaptchaObservationBase {
+interface CaptchaObservation extends CaptchaObservationBase {
   outcome?: CaptchaOutcome;
   transport?: string;
   unknown?: boolean;

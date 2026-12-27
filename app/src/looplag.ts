@@ -30,7 +30,7 @@ export function startLoopLag() {
   timer = setInterval(tick, PERIOD);
 }
 
-export function stopLoopLag() {
+function stopLoopLag() {
   if (timer) {
     clearInterval(timer);
     timer = null;

@@ -446,12 +446,12 @@ function senderIsProxiedPage(e: ExtendableMessageEvent): boolean {
   return !senderIsHostPage(src.url, self.location.origin);
 }
 
-export interface ControlDeps {
+interface ControlDeps {
   ready: Promise<unknown>;
   persistRoute: (...args: any[]) => any;
 }
 
-export interface CoreCtx {
+interface CoreCtx {
   e: ExtendableMessageEvent;
   reply: (data: any) => void;
   port: any;

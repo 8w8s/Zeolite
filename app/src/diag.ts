@@ -1,6 +1,6 @@
-export type DiagSeverity = "info" | "warning" | "error" | "critical";
+type DiagSeverity = "info" | "warning" | "error" | "critical";
 
-export type DiagCategory =
+type DiagCategory =
   | "TRANSPORT"
   | "UPSTREAM"
   | "REWRITE"
@@ -21,7 +21,7 @@ export type DiagCategory =
   | "UNSUPPORTED"
   | "UNKNOWN";
 
-export type DiagCause =
+type DiagCause =
   | "failure"
   | "unsupported"
   | "blocked"
@@ -69,11 +69,11 @@ export type DiagStage =
 
   | "SITE_LITERAL_OFF";
 
-export type DiagDeliveryState =
+type DiagDeliveryState =
   | "definitely-not-delivered"
   | "delivered-response"
   | "delivery-unknown";
-export type DiagDeliveryTransport = "wisp" | "wisp-route" | "relay";
+type DiagDeliveryTransport = "wisp" | "wisp-route" | "relay";
 
 export interface DiagEvent {
   clientId?: string;
@@ -94,7 +94,7 @@ export interface DiagEvent {
   stack?: string;
 }
 
-export interface DiagSnapshot {
+interface DiagSnapshot {
   events: DiagEvent[];
   lastSeq: number;
   demotedInfo: number;

@@ -4,7 +4,7 @@ import { locationPolicy, type LocationPolicy, type SiteRule } from "./siteconfig
 import { locationTargetingEnabled, ZEOLITE_VERSION } from "./swstate";
 import { hostOf } from "./origin";
 
-export interface LocationTargetEvidence {
+interface LocationTargetEvidence {
   origin: string;
   reports: number;
   clientIds: string[];

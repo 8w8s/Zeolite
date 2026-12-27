@@ -39,7 +39,7 @@ export interface ScriptingInjection {
   world?: string;
 }
 
-export interface InjectionResult {
+interface InjectionResult {
   result?: unknown;
   error?: string;
   frameId: number;
@@ -60,7 +60,7 @@ export interface ScriptingMessage {
 
 const REPLY_TIMEOUT_MS = 30000;
 
-export class ScriptingHost {
+class ScriptingHost {
   private dispatch: ((msg: ScriptingMessage, reply: MessagePort | null) => void) | null = null;
 
   setDispatch(fn: ((msg: ScriptingMessage, reply: MessagePort | null) => void) | null): void {

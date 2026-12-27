@@ -2,7 +2,7 @@ import { DIAG } from "../diag";
 import { openDb, idbDelete, idbGetAll, idbPut, STORE_HANDOFFS } from "./idb";
 import type { ExtensionRecord } from "./types";
 
-export interface DownloadOptions {
+interface DownloadOptions {
   url: string;
   filename?: string;
   saveAs?: boolean;
@@ -18,7 +18,7 @@ export interface DownloadOp {
   saveAs?: boolean;
 }
 
-export type DownloadStatus = "active" | "done" | "error" | "cancelled";
+type DownloadStatus = "active" | "done" | "error" | "cancelled";
 
 export interface DownloadState {
   id: number;
@@ -44,7 +44,7 @@ export interface DownloadChange {
   ended?: number;
 }
 
-export type DownloadsChangedListener = (delta: DownloadChange) => void;
+type DownloadsChangedListener = (delta: DownloadChange) => void;
 
 export type DownloadCreatedListener = (item: DownloadState) => void;
 

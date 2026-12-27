@@ -7,8 +7,8 @@ export interface Command {
   shortcut?: string;
 }
 
-export type CommandListener = (name: string) => void;
-export type CommandChangeListener = () => void;
+type CommandListener = (name: string) => void;
+type CommandChangeListener = () => void;
 
 const MODIFIERS = new Set(["Ctrl", "Alt", "Shift", "Command", "MacCtrl"]);
 const MAIN_MODIFIERS = new Set(["Ctrl", "Alt", "Command", "MacCtrl"]);
@@ -55,7 +55,7 @@ interface ManifestCommand {
   shortcut?: string;
 }
 
-export class CommandRegistry {
+class CommandRegistry {
   private readonly exts = new Map<ExtensionId, ExtCommands>();
   private readonly inflight = new Set<Promise<void>>();
 

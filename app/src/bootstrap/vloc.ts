@@ -77,7 +77,7 @@ type Hist = {
   replaceState(s: unknown, t: string, u?: string | null): void;
 };
 
-export interface ReloadGuardEntry {
+interface ReloadGuardEntry {
   v: string;
   t: number;
   n: number;
@@ -92,13 +92,13 @@ const RGK = "zl:reload-guard-v2";
    keys (zl:reload-guard, zl:page-reload, zl:reload-guard-v2) with three
    windows, so a reload loop could hop from one guard to the next and never be
    seen by either. The entry now carries who recorded it. */
-export type ReloadGuardSource = "boot" | "page" | "self";
+type ReloadGuardSource = "boot" | "page" | "self";
 
-export interface ReloadGuardRecord extends ReloadGuardEntry {
+interface ReloadGuardRecord extends ReloadGuardEntry {
   s: ReloadGuardSource;
 }
 
-export function readReloadGuard(store: Storage | undefined): ReloadGuardRecord | null {
+function readReloadGuard(store: Storage | undefined): ReloadGuardRecord | null {
   try {
     const raw = store?.getItem(RGK) ?? "";
     if (!raw) return null;
@@ -111,7 +111,7 @@ export function readReloadGuard(store: Storage | undefined): ReloadGuardRecord |
   }
 }
 
-export function writeReloadGuard(
+function writeReloadGuard(
   store: Storage | undefined,
   e: ReloadGuardEntry,
   s: ReloadGuardSource,
@@ -129,7 +129,7 @@ function guardedBy(rec: ReloadGuardRecord | null): ReloadGuardEntry | null {
 
 /* an engine initiated repeat of the same URL is paused for a short window: it
    fires right after a load, and a long block would hang a post update reload */
-export const RELOAD_GUARD_SELF_PAUSE_MS = 15_000;
+const RELOAD_GUARD_SELF_PAUSE_MS = 15_000;
 
 export function reloadGuardVerdict(
   prev: ReloadGuardEntry | null,
@@ -200,7 +200,7 @@ export function installReloadGuard(w: Record<string, unknown>): boolean {
   }
 }
 
-export function tellPageReload(url: string, n: number, allowed: boolean): void {
+function tellPageReload(url: string, n: number, allowed: boolean): void {
   try {
     swc()?.postMessage({
       type: "zl:pageReload",

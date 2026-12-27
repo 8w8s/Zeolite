@@ -1,7 +1,7 @@
 import { ZEOLITE_VERSION } from "./swstate";
 import { hostOf } from "./origin";
 
-export interface AdaptiveOriginEvidence {
+interface AdaptiveOriginEvidence {
   origin: string;
   observed: number;
   provenUnchanged: number;
@@ -21,7 +21,7 @@ export interface AdaptiveOriginEvidence {
   lastSeen: number;
 }
 
-export type ServeFailureClass =
+type ServeFailureClass =
   | "UPSTREAM_3XX"
   | "UPSTREAM_4XX"
   | "UPSTREAM_5XX"

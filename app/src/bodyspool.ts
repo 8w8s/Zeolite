@@ -18,7 +18,7 @@ export interface SpoolFileHandle {
   createWritable(): Promise<SpoolWritable>;
   getFile(): Promise<File>;
 }
-export interface SpoolWritable {
+interface SpoolWritable {
   write(chunk: Uint8Array): Promise<void>;
   close(): Promise<void>;
   abort?(): Promise<void>;

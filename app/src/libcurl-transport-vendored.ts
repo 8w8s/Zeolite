@@ -1083,7 +1083,7 @@ export interface WispDispatchEvidence {
   opened: number;
 }
 
-export function wispDispatchEvidence(): WispDispatchEvidence {
+function wispDispatchEvidence(): WispDispatchEvidence {
   return { live: liveWisp.size, opened: wispOpened };
 }
 

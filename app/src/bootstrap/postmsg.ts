@@ -919,7 +919,7 @@ export function patchRawChildPm(c: AnyRecord, real: string): void {
   }
 }
 
-export function patchParentPm(pw: AnyRecord, real: string): boolean {
+function patchParentPm(pw: AnyRecord, real: string): boolean {
   let native: unknown;
   try {
     native = pw.postMessage;
@@ -940,7 +940,7 @@ export function patchParentPm(pw: AnyRecord, real: string): boolean {
   return true;
 }
 
-export function patchAncestorPm(w: AnyRecord, real: string): void {
+function patchAncestorPm(w: AnyRecord, real: string): void {
   const seen = new Set<unknown>();
   const pick = [(x: AnyRecord) => x.parent, (x: AnyRecord) => x.top];
   for (const get of pick) {

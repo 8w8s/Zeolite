@@ -10,7 +10,7 @@
    watch stands down and the diagnostics export names the wall instead of
    showing a starved column forever. */
 
-export type WallKind = "player-bot" | "player-gated";
+type WallKind = "player-bot" | "player-gated";
 
 export interface Wall {
   kind: WallKind;

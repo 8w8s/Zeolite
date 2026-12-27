@@ -73,13 +73,13 @@ import { extPageOpenUrl, pageClientsOf } from "./serve";
 import { makeI18nNs, substituteManifestStrings } from "./i18n";
 import type { I18nResolved } from "./i18n";
 
-export interface EventNamespace<L> {
+interface EventNamespace<L> {
   addListener(l: L): void;
   removeListener(l: L): void;
   hasListener(l: L): boolean;
 }
 
-export function makeEvent<L>(): EventNamespace<L> & { _listeners: Set<L> } {
+function makeEvent<L>(): EventNamespace<L> & { _listeners: Set<L> } {
   const listeners = new Set<L>();
   return {
     addListener: (l: L) => listeners.add(l),
@@ -89,7 +89,7 @@ export function makeEvent<L>(): EventNamespace<L> & { _listeners: Set<L> } {
   };
 }
 
-export interface ApiDeps {
+interface ApiDeps {
   messenger: ExtensionMessenger;
   storage: { local: ExtensionStorageArea; sync: ExtensionStorageArea; session: ExtensionStorageArea };
 

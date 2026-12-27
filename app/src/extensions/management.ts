@@ -27,7 +27,7 @@ export type MgmtListener = (info: ManagementInfo) => void;
 
 type MgmtKind = "installed" | "uninstalled" | "enabled" | "disabled";
 
-export class ManagementEvents {
+class ManagementEvents {
   private readonly subs: Record<MgmtKind, Set<MgmtListener>> = {
     installed: new Set(),
     uninstalled: new Set(),

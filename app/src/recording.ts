@@ -8,7 +8,7 @@ export interface RecordingState {
   tracingWasEnabled: boolean;
 }
 
-export interface RecordedRequest {
+interface RecordedRequest {
   seq: number;
   method: string;
   dest: string;
@@ -20,7 +20,7 @@ export interface RecordedRequest {
   err?: string;
 }
 
-export interface RecordedDecision {
+interface RecordedDecision {
   seq: number;
   subsystem: string;
   rule?: string;
@@ -28,21 +28,21 @@ export interface RecordedDecision {
   result: string;
 }
 
-export interface RecordedWs {
+interface RecordedWs {
   seq: number;
 
   kind: string;
   url: string;
 }
 
-export interface RecordedCookie {
+interface RecordedCookie {
   origin: string;
   name: string;
   domain: string;
   path: string;
 }
 
-export interface SessionRecord {
+interface SessionRecord {
   format: "zlRecord";
   version: 1;
   engine: string;

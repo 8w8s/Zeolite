@@ -2,7 +2,7 @@ import type { DiagEvent } from "./diag";
 import type { NetEntry } from "./netlog";
 import type { TraceEntry } from "./tracing";
 
-export type DebugStep = {
+type DebugStep = {
   source: "diagnostic" | "network" | "decision";
   ts: number;
   code: string;
@@ -14,7 +14,7 @@ export type DebugStep = {
   delivery?: string;
   transportPath?: string;
 };
-export interface DebugReport {
+interface DebugReport {
   schemaVersion: 1;
   collection: "observed" | "no-evidence";
   scope: "request";

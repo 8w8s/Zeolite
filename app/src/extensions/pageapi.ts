@@ -2,7 +2,7 @@ import { MESSENGER, getExtensionContext } from "./context";
 import { DEVTOOLS } from "./devtools";
 import type { ExtensionRecord } from "./types";
 
-export interface ExtPageCall {
+interface ExtPageCall {
   path?: unknown;
   args?: unknown;
 }

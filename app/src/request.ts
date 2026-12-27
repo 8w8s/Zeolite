@@ -184,7 +184,7 @@ function pushVbase(clientId: string, resultingClientId: string, vbase: string): 
   })();
 }
 
-export type BlockedNoticeBy = "rules" | "intercept" | "csp";
+type BlockedNoticeBy = "rules" | "intercept" | "csp";
 
 const blockedNoticeSeen = new Map<string, true>();
 const BLOCKED_NOTICE_CAP = 256;

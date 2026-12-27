@@ -1,6 +1,6 @@
 export const ZL_RANGE_MAX = 64 * 1024 * 1024;
 
-export type RangePlan =
+type RangePlan =
   | { kind: "slice"; start: number; end: number } // inclusive byte offsets
   | { kind: "unsatisfiable" } // -> 416 with `bytes */total`
   | { kind: "bypass" }; // -> the origin owns range semantics

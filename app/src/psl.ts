@@ -1,4 +1,4 @@
-export interface PslOptions {
+interface PslOptions {
   allowPrivateDomains?: boolean;
 }
 
@@ -6,7 +6,7 @@ const CACHE_MAX = 1024;
 const suffixCache = new Map<string, string | null>();
 const domainCache = new Map<string, string | null>();
 
-export interface WasmPslCore {
+interface WasmPslCore {
   getPublicSuffix(input: string, allowPrivate: boolean): string | undefined;
   getDomain(input: string, allowPrivate: boolean): string | undefined;
 }

@@ -1,6 +1,6 @@
 import type { ExtensionId, ExternallyConnectableSpec } from "./types";
 
-export type MessageContext = "background" | "popup" | "options" | "content" | "extension-page";
+type MessageContext = "background" | "popup" | "options" | "content" | "extension-page";
 
 export interface MessageSender {
   extensionId: ExtensionId;
@@ -21,7 +21,7 @@ export function senderOrigin(url: string | null): string | null {
   }
 }
 
-export type SendResponse = (response?: unknown) => void;
+type SendResponse = (response?: unknown) => void;
 export type MessageListener = (msg: unknown, sender: MessageSender, sendResponse: SendResponse) => unknown;
 export type ConnectListener = (port: ExtensionPort) => void;
 

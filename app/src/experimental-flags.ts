@@ -1,8 +1,8 @@
-export const EXPERIMENTAL_FLAGS = [
+const EXPERIMENTAL_FLAGS = [
   "adaptiveTransit", "hybridLocation", "cspTranslation",
 ] as const;
-export type ExperimentalFlag = typeof EXPERIMENTAL_FLAGS[number];
-export type ExperimentalChoices = Record<ExperimentalFlag, boolean>;
+type ExperimentalFlag = typeof EXPERIMENTAL_FLAGS[number];
+type ExperimentalChoices = Record<ExperimentalFlag, boolean>;
 
 const defaults = (): ExperimentalChoices => ({
   adaptiveTransit: false,

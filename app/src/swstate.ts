@@ -153,7 +153,7 @@ export function splitConfigSeedDeepForTests(ms: number): void {
   splitConfigSeedDeepMs = ms;
 }
 
-export type SplitConfigSeedOutcome = "seeded" | "standalone" | "unknown";
+type SplitConfigSeedOutcome = "seeded" | "standalone" | "unknown";
 let splitConfigOutcome: SplitConfigSeedOutcome = "unknown";
 function lastSplitConfigSeedOutcome(): SplitConfigSeedOutcome {
   return embedderOriginState !== "" ? "seeded" : splitConfigOutcome;

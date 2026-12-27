@@ -1,6 +1,6 @@
 import { DIAG } from "./diag";
 
-export type TransportState = "idle" | "connecting" | "connected" | "dead";
+type TransportState = "idle" | "connecting" | "connected" | "dead";
 
 type Listener = (state: TransportState) => void;
 

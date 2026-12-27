@@ -17,7 +17,7 @@ function parseWasmJson<T>(raw: string, fallback: T): T {
 }
 
 
-export type SameSitePolicy = "off" | "approx";
+type SameSitePolicy = "off" | "approx";
 
 export type JarConflictRule = "import-wins" | "keep-existing" | "keep-newest";
 
@@ -51,7 +51,7 @@ export interface Cookie {
   created: number;
 }
 
-export interface VirtualOrigin {
+interface VirtualOrigin {
   origin: string;
   id: string;
 }
@@ -70,7 +70,7 @@ const COOKIE_NAME_RE = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 
 const COOKIE_OCTET_RE = /^[\x21\x23-\x2B\x2D-\x3A\x3C-\x5B\x5D-\x7E]*$/;
 
-export function isValidCookieName(s: string): boolean {
+function isValidCookieName(s: string): boolean {
   return COOKIE_NAME_RE.test(s);
 }
 
@@ -869,14 +869,14 @@ function originIdOf(origin: unknown): string | null {
   return /^[a-z0-9]+$/.test(origin) ? origin : null;
 }
 
-export interface JarOriginView {
+interface JarOriginView {
 
   origin: string | null;
   id: string;
   cookies: Cookie[];
 }
 
-export interface JarProfileView {
+interface JarProfileView {
   profile: string;
   active: boolean;
   cookies: number;

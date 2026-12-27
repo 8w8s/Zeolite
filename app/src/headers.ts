@@ -1,6 +1,6 @@
 import { encodeDest } from "./codec";
 
-export const HOSTILE = [
+const HOSTILE = [
   "content-security-policy",
   "content-security-policy-report-only",
   "x-frame-options",

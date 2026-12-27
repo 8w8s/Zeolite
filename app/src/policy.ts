@@ -4,7 +4,7 @@ import { DIAG } from "./diag";
 import type { ResourceType } from "./rules";
 import { undotHost } from "./origin";
 
-export interface PolicyRule {
+interface PolicyRule {
   id: string;
   priority: number;
 

@@ -63,7 +63,7 @@ export function startUpdateChecks(): void {
 
 let updateTimer: ReturnType<typeof setInterval> | null = null;
 
-export function stopUpdateChecks(): void {
+function stopUpdateChecks(): void {
   if (updateTimer) {
     clearInterval(updateTimer);
     updateTimer = null;

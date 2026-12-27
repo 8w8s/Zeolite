@@ -8,7 +8,7 @@ export interface BrowsingDataOptions {
   excludeOrigins?: string[];
 }
 
-export interface BrowsingDataTypes {
+interface BrowsingDataTypes {
   cache: boolean;
   cookies: boolean;
   downloads: boolean;

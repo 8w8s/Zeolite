@@ -1,7 +1,7 @@
 const ALG = "AES-256-GCM/PBKDF2-SHA256";
 export const SESSION_ITERATIONS = 120_000;
 
-export interface SessionBlob {
+interface SessionBlob {
   zlSession: 1;
   alg: string;
   iter: number;

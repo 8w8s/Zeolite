@@ -26,7 +26,7 @@ export function bytesToB64(bytes: Uint8Array): string {
   return out;
 }
 
-export interface SriCandidates {
+interface SriCandidates {
   supported: Array<{ alg: string; b64: string }>;
 
   unsupported: boolean;
@@ -55,7 +55,7 @@ export function parseSri(value: string): SriCandidates {
   return out;
 }
 
-export type SriDecision =
+type SriDecision =
   | "verified"
   | "blocked"
   | "skipped:body-too-large"
@@ -113,7 +113,7 @@ export function decodeEntities(v: string): string {
   });
 }
 
-export interface SriScanner {
+interface SriScanner {
   feed(text: string): void;
 }
 
@@ -210,7 +210,7 @@ export function sriScanner(base: string, note: (abs: string, integrity: string) 
   };
 }
 
-export interface SriRegistry {
+interface SriRegistry {
   clients: Map<string, Map<string, string>>;
 }
 

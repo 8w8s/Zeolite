@@ -1,6 +1,6 @@
 import type { ExtensionId, ExtensionRecord } from "./types";
 
-export interface MenuItem {
+interface MenuItem {
   extId: ExtensionId;
   id: string;
   title: string;
@@ -30,7 +30,7 @@ export interface MenuClickInfo {
   editable?: boolean;
 }
 
-export type MenuClickedListener = (info: MenuClickInfo, tab: unknown) => void;
+type MenuClickedListener = (info: MenuClickInfo, tab: unknown) => void;
 
 const MENU_MODIFIERS = new Set(["Command", "Ctrl", "Shift", "Alt", "MacCtrl"]);
 
@@ -45,7 +45,7 @@ const MENU_STRING_FIELDS = [
 
 const MAX_ITEMS = 64;
 
-export class ContextMenusHost {
+class ContextMenusHost {
   private readonly items = new Map<ExtensionId, MenuItem[]>();
   private readonly clickListeners = new Map<ExtensionId, Set<MenuClickedListener>>();
   private seq = 0;

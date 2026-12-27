@@ -7,9 +7,9 @@ export const BOOKMARKS_TOOLBAR = "toolbar_____";
 export const BOOKMARKS_UNFILED = "unfiled_____";
 const BOOKMARKS_MOBILE = "mobile______";
 
-export type BookmarkTreeNodeType = "bookmark" | "folder" | "separator";
+type BookmarkTreeNodeType = "bookmark" | "folder" | "separator";
 
-export interface BookmarkTreeNode {
+interface BookmarkTreeNode {
   id: string;
   parentId?: string;
   index?: number;
@@ -45,12 +45,12 @@ export interface BookmarkRemoveInfo {
   node: BookmarkTreeNode;
 }
 
-export interface BookmarkChangeInfo {
+interface BookmarkChangeInfo {
   title: string;
   url?: string;
 }
 
-export interface BookmarkMoveInfo {
+interface BookmarkMoveInfo {
   parentId: string;
   index: number;
   oldParentId: string;
@@ -107,7 +107,7 @@ interface ExtBookmarks {
   moved: Set<BookmarkMovedListener>;
 }
 
-export class BookmarkRegistry {
+class BookmarkRegistry {
   private readonly exts = new Map<ExtensionId, ExtBookmarks>();
   private hydrated = false;
   private readonly inflight = new Set<Promise<void>>();

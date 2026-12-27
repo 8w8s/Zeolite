@@ -19,12 +19,12 @@ export const GUEST_WAITUNTIL_MS = 5000;
 
 export const GUEST_CACHE_MAX_CACHES = 8;
 export const GUEST_CACHE_MAX_ENTRIES = 64;
-export const GUEST_CACHE_MAX_BYTES = 16 * 1024 * 1024;
+const GUEST_CACHE_MAX_BYTES = 16 * 1024 * 1024;
 const GUEST_CACHE_NAME_MAX = 128;
 
 const GUEST_NETFETCH_METHODS = ["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"];
 
-export interface GuestFetchRequest {
+interface GuestFetchRequest {
   url: string;
   method: string;
   headers?: Record<string, string>;
@@ -33,11 +33,11 @@ export interface GuestFetchRequest {
   clientId?: string;
 }
 
-export type GuestFetchOutcome =
+type GuestFetchOutcome =
   | { handled: false }
   | { handled: true; status: number; headers: Record<string, string>; body: string | null };
 
-export type GuestNetFetchBridge = (r: {
+type GuestNetFetchBridge = (r: {
   url: string;
   method: string;
   headers: Record<string, string>;
@@ -71,13 +71,13 @@ function validGuestFetchResponse(
   return true;
 }
 
-export interface GuestClientInfo {
+interface GuestClientInfo {
   id: string;
   url: string;
   kind: "window" | "worker" | "sharedworker";
 }
 
-export type GuestClientsProvider = () => GuestClientInfo[];
+type GuestClientsProvider = () => GuestClientInfo[];
 
 export interface GuestPortLike {
   postMessage(data: unknown): void;
@@ -116,7 +116,7 @@ interface GuestRecord {
   pendingReply: GuestReplyFn[];
 }
 
-export type GuestListener = (origin: string, data: unknown) => void;
+type GuestListener = (origin: string, data: unknown) => void;
 
 export function guestHarness(scope: string, scriptURL: string): string {
   let bc = "zl:bc:"; try { bc = "zl:" + fnv1a(new URL(scriptURL).origin) + ":"; } catch {}

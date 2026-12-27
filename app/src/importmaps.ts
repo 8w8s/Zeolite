@@ -31,7 +31,7 @@ export function pageKeyOf(url: string, origin: string): string | null {
   }
 }
 
-export interface ImportmapScanner {
+interface ImportmapScanner {
   feed(text: string): void;
 }
 
@@ -94,14 +94,14 @@ export function importmapScanner(note: (body: string) => void): ImportmapScanner
   };
 }
 
-export type MappedTarget = string | string[] | null;
+type MappedTarget = string | string[] | null;
 
-export interface PageImportmap {
+interface PageImportmap {
   imports: Map<string, MappedTarget>;
   scopes: Map<string, Map<string, MappedTarget>>;
 }
 
-export interface ImportmapRegistry {
+interface ImportmapRegistry {
   pages: Map<string, PageImportmap>;
 }
 

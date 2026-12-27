@@ -51,7 +51,7 @@ export function raceBoot<T>(p: Promise<T>, label: string, ms = 10000): Promise<T
   });
 }
 
-export const BOOT_DEADLINE_MS = 10000;
+const BOOT_DEADLINE_MS = 10000;
 
 export function installLifecycle(
   e: ExtendableEvent,
@@ -77,7 +77,7 @@ export function installLifecycle(
   );
 }
 
-export interface BootPhases {
+interface BootPhases {
   startup(): Promise<void> | void;
   boot(): Promise<void> | void;
   wireAlarm(): void;

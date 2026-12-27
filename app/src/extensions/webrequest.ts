@@ -58,14 +58,14 @@ export interface WrResponseStartedDetails extends WrDetails {
   statusCode: number;
 }
 
-export type BeforeRequestListener = (d: WrDetails) => void | { cancel?: boolean };
-export type BeforeSendHeadersListener = (d: WrSendDetails) => void | { requestHeaders?: WrHeaderPair[] };
-export type HeadersReceivedListener = (d: WrReceiveDetails) => void | { responseHeaders?: WrHeaderPair[] };
-export type CompletedListener = (d: WrCompletedDetails) => void;
-export type ErrorOccurredListener = (d: WrErrorDetails) => void;
-export type SendHeadersListener = (d: WrSendDetails) => void;
-export type BeforeRedirectListener = (d: WrRedirectDetails) => void;
-export type ResponseStartedListener = (d: WrResponseStartedDetails) => void;
+type BeforeRequestListener = (d: WrDetails) => void | { cancel?: boolean };
+type BeforeSendHeadersListener = (d: WrSendDetails) => void | { requestHeaders?: WrHeaderPair[] };
+type HeadersReceivedListener = (d: WrReceiveDetails) => void | { responseHeaders?: WrHeaderPair[] };
+type CompletedListener = (d: WrCompletedDetails) => void;
+type ErrorOccurredListener = (d: WrErrorDetails) => void;
+type SendHeadersListener = (d: WrSendDetails) => void;
+type BeforeRedirectListener = (d: WrRedirectDetails) => void;
+type ResponseStartedListener = (d: WrResponseStartedDetails) => void;
 
 export function wrType(destHeader: string): string {
   switch (destHeader.toLowerCase()) {

@@ -1,4 +1,4 @@
-export interface I18nEntry {
+interface I18nEntry {
   message: string;
   placeholders: Record<string, string>;
 }

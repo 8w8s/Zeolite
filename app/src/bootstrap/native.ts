@@ -2,7 +2,7 @@ type Fn = (...a: any[]) => any;
 
 export const EVAL_BRIDGE = Symbol.for("__zlEvalBridge");
 
-export interface EvalBridge {
+interface EvalBridge {
   lookupMinted: (route: string) => string | null;
   anchorVirtual: (v: string) => string | undefined;
   NativeURL: typeof URL;
@@ -12,7 +12,7 @@ export interface EvalBridge {
 
 export const EVAL_SUB = Symbol.for("__zlEvalSub");
 
-export interface EvalSub {
+interface EvalSub {
   installIEval: (w: Record<string, unknown>, frame: boolean, rgOf?: () => unknown) => unknown;
   installRuntimeEvalHooks: (w: Record<string, unknown>, frame: boolean, rgOf?: () => unknown) => void;
   applyPerfStackShim: (w: Record<string, unknown>) => void;

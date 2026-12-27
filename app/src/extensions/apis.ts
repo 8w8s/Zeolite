@@ -1,4 +1,4 @@
-export const OPTIONAL_API_MODULES = [
+const OPTIONAL_API_MODULES = [
   "alarms",
   "bookmarks",
   "browsingData",
@@ -16,7 +16,7 @@ export const OPTIONAL_API_MODULES = [
   "webRequest",
 ] as const;
 
-export type OptionalApiModule = (typeof OPTIONAL_API_MODULES)[number];
+type OptionalApiModule = (typeof OPTIONAL_API_MODULES)[number];
 
 const detached = new Set<OptionalApiModule>();
 

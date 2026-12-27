@@ -15,21 +15,21 @@ export interface InterceptRequestCtx {
   headers: Record<string, string>;
 }
 
-export interface InterceptRequestResult {
+interface InterceptRequestResult {
   block?: boolean;
   url?: string;
 
   headers?: Record<string, string>;
 }
 
-export interface InterceptResponseCtx {
+interface InterceptResponseCtx {
   url: string;
   status: number;
   rtype: ResourceType;
   headers: Record<string, string>;
 }
 
-export interface InterceptResponseResult {
+interface InterceptResponseResult {
 
   headers?: Record<string, string>;
 
@@ -47,8 +47,8 @@ export interface InterceptStreamTransform {
   firstOutputMs?: number;
 }
 
-export type RequestHandler = (ctx: InterceptRequestCtx) => InterceptRequestResult | void;
-export type ResponseHandler = (ctx: InterceptResponseCtx) => InterceptResponseResult | void;
+type RequestHandler = (ctx: InterceptRequestCtx) => InterceptRequestResult | void;
+type ResponseHandler = (ctx: InterceptResponseCtx) => InterceptResponseResult | void;
 
 export const BODY_LIMIT = 512 * 1024;
 
@@ -93,7 +93,7 @@ export function hasRequestInterceptors(): boolean {
   );
 }
 
-export function hasResponseInterceptors(): boolean {
+function hasResponseInterceptors(): boolean {
   return resHandlers.length > 0;
 }
 

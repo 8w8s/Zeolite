@@ -2,9 +2,9 @@ import { normalizeWispUrl, primaryWispUrl } from "./config";
 import { DIAG } from "./diag";
 import { registerHints } from "./wisp-hints";
 
-export type WispAuthOutcome = "auth-required" | "invalid-credential" | "auth-unsupported";
+type WispAuthOutcome = "auth-required" | "invalid-credential" | "auth-unsupported";
 
-export interface WispAuthStatus {
+interface WispAuthStatus {
   mode: "none" | "password";
   endpoint: string | null;
 
@@ -182,7 +182,7 @@ function u32le(b: Uint8Array, p: number): number {
   return b[p] | (b[p + 1] << 8) | (b[p + 2] << 16) | (b[p + 3] << 24);
 }
 
-export function infoExtensions(frame: Uint8Array): Array<[number, Uint8Array]> | null {
+function infoExtensions(frame: Uint8Array): Array<[number, Uint8Array]> | null {
   if (frame.length < 7 || frame[0] !== PKT_INFO) return null;
   if (u32le(frame, 1) !== 0) return null;
   const exts: Array<[number, Uint8Array]> = [];
@@ -198,7 +198,7 @@ export function infoExtensions(frame: Uint8Array): Array<[number, Uint8Array]> |
   return exts;
 }
 
-export function appendExtension(
+function appendExtension(
   frame: Uint8Array,
   id: number,
 ): Uint8Array<ArrayBuffer> | null {

@@ -14,9 +14,9 @@ export interface NavigationCommitted {
   timeStamp: number;
 }
 
-export type NavigationInfo = NavigationCommitted;
+type NavigationInfo = NavigationCommitted;
 
-export type NavigationListener = (info: NavigationInfo) => void;
+type NavigationListener = (info: NavigationInfo) => void;
 
 export interface NavigationUrlFilter {
   urlMatches?: string;

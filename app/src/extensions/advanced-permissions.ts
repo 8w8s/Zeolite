@@ -7,13 +7,13 @@ export interface ApiPermissions {
 
 export type PermListener = (perms: ApiPermissions) => void;
 
-export type PermBackend = (
+type PermBackend = (
   id: ExtensionId,
   op: "grant" | "revoke",
   perms: ApiPermissions,
 ) => Promise<{ permissions: string[]; origins: string[] } | null>;
 
-export class PermissionRegistry {
+class PermissionRegistry {
   private backend: PermBackend | null = null;
   private readonly added = new Set<PermListener>();
   private readonly removed = new Set<PermListener>();

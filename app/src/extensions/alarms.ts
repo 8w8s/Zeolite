@@ -13,7 +13,7 @@ export interface Alarm {
   periodInMinutes?: number;
 }
 
-export type AlarmListener = (alarm: Alarm) => void;
+type AlarmListener = (alarm: Alarm) => void;
 
 interface ExtAlarms {
   alarms: Map<string, { timer: ReturnType<typeof setTimeout>; alarm: Alarm }>;

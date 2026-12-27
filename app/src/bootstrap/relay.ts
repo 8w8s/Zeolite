@@ -87,7 +87,7 @@ export const zlBlobWrapSource = (kind: "classic" | "module", preludeUrl: string,
   ? "import " + JSON.stringify(preludeUrl) + ";\n" + text
   : "importScripts(" + JSON.stringify(preludeUrl) + ");\n" + text) + ZL_BLOB_REVOKE;
 
-export const zlSyncBlobText = (u: string): string | null => {
+const zlSyncBlobText = (u: string): string | null => {
  try {
   const x = new XMLHttpRequest();
   x.open("GET", u, false);

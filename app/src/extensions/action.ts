@@ -3,7 +3,7 @@ import { normalizeExtensionPath } from "./origin";
 
 export type ActionKind = "action" | "browser_action" | "page_action";
 
-export interface ActionState {
+interface ActionState {
   title: string | null;
   badgeText: string | null;
   badgeBackgroundColor: [number, number, number, number] | null;
@@ -21,7 +21,7 @@ export interface ActionOp {
   state: ActionState;
 }
 
-export interface ActionClick {
+interface ActionClick {
   tabId: number;
   button?: number;
   modifiers?: string[];
@@ -29,7 +29,7 @@ export interface ActionClick {
   tab?: unknown;
 }
 
-export type ActionClickedListener = (click: ActionClick) => void;
+type ActionClickedListener = (click: ActionClick) => void;
 
 function colorOf(v: unknown): [number, number, number, number] | null | "invalid" {
   if (typeof v === "string") {
@@ -68,7 +68,7 @@ interface KindEntry {
   tabs: Map<number, ActionState>;
 }
 
-export class ActionHost {
+class ActionHost {
   private dispatch: ((op: ActionOp) => void) | null = null;
   private readonly kinds = new Map<string, KindEntry>();
   private readonly clicked = new Map<string, Set<ActionClickedListener>>();

@@ -1,6 +1,6 @@
 import { openDb, idbGetAll, idbDelete, idbPut, idbClear, STORE_HISTORY } from "./idb";
 
-export interface VisitItem {
+interface VisitItem {
   visitTime: number;
 }
 
@@ -11,7 +11,7 @@ export interface HistoryItem {
   lastVisitTime: number;
 }
 
-export interface HistoryQuery {
+interface HistoryQuery {
   startTime?: number;
   endTime?: number;
   text?: string;
@@ -24,8 +24,8 @@ export interface HistoryChange {
   urls: string[];
 }
 
-export type VisitedListener = (item: HistoryItem) => void;
-export type VisitsDeletedListener = (change: HistoryChange) => void;
+type VisitedListener = (item: HistoryItem) => void;
+type VisitsDeletedListener = (change: HistoryChange) => void;
 
 interface HistoryRecord {
   id: number;
@@ -37,7 +37,7 @@ const ZL_HISTORY_URLS = 10_000;
 const ZL_HISTORY_VISITS = 100;
 const RING_WARN = "zeolite: history store degraded to memory-only";
 
-export class HistoryStore {
+class HistoryStore {
   private readonly byUrl = new Map<string, HistoryRecord>();
   private readonly visited = new Set<VisitedListener>();
   private readonly deleted = new Set<VisitsDeletedListener>();

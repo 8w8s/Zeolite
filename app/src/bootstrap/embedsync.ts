@@ -84,7 +84,7 @@ type RailDoc = {
   querySelectorAll?: (sel: string) => ArrayLike<unknown>;
 };
 
-export type RailShape = { flexy: boolean; secondary: boolean; items: number; visible: number; height: number };
+type RailShape = { flexy: boolean; secondary: boolean; items: number; visible: number; height: number };
 
 /* What the secondary column looks like right now. It counts the rail items AND
    how many of them take up space, because a column that holds lockups at zero

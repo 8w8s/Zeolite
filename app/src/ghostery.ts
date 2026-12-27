@@ -1,4 +1,4 @@
-export type RequestType =
+type RequestType =
   | "beacon"
   | "csp_report"
   | "document"
@@ -66,7 +66,7 @@ export interface GhosteryRedirect {
   contentType: string;
 }
 
-export interface GhosteryDecision {
+interface GhosteryDecision {
   host: string;
   redirect?: GhosteryRedirect;
 }

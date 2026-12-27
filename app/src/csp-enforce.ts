@@ -14,7 +14,7 @@ const DEST_DIRECTIVE: Record<string, string> = {
   empty: "connect-src",
 };
 
-export interface CspSource {
+interface CspSource {
   k: "self" | "any" | "scheme" | "host";
   scheme?: string;
   host?: string;
@@ -23,7 +23,7 @@ export interface CspSource {
   path?: string;
 }
 
-export interface CspEnginePlan {
+interface CspEnginePlan {
   selfOrigin: string;
   pageScheme: string;
   enforced: string[];
@@ -33,7 +33,7 @@ export interface CspEnginePlan {
   defaultSrc: CspSource[] | null;
 }
 
-export function emptyCspPlan(selfOrigin: string, pageScheme: string): CspEnginePlan {
+function emptyCspPlan(selfOrigin: string, pageScheme: string): CspEnginePlan {
   return {
     selfOrigin,
     pageScheme,
@@ -104,7 +104,7 @@ export function sourceMatches(s: CspSource, u: URL, plan: CspEnginePlan): boolea
   return true;
 }
 
-export interface CspRegistry {
+interface CspRegistry {
   clients: Map<string, CspEnginePlan>;
 }
 
@@ -125,7 +125,7 @@ export function cspClearClient(reg: CspRegistry, clientId: string | undefined): 
   if (clientId) reg.clients.delete(clientId);
 }
 
-export interface CspGateDecision {
+interface CspGateDecision {
   blocked: boolean;
 
   directive?: string;

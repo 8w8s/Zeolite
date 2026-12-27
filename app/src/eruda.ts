@@ -2,7 +2,7 @@ import { senderIsProxiedPath } from "./cpgate";
 
 declare const self: ServiceWorkerGlobalScope;
 
-export interface ErudaResult {
+interface ErudaResult {
   ok: boolean;
   state?: string;
   error?: string;
