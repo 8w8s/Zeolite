@@ -29,11 +29,11 @@ describe("engine choice persistence", () => {
   });
 
   it("persists a switch for the next worker instance", async () => {
-    transport.wispTransport.switchEngine("libcurl");
-    expect(transport.currentEngine()).toBe("libcurl");
+    transport.wispTransport.switchEngine("epoxy");
+    expect(transport.currentEngine()).toBe("epoxy");
     await settle();
     const cached = store.get(KEY);
     expect(cached).toBeTruthy();
-    expect(await cached!.text()).toBe("libcurl");
+    expect(await cached!.text()).toBe("epoxy");
   });
 });

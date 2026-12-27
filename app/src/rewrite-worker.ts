@@ -41,9 +41,9 @@ function ensureMod(wasmModule?: WebAssembly.Module): Promise<RewriterMod> {
       const mod = rewriterWasm as unknown as RewriterMod;
       if (typeof mod.default === "function") {
         if (wasmModule instanceof WebAssembly.Module) {
-          await mod.default(wasmModule);
+          await mod.default({ module_or_path: wasmModule });
         } else {
-          await mod.default(await fetchWithPrecache(new URL("rewriter_wasm_bg.wasm", (self as any).location.href)));
+          await mod.default({ module_or_path: await fetchWithPrecache(new URL("rewriter_wasm_bg.wasm", (self as any).location.href)) });
         }
       }
       return mod;
@@ -141,9 +141,9 @@ function initPortMod(post: PostFn, wasmModule?: WebAssembly.Module): void {
         const mod = rewriterWasm as unknown as RewriterMod;
         if (typeof mod.default === "function") {
           if (wasmModule instanceof WebAssembly.Module) {
-            await mod.default(wasmModule);
+            await mod.default({ module_or_path: wasmModule });
           } else {
-            await mod.default(await fetchWithPrecache(new URL("rewriter_wasm_bg.wasm", (self as any).location.href)));
+            await mod.default({ module_or_path: await fetchWithPrecache(new URL("rewriter_wasm_bg.wasm", (self as any).location.href)) });
           }
         }
         return mod;

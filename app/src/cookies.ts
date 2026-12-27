@@ -708,18 +708,9 @@ export function cookieHeaderFor(requestUrl: string, ctx?: CookieRequestContext):
   if (namespace === UNBOUND_GLOBAL_NAMESPACE) return null;
   const mode = sameSiteModeFor(u, ctx);
   const w = requireWasm();
-  if (typeof w.matchRequestHeader === "function") {
-    const raw = w.matchRequestHeader(namespace, requestUrl, Date.now(), mode);
-    if (raw.charCodeAt(0) === 49) schedulePersist();
-    return raw.length > 1 ? raw.slice(1) : null;
-  }
-  const r = parseWasmJson<{ matched: Cookie[]; purged: Cookie[] }>(
-    w.matchRequest(namespace, requestUrl, Date.now()),
-    { matched: [], purged: [] },
-  );
-  if (r.purged.length) schedulePersist();
-  const matched = r.matched.filter((c) => sameSiteAllowsMode(c, mode));
-  return matched.length ? matched.map((c) => c.name + "=" + c.value).join("; ") : null;
+  const raw = w.matchRequestHeader!(namespace, requestUrl, Date.now(), mode);
+  if (raw.charCodeAt(0) === 49) schedulePersist();
+  return raw.length > 1 ? raw.slice(1) : null;
 }
 
 export function documentCookieRead(pageUrl: string, clientId?: string): string {
@@ -727,11 +718,7 @@ export function documentCookieRead(pageUrl: string, clientId?: string): string {
   if (!u) return "";
   const namespace = namespaceForClient(clientId);
   if (namespace === UNBOUND_GLOBAL_NAMESPACE) return "";
-  const w = requireWasm();
-  if (typeof w.matchDocumentHeader === "function") {
-    return w.matchDocumentHeader(namespace, pageUrl, Date.now());
-  }
-  return matchDocumentCookies(pageUrl, clientId).map((c) => c.name + "=" + c.value).join("; ");
+  return requireWasm().matchDocumentHeader!(namespace, pageUrl, Date.now());
 }
 
 function matchDocumentCookies(pageUrl: string, clientId?: string): Cookie[] {

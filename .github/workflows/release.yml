@@ -59,13 +59,6 @@ jobs:
           build crates/cookies-wasm cookies_wasm
       - name: Vendor transports
         run: |
-          npm install --prefix .vendor @mercuryworkshop/libcurl-transport@2.0.6
-          mkdir -p app/public/libcurl
-          cp -r .vendor/node_modules/@mercuryworkshop/libcurl-transport/dist/. app/public/libcurl/
-          curl -fsSL -o /tmp/libcurl_full.mjs https://raw.githubusercontent.com/8w8s/Zeolite/d2685cc6fb74118f551d689f2b06f42b4f5b1666/vendor/libcurljs/dist/libcurl_full.mjs
-          node app/scripts/splice-libcurl-fork.mjs app/public/libcurl/index.mjs /tmp/libcurl_full.mjs
-          grep -q "_http_set_upload_stream" app/public/libcurl/index.mjs
-          grep -q "_http_pause" app/public/libcurl/index.mjs
           mkdir -p app/public/epoxy
           curl -fsSL -o app/public/epoxy/epoxy.js https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.js
           curl -fsSL -o app/public/epoxy/epoxy.wasm https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.wasm

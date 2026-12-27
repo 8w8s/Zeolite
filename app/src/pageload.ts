@@ -1,4 +1,4 @@
-import { keyedSiteToken } from "./codec";
+import { encodeDest, keyedSiteToken } from "./codec";
 import { turnRelayConfig, type TurnRelayConfig } from "./config";
 import { fnv1a, pageOrigin } from "./bootstrap/siteid";
 
@@ -119,7 +119,7 @@ export function initScript(dest: string, fpScript: string | null, locationOrigin
     ? `<script>(function(h){try{if(location.hash!==h){history.replaceState(history.state,"",location.pathname+location.search+h);var scroll=function(){var id=h.slice(1);try{id=decodeURIComponent(id)}catch(e){}var target=document.getElementById(id);if(!target){var named=document.getElementsByName(id);target=named&&named[0]}if(target&&typeof target.scrollIntoView==="function")target.scrollIntoView()};if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",scroll,{once:true});else scroll()}}catch(e){}})(${JSON.stringify(hash)});</script>`
     : "";
 
-  const init: { site: string; vpath: string; locationOrigin?: "virtual"; evalShim?: "on"; evalProxy?: "on"; queryRoutes?: "on"; evalShimRenamer?: "on"; evalRewrite?: "on"; evalSentinel?: "on"; perfStack?: "on"; ancPath?: string; rawFrame?: "on"; turn?: TurnRelayConfig } = {
+  const init: { site: string; vpath: string; voSeed?: string; locationOrigin?: "virtual"; evalShim?: "on"; evalProxy?: "on"; queryRoutes?: "on"; evalShimRenamer?: "on"; evalRewrite?: "on"; evalSentinel?: "on"; perfStack?: "on"; ancPath?: string; rawFrame?: "on"; turn?: TurnRelayConfig } = {
     site: siteToken(dest),
     vpath: virtualPath,
   };
@@ -127,7 +127,14 @@ export function initScript(dest: string, fpScript: string | null, locationOrigin
   if (turn) init.turn = turn;
 
   if (queryRoutesOn) init.queryRoutes = "on";
-  if (locationOrigin === "virtual") init.locationOrigin = "virtual";
+  if (locationOrigin === "virtual") {
+    init.locationOrigin = "virtual";
+    try {
+      const o = new URL(dest).origin;
+      if (o && o !== "null") init.voSeed = encodeDest(o);
+    } catch {
+    }
+  }
 
   if (evalShim === "on") init.evalShim = "on";
 

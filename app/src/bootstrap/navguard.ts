@@ -2,7 +2,25 @@ import { applyReemit, mintRoute } from "./mint";
 import { applyCookie } from "./cookie";
 import { applyIsolation } from "./isolation";
 import { applyStorage } from "./storage";
-import { applySenderShim, hookSubcontext, isChallengePath, pendingProxiedFrame, recordShadowRoot } from "./postmsg";
+type PostHooks = {
+  applySenderShim?: (win: Record<string, unknown>, rawIdentity?: boolean) => void;
+  hookSubcontext?: (parent: Record<string, unknown>, child: Record<string, unknown>, opaque?: boolean) => void;
+  pendingProxiedFrame?: (parent: Record<string, unknown>, child: unknown) => boolean;
+  recordShadowRoot?: (win: Record<string, unknown>, root: Record<string, unknown>) => void;
+};
+const isChallengePath = (u: unknown): boolean =>
+  typeof u === "string" && u.includes("/cdn-cgi/challenge-platform/");
+const postHooks = (win: Record<string, unknown>): PostHooks | undefined =>
+  win.__zlPostHooks as PostHooks | undefined;
+const applySenderShim = (win: Record<string, unknown>): void => { postHooks(win)?.applySenderShim?.(win); };
+const hookSubcontext = (parent: Record<string, unknown>, child: Record<string, unknown>, opaque = false): void => {
+  postHooks(parent)?.hookSubcontext?.(parent, child, opaque);
+};
+const pendingProxiedFrame = (parent: Record<string, unknown>, child: unknown): boolean =>
+  postHooks(parent)?.pendingProxiedFrame?.(parent, child) === true;
+const recordShadowRoot = (win: Record<string, unknown>, root: Record<string, unknown>): void => {
+  postHooks(win)?.recordShadowRoot?.(win, root);
+};
 import { anchorVirtual, NativeURL } from "./anchorshim";
 import { embedPopup, popupFacade } from "./embed-bridge";
 import { installToString, nativeGetter } from "./native";
@@ -23,6 +41,10 @@ const RW_PRELUDE =
 const RW_SCRIPT_RE = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
 const RW_SRC_RE = /\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
 const RW_TYPE_RE = /\stype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
+const RW_REL_RE = /\brel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i;
+const RW_HREF_RE = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i;
+const RW_LINK_RE = /<link\b([^>]*)>/gi;
+const SRCDOC_ATTR_RE = /(\s(?:href|src|action|formaction|poster|background|cite|data)\s*=\s*)("[^"]*"|'[^']*'|[^\s"'>]+)/gi;
 const SRCDOC_PRELUDE =
   "try{parent.__zlSub(window)}catch(e){}try{document.currentScript&&document.currentScript.remove()}catch(e){}";
 const opaqueSandboxed = new WeakSet<object>();
@@ -62,7 +84,6 @@ export const navExcluded = (v: string, engPrefix?: string): boolean =>
   v === "/rewriter_wasm.js" ||
   v === "/rewriter_wasm_bg.wasm" ||
   v.startsWith("/zlsw") ||
-  v.startsWith("/libcurl") ||
   v.startsWith("/zl-") ||
   /^[a-z][a-z0-9+.-]*:/i.test(v);
 
@@ -314,7 +335,7 @@ export function applyNavGuard(
     [w.HTMLAreaElement as AnyRecord, "href", "swap", true],
     [w.HTMLIFrameElement as AnyRecord, "src", "defer", true],
     [w.HTMLFormElement as AnyRecord, "action", "defer", true],
-    [w.HTMLLinkElement as AnyRecord, "href", "defer", false],
+    [w.HTMLLinkElement as AnyRecord, "href", "swap", false],
     [w.HTMLScriptElement as AnyRecord, "src", "sync", false],
   ];
   for (const [C, prop, mode, nav] of table) {
@@ -326,7 +347,7 @@ export function applyNavGuard(
 
   const rewireSrcdocText = (v: string): string =>
     v.replace(
-      /(\s(?:href|src|action|formaction|poster|background|cite|data)\s*=\s*)("[^"]*"|'[^']*'|[^\s"'>]+)/gi,
+      SRCDOC_ATTR_RE,
       (_m: string, p: string, val: string) => {
         if (val.length > 1 && (val[0] === '"' || val[0] === "'"))
           return p + val[0] + rewire(val.slice(1, -1)) + val[0];
@@ -662,10 +683,10 @@ export function applyNavGuard(
                 ? (w.fetch as (input: string, init?: RequestInit) => Promise<Response>)
                 : null;
           const rwLink = (m: string, attrs: string, docRef: AnyRecord | null): string => {
-            const relM = /\brel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i.exec(attrs);
+            const relM = RW_REL_RE.exec(attrs);
             const rel = relM ? String(relM[1] ?? relM[2] ?? relM[3] ?? "") : "";
             if (!/\bstylesheet\b/i.test(rel)) return m;
-            const hrefM = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i.exec(attrs);
+            const hrefM = RW_HREF_RE.exec(attrs);
             const href = hrefM ? String(hrefM[1] ?? hrefM[2] ?? hrefM[3] ?? "").replace(/&amp;/g, "&") : "";
             if (!href || !isEngineRoute(href)) return m;
             const f = pickFetch();
@@ -724,7 +745,7 @@ export function applyNavGuard(
             try {
               let out = chunk.replace(RW_SCRIPT_RE, (m, attrs, body) => rwScript(m, String(attrs), String(body)));
               if (/<link\b/i.test(out)) {
-                out = out.replace(/<link\b([^>]*)>/gi, (m, attrs) => rwLink(m, String(attrs), docRef));
+                out = out.replace(RW_LINK_RE, (m, attrs) => rwLink(m, String(attrs), docRef));
               }
               return out;
             } catch {

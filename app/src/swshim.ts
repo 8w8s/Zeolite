@@ -376,6 +376,13 @@ export function swShimApply(
           const vo = originOf(b);
           const eo = deps && deps.engineOrigin;
           if (eo && vo && vo !== eo && d && typeof d === "object" && typeof d.type === "string" && d.type.startsWith("zl:")) {
+            if (d.type === "zl:guestControllerChange") {
+              if (typeof d.origin === "string" && d.origin !== vo) return;
+              try {
+                if (typeof c.dispatchEvent === "function") c.dispatchEvent(new Event("controllerchange"));
+              } catch {}
+              return;
+            }
             if (d.type !== "zl:guestClientMessage") return;
             if (typeof d.origin === "string" && d.origin !== vo) return;
             const reg = swShimGet(store, b, typeof d.scope === "string" ? d.scope : undefined, deps);

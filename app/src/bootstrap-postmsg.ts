@@ -1,10 +1,17 @@
-import { applyPostMessage } from "./bootstrap/postmsg";
+import { applyPostMessage, applySenderShim, hookSubcontext, pendingProxiedFrame, recordShadowRoot } from "./bootstrap/postmsg";
 import { applyVirtualOrigin } from "./bootstrap/vorigin";
 import { runShim } from "./bootstrap/apply";
 
 const w = window as unknown as Record<string, unknown>;
 const ZL = (w.__ZL as { rawFrame?: "on" } | undefined) ?? {};
 
+try {
+  Object.defineProperty(w, "__zlPostHooks", {
+    value: { applySenderShim, hookSubcontext, pendingProxiedFrame, recordShadowRoot },
+    configurable: true,
+    enumerable: false,
+  });
+} catch {}
 runShim("postmsg", applyPostMessage, w, ZL.rawFrame === "on");
 runShim("vorigin", applyVirtualOrigin, w);
 

@@ -154,7 +154,7 @@ export function guestHarness(scope: string, scriptURL: string): string {
     'if(d.zl==="guestEvent"){' +
     'var f=L[d.type]||[];' +
     'if(d.type==="fetch"&&(!d.data||(!f.length&&typeof self.onfetch!=="function"))){post({zl:"guestFetchNoHandler",id:d.data&&d.data.id});return;}' +
-    'var g={type:d.type,data:d.data,source:null,' +
+    'var g={type:d.type,data:d.data,source:(d.clientId?{id:d.clientId,postMessage:function(m){post({zl:"guestClientMessage",clientId:d.clientId,data:m});}}:null),' +
     'waitUntil:function(p){var wid=++wSeq;post({zl:"guestWait",wid:wid});Promise.resolve(p).then(function(){post({zl:"guestWaitDone",wid:wid,ok:true});},function(err){post({zl:"guestWaitDone",wid:wid,ok:false,error:String(err)});});}};' +
     'if(d.type==="fetch"&&d.data){g.request=d.data.request;' +
     'g.respondWith=function(p){Promise.resolve(p).then(function(r){if(r&&typeof r==="object"&&typeof r.text==="function"&&typeof r.status==="number"){Promise.resolve(r.text()).then(function(t){post({zl:"guestFetchResponse",id:d.data.id,response:{status:r.status,headers:serHeaders(r.headers),body:t}});},function(err){post({zl:"guestFetchResponse",id:d.data.id,error:String(err)});});}else{post({zl:"guestFetchResponse",id:d.data.id,response:r});}}).catch(function(err){post({zl:"guestFetchResponse",id:d.data.id,error:String(err)});});};}' +
@@ -195,8 +195,8 @@ export function guestHarness(scope: string, scriptURL: string): string {
     'keys:function(){return caCall("keys",{}).then(function(v){return v||[];});},' +
     'delete:function(name){return caCall("deleteCache",{name:String(name)}).then(function(v){return !!v;});},' +
     'match:function(req){var u=reqUrl(req);if(!u)return Promise.resolve(undefined);return caCall("storeMatch",{url:u}).then(function(hit){return hit?mkResp(hit):undefined;});}});' +
-    'def("clients",{claim:function(){return Promise.resolve();},' +
-    'matchAll:function(o){var t=((o&&o.type)||"window");if(!(o&&o.includeUncontrolled))return Promise.resolve([]);return clCall().then(function(list){var out=(list||[]).map(function(c){return {id:c.id,url:c.url,frameType:(c.kind==="worker"||c.kind==="sharedworker")?"none":"top-level",type:c.kind,postMessage:function(m){post({zl:"guestClientMessage",clientId:c.id,data:m});}};});return out.filter(function(c){return (t==="all")?true:(c.type===t);});});},' +
+    'def("clients",{claim:function(){post({zl:"guestControl",op:"claim"});return Promise.resolve();},' +
+    'matchAll:function(o){var t=((o&&o.type)||"window");return clCall().then(function(list){var out=(list||[]).map(function(c){return {id:c.id,url:c.url,frameType:(c.kind==="worker"||c.kind==="sharedworker")?"none":"top-level",type:c.kind,postMessage:function(m){post({zl:"guestClientMessage",clientId:c.id,data:m});}};});return out.filter(function(c){return (t==="all")?true:(c.type===t);});});},' +
     'get:function(id){return clCall().then(function(list){var hit=(list||[]).filter(function(c){return c.id===id;})[0];return hit?{id:hit.id,url:hit.url,frameType:(hit.kind==="worker"||hit.kind==="sharedworker")?"none":"top-level",type:hit.kind,postMessage:function(m){post({zl:"guestClientMessage",clientId:hit.id,data:m});}}:undefined;});},' +
     'openWindow:function(){return Promise.reject(new Error("clients.openWindow is unsupported in the guest harness"));}});' +
     "var R={scope:ZL.scope,scriptURL:ZL.scriptURL,updateViaCache:\"none\",installing:null,waiting:null," +
@@ -521,6 +521,8 @@ export class GuestKernel {
       this.terminateKey(key);
     } else if (d.zl === "guestControl" && d.op === "update") {
       this.guestUpdate(key, d as { id?: unknown });
+    } else if (d.zl === "guestControl" && d.op === "claim") {
+      this.guestClaim(key);
     } else if (d.zl === "guestControl" && d.op === "matchAll") {
       this.guestMatchAll(key, d as { id?: unknown });
     } else if (d.zl === "guestClientMessage") {
@@ -537,6 +539,22 @@ export class GuestKernel {
         return false;
       }
     });
+  }
+
+  private guestClaim(key: string): void {
+    const g = this.guests.get(key);
+    if (!g || g.state !== "running") return;
+    try {
+      const scope = (typeof self !== "undefined" ? self : globalThis) as unknown as {
+        clients?: { get(id: string): Promise<{ postMessage(m: unknown): void } | undefined> };
+      };
+      for (const c of this.sameOriginClients(g.origin)) {
+        void scope.clients?.get(c.id).then((cl) => {
+          cl?.postMessage({ type: "zl:guestControllerChange", origin: g.origin, scope: g.scope });
+        }).catch(() => {});
+      }
+    } catch {
+    }
   }
 
   private guestMatchAll(key: string, d: { id?: unknown }): void {

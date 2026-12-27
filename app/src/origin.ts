@@ -248,7 +248,7 @@ export function secFetchHeaders(
       // Sec-Fetch-User ?1) claims a user-typed tab load that never happened; Chrome
       // sends dest iframe, site same-origin and no Sec-Fetch-User for this nav.
       // mainSurface keeps the top-level claim: that path is not the main surface.
-      if (!mainSurface && isSentinelFrameDoc(target)) {
+      if (isSentinelFrameDoc(target) && (dest === "iframe" || !mainSurface)) {
         return {
           site: "same-origin",
           mode: "navigate",

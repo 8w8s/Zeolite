@@ -122,26 +122,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-      - name: Vendor libcurl transport
-        run: |
-          {
-            npm install --prefix .vendor @mercuryworkshop/libcurl-transport@2.0.6 &&
-            mkdir -p app/public/libcurl &&
-            cp -r .vendor/node_modules/@mercuryworkshop/libcurl-transport/dist/. app/public/libcurl/
-          } 2>&1 | tee vendor.out
-          code=${PIPESTATUS[0]}
-          if [ "$code" -ne 0 ]; then
-            D=$(tail -c 700 vendor.out | sed ':a;N;$!ba;s/\n/%0A/g')
-            echo "::error::VENDOR%0A$D"
-            exit 1
-          fi
-          ls -la app/public/libcurl
-      - name: Splice libcurl fork bundle
-        run: |
-          curl -fsSL "https://raw.githubusercontent.com/8w8s/Zeolite/d2685cc6fb74118f551d689f2b06f42b4f5b1666/vendor/libcurljs/dist/libcurl_full.mjs" -o .vendor/libcurl_full.mjs
-          node app/scripts/splice-libcurl-fork.mjs app/public/libcurl/index.mjs .vendor/libcurl_full.mjs app/public/libcurl/index.mjs
-          grep -q "_http_set_upload_stream" app/public/libcurl/index.mjs
-          grep -q "_http_pause" app/public/libcurl/index.mjs
       - name: Vendor epoxy transport (fork artifact, sha-pinned)
         run: |
           {
@@ -205,7 +185,6 @@ jobs:
           fi
       - name: Verify vendored transport made it into the build
         run: |
-          test -f app/dist/libcurl/index.mjs
           test -f app/dist/epoxy/epoxy.js
           test -f app/dist/epoxy/epoxy.wasm
           test -f app/dist/seam_wasm_bg.wasm
@@ -272,7 +251,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          rm -rf app/dist/libcurl app/dist/epoxy
+          rm -rf app/dist/epoxy
           rm -rf /tmp/bundle && mkdir -p /tmp/bundle
           cp -r app/dist/. /tmp/bundle/
           cd /tmp/bundle
@@ -376,22 +355,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-      - name: Vendor libcurl transport (same pin as the app job)
-        run: |
-          npm install --prefix .vendor @mercuryworkshop/libcurl-transport@2.0.6
-          mkdir -p app/public/libcurl
-          cp -r .vendor/node_modules/@mercuryworkshop/libcurl-transport/dist/. app/public/libcurl/
-          mkdir -p app/public/epoxy
-          curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.js" -o app/public/epoxy/epoxy.js
-          curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.wasm" -o app/public/epoxy/epoxy.wasm
-          curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/SHA256SUMS" -o /tmp/epoxy.SHA256SUMS
-          (cd app/public/epoxy && sha256sum -c /tmp/epoxy.SHA256SUMS)
-      - name: Splice libcurl fork bundle
-        run: |
-          curl -fsSL "https://raw.githubusercontent.com/8w8s/Zeolite/d2685cc6fb74118f551d689f2b06f42b4f5b1666/vendor/libcurljs/dist/libcurl_full.mjs" -o .vendor/libcurl_full.mjs
-          node app/scripts/splice-libcurl-fork.mjs app/public/libcurl/index.mjs .vendor/libcurl_full.mjs app/public/libcurl/index.mjs
-          grep -q "_http_set_upload_stream" app/public/libcurl/index.mjs
-          grep -q "_http_pause" app/public/libcurl/index.mjs
       - name: Build engine bundle
         run: |
           cd app
@@ -588,22 +551,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
-      - name: Vendor libcurl transport (same pin as the app job)
-        run: |
-          npm install --prefix .vendor @mercuryworkshop/libcurl-transport@2.0.6
-          mkdir -p app/public/libcurl
-          cp -r .vendor/node_modules/@mercuryworkshop/libcurl-transport/dist/. app/public/libcurl/
-          mkdir -p app/public/epoxy
-          curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.js" -o app/public/epoxy/epoxy.js
-          curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.wasm" -o app/public/epoxy/epoxy.wasm
-          curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/SHA256SUMS" -o /tmp/epoxy.SHA256SUMS
-          (cd app/public/epoxy && sha256sum -c /tmp/epoxy.SHA256SUMS)
-      - name: Splice libcurl fork bundle
-        run: |
-          curl -fsSL "https://raw.githubusercontent.com/8w8s/Zeolite/d2685cc6fb74118f551d689f2b06f42b4f5b1666/vendor/libcurljs/dist/libcurl_full.mjs" -o .vendor/libcurl_full.mjs
-          node app/scripts/splice-libcurl-fork.mjs app/public/libcurl/index.mjs .vendor/libcurl_full.mjs app/public/libcurl/index.mjs
-          grep -q "_http_set_upload_stream" app/public/libcurl/index.mjs
-          grep -q "_http_pause" app/public/libcurl/index.mjs
       - name: Build engine bundle
         run: |
           cd app

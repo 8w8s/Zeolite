@@ -1,17 +1,15 @@
 const g = globalThis as typeof globalThis & {
   ZL_MENURA_URL?: string;
-  ZL_WISP_URL?: string;
   location?: Location;
 };
 
-const ZL_WISP_URL: string =
+const ZL_MENURA_DEFAULT: string =
   g.ZL_MENURA_URL ??
-  g.ZL_WISP_URL ??
   ((g.location?.protocol === "https:" ? "wss://" : "ws://") +
     (g.location?.host ?? "localhost:6002") +
-    "/wisp/");
+    "/menura/");
 
-let primaryWispOverride: string | null = null;
+let primaryMenuraOverride: string | null = null;
 
 export function normalizeWispUrl(url: string): string | null {
   if (typeof url !== "string") return null;
@@ -27,15 +25,15 @@ export function normalizeWispUrl(url: string): string | null {
 }
 
 export function primaryWispUrl(): string {
-  return primaryWispOverride ?? ZL_WISP_URL;
+  return primaryMenuraOverride ?? ZL_MENURA_DEFAULT;
 }
 
 export function primaryWispOverrideValue(): string | null {
-  return primaryWispOverride;
+  return primaryMenuraOverride;
 }
 
 export function setPrimaryWispOverride(url: string | null): void {
-  primaryWispOverride = url;
+  primaryMenuraOverride = url;
 }
 
 export function httpsUpgraded(dest: string, enabled: boolean): string {
@@ -44,27 +42,11 @@ export function httpsUpgraded(dest: string, enabled: boolean): string {
     : dest;
 }
 
-// Menura is the primary transport. Standard WISP servers use Menura in WISP mode ("wisp").
-export type TransportProfile = "menura" | "wisp";
-
-let transportProfileValue: TransportProfile = "menura";
+// Zeolite is Menura-only.
+export type TransportProfile = "menura";
 
 export function transportProfile(): TransportProfile {
-  return transportProfileValue;
-}
-
-export function menuraWispMode(): boolean {
-  return transportProfileValue === "wisp";
-}
-
-export function setMenuraWispMode(enabled: boolean): TransportProfile {
-  transportProfileValue = enabled ? "wisp" : "menura";
-  return transportProfileValue;
-}
-
-export function setTransportProfile(value: unknown): TransportProfile {
-  transportProfileValue = value === "wisp" || value === "menura-wisp" ? "wisp" : "menura";
-  return transportProfileValue;
+  return "menura";
 }
 
 export interface TurnRelayConfig {
