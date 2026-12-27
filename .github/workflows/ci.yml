@@ -142,16 +142,13 @@ jobs:
           grep -q "_http_set_upload_stream" app/public/libcurl/index.mjs
           grep -q "_http_pause" app/public/libcurl/index.mjs
       - name: Vendor epoxy transport (fork artifact, sha-pinned)
-        env:
-          EPOXY_JS_SHA256: 633a94d51f22b6818fff80d5e5b07dd0abe43025d6bd5ef7e49f8603bc3040f2
-          EPOXY_WASM_SHA256: 6938320f271dd266e36a49dba5d43fba82e5797bae5a1589ecc4ba39b1f85ec6
         run: |
           {
             mkdir -p app/public/epoxy &&
             curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.js" -o app/public/epoxy/epoxy.js &&
             curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.wasm" -o app/public/epoxy/epoxy.wasm &&
-            echo "$EPOXY_JS_SHA256  app/public/epoxy/epoxy.js" | sha256sum -c - &&
-            echo "$EPOXY_WASM_SHA256  app/public/epoxy/epoxy.wasm" | sha256sum -c -
+            curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/SHA256SUMS" -o /tmp/epoxy.SHA256SUMS &&
+            (cd app/public/epoxy && sha256sum -c /tmp/epoxy.SHA256SUMS)
           } 2>&1 | tee epoxy.out
           code=${PIPESTATUS[0]}
           if [ "$code" -ne 0 ]; then
@@ -385,8 +382,8 @@ jobs:
           mkdir -p app/public/epoxy
           curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.js" -o app/public/epoxy/epoxy.js
           curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.wasm" -o app/public/epoxy/epoxy.wasm
-          echo "633a94d51f22b6818fff80d5e5b07dd0abe43025d6bd5ef7e49f8603bc3040f2  app/public/epoxy/epoxy.js" | sha256sum -c -
-          echo "6938320f271dd266e36a49dba5d43fba82e5797bae5a1589ecc4ba39b1f85ec6  app/public/epoxy/epoxy.wasm" | sha256sum -c -
+          curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/SHA256SUMS" -o /tmp/epoxy.SHA256SUMS
+          (cd app/public/epoxy && sha256sum -c /tmp/epoxy.SHA256SUMS)
       - name: Splice libcurl fork bundle
         run: |
           curl -fsSL "https://raw.githubusercontent.com/8w8s/Zeolite/d2685cc6fb74118f551d689f2b06f42b4f5b1666/vendor/libcurljs/dist/libcurl_full.mjs" -o .vendor/libcurl_full.mjs
@@ -597,8 +594,8 @@ jobs:
           mkdir -p app/public/epoxy
           curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.js" -o app/public/epoxy/epoxy.js
           curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.wasm" -o app/public/epoxy/epoxy.wasm
-          echo "633a94d51f22b6818fff80d5e5b07dd0abe43025d6bd5ef7e49f8603bc3040f2  app/public/epoxy/epoxy.js" | sha256sum -c -
-          echo "6938320f271dd266e36a49dba5d43fba82e5797bae5a1589ecc4ba39b1f85ec6  app/public/epoxy/epoxy.wasm" | sha256sum -c -
+          curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/SHA256SUMS" -o /tmp/epoxy.SHA256SUMS
+          (cd app/public/epoxy && sha256sum -c /tmp/epoxy.SHA256SUMS)
       - name: Splice libcurl fork bundle
         run: |
           curl -fsSL "https://raw.githubusercontent.com/8w8s/Zeolite/d2685cc6fb74118f551d689f2b06f42b4f5b1666/vendor/libcurljs/dist/libcurl_full.mjs" -o .vendor/libcurl_full.mjs
