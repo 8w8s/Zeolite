@@ -14,6 +14,7 @@ const WARM_CONCURRENCY = 3;
 const ROOT_ALIASES = new Set([
   "bootstrap.js",
   "bootstrap-eval.js",
+  "bootstrap-postmsg.js",
   "evalrw.js",
   "guest-host.html",
   "rewriter_wasm.js",
@@ -38,12 +39,17 @@ const LAZY_ASSETS = new Set([
   "devtools.js",
   "dominspect.js",
   "finder.js",
+  "bootstrap-embed.js",
+  "bootstrap-swshim.js",
   "lazy-shims.js",
   "hooks/x-passkey.js",
 ]);
 
 const EXTRA_ASSETS: readonly PrecacheAsset[] = [
   { path: "bootstrap-eval.js", resolve: "sibling" },
+  { path: "bootstrap-postmsg.js", resolve: "sibling" },
+  { path: "bootstrap-embed.js", resolve: "sibling" },
+  { path: "bootstrap-swshim.js", resolve: "sibling" },
   { path: "devtools.html", resolve: "sibling" },
   { path: "devtools.js", resolve: "sibling" },
   { path: "dominspect.js", resolve: "sibling" },

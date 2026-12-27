@@ -4,7 +4,7 @@ import { applyIsolation } from "./isolation";
 import { applyStorage } from "./storage";
 import { applySenderShim, hookSubcontext, isChallengePath, recordShadowRoot } from "./postmsg";
 import { anchorVirtual, NativeURL } from "./anchorshim";
-import { embedPopup, popupFacade } from "./embedsync";
+import { embedPopup, popupFacade } from "./embed-bridge";
 import { installToString, nativeGetter } from "./native";
 import { presentSurface, snapshotSurface } from "./present";
 
@@ -56,6 +56,7 @@ export const navExcluded = (v: string, engPrefix?: string): boolean =>
   v.startsWith("/__zl_") ||
   v === "/bootstrap.js" ||
   v === "/bootstrap-eval.js" ||
+  v === "/bootstrap-postmsg.js" ||
 
   v === "/evalrw.js" ||
   v === "/rewriter_wasm.js" ||

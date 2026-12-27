@@ -6,12 +6,9 @@ import { applyRelay } from "./bootstrap/relay";
 import { applyWs } from "./bootstrap/ws";
 import { applyReemit, lookupMinted, routeAnchor } from "./bootstrap/mint";
 import { applyNavGuard, navqToken } from "./bootstrap/navguard";
-import { applyPostMessage } from "./bootstrap/postmsg";
-import { applyVirtualOrigin } from "./bootstrap/vorigin";
 import { applyVloc, applyAncLoc, installReloadGuard } from "./bootstrap/vloc";
 import { applyDocView } from "./bootstrap/docview";
 import { applyLocMap } from "./bootstrap/locmap";
-import { applyEmbedSync } from "./bootstrap/embedsync";
 import { anchorVirtual, applyAnchorShim, applyUrlShim, NativeURL } from "./bootstrap/anchorshim";
 import { runShim } from "./bootstrap/apply";
 import { applyLazy } from "./bootstrap/lazy";
@@ -43,8 +40,7 @@ runShim("anchor", applyAnchorShim, w);
 
 runShim("url", applyUrlShim, w);
 
-runShim("postmsg", applyPostMessage, w, ZL.rawFrame === "on");
-runShim("vorigin", applyVirtualOrigin, w);
+try { Object.defineProperty(w, "__zlPostBridge", { value: { presentSurface }, configurable: true, enumerable: false }); } catch {}
 
 runShim("vloc", applyVloc, w, ZL.vpath, ZL.locationOrigin, ZL.queryRoutes === "on");
 runShim("docview", applyDocView, w);
@@ -86,7 +82,7 @@ if (ZL.locationOrigin === "virtual" && (ZL.evalShim === "on" || ZL.evalShimRenam
   } catch {}
 }
 
-runShim("embedsync", applyEmbedSync, w);
+try { if (w.parent && w.parent !== w) (w.__zlLazyAsk as ((n: string) => void) | undefined)?.("embedsync"); } catch {}
 if (ZL.locationOrigin === "virtual") {
   runShim("virtual", () => {
     const fd = Object.getOwnPropertyDescriptor(w, "frameElement");

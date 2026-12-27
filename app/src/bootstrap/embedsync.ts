@@ -3,40 +3,10 @@ import { wallFromPlayer, wallFromText, type Wall } from "../wall";
 import { onVlocChange, setVlocSiteOrigin } from "./vloc";
 import { NativeURL } from "./anchorshim";
 import { swOn } from "./siteid";
+import { embedBridge, embedPopup, popupFacade, type EmbedPopup as Popup } from "./embed-bridge";
 
-type Popup = { href: string; fallback: () => void; top?: boolean; pid: string; name: string; dead?: boolean };
-const popups = new WeakMap<object, (p: Popup) => void>();
-
-const facadeRouted = new WeakSet<object>();
-const shut = new WeakSet<object>();
-const byPid = new Map<string, object>();
-const pidOf = new WeakMap<object, string>();
-const pendingByPid = new Map<string, Popup>();
-const lastOpen = new WeakMap<object, { pid: string; name: string }>();
-const ops = new WeakMap<object, (op: string, pid: string, name: string, data?: Record<string, unknown>) => void>();
-let pidSeq = 0;
-/* Native postMessage parses targetOrigin and passes the parse result along: a
-   value with a path travels as its origin, an origin-less one serializes to
-   "null" (which no document matches), and only an unparseable value throws.
-   The host compares shipped origins, so normalize here and never forward raw
-   input that a path or a userinfo section could skew. */
-function targetOriginOf(t: unknown): string {
-  if (typeof t !== "string") return "*";
-  if (t === "*" || t === "/") return "*";
-  let origin: string | null;
-  try {
-    origin = new NativeURL(t).origin;
-  } catch {
-    origin = null;
-  }
-  if (origin === null) {
-    const DE = (globalThis as Record<string, unknown>).DOMException;
-    if (typeof DE === "function")
-      throw new (DE as new (m: string, n: string) => Error)("Invalid targetOrigin '" + t + "'", "SyntaxError");
-    throw new Error("Invalid targetOrigin '" + t + "'");
-  }
-  return origin;
-}
+export { embedPopup, popupFacade };
+const { popups, facadeRouted, shut, byPid, pendingByPid, ops, namedFacades } = embedBridge();
 /* A soft navigation through the Navigation API ("navigation.navigate" plus a
    "navigate" event the page intercepts) rewrites the document URL without
    touching pushState and without firing popstate, so vloc never saw it.
@@ -190,65 +160,6 @@ export function railNext(
   }
   if (prev.n >= RAIL_MAX_TRIES) return { act: "stop", next: prev };
   return { act: "reload", next: { k: key, n: prev.n + 1, t: now } };
-}
-
-const namedFacades = new Map<string, object>();
-export function popupFacade(w: object): object | null {
-  if (!facadeRouted.has(w)) return null;
-  const st = lastOpen.get(w);
-  if (!st) return null;
-  const n = st.name;
-  let f = n ? namedFacades.get(n) : undefined;
-  if (!f) {
-    const pid = st.pid;
-    const send = (op: string, data?: Record<string, unknown>): void => {
-      ops.get(w)?.(op, pidOf.get(f as object) ?? pid, n, data);
-    };
-    f = {
-      name: n,
-      get closed(): boolean {
-        return shut.has(f as object);
-      },
-      focus() {
-        send("popupFocus");
-      },
-
-      close() {
-        shut.add(f as object);
-        const p = pendingByPid.get(pidOf.get(f as object) ?? pid);
-        if (p) p.dead = true;
-        else send("popupClose");
-      },
-      postMessage(msg: unknown, targetOrigin?: unknown) {
-        send("popupMessage", { msg, targetOrigin: targetOriginOf(targetOrigin) });
-      },
-    };
-    pidOf.set(f, pid);
-    byPid.set(pid, f);
-    if (n) namedFacades.set(n, f);
-  } else {
-
-    const old = pidOf.get(f);
-    if (old !== undefined) {
-      const q = pendingByPid.get(old);
-      if (q) q.dead = true;
-      byPid.delete(old);
-      pendingByPid.delete(old);
-    }
-    pidOf.set(f, st.pid);
-    byPid.set(st.pid, f);
-  }
-  return f;
-}
-
-export function embedPopup(w: object, href: string, fallback: () => void, top?: boolean, name?: string): boolean {
-  const open = popups.get(w);
-  if (!open) return false;
-  const n = typeof name === "string" ? name : "";
-  const pid = "zlp" + ++pidSeq;
-  open({ href, fallback, top, pid, name: n });
-  lastOpen.set(w, { pid, name: n });
-  return true;
 }
 
 export function applyEmbedSync(w: Record<string, unknown>): void {
