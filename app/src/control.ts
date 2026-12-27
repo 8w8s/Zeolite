@@ -170,6 +170,7 @@ export interface ControlMessage {
     | "zl:guestMessage"
     | "zl:wispRegister"
     | "zl:wispPrimary"
+    | "zl:menuraPrimary"
     | "zl:fingerprint"
     | "zl:recordStart"
     | "zl:recordStop"
@@ -252,7 +253,8 @@ export interface ControlMessage {
   traceId?: string;
 
   wispAuth?: { op: "set" | "clear"; endpoint?: string; username?: string; password?: string };
-  transport?: "wisp" | "menura";
+  transport?: "menura" | "wisp" | "menura-wisp";
+  wispMode?: boolean;
   url?: string;
   protocols?: string[];
 
@@ -709,26 +711,43 @@ export async function dispatchCore(msg: ControlMessage, ctx: CoreCtx): Promise<v
       break;
     }
 
+    case "zl:menuraPrimary":
     case "zl:wispPrimary": {
-
+      const wispModeWanted = (msg as { wispMode?: unknown }).wispMode;
+      if (wispModeWanted !== undefined && typeof wispModeWanted !== "boolean") {
+        reply({ ok: false, error: "menura wispMode must be a boolean" });
+        break;
+      }
       const transportWanted = (msg as { transport?: unknown }).transport;
       if (
         transportWanted !== undefined &&
+        transportWanted !== "menura" &&
         transportWanted !== "wisp" &&
-        transportWanted !== "menura"
+        transportWanted !== "menura-wisp"
       ) {
-        reply({ ok: false, error: "wisp transport needs wisp or menura" });
+        reply({ ok: false, error: "wisp transport needs menura or wisp" });
         break;
       }
       const transportNext =
-        transportWanted === "menura" || transportWanted === "wisp"
-          ? transportWanted
-          : transportProfile();
+        typeof wispModeWanted === "boolean"
+          ? wispModeWanted
+            ? "wisp"
+            : "menura"
+          : transportWanted === "wisp" || transportWanted === "menura-wisp"
+            ? "wisp"
+            : transportWanted === "menura"
+              ? "menura"
+              : transportProfile();
       if (typeof msg.url === "string" && setTransport(transportNext, msg.url)) {
         void persistRoute(currentPrefix());
-        reply({ ok: true, profile: transportNext, wisp: primaryWispUrl() });
+        reply({
+          ok: true,
+          profile: transportNext,
+          wispMode: transportNext === "wisp",
+          wisp: primaryWispUrl(),
+        });
       } else {
-        reply({ ok: false, error: "primary wisp needs a ws(s):// url or an empty string" });
+        reply({ ok: false, error: "primary relay needs a ws(s):// url or an empty string" });
       }
       break;
     }
@@ -1936,7 +1955,7 @@ export async function handleControlEvent(
 
 // the dispatch and the registry can never drift apart.
 export const CORE_CONTROL_TYPES: ReadonlySet<string> = new Set([
-  "zl:ping", "zl:config", "zl:wispAuth", "zl:mint", "zl:decodeRoutes", "zl:navHandle", "zl:navRecord", "zl:pageError", "zl:pageReload", "zl:shimError", "zl:adblock", "zl:rules", "zl:jarProfile", "zl:getJars", "zl:clearJar", "zl:transport", "zl:tracing", "zl:getTracing", "zl:siteRoute", "zl:wsOpen", "zl:docCookie", "zl:cosmeticTokens", "zl:spa404", "zl:railProbe", "zl:envProbe", "zl:dlIntent", "zl:getVirtualOrigin", "zl:embedderOrigin", "zl:getEmbedder", "zl:learnEmbedder", "zl:fingerprint", "zl:recordStart", "zl:recordStop", "zl:find", "zl:downloads", "zl:cancelDownload", "zl:pauseDownload", "zl:resumeDownload", "zl:saveDownload", "zl:exportSession", "zl:importSession", "zl:sameSite", "zl:teardown", "zl:getNetLog", "zl:getDiag", "zl:doctor", "zl:exportDiagnostics", "zl:captchaTrace", "zl:domInspect", "zl:eruda", "zl:privacy", "zl:loadState", "zl:relayRegister", "zl:rwPoolRegister", "zl:reloadBypass", "zl:navLoopBypass", "zl:topSite", "zl:topChrome", "zl:wispRegister", "zl:wispPrimary", "zl:guestHost", "zl:guestSpawn", "zl:guestTerminate", "zl:guestRegister", "zl:guestUnregister", "zl:guestUpdate", "zl:guestMessage", "zl:wantLazy",
+  "zl:ping", "zl:config", "zl:wispAuth", "zl:mint", "zl:decodeRoutes", "zl:navHandle", "zl:navRecord", "zl:pageError", "zl:pageReload", "zl:shimError", "zl:adblock", "zl:rules", "zl:jarProfile", "zl:getJars", "zl:clearJar", "zl:transport", "zl:tracing", "zl:getTracing", "zl:siteRoute", "zl:wsOpen", "zl:docCookie", "zl:cosmeticTokens", "zl:spa404", "zl:railProbe", "zl:envProbe", "zl:dlIntent", "zl:getVirtualOrigin", "zl:embedderOrigin", "zl:getEmbedder", "zl:learnEmbedder", "zl:fingerprint", "zl:recordStart", "zl:recordStop", "zl:find", "zl:downloads", "zl:cancelDownload", "zl:pauseDownload", "zl:resumeDownload", "zl:saveDownload", "zl:exportSession", "zl:importSession", "zl:sameSite", "zl:teardown", "zl:getNetLog", "zl:getDiag", "zl:doctor", "zl:exportDiagnostics", "zl:captchaTrace", "zl:domInspect", "zl:eruda", "zl:privacy", "zl:loadState", "zl:relayRegister", "zl:rwPoolRegister", "zl:reloadBypass", "zl:navLoopBypass", "zl:topSite", "zl:topChrome", "zl:wispRegister", "zl:wispPrimary", "zl:menuraPrimary", "zl:guestHost", "zl:guestSpawn", "zl:guestTerminate", "zl:guestRegister", "zl:guestUnregister", "zl:guestUpdate", "zl:guestMessage", "zl:wantLazy",
 ]);
 
 export function messageListener(deps: ControlDeps) {

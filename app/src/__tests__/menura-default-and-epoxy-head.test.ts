@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { transportProfile } from "../config";
+import { menuraWispMode, transportProfile } from "../config";
 import { transportNegotiation } from "../wisp-auth";
 import {
   currentEngine,
@@ -10,9 +10,11 @@ import {
 } from "../libcurl-transport-vendored";
 
 describe("menura default profile, epoxy default engine, and boot TLS voice", () => {
-  it("defaults transport profile to menura and engine to epoxy", () => {
+  it("defaults transport profile to menura (WISP mode off) and engine to epoxy", () => {
     expect(transportProfile()).toBe("menura");
+    expect(menuraWispMode()).toBe(false);
     expect(transportNegotiation().profile).toBe("menura");
+    expect(transportNegotiation().wispMode).toBe(false);
     expect(currentEngine()).toBe("epoxy");
   });
 

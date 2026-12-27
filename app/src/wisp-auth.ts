@@ -97,17 +97,26 @@ export function clearWispAuth(): void {
   lastOutcome = null;
 }
 
-export function configureTransportNegotiation(profile: "wisp" | "menura"): void {
+export function configureTransportNegotiation(profile: "menura" | "wisp"): void {
+  const nextMenura = profile !== "wisp";
   // Re-saving the same profile must not wipe what the live relay socket already told us.
-  if (menuraProfile === (profile === "menura")) return;
-  menuraProfile = profile === "menura";
+  if (menuraProfile === nextMenura) return;
+  menuraProfile = nextMenura;
   lastRelayExts = [];
   earlySockets.clear();
   publishNativeEarly(false);
 }
 
-export function transportNegotiation(): { profile: "wisp" | "menura"; extensions: number[] } {
-  return { profile: menuraProfile ? "menura" : "wisp", extensions: [...lastRelayExts] };
+export function transportNegotiation(): {
+  profile: "menura" | "wisp";
+  wispMode: boolean;
+  extensions: number[];
+} {
+  return {
+    profile: menuraProfile ? "menura" : "wisp",
+    wispMode: !menuraProfile,
+    extensions: [...lastRelayExts],
+  };
 }
 
 // NATIVE (0x48) lets a stream write its request before the relay's first
@@ -332,8 +341,13 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
       if (matched || menura) {
         const next = [...list];
         if (matched && !native) next.push("wisp");
-        if (menura && !next.includes(MENURA_SUBPROTOCOL)) next.push(MENURA_SUBPROTOCOL);
-        protos = next;
+        if (menura) {
+          // Menura first: advertise wisp+menura ahead of wisp fallback.
+          const rest = next.filter((p) => p !== MENURA_SUBPROTOCOL);
+          protos = [MENURA_SUBPROTOCOL, ...rest];
+        } else {
+          protos = next;
+        }
       }
       super(url, protos);
       this.menura = menura;
