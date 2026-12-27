@@ -1172,6 +1172,14 @@ function fetchEngineAsset(req: Request, pathname: string): Promise<Response> {
   );
 }
 
+let cachedReqScopeRoot: string | null = null;
+function reqScopeRoot(): string {
+  if (cachedReqScopeRoot === null) {
+    cachedReqScopeRoot = new URL(self.registration.scope).pathname;
+  }
+  return cachedReqScopeRoot;
+}
+
 export function handleFetch(e: FetchEvent): void {
   const url = new URL(e.request.url);
   const navCid = e.clientId || e.resultingClientId || "";
@@ -1179,7 +1187,7 @@ export function handleFetch(e: FetchEvent): void {
   const navReplacesCid = (e as FetchEvent & { replacesClientId?: string }).replacesClientId || "";
   let rootDocument = false;
   try {
-    const scopeRoot = new URL(self.registration.scope).pathname;
+    const scopeRoot = reqScopeRoot();
     rootDocument =
       url.origin === self.location.origin &&
       e.request.method === "GET" &&
@@ -2151,7 +2159,7 @@ export function handleFetch(e: FetchEvent): void {
         if (
           navHandlesEnabled() &&
           e.request.mode === "navigate" &&
-          url.pathname === new URL(self.registration.scope).pathname &&
+          url.pathname === reqScopeRoot() &&
           url.searchParams.get("url")
         ) {
           return navOutcome(e, url, 403, "blocked", "zeolite: plaintext ?url= embed refused (navHandles opt-in; use zl:navHandle)");
@@ -2160,7 +2168,7 @@ export function handleFetch(e: FetchEvent): void {
         if (
           strictOpacityEnabled() &&
           e.request.mode === "navigate" &&
-          url.pathname === new URL(self.registration.scope).pathname &&
+          url.pathname === reqScopeRoot() &&
           url.searchParams.get("url")
         )
           opacityDowngrade(e, "plaintext ?url= embed", url.href);
@@ -2764,9 +2772,10 @@ export function handleFetch(e: FetchEvent): void {
       if (
         e.request.method === "POST" &&
         isTelemetryBeaconUrl(target) &&
-        ((e.request.headers.get("content-type") ?? "").includes("application/json") ||
-          (e.request.headers.get("content-type") ?? "").includes("application/x-www-form-urlencoded") ||
-          (e.request.headers.get("content-type") ?? "").startsWith("text/"))
+        (() => {
+          const ct = e.request.headers.get("content-type") ?? "";
+          return ct.includes("application/json") || ct.includes("application/x-www-form-urlencoded") || ct.startsWith("text/");
+        })()
       ) {
         try {
           const raw = await e.request.clone().text();
@@ -2906,8 +2915,8 @@ export function handleFetch(e: FetchEvent): void {
 
           if (e.request.mode === "navigate") {
             try {
-              const vo = new URL(target).origin;
               const tu = new URL(target);
+              const vo = tu.origin;
               const clean = self.location.origin + tu.pathname + tu.search;
 
               const voRoute = vo === "https://challenges.cloudflare.com" ? undefined : self.location.origin + encodeDest(vo);

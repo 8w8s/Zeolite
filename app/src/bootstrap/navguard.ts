@@ -1111,20 +1111,28 @@ export function applyNavGuard(
           sweepRoot(inner);
         }
       };
-      try {
-        const all = D.querySelectorAll("*") as ArrayLike<AnyRecord>;
-        for (let i = 0; i < all.length; i++) {
-          if (elsLeft <= 0 || rootsLeft <= 0) break;
-          elsLeft--;
-          const root = all[i].shadowRoot;
-          if (!root || typeof root !== "object" || seen.has(root)) continue;
-          seen.add(root);
-          rootsLeft--;
-          recordShadowRoot(w, root);
-          safe(() => obs?.observe(root, { childList: true, subtree: true }));
-          sweepRoot(root);
+      const runInitialSweep = (): void => {
+        try {
+          const all = D.querySelectorAll("*") as ArrayLike<AnyRecord>;
+          for (let i = 0; i < all.length; i++) {
+            if (elsLeft <= 0 || rootsLeft <= 0) break;
+            elsLeft--;
+            const root = all[i].shadowRoot;
+            if (!root || typeof root !== "object" || seen.has(root)) continue;
+            seen.add(root);
+            rootsLeft--;
+            recordShadowRoot(w, root);
+            safe(() => obs?.observe(root, { childList: true, subtree: true }));
+            sweepRoot(root);
+          }
+        } catch {
         }
-      } catch {
+      };
+      const ric = (w as unknown as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback;
+      if (typeof ric === "function") {
+        safe(() => ric(runInitialSweep, { timeout: 250 }));
+      } else {
+        setTimeout(runInitialSweep, 0);
       }
     }
   }

@@ -278,7 +278,10 @@ function touchPageCache(req: Request, hit: Response, cache: Cache, bk: ZlBucket)
   const now = Date.now();
   const prev = touchCooldown.get(key);
   if (prev !== undefined && now - prev < TOUCH_COOLDOWN_MS) return;
-  if (touchCooldown.size >= 512) touchCooldown.clear();
+  if (touchCooldown.size >= 512) {
+    const oldest = touchCooldown.keys().next().value;
+    if (oldest !== undefined) touchCooldown.delete(oldest);
+  }
   touchCooldown.set(key, now);
   void withPageCacheMutation(async () => {
     const index = await pageCacheIndex(cache, bk.index);
@@ -329,8 +332,8 @@ async function reservePageCacheSpace(req: Request, cache: Cache, index: Cache | 
   return withPageCacheMutation(async () => {
     if (pageCacheDisabled) return false;
     const bIdx = bucketIndexFor(cache);
-    const keys = await cache.keys();
-    if (!bIdx.isHydrated() || keys.length !== bIdx.size()) {
+    if (!bIdx.isHydrated()) {
+      const keys = await cache.keys();
       const rows = await Promise.all(keys.map(async (key) => {
         const info = await pageCacheUsageFor(key, cache, index, bk);
         return { identity: info.identity, key, bytes: info.usage.bytes, lastUsed: info.usage.lastUsed, client: info.usage.client };
@@ -579,14 +582,14 @@ export async function pageCacheStore(
   clientId?: string,
 ): Promise<Response | null> {
   const bk = cacheBucketFor(req);
-  let decodedTarget = finalUrl;
-  if (!decodedTarget) {
-    try {
-      const su0 = new URL(req.url);
-      const r0 = decodePath(su0.pathname) || recoverPath(su0.pathname);
-      if (r0) decodedTarget = mergeRouteSearch(r0, su0.search);
-    } catch {}
-  }
+  let reqUrlParsed: URL | null = null;
+  let resolvedRouteHref = req.url;
+  try {
+    reqUrlParsed = new URL(req.url);
+    const r0 = decodePath(reqUrlParsed.pathname) || recoverPath(reqUrlParsed.pathname);
+    resolvedRouteHref = r0 ? mergeRouteSearch(r0, reqUrlParsed.search) : reqUrlParsed.href;
+  } catch {}
+  const decodedTarget = finalUrl || (resolvedRouteHref !== req.url ? resolvedRouteHref : undefined);
   // Fires before every eligibility gate below: memory-only and client-scoped.
   memoRemember(req, resp, clientId, decodedTarget);
 
@@ -604,15 +607,9 @@ export async function pageCacheStore(
     return null;
   }
 
-  {
-    const su = new URL(req.url);
-    let sroute = decodePath(su.pathname);
-
-    if (!sroute) sroute = recoverPath(su.pathname);
-    if (requestHasCredentials(req, sroute ? mergeRouteSearch(sroute, su.search) : su.href, clientId)) {
-      cacheReason("store:credentials");
-      return null;
-    }
+  if (requestHasCredentials(req, resolvedRouteHref, clientId)) {
+    cacheReason("store:credentials");
+    return null;
   }
   const lengthHeader = resp.headers.get("content-length");
   const declaredBytes = lengthHeader !== null && /^\d+$/.test(lengthHeader) ? Number(lengthHeader) : null;
@@ -628,9 +625,7 @@ export async function pageCacheStore(
     const index = await pageCacheIndex(cache, bk.index);
     const storedHeaders = stripHostile(resp.headers);
     applyEngineCors(storedHeaders, self.location.origin, req.credentials);
-    const cu = new URL(req.url);
-    const croute = decodePath(cu.pathname) || recoverPath(cu.pathname);
-    mapRefreshHeader(storedHeaders, croute ? mergeRouteSearch(croute, cu.search) : cu.href);
+    mapRefreshHeader(storedHeaders, resolvedRouteHref);
     const fields = varyFields(resp.headers);
     storeVaryMeta(storedHeaders, fields, req.headers);
     if (!(await reservePageCacheSpace(req, cache, index, fields, reserveBytes, bk, clientId))) {

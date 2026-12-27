@@ -679,8 +679,23 @@ export function applySetCookie(responseUrl: string, headers: Headers, clientId?:
       return responseUrl;
     }
   })();
+  if (list.length === 0) return [];
   return onJarChain(originKey, () => {
-    const out = list.map((h) => admitCookie(responseUrl, h, false, namespaceForClient(clientId)));
+    const ns = namespaceForClient(clientId);
+    const u = parseUrl(responseUrl);
+    let out: SetCookieResult[];
+    if (!u) {
+      out = list.map(() => ({ name: "", stored: false, deleted: false, rejected: "malformed" }));
+    } else {
+      const bucket = registerOrigin(u.origin).id;
+      const batch = requireWasm().storeBatch(ns, bucket, responseUrl, JSON.stringify(list), false, Date.now());
+      const parsed = parseWasmJson<WasmOutcome[]>(batch, []);
+      out = list.map((_, i) =>
+        i < parsed.length
+          ? wasmOutcomeToResult(parsed[i], ns, responseUrl, false)
+          : { name: "", stored: false, deleted: false, rejected: "malformed" },
+      );
+    }
     for (let i = 0; i < list.length; i++) logSetCookie(responseUrl, list[i], out[i], "net", traceId, clientId);
     return out;
   });

@@ -166,24 +166,31 @@ function proxyEvent(e: FetchEvent, over: Record<string, unknown>): FetchEvent {
   });
 }
 
+let cachedScopePath: string | null = null;
+function swScopePath(): string {
+  if (cachedScopePath === null) {
+    cachedScopePath = new URL(self.registration.scope).pathname;
+  }
+  return cachedScopePath;
+}
+
 self.addEventListener("fetch", (e) => {
   let corpPath = "";
   let corpCoiSkip = false;
+  let parsedReqUrl: URL | null = null;
   try {
-    const cu = new URL(e.request.url);
-    if (isOuterAnubisPath(e, cu)) return;
-    corpPath = cu.pathname;
-    
-    corpCoiSkip = mintedTopLevelNav(e, cu);
+    parsedReqUrl = new URL(e.request.url);
+    if (isOuterAnubisPath(e, parsedReqUrl)) return;
+    corpPath = parsedReqUrl.pathname;
+    corpCoiSkip = mintedTopLevelNav(e, parsedReqUrl);
   } catch {
   }
-
 
   const ts = getTopSite();
   if (ts !== null && e.request.mode === "navigate" && e.request.method === "GET" && e.request.destination === "document") {
     try {
-      const tu = new URL(e.request.url);
-      const scopePath = new URL(self.registration.scope).pathname;
+      const tu = parsedReqUrl ?? new URL(e.request.url);
+      const scopePath = swScopePath();
       const bare = tu.origin === self.location.origin && (tu.pathname === scopePath || tu.pathname === "/index.html") && !isEnginePath(tu.pathname);
       if (bare) {
         if (tu.searchParams.has("zlTopClear")) {

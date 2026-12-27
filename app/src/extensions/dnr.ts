@@ -117,12 +117,9 @@ export function urlFilterToRegex(filter: string, caseSensitive = false): RegExp 
   const anchoredEnd = filter.length > (domainAnchored ? 2 : 1) && filter.endsWith("|");
   const startCut = domainAnchored ? 2 : anchoredStart ? 1 : 0;
   const body = filter.slice(startCut, anchoredEnd ? -1 : undefined);
-  let src = "";
-  for (const c of body) {
-    if (c === "*") src += "[\\s\\S]*";
-    else if (c === "^") src += "(?:$|[^\\w\\-.%])";
-    else src += c.replace(/[|.*+?^${}()[\]\\]/g, "\\$&");
-  }
+  const src = body.replace(/[*^|.+?${}()[\]\\]/g, (c) =>
+    c === "*" ? "[\\s\\S]*" : c === "^" ? "(?:$|[^\\w\\-.%])" : "\\" + c,
+  );
   const prefix = domainAnchored
     ? "^[a-z][a-z0-9+.-]*://(?:[^/?#]*\\.)?"
     : anchoredStart
@@ -468,16 +465,21 @@ class DnrRegistry {
   async decideRequestVerdict(f: DnrRequestFacts): Promise<DnrVerdict> {
     const views = this.provider?.() ?? [];
     let redirect: string | null = null;
+    const staticEntries = new Map<string, { rules: NormRule[] | null; load: Promise<void> }>();
+    const pendingLoads: Promise<void>[] = [];
+    for (const v of views) {
+      if (v.enabled && v.staticRulesets.length > 0) {
+        const entry = this.ensureStatic(v);
+        staticEntries.set(v.id, entry);
+        pendingLoads.push(entry.load);
+      }
+    }
+    if (pendingLoads.length > 0) await Promise.all(pendingLoads);
     for (const v of views) {
       if (!v.enabled) continue;
       const dyn = this.dynamic.get(v.id);
       const ses = this.session.get(v.id);
-      let st: NormRule[] | null = null;
-      if (v.staticRulesets.length > 0) {
-        const entry = this.ensureStatic(v);
-        await entry.load;
-        st = entry.rules;
-      }
+      const st = staticEntries.get(v.id)?.rules ?? null;
       if (!dyn && !ses && !(st && st.length > 0)) continue;
 
       const bypass = this.liveBypass(v, f);

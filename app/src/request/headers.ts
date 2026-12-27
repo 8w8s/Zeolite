@@ -170,39 +170,36 @@ export function referrerTarget(referrer: string | null | undefined): { target: s
   return ref ? { target: ref, query, search: refU.search } : null;
 }
 
+const BASE_SKIP_HEADERS = new Set([
+  "host",
+  "connection",
+  "upgrade",
+  "http2-settings",
+  "keep-alive",
+  "proxy-connection",
+  "proxy-authenticate",
+  "proxy-authorization",
+  "te",
+  "trailer",
+  "transfer-encoding",
+  "referer",
+  "origin",
+  "cookie",
+  "x-zl-i",
+  "sec-fetch-site",
+  "sec-fetch-mode",
+  "sec-fetch-dest",
+  "sec-fetch-user",
+  "upgrade-insecure-requests",
+  "sec-fetch-storage-access",
+  ...PROXY_INJECTED_HEADERS,
+]);
+
 export function forwardedHeaders(req: Request, target: string, initiator?: string, mainSurface = false, paneHome?: string | null): Headers {
   const out = new Headers();
 
-  const skip = new Set([
-    "host",
-    "connection",
-
-    "upgrade",
-    "http2-settings",
-    "keep-alive",
-    "proxy-connection",
-    "proxy-authenticate",
-    "proxy-authorization",
-    "te",
-    "trailer",
-    "transfer-encoding",
-    "referer",
-    "origin",
-    "cookie",
-
-    "x-zl-i",
-    "sec-fetch-site",
-    "sec-fetch-mode",
-    "sec-fetch-dest",
-    "sec-fetch-user",
-    "upgrade-insecure-requests",
-
-    "sec-fetch-storage-access",
-
-    ...PROXY_INJECTED_HEADERS,
-  ]);
-
   const connHeader = req.headers.get("connection");
+  const skip = connHeader ? new Set(BASE_SKIP_HEADERS) : BASE_SKIP_HEADERS;
   if (connHeader) {
     for (const tok of connHeader.split(",")) {
       const name = tok.trim().toLowerCase();

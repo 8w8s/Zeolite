@@ -258,6 +258,7 @@ export function httpExemptAdd(dest: string): void {
 }
 
 export function httpExemptHas(dest: string): boolean {
+  if (httpExempt.size === 0) return false;
   const h = hostOf(dest);
   if (!h) return false;
   for (const site of httpExempt) {
@@ -373,6 +374,7 @@ export function setLocationTargeting(on: boolean): void {
 const disabledSites = new Set<string>();
 
 export function siteDisabled(target: string): boolean {
+  if (disabledSites.size === 0) return false;
   let host: string;
   try {
     host = new URL(target).hostname;
@@ -466,7 +468,10 @@ export async function siteProfileFor(target: string): Promise<SiteFp> {
   const p = ruleProfile(ruleFor(await siteRules(), target), currentEngine());
   const entry = p ? { p, script: fingerprintScript(p), workerScript: workerFingerprintScript(p) } : null;
 
-  if (siteFpCache.size >= 512) siteFpCache.clear();
+  if (siteFpCache.size >= 512) {
+    const oldest = siteFpCache.keys().next().value;
+    if (oldest !== undefined) siteFpCache.delete(oldest);
+  }
   siteFpCache.set(host, entry);
   return entry;
 }

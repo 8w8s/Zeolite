@@ -87,6 +87,8 @@ export class ExtensionMessenger {
     this.externallyConnectableOf = p;
   }
 
+  private readonly extPatternCache = new Map<string, RegExp>();
+
   private externallyAllowed(targetId: ExtensionId, senderId: ExtensionId): boolean {
     const ec = this.externallyConnectableOf?.(targetId)?.externallyConnectable ?? null;
     if (!ec || ec.ids.length === 0) return false;
@@ -94,9 +96,14 @@ export class ExtensionMessenger {
       const pattern = typeof raw === "string" ? raw : "";
       if (!pattern) continue;
       if (pattern === "*") return true;
-      const rx = new RegExp(
-        "^" + pattern.split("*").map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$",
-      );
+      let rx = this.extPatternCache.get(pattern);
+      if (!rx) {
+        rx = new RegExp(
+          "^" + pattern.split("*").map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*") + "$",
+        );
+        if (this.extPatternCache.size >= 256) this.extPatternCache.clear();
+        this.extPatternCache.set(pattern, rx);
+      }
       if (rx.test(senderId)) return true;
     }
     return false;

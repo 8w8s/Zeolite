@@ -1,4 +1,4 @@
-import { installToString, nativeFn, nativeGetter, nativeSetter, nativeValue } from "./native";
+import { installToString, isNativeMarked, nativeFn, nativeGetter, nativeSetter, nativeValue } from "./native";
 
 type Obj = Record<string, any>;
 type Kind = "m" | "g" | "v";
@@ -92,10 +92,10 @@ export function presentSurface(w: Obj): void {
     const s = (m && m.get(k)) || shape(walk(h, k), k);
     try {
       if (kind === "g") {
-        const g = typeof d.get === "function" ? nativeGetter(k, d.get, s[2]) : undefined;
-        const st = typeof d.set === "function" ? nativeSetter(k, d.set, s[3]) : undefined;
+        const g = typeof d.get === "function" && !isNativeMarked(d.get) ? nativeGetter(k, d.get, s[2]) : undefined;
+        const st = typeof d.set === "function" && !isNativeMarked(d.set) ? nativeSetter(k, d.set, s[3]) : undefined;
         if (g || st) Object.defineProperty(h, k, { ...d, get: g || d.get, set: st || d.set });
-      } else if (typeof d.value === "function") {
+      } else if (typeof d.value === "function" && !isNativeMarked(d.value)) {
         const f = kind === "v" ? nativeValue(d.value, s[0], s[1]) : nativeFn(d.value, s[0], s[1]);
         Object.defineProperty(h, k, { ...d, value: f });
       }

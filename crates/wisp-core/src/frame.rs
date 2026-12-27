@@ -24,12 +24,26 @@ impl Frame {
         }
         let packet_type = PacketType::from_u8(buf[0])?;
         let stream_id = u32::from_le_bytes([buf[1], buf[2], buf[3], buf[4]]);
-        let payload = buf[HEADER_LEN..].to_vec();
-        buf.advance(buf.len());
+        buf.advance(HEADER_LEN);
+        let payload = buf.split().freeze();
         Ok(Some(Frame {
             packet_type,
             stream_id,
-            payload: Bytes::from(payload),
+            payload,
+        }))
+    }
+
+    pub fn decode_bytes(buf: Bytes) -> Result<Option<Frame>> {
+        if buf.len() < HEADER_LEN {
+            return Ok(None);
+        }
+        let packet_type = PacketType::from_u8(buf[0])?;
+        let stream_id = u32::from_le_bytes([buf[1], buf[2], buf[3], buf[4]]);
+        let payload = buf.slice(HEADER_LEN..);
+        Ok(Some(Frame {
+            packet_type,
+            stream_id,
+            payload,
         }))
     }
 
@@ -55,7 +69,7 @@ impl Frame {
             }
             PacketType::Data => Ok(Packet::Data {
                 stream_id: self.stream_id,
-                payload: p.to_vec(),
+                payload: self.payload.clone(),
             }),
             PacketType::Continue => {
                 if p.len() < 4 {
@@ -206,7 +220,7 @@ pub fn encode_packet(packet: &Packet) -> Result<Frame> {
         Packet::Data { stream_id, payload } => Frame {
             packet_type: PacketType::Data,
             stream_id: *stream_id,
-            payload: Bytes::from(payload.clone()),
+            payload: payload.clone(),
         },
         Packet::Continue {
             stream_id,
@@ -223,7 +237,7 @@ pub fn encode_packet(packet: &Packet) -> Result<Frame> {
         Packet::Close { stream_id, reason } => Frame {
             packet_type: PacketType::Close,
             stream_id: *stream_id,
-            payload: Bytes::from(vec![*reason as u8]),
+            payload: Bytes::copy_from_slice(&[*reason as u8]),
         },
         Packet::Info {
             stream_id,
@@ -359,7 +373,7 @@ mod tests {
         match frame.parse_packet_v1().unwrap() {
             Packet::Data { stream_id, payload } => {
                 assert_eq!(stream_id, 7);
-                assert_eq!(payload, b"hi".to_vec());
+                assert_eq!(payload.as_ref(), b"hi");
             }
             other => panic!("expected DATA, got {other:?}"),
         }
