@@ -301,16 +301,26 @@ function loadFinderSource(): Promise<string | null> {
   return finderSource;
 }
 
-let lazyShimSource: Promise<string | null> | null = null;
-function loadLazyShimSource(): Promise<string | null> {
-  lazyShimSource ??= fetch(new URL("lazy-shims.js", self.location.href))
-    .then((r) => (r.ok ? r.text() : null))
-    .catch(() => null)
-    .then((t) => {
-      if (t === null) lazyShimSource = null;
-      return t;
-    });
-  return lazyShimSource;
+const lazyBundleSources = new Map<string, Promise<string | null>>();
+function lazyBundleFor(name: string): string {
+  if (name === "embedsync") return "bootstrap-embed.js";
+  if (name === "swshim") return "bootstrap-swshim.js";
+  return "lazy-shims.js";
+}
+function loadLazyShimSource(name: string): Promise<string | null> {
+  const file = lazyBundleFor(name);
+  let p = lazyBundleSources.get(file);
+  if (!p) {
+    p = fetch(new URL(file, self.location.href))
+      .then((r) => (r.ok ? r.text() : null))
+      .catch(() => null)
+      .then((t) => {
+        if (t === null) lazyBundleSources.delete(file);
+        return t;
+      });
+    lazyBundleSources.set(file, p);
+  }
+  return p;
 }
 
 function senderOrigin(e: ExtendableMessageEvent): string | null {
@@ -479,7 +489,7 @@ export async function dispatchCore(msg: ControlMessage, ctx: CoreCtx): Promise<v
         reply({ ok: false, error: "bad zl:wantLazy" });
         break;
       }
-      const code = await loadLazyShimSource();
+      const code = await loadLazyShimSource(name);
       if (code === null) {
         reply({ ok: false, error: "lazy shim bundle unavailable" });
         break;

@@ -942,6 +942,7 @@ export function isEngineAsset(path: string): boolean {
     case "/sw.js":
     case "/bootstrap.js":
     case "/bootstrap-eval.js":
+    case "/bootstrap-postmsg.js":
     case "/evalrw.js":
     case "/prelude.js":
     case "/worker-prelude.js":

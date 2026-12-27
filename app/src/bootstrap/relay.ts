@@ -1,4 +1,3 @@
-import { swShimApply } from "../swshim";
 import { NativeURL } from "./anchorshim";
 import { controlQuery } from "./controlquery";
 import { swc } from "./siteid";
@@ -378,24 +377,56 @@ addEventListener("message", windowRelay);
     new Promise((res) => {
       controlQuery(message, res, timeout);
     });
-  swShimApply(
+  const swCfg = [
     NS as object,
     { get: () => LS.getItem(K), set: (v: string) => LS.setItem(K, v), clear: () => LS.removeItem(K) },
     () => zlVbaseOf(w, pageUrl),
     {
       engineOrigin: swEngOrigin,
       baseWaitMs: 2000,
-      decodeRoutes: (routes) =>
+      decodeRoutes: (routes: string[]) =>
         swQuery({ type: "zl:decodeRoutes", routes }, 5000).then((r) => {
           const d = (r as { dests?: unknown } | null)?.dests;
           return Array.isArray(d) ? (d as (string | null)[]) : null;
         }),
-      forwardRegister: (payload) => swQuery(payload, 30000),
-      forwardUnregister: (payload) => swQuery(payload, 5000),
-      forwardUpdate: (payload) => swQuery(payload, 30000),
-      forwardMessage: (payload) => swQuery(payload, 5000),
+      forwardRegister: (payload: unknown) => swQuery(payload, 30000),
+      forwardUnregister: (payload: unknown) => swQuery(payload, 5000),
+      forwardUpdate: (payload: unknown) => swQuery(payload, 30000),
+      forwardMessage: (payload: unknown) => swQuery(payload, 5000),
     },
-  );
+  ];
+  try {
+    Object.defineProperty(w, "__zlSwShimCfg", { value: swCfg, configurable: true, enumerable: false });
+  } catch {
+  }
+  const askLazy = w.__zlLazyAsk as ((name: string, cb?: () => void) => void) | undefined;
+  if (typeof askLazy === "function" && (w.__ZL as { locationOrigin?: unknown } | undefined)?.locationOrigin !== "virtual") {
+    let loadP: Promise<void> | null = null;
+    const ensureSwShim = (): Promise<void> =>
+      (loadP ??= new Promise((resolve) => askLazy("swshim", resolve)));
+    const nsRec = NS as unknown as Record<string, unknown>;
+    for (const m of ["register", "getRegistration", "getRegistrations"] as const) {
+      const stub = function (this: unknown, ...args: unknown[]): Promise<unknown> {
+        return ensureSwShim().then(() => {
+          const fn = nsRec[m] as ((...a: unknown[]) => unknown) | undefined;
+          return typeof fn === "function" && fn !== stub ? fn.apply(this, args) : undefined;
+        });
+      };
+      try {
+        Object.defineProperty(nsRec, m, { value: stub, configurable: true, writable: true });
+      } catch {
+      }
+    }
+    try {
+      Object.defineProperty(nsRec, "ready", {
+        configurable: true,
+        get() {
+          return ensureSwShim().then(() => nsRec.ready);
+        },
+      });
+    } catch {
+    }
+  }
  }
 }
 

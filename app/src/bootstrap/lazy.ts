@@ -16,13 +16,23 @@ export function applyLazy(w: Record<string, unknown>): void {
     }
   };
   const stash: Record<string, unknown[]> = {};
+  const waiters: Record<string, (() => void)[]> = {};
   const done = new Set<string>();
   const asked = new Set<string>();
-  const ask = (name: string): void => {
-    if (done.has(name) || asked.has(name)) return;
+  const ask = (name: string, cb?: () => void): void => {
+    if (done.has(name)) {
+      if (cb) try { cb(); } catch {}
+      return;
+    }
+    if (cb) (waiters[name] ??= []).push(cb);
+    if (asked.has(name)) return;
     asked.add(name);
     want(name);
   };
+  try {
+    Object.defineProperty(w, "__zlLazyAsk", { value: ask, configurable: true, enumerable: false });
+  } catch {
+  }
   const reg = (): Record<string, (replay?: unknown[]) => void> | undefined =>
     (w as Record<string, unknown>).__zlLazyShims as Record<string, (replay?: unknown[]) => void> | undefined;
   const install = (name: string): void => {
@@ -36,6 +46,9 @@ export function applyLazy(w: Record<string, unknown>): void {
       }
     }
     delete stash[name];
+    const list = waiters[name];
+    delete waiters[name];
+    if (list) for (const fn of list) try { fn(); } catch {}
   };
   const push = (name: string, ev: unknown, cap: number): void => {
     const a = (stash[name] ??= []);
@@ -52,7 +65,7 @@ export function applyLazy(w: Record<string, unknown>): void {
       if (!m || typeof m.type !== "string") return;
       if (m.type === "zl:lazy" && typeof m.name === "string" && typeof m.code === "string") {
         try {
-          if (!reg()) (nativeEval ?? (w.eval as (s: string) => unknown))(m.code);
+          if (!reg()?.[m.name]) (nativeEval ?? (w.eval as (s: string) => unknown))(m.code);
           install(m.name);
         } catch {
         }
