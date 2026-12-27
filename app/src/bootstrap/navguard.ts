@@ -2,7 +2,7 @@ import { applyReemit, mintRoute } from "./mint";
 import { applyCookie } from "./cookie";
 import { applyIsolation } from "./isolation";
 import { applyStorage } from "./storage";
-import { applySenderShim, hookSubcontext, isChallengePath } from "./postmsg";
+import { applySenderShim, hookSubcontext, isChallengePath, recordShadowRoot } from "./postmsg";
 import { anchorVirtual, NativeURL } from "./anchorshim";
 import { embedPopup, popupFacade } from "./embedsync";
 import { installToString, nativeGetter } from "./native";
@@ -1062,6 +1062,7 @@ export function applyNavGuard(
         (ES as AnyRecord).prototype.attachShadow = function (this: AnyRecord, init: AnyRecord) {
           const root = OAS.call(this, init);
           if (root) {
+            recordShadowRoot(w, root);
             if (isChildRealm) safe(() => new MO((recs: Array<{ addedNodes?: ArrayLike<AnyRecord> }>) => {
               for (let r = 0; r < recs.length; r++) {
                 const added = recs[r]?.addedNodes;
@@ -1104,6 +1105,7 @@ export function applyNavGuard(
           if (!inner || typeof inner !== "object" || seen.has(inner)) continue;
           seen.add(inner);
           rootsLeft--;
+          recordShadowRoot(w, inner);
           safe(() => obs?.observe(inner, { childList: true, subtree: true }));
           sweepRoot(inner);
         }
@@ -1117,6 +1119,7 @@ export function applyNavGuard(
           if (!root || typeof root !== "object" || seen.has(root)) continue;
           seen.add(root);
           rootsLeft--;
+          recordShadowRoot(w, root);
           safe(() => obs?.observe(root, { childList: true, subtree: true }));
           sweepRoot(root);
         }
