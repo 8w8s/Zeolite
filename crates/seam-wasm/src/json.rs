@@ -288,6 +288,16 @@ fn site_rule(rule: &SiteRule, out: &mut String) {
         out.push_str("\"evalRewrite\":");
         jstr(eval_mode_str(es), out);
     }
+    if let Some(mo) = &rule.import_meta_origin {
+        comma(out, &mut first);
+        out.push_str("\"importMetaOrigin\":");
+        jstr(origin_mode_str(mo), out);
+    }
+    if let Some(es) = &rule.perf_stack {
+        comma(out, &mut first);
+        out.push_str("\"perfStack\":");
+        jstr(eval_mode_str(es), out);
+    }
     if let Some(es) = &rule.literal_split {
         comma(out, &mut first);
         out.push_str("\"literalSplit\":");
@@ -296,6 +306,26 @@ fn site_rule(rule: &SiteRule, out: &mut String) {
     if let Some(es) = &rule.literal_unescape {
         comma(out, &mut first);
         out.push_str("\"literalUnescape\":");
+        jstr(eval_mode_str(es), out);
+    }
+    if let Some(es) = &rule.antiframe_computed {
+        comma(out, &mut first);
+        out.push_str("\"antiframeComputed\":");
+        jstr(eval_mode_str(es), out);
+    }
+    if let Some(es) = &rule.literal_rewrite {
+        comma(out, &mut first);
+        out.push_str("\"literalRewrite\":");
+        jstr(eval_mode_str(es), out);
+    }
+    if let Some(es) = &rule.raw_frame {
+        comma(out, &mut first);
+        out.push_str("\"rawFrame\":");
+        jstr(eval_mode_str(es), out);
+    }
+    if let Some(es) = &rule.rewrite_challenge {
+        comma(out, &mut first);
+        out.push_str("\"rewriteChallenge\":");
         jstr(eval_mode_str(es), out);
     }
     if let Some(v) = &rule.inject {
