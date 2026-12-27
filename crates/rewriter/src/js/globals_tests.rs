@@ -832,237 +832,237 @@ fn function_bodies_with_top_level_return_rename() {
 
 #[cfg(test)]
 mod origin_tests {
-use super::*;
+    use super::*;
 
-fn rw(js: &str) -> String {
-    rewrite_globals(js)
-}
+    fn rw(js: &str) -> String {
+        rewrite_globals(js)
+    }
 
-#[test]
-fn window_self_globalthis_origin_renames() {
-    assert_eq!(
-        rewrite_globals("var o = window.origin;"),
-        "var o = __zl.origin;"
-    );
-    assert_eq!(
-        rewrite_globals("var o = self.origin;"),
-        "var o = __zl.origin;"
-    );
-    assert_eq!(
-        rewrite_globals("var o = globalThis.origin;"),
-        "var o = __zl.origin;"
-    );
-    assert_eq!(
-        rewrite_globals("window.origin===location.origin;"),
-        "__zl.origin===__zl.origin;"
-    );
-}
+    #[test]
+    fn window_self_globalthis_origin_renames() {
+        assert_eq!(
+            rewrite_globals("var o = window.origin;"),
+            "var o = __zl.origin;"
+        );
+        assert_eq!(
+            rewrite_globals("var o = self.origin;"),
+            "var o = __zl.origin;"
+        );
+        assert_eq!(
+            rewrite_globals("var o = globalThis.origin;"),
+            "var o = __zl.origin;"
+        );
+        assert_eq!(
+            rewrite_globals("window.origin===location.origin;"),
+            "__zl.origin===__zl.origin;"
+        );
+    }
 
-#[test]
-fn bracket_and_folded_origin_keys_rename() {
-    assert_eq!(
-        rewrite_globals("var o = window['origin'];"),
-        "var o = __zl.origin;"
-    );
-    assert_eq!(
-        rewrite_globals("var o = self[\"origin\"];"),
-        "var o = __zl.origin;"
-    );
-    assert_eq!(
-        rewrite_globals("var o = globalThis['origin'];"),
-        "var o = __zl.origin;"
-    );
-    assert_eq!(
-        rewrite_globals("var p = location.href; var o = window['ori'+'gin'];"),
-        "var p = __zl.href; var o = __zl.origin;"
-    );
-    assert_eq!(
-        rewrite_globals("var p = location.href; var o = window['o'+'rigin'].host;"),
-        "var p = __zl.href; var o = __zl.origin.host;"
-    );
-    // writes, deletes and update targets stay native.
-    assert_eq!(
-        rewrite_globals("window['origin'] = 'x';"),
-        "window['origin'] = 'x';"
-    );
-    assert_eq!(
-        rewrite_globals("delete window['origin'];"),
-        "delete window['origin'];"
-    );
-    assert_eq!(
-        rewrite_globals("window['origin']++;"),
-        "window['origin']++;"
-    );
-    // a shadowed receiver local never renames.
-    let js = "function f(window) { return window['origin']; }";
-    assert_eq!(rewrite_globals(js), js);
-    // document has no own origin member: not renamed.
-    let js = "var o = document['origin'];";
-    assert_eq!(rewrite_globals(js), js);
-}
+    #[test]
+    fn bracket_and_folded_origin_keys_rename() {
+        assert_eq!(
+            rewrite_globals("var o = window['origin'];"),
+            "var o = __zl.origin;"
+        );
+        assert_eq!(
+            rewrite_globals("var o = self[\"origin\"];"),
+            "var o = __zl.origin;"
+        );
+        assert_eq!(
+            rewrite_globals("var o = globalThis['origin'];"),
+            "var o = __zl.origin;"
+        );
+        assert_eq!(
+            rewrite_globals("var p = location.href; var o = window['ori'+'gin'];"),
+            "var p = __zl.href; var o = __zl.origin;"
+        );
+        assert_eq!(
+            rewrite_globals("var p = location.href; var o = window['o'+'rigin'].host;"),
+            "var p = __zl.href; var o = __zl.origin.host;"
+        );
+        // writes, deletes and update targets stay native.
+        assert_eq!(
+            rewrite_globals("window['origin'] = 'x';"),
+            "window['origin'] = 'x';"
+        );
+        assert_eq!(
+            rewrite_globals("delete window['origin'];"),
+            "delete window['origin'];"
+        );
+        assert_eq!(
+            rewrite_globals("window['origin']++;"),
+            "window['origin']++;"
+        );
+        // a shadowed receiver local never renames.
+        let js = "function f(window) { return window['origin']; }";
+        assert_eq!(rewrite_globals(js), js);
+        // document has no own origin member: not renamed.
+        let js = "var o = document['origin'];";
+        assert_eq!(rewrite_globals(js), js);
+    }
 
-#[test]
-fn bracket_and_folded_domain_keys_rename() {
-    assert_eq!(
-        rewrite_globals("var d = document['domain'];"),
-        "var d = __zl.hostname;"
-    );
-    assert_eq!(
-        rewrite_globals("var d = self['domain'];"),
-        "var d = __zl.hostname;"
-    );
-    assert_eq!(
-        rewrite_globals("var d = window['domain'];"),
-        "var d = __zl.hostname;"
-    );
-    assert_eq!(
-        rewrite_globals("var d = globalThis['domain'];"),
-        "var d = __zl.hostname;"
-    );
-    assert_eq!(
-        rewrite_globals("var p = location.href; var d = self['dom'+'ain'];"),
-        "var p = __zl.href; var d = __zl.hostname;"
-    );
-    // writes, deletes and update targets stay native.
-    assert_eq!(
-        rewrite_globals("document['domain'] = 'x';"),
-        "document['domain'] = 'x';"
-    );
-    assert_eq!(
-        rewrite_globals("delete window['domain'];"),
-        "delete window['domain'];"
-    );
-    // a shadowed receiver local never renames.
-    let js = "function f(self) { return self['domain']; }";
-    assert_eq!(rewrite_globals(js), js);
-}
+    #[test]
+    fn bracket_and_folded_domain_keys_rename() {
+        assert_eq!(
+            rewrite_globals("var d = document['domain'];"),
+            "var d = __zl.hostname;"
+        );
+        assert_eq!(
+            rewrite_globals("var d = self['domain'];"),
+            "var d = __zl.hostname;"
+        );
+        assert_eq!(
+            rewrite_globals("var d = window['domain'];"),
+            "var d = __zl.hostname;"
+        );
+        assert_eq!(
+            rewrite_globals("var d = globalThis['domain'];"),
+            "var d = __zl.hostname;"
+        );
+        assert_eq!(
+            rewrite_globals("var p = location.href; var d = self['dom'+'ain'];"),
+            "var p = __zl.href; var d = __zl.hostname;"
+        );
+        // writes, deletes and update targets stay native.
+        assert_eq!(
+            rewrite_globals("document['domain'] = 'x';"),
+            "document['domain'] = 'x';"
+        );
+        assert_eq!(
+            rewrite_globals("delete window['domain'];"),
+            "delete window['domain'];"
+        );
+        // a shadowed receiver local never renames.
+        let js = "function f(self) { return self['domain']; }";
+        assert_eq!(rewrite_globals(js), js);
+    }
 
-#[test]
-fn folded_only_origin_body_stays_behind_the_token_fast_path() {
-    let js = "var o = window['ori'+'gin'];";
-    assert_eq!(rewrite_globals(js), js);
-}
+    #[test]
+    fn folded_only_origin_body_stays_behind_the_token_fast_path() {
+        let js = "var o = window['ori'+'gin'];";
+        assert_eq!(rewrite_globals(js), js);
+    }
 
-#[test]
-fn msft_alias_frame_buster_folds_and_sinks() {
-    let js = concat!(
-        "!function(){var e=window,o=e.document,i=e.$Config||{};",
-        "if(e.self===e.top){o&&o.body&&(o.body.style.display=\"block\")}",
-        "else if(!i.allowFrame){try{var s=e.self.location.href;",
-        "e.top.location=s}catch(t){}}}();"
-    );
-    let out = rw(js);
-    assert!(out.contains("if(self===self)"), "guard not folded: {out}");
-    assert!(!out.contains("e.self===e.top"), "guard survived: {out}");
-    assert!(out.contains("self.zl_antiframe=s"), "write not sunk: {out}");
-    assert!(
-        out.contains("e.self[Symbol.for(\"__zlLocation\")].href"),
-        "read lost dispatch: {out}"
-    );
-}
+    #[test]
+    fn msft_alias_frame_buster_folds_and_sinks() {
+        let js = concat!(
+            "!function(){var e=window,o=e.document,i=e.$Config||{};",
+            "if(e.self===e.top){o&&o.body&&(o.body.style.display=\"block\")}",
+            "else if(!i.allowFrame){try{var s=e.self.location.href;",
+            "e.top.location=s}catch(t){}}}();"
+        );
+        let out = rw(js);
+        assert!(out.contains("if(self===self)"), "guard not folded: {out}");
+        assert!(!out.contains("e.self===e.top"), "guard survived: {out}");
+        assert!(out.contains("self.zl_antiframe=s"), "write not sunk: {out}");
+        assert!(
+            out.contains("e.self[Symbol.for(\"__zlLocation\")].href"),
+            "read lost dispatch: {out}"
+        );
+    }
 
-#[test]
-fn alias_frame_guards_fold_both_orders_and_ops() {
-    assert_eq!(
-        rw("var t=location.href;var e=window;if(e.top!==e.self){bust()}"),
-        "var t=__zl.href;var e=window;if(self!==self){bust()}"
-    );
-    assert_eq!(
-        rw("var t=location.href;var w=window;if(w.parent==w.self){bust()}"),
-        "var t=__zl.href;var w=window;if(self==self){bust()}"
-    );
-    assert_eq!(
-        rw("var t=location.href;var w=window;if(w.top!==self){bust()}"),
-        "var t=__zl.href;var w=window;if(self!==self){bust()}"
-    );
-    assert_eq!(
-        rw("var t=location.href;if(globalThis.self!==globalThis.top){bust()}"),
-        "var t=__zl.href;if(self!==self){bust()}"
-    );
-    assert_eq!(
-        rw("var t=location.href;var e=window;if((e.self)===(e.top)){bust()}"),
-        "var t=__zl.href;var e=window;if(self===self){bust()}"
-    );
-}
+    #[test]
+    fn alias_frame_guards_fold_both_orders_and_ops() {
+        assert_eq!(
+            rw("var t=location.href;var e=window;if(e.top!==e.self){bust()}"),
+            "var t=__zl.href;var e=window;if(self!==self){bust()}"
+        );
+        assert_eq!(
+            rw("var t=location.href;var w=window;if(w.parent==w.self){bust()}"),
+            "var t=__zl.href;var w=window;if(self==self){bust()}"
+        );
+        assert_eq!(
+            rw("var t=location.href;var w=window;if(w.top!==self){bust()}"),
+            "var t=__zl.href;var w=window;if(self!==self){bust()}"
+        );
+        assert_eq!(
+            rw("var t=location.href;if(globalThis.self!==globalThis.top){bust()}"),
+            "var t=__zl.href;if(self!==self){bust()}"
+        );
+        assert_eq!(
+            rw("var t=location.href;var e=window;if((e.self)===(e.top)){bust()}"),
+            "var t=__zl.href;var e=window;if(self===self){bust()}"
+        );
+    }
 
-#[test]
-fn non_alias_and_shadowed_guards_stay_native() {
-    assert_eq!(
-        rw("var t=location.href;var e={self:1,top:2};if(e.self===e.top){f()}"),
-        "var t=__zl.href;var e={self:1,top:2};if(e.self===e.top){f()}"
-    );
-    assert_eq!(
-        rw("var t=location.href;var e=window;function g(e){return e.self===e.top}"),
-        "var t=__zl.href;var e=window;function g(e){return e.self===e.top}"
-    );
-    assert_eq!(
-        rw("var t=location.href;var e=window;if(e.name===e.top){f()}"),
-        "var t=__zl.href;var e=window;if(e.name===e.top){f()}"
-    );
-    assert_eq!(
-        rw("var t=location.href;var e=window;if(e.self===document.body){f()}"),
-        "var t=__zl.href;var e=window;if(e.self===document.body){f()}"
-    );
-}
+    #[test]
+    fn non_alias_and_shadowed_guards_stay_native() {
+        assert_eq!(
+            rw("var t=location.href;var e={self:1,top:2};if(e.self===e.top){f()}"),
+            "var t=__zl.href;var e={self:1,top:2};if(e.self===e.top){f()}"
+        );
+        assert_eq!(
+            rw("var t=location.href;var e=window;function g(e){return e.self===e.top}"),
+            "var t=__zl.href;var e=window;function g(e){return e.self===e.top}"
+        );
+        assert_eq!(
+            rw("var t=location.href;var e=window;if(e.name===e.top){f()}"),
+            "var t=__zl.href;var e=window;if(e.name===e.top){f()}"
+        );
+        assert_eq!(
+            rw("var t=location.href;var e=window;if(e.self===document.body){f()}"),
+            "var t=__zl.href;var e=window;if(e.self===document.body){f()}"
+        );
+    }
 
-#[test]
-fn alias_cross_frame_writes_sink() {
-    assert_eq!(
-        rw("var w=window;w.top.location=u;"),
-        "var w=window;self.zl_antiframe=u;"
-    );
-    assert_eq!(
-        rw("var w=window;w.parent.location.href=u;"),
-        "var w=window;self.zl_antiframe=u;"
-    );
-    assert_eq!(
-        rw("var w=window;delete w.top.location;"),
-        "var w=window;delete self.zl_antiframe;"
-    );
-    assert_eq!(
-        rw("var w=window;var h=w.top.location.href;"),
-        "var w=window;var h=w.top[Symbol.for(\"__zlLocation\")].href;"
-    );
-    assert_eq!(
-        rw("var w=window;w.location='/x';"),
-        "var w=window;w.location='/x';"
-    );
-}
+    #[test]
+    fn alias_cross_frame_writes_sink() {
+        assert_eq!(
+            rw("var w=window;w.top.location=u;"),
+            "var w=window;self.zl_antiframe=u;"
+        );
+        assert_eq!(
+            rw("var w=window;w.parent.location.href=u;"),
+            "var w=window;self.zl_antiframe=u;"
+        );
+        assert_eq!(
+            rw("var w=window;delete w.top.location;"),
+            "var w=window;delete self.zl_antiframe;"
+        );
+        assert_eq!(
+            rw("var w=window;var h=w.top.location.href;"),
+            "var w=window;var h=w.top[Symbol.for(\"__zlLocation\")].href;"
+        );
+        assert_eq!(
+            rw("var w=window;w.location='/x';"),
+            "var w=window;w.location='/x';"
+        );
+    }
 
-#[test]
-fn frame_mode_keeps_alias_guards_honest_but_sinks_writes() {
-    let rwf = rewrite_globals_frame;
-    assert_eq!(
-        rwf("var t=location.href;var e=window;if(e.self!==e.top){bust()}"),
-        "var t=__zl.href;var e=window;if(e.self!==e.top){bust()}"
-    );
-    assert_eq!(
-        rwf("var w=window;w.top.location=u;"),
-        "var w=window;self.zl_antiframe=u;"
-    );
-}
+    #[test]
+    fn frame_mode_keeps_alias_guards_honest_but_sinks_writes() {
+        let rwf = rewrite_globals_frame;
+        assert_eq!(
+            rwf("var t=location.href;var e=window;if(e.self!==e.top){bust()}"),
+            "var t=__zl.href;var e=window;if(e.self!==e.top){bust()}"
+        );
+        assert_eq!(
+            rwf("var w=window;w.top.location=u;"),
+            "var w=window;self.zl_antiframe=u;"
+        );
+    }
 
-#[test]
-fn folded_output_still_parses() {
-    let src =
-        "var e=window;if(e.self===e.top){eval(x)}else{e.top.location=e.self.location.href}";
-    let out = rw(src);
-    assert_eq!(
-        rewrite_eval_calls(&out),
-        out.replace("eval(x)", "eval(__zlRG(x))")
-    );
-}
+    #[test]
+    fn folded_output_still_parses() {
+        let src =
+            "var e=window;if(e.self===e.top){eval(x)}else{e.top.location=e.self.location.href}";
+        let out = rw(src);
+        assert_eq!(
+            rewrite_eval_calls(&out),
+            out.replace("eval(x)", "eval(__zlRG(x))")
+        );
+    }
 
-#[test]
-fn dynamic_mode_wraps_computed_keys_and_static_eval_ancestors() {
-    let out = rewrite_globals_dynamic(
-        "var a=o[k];var b=o[0];delete o[k];var c=p.eval(x);var d=eval(y);",
-        false,
-        false,
-    );
-    assert_eq!(
+    #[test]
+    fn dynamic_mode_wraps_computed_keys_and_static_eval_ancestors() {
+        let out = rewrite_globals_dynamic(
+            "var a=o[k];var b=o[0];delete o[k];var c=p.eval(x);var d=eval(y);",
+            false,
+            false,
+        );
+        assert_eq!(
         out,
         "var a=o[__zlP((k),o)];var b=o[0];delete o[k];var c=p[Symbol.for(\"__zlEval\")](x);var d=eval(__zlRG(y));"
     );
-}
+    }
 }

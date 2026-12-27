@@ -1,7 +1,7 @@
 pub mod css;
 pub mod importmap;
-pub mod url_attrs;
 mod scan;
+pub mod url_attrs;
 use scan::*;
 
 use crate::config::RewriteConfig;

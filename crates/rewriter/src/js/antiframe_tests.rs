@@ -32,9 +32,8 @@ fn private_names_are_not_folded() {
 
 #[test]
 fn folds_framed_guards() {
-    let out = antiframe(
-        "if (self != self) {\n  self.zl_antiframe = location;\n}\nalert('rest of app');",
-    );
+    let out =
+        antiframe("if (self != self) {\n  self.zl_antiframe = location;\n}\nalert('rest of app');");
     assert_eq!(
         out,
         "if (self != self) {\n  self.zl_antiframe = location;\n}\nalert('rest of app');"
@@ -69,8 +68,7 @@ fn sinks_chained_cross_frame_forms() {
 
 #[test]
 fn sinks_navigation_writes() {
-    let out =
-        antiframe("top.location.href = u; top.location.replace(x); top.location.reload();");
+    let out = antiframe("top.location.href = u; top.location.replace(x); top.location.reload();");
     assert_eq!(
         out,
         "self.zl_antiframe = u; self.zl_antiframe?.replace?.(x); self.zl_antiframe?.reload?.();"
@@ -89,9 +87,8 @@ fn reads_map_to_own_location() {
 
 #[test]
 fn window_prefixed_forms() {
-    let out = antiframe(
-        "if (window.top != window.self) { window.top.location = document.location; }",
-    );
+    let out =
+        antiframe("if (window.top != window.self) { window.top.location = document.location; }");
     assert_eq!(
         out,
         "if (self != self) { self.zl_antiframe = document.location; }"

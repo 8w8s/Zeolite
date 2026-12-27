@@ -56,11 +56,7 @@ fn psl_builtin_rejects_public_suffix() {
         NOW,
     );
     assert_eq!(arr(&out)[0]["rejected"], "domain");
-    let m = arr(&match_request_js(
-        "default",
-        "https://a.co.uk/",
-        LATER,
-    ));
+    let m = arr(&match_request_js("default", "https://a.co.uk/", LATER));
     assert_eq!(m["matched"].as_array().map(Vec::len), Some(0));
 }
 
@@ -194,8 +190,7 @@ fn drop_records_missing_storage_fields() {
         false,
         NOW,
     );
-    let bad =
-        json!([["A", [{"name": "x", "value": "y", "domain": "a.example.com"}]]]).to_string();
+    let bad = json!([["A", [{"name": "x", "value": "y", "domain": "a.example.com"}]]]).to_string();
     assert_eq!(replace_ns_js("ns3", &bad), 0);
     assert_eq!(export_ns_js("ns3"), "[]");
 }

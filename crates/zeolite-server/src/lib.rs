@@ -1,6 +1,6 @@
+mod config;
 pub mod dns;
 pub mod policy;
-mod config;
 pub use config::Config;
 #[cfg(test)]
 use config::*;
@@ -1247,7 +1247,9 @@ async fn wisp_session(
                         match entry.input.try_send(payload) {
                             Ok(()) => {}
                             Err(mpsc::error::TrySendError::Full(_)) => throttled = true,
-                            Err(mpsc::error::TrySendError::Closed(p)) => entry.budget.discharge(p.len()),
+                            Err(mpsc::error::TrySendError::Closed(p)) => {
+                                entry.budget.discharge(p.len())
+                            }
                         }
                     }
                 }
@@ -1291,8 +1293,8 @@ async fn wisp_session(
                     break; // whole connection
                 }
                 sess.reap_finished();
-                if sess.close_stream(stream_id) {
-                    if !send_session_packet(
+                if sess.close_stream(stream_id)
+                    && !send_session_packet(
                         &ws_tx,
                         &Packet::Close {
                             stream_id,
@@ -1300,9 +1302,8 @@ async fn wisp_session(
                         },
                     )
                     .await
-                    {
-                        break;
-                    }
+                {
+                    break;
                 }
             }
             Packet::Info { stream_id, .. } => {
@@ -1338,7 +1339,19 @@ pub async fn send_packet(tx: &WsTx, pkt: &Packet) -> Result<(), mpsc::error::Sen
     };
     let mut out = BytesMut::with_capacity(5 + frame.payload.len());
     frame.encode_into(&mut out);
-    tx.send(Message::Binary(out.to_vec().into())).await
+    tx.send(Message::Binary(out.freeze())).await
+}
+
+pub async fn send_data_frame(
+    tx: &WsTx,
+    stream_id: u32,
+    payload: &[u8],
+) -> Result<(), mpsc::error::SendError<Message>> {
+    let mut out = BytesMut::with_capacity(5 + payload.len());
+    out.extend_from_slice(&[0x02]);
+    out.extend_from_slice(&stream_id.to_le_bytes());
+    out.extend_from_slice(payload);
+    tx.send(Message::Binary(out.freeze())).await
 }
 
 pub async fn shutdown_signal() {

@@ -652,9 +652,7 @@ fn brs_preload_link_href_stays_provider_direct() {
         r.finish()
     );
     assert!(
-        full.contains(
-            "href=\"https://logincdn.msftauth.net/shared/5/brs/r3/brs_5.395.446.json\""
-        ),
+        full.contains("href=\"https://logincdn.msftauth.net/shared/5/brs/r3/brs_5.395.446.json\""),
         "brs preload href must stay absolute, got: {}",
         full
     );
@@ -737,9 +735,7 @@ fn svg_use_refs_rewrite_and_fragments_stay_client_side() {
     r.set_base(base);
     let out = format!(
         "{}{}",
-        r.process(
-            "<svg><use href=\"https://cdn.example.net/sprites.svg#sidebar\"></use></svg>"
-        ),
+        r.process("<svg><use href=\"https://cdn.example.net/sprites.svg#sidebar\"></use></svg>"),
         r.finish()
     );
     let enc_bare = cfg().encode_url("https://cdn.example.net/sprites.svg");
@@ -1800,10 +1796,8 @@ fn js_literal_file_keeps_path_visible_732() {
     let js = "var m='https://www.tiktok.com/module_meta/common-login/vmok-manifest.json';";
     let out = r.rewrite_js_body(js);
     let key = core::array::from_fn(|i| i as u8);
-    let token = crate::encode::b64u_encode(&crate::encode::keyed_token(
-        &key,
-        b"https://www.tiktok.com",
-    ));
+    let token =
+        crate::encode::b64u_encode(&crate::encode::keyed_token(&key, b"https://www.tiktok.com"));
     let want =
         format!("https://engine.example/j/{token}/module_meta/common-login/vmok-manifest.json");
     assert!(
@@ -1916,8 +1910,7 @@ fn literal_split_default_stays_split_745() {
     };
     let mut r = Rewriter::new(c);
     r.set_base("https://x.com/");
-    let out =
-        r.rewrite_js_body("var h=\"https://abs.twimg.com/x-web/x-web/assets/styles-X.css\";");
+    let out = r.rewrite_js_body("var h=\"https://abs.twimg.com/x-web/x-web/assets/styles-X.css\";");
     let key = core::array::from_fn(|i| i as u8);
     let token =
         crate::encode::b64u_encode(&crate::encode::keyed_token(&key, b"https://abs.twimg.com"));
@@ -2092,8 +2085,7 @@ fn keyed_script_src_mints_path_preserving_route() {
     ));
     let expected = format!(
         "/zl/{}{}",
-        token,
-        "/s/_/ytembeds/_/js/k=ytembeds.base.en_US.x.2021.O/am=A/d=1/rs=R/m=root,base?cb=42"
+        token, "/s/_/ytembeds/_/js/k=ytembeds.base.en_US.x.2021.O/am=A/d=1/rs=R/m=root,base?cb=42"
     );
     assert!(
         out.contains(&expected),
@@ -2720,8 +2712,7 @@ fn svg_self_closed_blocked_script_keeps_document() {
     };
     let mut r = Rewriter::new(c);
     r.set_base("https://example.com/");
-    let mut out =
-        r.process(r#"<svg><script href="https://ads.example/t.js"/></svg><p>before</p>"#);
+    let mut out = r.process(r#"<svg><script href="https://ads.example/t.js"/></svg><p>before</p>"#);
     out.push_str(&r.process(&"<p>fill</p>".repeat(90000)));
     out.push_str(&r.process("<p>after</p>"));
     out.push_str(&r.finish());
@@ -2889,9 +2880,7 @@ fn prefetch_dedups_ignores_non_routes_and_stays_off_by_default() {
     let mut r = Rewriter::new(c);
     r.set_base("https://example.com/");
     r.set_prefetch_collect(true);
-    r.process(
-        r#"<script src="/a.js"></script><script src="/a.js"></script><a href="/page">x</a>"#,
-    );
+    r.process(r#"<script src="/a.js"></script><script src="/a.js"></script><a href="/page">x</a>"#);
     r.finish();
     let drained = r.take_prefetch_urls();
 

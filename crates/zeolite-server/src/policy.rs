@@ -113,7 +113,8 @@ fn v6_blocked(v6: &Ipv6Addr) -> bool {
         || (s[0] == 0x0100 && s[1] == 0 && s[2] == 0 && s[3] == 0) // RFC 6666 discard 100::/64
         || (s[0] == 0x2001 && s[1] == 0x0000) // Teredo 2001::/32
         || (s[0] == 0x2001 && s[1] == 0x0002 && s[2] == 0) // RFC 5180 benchmarking 2001:2::/48
-        || (s[0] == 0x2001 && ((s[1] & 0xfff0) == 0x0010 || (s[1] & 0xfff0) == 0x0020)) // ORCHID/ORCHIDv2
+        || (s[0] == 0x2001 && ((s[1] & 0xfff0) == 0x0010 || (s[1] & 0xfff0) == 0x0020))
+    // ORCHID/ORCHIDv2
 }
 
 fn embedded_v4(v6: &Ipv6Addr) -> Option<Ipv4Addr> {
