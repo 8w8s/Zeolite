@@ -34,31 +34,34 @@ type WsTx = mpsc::Sender<Message>;
 
 #[derive(Default)]
 pub struct Window {
-    credits: Mutex<u32>,
+    credits: AtomicU32,
     notified: Notify,
 }
 
 impl Window {
     fn get(&self) -> u32 {
-        *self.credits.lock().unwrap_or_else(|e| e.into_inner())
+        self.credits.load(Ordering::Acquire)
     }
 
     fn grant(&self, n: u32) {
-        {
-            let mut g = self.credits.lock().unwrap_or_else(|e| e.into_inner());
-
-            *g = n;
-        }
+        self.credits.store(n, Ordering::Release);
         self.notified.notify_one();
     }
 
     fn take(&self) -> bool {
-        let mut g = self.credits.lock().unwrap_or_else(|e| e.into_inner());
-        if *g == 0 {
-            return false;
+        let mut cur = self.credits.load(Ordering::Relaxed);
+        while cur > 0 {
+            match self.credits.compare_exchange_weak(
+                cur,
+                cur - 1,
+                Ordering::AcqRel,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => return true,
+                Err(actual) => cur = actual,
+            }
         }
-        *g -= 1;
-        true
+        false
     }
 }
 
@@ -142,15 +145,23 @@ const MAX_OPEN_STREAMS: usize = 4096;
 
 const DRAIN_GRACE: Duration = Duration::from_secs(60);
 
+enum StreamState {
+    Tcp {
+        window: Arc<Window>,
+    },
+    Udp {
+        bytes: Arc<AtomicU64>,
+        packets: Arc<AtomicU64>,
+    },
+}
+
 struct StreamEntry {
     kind: StreamKind,
-    input: mpsc::Sender<Vec<u8>>,
+    input: mpsc::Sender<bytes::Bytes>,
     task: tokio::task::JoinHandle<()>,
-    window: Arc<Window>,
+    state: StreamState,
     budget: Arc<StreamBudget>,
     last_active: Arc<AtomicU64>,
-    udp_bytes: Arc<AtomicU64>,
-    udp_packets: Arc<AtomicU64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -353,6 +364,7 @@ pub struct Shared {
     pub server_queued: Arc<AtomicU64>,
     pub live_streams: AtomicUsize,
     pub auth_penalty: Mutex<std::collections::HashMap<std::net::IpAddr, AuthPenalty>>,
+    pub pbkdf2_sem: Arc<tokio::sync::Semaphore>,
 }
 
 impl Shared {
@@ -371,6 +383,11 @@ impl Shared {
             server_queued: Arc::new(AtomicU64::new(0)),
             live_streams: AtomicUsize::new(0),
             auth_penalty: Mutex::new(std::collections::HashMap::new()),
+            pbkdf2_sem: Arc::new(tokio::sync::Semaphore::new(
+                std::thread::available_parallelism()
+                    .map(|n| n.get().clamp(2, 8))
+                    .unwrap_or(4),
+            )),
         })
     }
 
@@ -495,15 +512,17 @@ fn reserve_slot(sh: &Arc<Shared>, ip: &std::net::IpAddr) -> bool {
 
 fn trusted_forwarded_ip(headers: &HeaderMap, hops: usize) -> Option<std::net::IpAddr> {
     // penalty bucket or box another IP.
-    let xff = headers.get("x-forwarded-for")?.to_str().ok()?;
-    let parts: Vec<&str> = xff.split(',').map(str::trim).collect();
-    if hops == 0 || parts.len() < hops {
+    if hops == 0 {
         return None;
     }
-    parts[parts.len() - hops].parse().ok()
+    let xff = headers.get("x-forwarded-for")?.to_str().ok()?;
+    xff.rsplit(',').nth(hops - 1)?.trim().parse().ok()
 }
 
-fn percent_decode(path: &str) -> String {
+fn percent_decode(path: &str) -> std::borrow::Cow<'_, str> {
+    if !path.contains('%') {
+        return std::borrow::Cow::Borrowed(path);
+    }
     let b = path.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
@@ -519,7 +538,7 @@ fn percent_decode(path: &str) -> String {
         out.push(b[i]);
         i += 1;
     }
-    String::from_utf8_lossy(&out).into_owned()
+    std::borrow::Cow::Owned(String::from_utf8_lossy(&out).into_owned())
 }
 
 pub fn sensitive_path(path: &str) -> bool {
@@ -632,7 +651,10 @@ async fn zl_navset(RawQuery(q): RawQuery) -> Response {
 pub fn build_app(shared: Arc<Shared>) -> Router {
     tracing::info!("wisp upstream DNS: {}", crate::dns::mode_description());
     let static_dir = shared.cfg.static_dir.clone();
-    let frame_ancestors = shared.cfg.frame_ancestors.clone();
+    let frame_ancestors: Option<axum::http::HeaderValue> =
+        shared.cfg.frame_ancestors.as_deref().and_then(|fa| {
+            axum::http::HeaderValue::from_str(&format!("frame-ancestors {fa}")).ok()
+        });
     Router::new()
         .route("/wisp/", get(wisp_handler))
         .route("/j/{*rest}", get(engine_bypass_notice))
@@ -646,16 +668,15 @@ pub fn build_app(shared: Arc<Shared>) -> Router {
         )
         .layer(middleware::from_fn(deny_sensitive))
         .layer(middleware::from_fn(move |req: Request, next: Next| {
-            // clone per request: the async block moves its captures
             let frame_ancestors = frame_ancestors.clone();
             async move {
-                let path = req.uri().path().to_owned();
+                let is_sw = req.uri().path() == "/sw.js";
                 let mut resp = next.run(req).await;
                 resp.headers_mut().insert(
                     "x-content-type-options",
                     axum::http::HeaderValue::from_static("nosniff"),
                 );
-                if path == "/sw.js" {
+                if is_sw {
                     resp.headers_mut().insert(
                         "service-worker-allowed",
                         axum::http::HeaderValue::from_static("/"),
@@ -665,12 +686,8 @@ pub fn build_app(shared: Arc<Shared>) -> Router {
                         axum::http::HeaderValue::from_static("no-cache"),
                     );
                 }
-                if let Some(fa) = &frame_ancestors {
-                    if let Ok(v) =
-                        axum::http::HeaderValue::from_str(&format!("frame-ancestors {fa}"))
-                    {
-                        resp.headers_mut().insert("content-security-policy", v);
-                    }
+                if let Some(v) = frame_ancestors {
+                    resp.headers_mut().insert("content-security-policy", v);
                 }
                 resp
             }
@@ -897,9 +914,9 @@ impl Session {
                 kill.push(*id);
                 continue;
             }
-            if e.kind == StreamKind::Udp {
-                let bytes = e.udp_bytes.load(Ordering::Relaxed);
-                let packets = e.udp_packets.load(Ordering::Relaxed);
+            if let StreamState::Udp { bytes, packets } = &e.state {
+                let bytes = bytes.load(Ordering::Relaxed);
+                let packets = packets.load(Ordering::Relaxed);
                 if bytes >= self.shared.cfg.max_udp_bytes
                     || packets >= self.shared.cfg.max_udp_packets
                 {
@@ -1039,8 +1056,7 @@ async fn wisp_session(
             Message::Close(_) => break,
             _ => continue, // text/ping/pong: not part of the wisp protocol
         };
-        let mut buf = BytesMut::from(&data[..]);
-        let frame = match Frame::decode(&mut buf) {
+        let frame = match Frame::decode_bytes(data) {
             Ok(Some(f)) => f,
             _ => {
                 tracing::warn!("protocol failure: invalid frame, dropping connection");
@@ -1097,43 +1113,51 @@ async fn wisp_session(
                                         .find(|(id, _)| *id == ExtensionId::KeyAuth)
                                         .map(|(_, m)| ka.verify_payload(m))
                                 });
-                                let pw_exts = exts.clone();
-                                tokio::task::spawn_blocking(move || {
-                                    let mut need_password = shared_cl.password.is_some();
-                                    let mut need_key = shared_cl.cfg.key_hex.is_some();
-                                    for (id, meta) in &pw_exts {
-                                        match id {
-                                            ExtensionId::PasswordAuth => {
-                                                need_password = false;
-                                                if let Some(pw) = &shared_cl.password {
-                                                    if !pw.verify_payload(meta) {
-                                                        return AuthState::Reject(
-                                                            CloseReason::AuthBadCredentials,
-                                                        );
+                                match shared.pbkdf2_sem.clone().try_acquire_owned() {
+                                    Err(_) => AuthState::Reject(CloseReason::Throttled),
+                                    Ok(_permit) => {
+                                        let pw_exts = exts.clone();
+                                        tokio::task::spawn_blocking(move || {
+                                            let _permit = _permit;
+                                            let mut need_password = shared_cl.password.is_some();
+                                            let mut need_key = shared_cl.cfg.key_hex.is_some();
+                                            for (id, meta) in &pw_exts {
+                                                match id {
+                                                    ExtensionId::PasswordAuth => {
+                                                        need_password = false;
+                                                        if let Some(pw) = &shared_cl.password {
+                                                            if !pw.verify_payload(meta) {
+                                                                return AuthState::Reject(
+                                                                    CloseReason::AuthBadCredentials,
+                                                                );
+                                                            }
+                                                        }
                                                     }
+                                                    ExtensionId::KeyAuth => {
+                                                        if let Some(Some(ok)) = ka_ok {
+                                                            need_key = false;
+                                                            if !ok {
+                                                                return AuthState::Reject(
+                                                                    CloseReason::AuthBadSignature,
+                                                                );
+                                                            }
+                                                        }
+                                                    }
+                                                    _ => {}
                                                 }
                                             }
-                                            ExtensionId::KeyAuth => {
-                                                if let Some(Some(ok)) = ka_ok {
-                                                    need_key = false;
-                                                    if !ok {
-                                                        return AuthState::Reject(
-                                                            CloseReason::AuthBadSignature,
-                                                        );
-                                                    }
-                                                }
+                                            if need_password || need_key {
+                                                AuthState::Reject(CloseReason::AuthRequired)
+                                            } else {
+                                                AuthState::Ok
                                             }
-                                            _ => {}
-                                        }
+                                        })
+                                        .await
+                                        .unwrap_or(
+                                            AuthState::Reject(CloseReason::AuthBadCredentials),
+                                        )
                                     }
-                                    if need_password || need_key {
-                                        AuthState::Reject(CloseReason::AuthRequired)
-                                    } else {
-                                        AuthState::Ok
-                                    }
-                                })
-                                .await
-                                .unwrap_or(AuthState::Reject(CloseReason::AuthBadCredentials))
+                                }
                             } else {
                                 check_auth(&shared, keyauth.as_ref(), &exts)
                             }
@@ -1337,8 +1361,8 @@ async fn wisp_session(
                     continue; // handshake window update: nothing to do
                 }
                 if let Some(entry) = sess.streams.get(&stream_id) {
-                    if entry.kind == StreamKind::Tcp {
-                        entry.window.grant(buffer_remaining);
+                    if let StreamState::Tcp { window } = &entry.state {
+                        window.grant(buffer_remaining);
                     }
                 }
             }

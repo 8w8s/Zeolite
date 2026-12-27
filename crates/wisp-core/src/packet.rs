@@ -1,4 +1,5 @@
 use crate::error::{Result, WispError};
+use bytes::Bytes;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -96,7 +97,7 @@ pub enum Packet {
     },
     Data {
         stream_id: u32,
-        payload: Vec<u8>,
+        payload: Bytes,
     },
 
     Continue {

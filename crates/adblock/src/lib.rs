@@ -62,15 +62,20 @@ impl AdblockEngine {
             joined.push_str(list.as_str());
             joined.push(nl);
         }
+        let mut input_rules = 0usize;
+        let mut scriptlet_rules = 0usize;
+        for l in joined.lines() {
+            if is_rule_line(l) {
+                input_rules += 1;
+                if l.contains("##+js(") || l.contains("#@#+js(") {
+                    scriptlet_rules += 1;
+                }
+            }
+        }
         let mut set = FilterSet::new(false);
-        set.add_filter_list(joined.clone(), ParseOptions::default());
+        set.add_filter_list(joined, ParseOptions::default());
         let mut engine = Engine::new_with_filter_set(set);
         engine.use_resources(resources::builtin_resources());
-        let input_rules = joined.lines().filter(|l| is_rule_line(l)).count();
-        let scriptlet_rules = joined
-            .lines()
-            .filter(|l| is_rule_line(l) && (l.contains("##+js(") || l.contains("#@#+js(")))
-            .count();
         Ok(Self {
             engine,
             input_rules,
@@ -139,33 +144,33 @@ pub struct WasmAdblock {
 #[wasm_bindgen]
 impl WasmAdblock {
     #[wasm_bindgen(constructor)]
-    pub fn new(lists_json: String) -> Result<WasmAdblock, JsError> {
+    pub fn new(lists_json: &str) -> Result<WasmAdblock, JsError> {
         let lists: Vec<String> =
-            serde_json::from_str(&lists_json).map_err(|e| JsError::new(&e.to_string()))?;
+            serde_json::from_str(lists_json).map_err(|e| JsError::new(&e.to_string()))?;
         let inner = AdblockEngine::from_lists(&lists).map_err(|e| JsError::new(&e))?;
         Ok(Self { inner })
     }
 
     pub fn check_network(
         &self,
-        url: String,
-        source_url: String,
-        request_type: String,
-        method: String,
+        url: &str,
+        source_url: &str,
+        request_type: &str,
+        method: &str,
     ) -> Option<String> {
         self.inner
-            .check_network(&url, &source_url, &request_type, &method)
+            .check_network(url, source_url, request_type, method)
             .and_then(|d| serde_json::to_string(&d).ok())
     }
 
-    pub fn cosmetic(&self, url: String) -> String {
-        serde_json::to_string(&self.inner.cosmetic(&url)).unwrap_or_default()
+    pub fn cosmetic(&self, url: &str) -> String {
+        serde_json::to_string(&self.inner.cosmetic(url)).unwrap_or_default()
     }
 
-    pub fn hidden_css(&self, url: String, classes_json: String, ids_json: String) -> String {
-        let classes: Vec<String> = serde_json::from_str(&classes_json).unwrap_or_default();
-        let ids: Vec<String> = serde_json::from_str(&ids_json).unwrap_or_default();
-        self.inner.hidden_css(&url, &classes, &ids)
+    pub fn hidden_css(&self, url: &str, classes_json: &str, ids_json: &str) -> String {
+        let classes: Vec<String> = serde_json::from_str(classes_json).unwrap_or_default();
+        let ids: Vec<String> = serde_json::from_str(ids_json).unwrap_or_default();
+        self.inner.hidden_css(url, &classes, &ids)
     }
 
     pub fn input_rules(&self) -> usize {

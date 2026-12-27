@@ -1,3 +1,4 @@
+const ANCHOR_TD = new TextDecoder();
 import { controlQuery } from "./controlquery";
 
 type AnyRecord = Record<string, any>;
@@ -190,7 +191,7 @@ function navMarkerDest(v: string): string | undefined {
     const bin = atob(b64 + pad);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const dest = new TextDecoder().decode(bytes);
+    const dest = ANCHOR_TD.decode(bytes);
     if (!/^https?:\/\//i.test(dest)) return undefined;
     const out = u.search ? (dest.includes("?") ? dest + "&" + u.search.slice(1) : dest + u.search) : dest;
     return u.hash && !out.includes("#") ? out + u.hash : out;

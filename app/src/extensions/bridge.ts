@@ -13,11 +13,22 @@ export const BRIDGE_SOURCE = `(function (cfg, auth) {
         return;
       }
       var mc = new MessageChannel();
+      var done = false;
+      function cleanup() {
+        clearTimeout(t);
+        mc.port1.onmessage = null;
+        try { mc.port1.close(); } catch (e) {}
+      }
       var t = setTimeout(function () {
+        if (done) return;
+        done = true;
+        cleanup();
         reject(new Error("zeolite: extension message timed out"));
       }, 30000);
       mc.port1.onmessage = function (ev) {
-        clearTimeout(t);
+        if (done) return;
+        done = true;
+        cleanup();
         var d = ev.data || {};
         if (d.ok) resolve(d.response);
         else reject(new Error(d.error || "zeolite: extension messaging failed"));

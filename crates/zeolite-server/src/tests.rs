@@ -318,7 +318,7 @@ async fn tcp_relay_roundtrip_with_window() {
     let window = Arc::new(Window::default());
     window.grant(8);
     let last_active = Arc::new(AtomicU64::new(now_ms()));
-    let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(8);
+    let (input_tx, input_rx) = mpsc::channel::<bytes::Bytes>(8);
     let stream_id = 7u32;
     let w = window.clone();
     let la = last_active.clone();
@@ -339,7 +339,7 @@ async fn tcp_relay_roundtrip_with_window() {
     });
 
     // Outbound data through the input channel.
-    input_tx.send(b"hello".to_vec()).await.unwrap();
+    input_tx.send(b"hello".to_vec().into()).await.unwrap();
 
     let msg = tokio::time::timeout(Duration::from_secs(5), ws_rx.recv())
         .await
@@ -357,7 +357,7 @@ async fn tcp_relay_roundtrip_with_window() {
             payload,
         } => {
             assert_eq!(sid, 7);
-            assert_eq!(payload, b"hello");
+            assert_eq!(payload.as_ref(), b"hello");
         }
         other => panic!("expected DATA, got {other:?}"),
     }
@@ -382,7 +382,7 @@ async fn tcp_relay_starved_window_keeps_draining_input() {
     let window = Arc::new(Window::default());
     // Deliberately starved: no initial grant.
     let la = Arc::new(AtomicU64::new(now_ms()));
-    let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(8);
+    let (input_tx, input_rx) = mpsc::channel::<bytes::Bytes>(8);
     let stream_id = 9u32;
     let w = window.clone();
     let relay = tokio::spawn(async move {
@@ -402,7 +402,7 @@ async fn tcp_relay_starved_window_keeps_draining_input() {
     });
 
     for i in 0..10u8 {
-        tokio::time::timeout(Duration::from_secs(5), input_tx.send(vec![i; 64]))
+        tokio::time::timeout(Duration::from_secs(5), input_tx.send((vec![i; 64]).into()))
             .await
             .expect("input send wedged: starved relay not draining")
             .unwrap();
@@ -619,7 +619,7 @@ async fn tcp_relay_replenishes_client_window() {
     let window = Arc::new(Window::default());
     window.grant(wisp_core::handshake::INITIAL_BUFFER_SIZE);
     let la = Arc::new(AtomicU64::new(now_ms()));
-    let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(1024);
+    let (input_tx, input_rx) = mpsc::channel::<bytes::Bytes>(1024);
     let budget = Arc::new(StreamBudget::new(Arc::new(AtomicU64::new(0))));
     let stream_id = 5u32;
     let w = window.clone();
@@ -629,7 +629,7 @@ async fn tcp_relay_replenishes_client_window() {
         tcp_relay_loop(rd, wr, input_rx, &ws_tx, stream_id, &w, &b, true, &la).await;
     });
     for i in 0..200u8 {
-        input_tx.send(vec![i; 64]).await.unwrap();
+        input_tx.send((vec![i; 64]).into()).await.unwrap();
     }
     let mut continues = 0usize;
     let mut frames = 0usize;
@@ -682,7 +682,7 @@ async fn tcp_relay_replenishes_client_window_v1() {
     let (ws_tx, mut ws_rx) = mpsc::channel::<Message>(256);
     let window = Arc::new(Window::default());
     let la = Arc::new(AtomicU64::new(now_ms()));
-    let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(1024);
+    let (input_tx, input_rx) = mpsc::channel::<bytes::Bytes>(1024);
     let budget = Arc::new(StreamBudget::new(Arc::new(AtomicU64::new(0))));
     let stream_id = 6u32;
     let w = window.clone();
@@ -692,7 +692,7 @@ async fn tcp_relay_replenishes_client_window_v1() {
         tcp_relay_loop(rd, wr, input_rx, &ws_tx, stream_id, &w, &b, false, &la).await;
     });
     for i in 0..200u8 {
-        input_tx.send(vec![i; 64]).await.unwrap();
+        input_tx.send((vec![i; 64]).into()).await.unwrap();
     }
     let mut continues = 0usize;
     let mut frames = 0usize;
@@ -746,7 +746,7 @@ async fn wedged_upstream_write_times_out_and_closes() {
     let (ws_tx, mut ws_rx) = mpsc::channel::<Message>(64);
     let window = Arc::new(Window::default());
     let la = Arc::new(AtomicU64::new(now_ms()));
-    let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(1024);
+    let (input_tx, input_rx) = mpsc::channel::<bytes::Bytes>(1024);
     let budget = Arc::new(StreamBudget::new(Arc::new(AtomicU64::new(0))));
     let stream_id = 3u32;
     let w = window.clone();
@@ -758,7 +758,7 @@ async fn wedged_upstream_write_times_out_and_closes() {
 
     // fill and one write stalls into the bounded timeout.
     for _ in 0..128u32 {
-        let _ = input_tx.try_send(vec![0u8; 64 * 1024]);
+        let _ = input_tx.try_send((vec![0u8; 64 * 1024]).into());
     }
     let mut closed = false;
     for _ in 0..40 {
@@ -810,7 +810,7 @@ async fn udp_relay_datagram_boundaries() {
     let sock = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     sock.connect(eaddr).await.unwrap();
     let (ws_tx, mut ws_rx) = mpsc::channel::<Message>(16);
-    let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(8);
+    let (input_tx, input_rx) = mpsc::channel::<bytes::Bytes>(8);
     let stream_id = 3u32;
     let bytes_ctr = Arc::new(AtomicU64::new(0));
     let pkt_ctr = Arc::new(AtomicU64::new(0));
@@ -835,9 +835,9 @@ async fn udp_relay_datagram_boundaries() {
         .await
     });
 
-    input_tx.send(Vec::new()).await.unwrap();
-    input_tx.send(vec![1, 2, 3]).await.unwrap();
-    input_tx.send(vec![4]).await.unwrap();
+    input_tx.send(Vec::new().into()).await.unwrap();
+    input_tx.send((vec![1, 2, 3]).into()).await.unwrap();
+    input_tx.send((vec![4]).into()).await.unwrap();
     let mut got: Vec<Vec<u8>> = Vec::new();
     for _ in 0..3 {
         let msg = tokio::time::timeout(Duration::from_secs(5), ws_rx.recv())
@@ -851,7 +851,7 @@ async fn udp_relay_datagram_boundaries() {
         let mut buf = BytesMut::from(&bin[..]);
         let frame = Frame::decode(&mut buf).unwrap().unwrap();
         match frame.parse_packet().unwrap() {
-            Packet::Data { payload, .. } => got.push(payload),
+            Packet::Data { payload, .. } => got.push(payload.to_vec()),
             other => panic!("expected DATA, got {other:?}"),
         }
     }
@@ -871,7 +871,7 @@ async fn udp_relay_survives_econnrefused() {
     let sock = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     sock.connect(closed).await.unwrap();
     let (ws_tx, mut ws_rx) = mpsc::channel::<Message>(16);
-    let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(8);
+    let (input_tx, input_rx) = mpsc::channel::<bytes::Bytes>(8);
     let relay = tokio::spawn(async move {
         udp_relay_loop(
             sock,
@@ -889,7 +889,7 @@ async fn udp_relay_survives_econnrefused() {
         .await
     });
 
-    input_tx.send(vec![1, 2, 3]).await.unwrap();
+    input_tx.send((vec![1, 2, 3]).into()).await.unwrap();
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(
         !relay.is_finished(),
@@ -908,7 +908,7 @@ async fn udp_relay_releases_budget_on_econnrefused() {
     let sock = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     sock.connect(closed).await.unwrap();
     let (ws_tx, _ws_rx) = mpsc::channel::<Message>(16);
-    let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(8);
+    let (input_tx, input_rx) = mpsc::channel::<bytes::Bytes>(8);
     let conn = Arc::new(AtomicU64::new(0));
     let budget = Arc::new(StreamBudget::new(conn.clone()));
     for _ in 0..4 {
@@ -933,7 +933,7 @@ async fn udp_relay_releases_budget_on_econnrefused() {
         .await
     });
     for _ in 0..4 {
-        input_tx.send(vec![1, 2, 3]).await.unwrap();
+        input_tx.send((vec![1, 2, 3]).into()).await.unwrap();
     }
     tokio::time::sleep(Duration::from_millis(400)).await;
     assert_eq!(
@@ -972,7 +972,7 @@ async fn udp_relay_enforces_budget_in_recv_arm() {
     let sock = UdpSocket::bind("127.0.0.1:0").await.unwrap();
     sock.connect(eaddr).await.unwrap();
     let (ws_tx, mut ws_rx) = mpsc::channel::<Message>(16);
-    let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(8);
+    let (input_tx, input_rx) = mpsc::channel::<bytes::Bytes>(8);
     let relay = tokio::spawn(async move {
         udp_relay_loop(
             sock,
@@ -989,7 +989,7 @@ async fn udp_relay_enforces_budget_in_recv_arm() {
         )
         .await
     });
-    input_tx.send(vec![7]).await.unwrap();
+    input_tx.send((vec![7]).into()).await.unwrap();
     let msg = tokio::time::timeout(Duration::from_secs(5), ws_rx.recv())
         .await
         .expect("timeout")
@@ -1777,7 +1777,7 @@ async fn tcp_relay_credits_upload_with_server_window_closed() {
     let (ws_tx, mut ws_rx) = mpsc::channel::<Message>(256);
     let window = Arc::new(Window::default());
     let la = Arc::new(AtomicU64::new(now_ms()));
-    let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(1024);
+    let (input_tx, input_rx) = mpsc::channel::<bytes::Bytes>(1024);
     let budget = Arc::new(StreamBudget::new(Arc::new(AtomicU64::new(0))));
     let stream_id = 9u32;
     let w = window.clone();
@@ -1787,7 +1787,7 @@ async fn tcp_relay_credits_upload_with_server_window_closed() {
         tcp_relay_loop(rd, wr, input_rx, &ws_tx, stream_id, &w, &b, true, &la).await;
     });
     for _ in 0..(wisp_core::handshake::INITIAL_BUFFER_SIZE / 2) + 8 {
-        input_tx.send(vec![3u8; 64]).await.unwrap();
+        input_tx.send((vec![3u8; 64]).into()).await.unwrap();
     }
     let msg = tokio::time::timeout(Duration::from_secs(5), ws_rx.recv())
         .await
@@ -1817,7 +1817,7 @@ async fn tcp_relay_reports_write_failure_as_network_error() {
     let (ws_tx, mut ws_rx) = mpsc::channel::<Message>(256);
     let window = Arc::new(Window::default());
     let la = Arc::new(AtomicU64::new(now_ms()));
-    let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(8);
+    let (input_tx, input_rx) = mpsc::channel::<bytes::Bytes>(8);
     let budget = Arc::new(StreamBudget::new(Arc::new(AtomicU64::new(0))));
     let stream_id = 11u32;
     let w = window.clone();
@@ -1828,7 +1828,7 @@ async fn tcp_relay_reports_write_failure_as_network_error() {
     });
     let mut close_reason = None;
     for _ in 0..40 {
-        let _ = input_tx.send(vec![1u8; 4096]).await;
+        let _ = input_tx.send((vec![1u8; 4096]).into()).await;
         if let Ok(Some(Message::Binary(bin))) =
             tokio::time::timeout(Duration::from_millis(100), ws_rx.recv()).await
         {

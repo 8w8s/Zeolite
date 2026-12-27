@@ -14,11 +14,39 @@ pub(super) enum Drain {
     WriteFailed,
 }
 
+async fn write_upstream(
+    wr: &mut tokio::net::tcp::OwnedWriteHalf,
+    bytes: &[u8],
+    budget: &StreamBudget,
+    ws_tx: &WsTx,
+    stream_id: u32,
+    la: &AtomicU64,
+) -> bool {
+    match tokio::time::timeout(upstream_write_timeout(), wr.write_all(bytes)).await {
+        Ok(Ok(())) => {
+            budget.discharge(bytes.len());
+            la.store(now_ms(), Ordering::Relaxed);
+            if budget.grant_due() {
+                let _ = send_packet(
+                    ws_tx,
+                    &Packet::Continue {
+                        stream_id,
+                        buffer_remaining: wisp_core::handshake::INITIAL_BUFFER_SIZE,
+                    },
+                )
+                .await;
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
 #[allow(clippy::too_many_arguments)] // reads and writes need their halves
 pub(super) async fn drain_until_credited(
     w: &Window,
     budget: &StreamBudget,
-    input_rx: &mut mpsc::Receiver<Vec<u8>>,
+    input_rx: &mut mpsc::Receiver<bytes::Bytes>,
     wr: &mut tokio::net::tcp::OwnedWriteHalf,
     ws_tx: &WsTx,
     stream_id: u32,
@@ -29,27 +57,8 @@ pub(super) async fn drain_until_credited(
             _ = w.notified.notified() => {}
             m = input_rx.recv() => match m {
                 Some(bytes) => {
-                    match tokio::time::timeout(upstream_write_timeout(), wr.write_all(&bytes))
-                        .await
-                    {
-                        Ok(Ok(())) => {
-                            budget.discharge(bytes.len());
-                            la.store(now_ms(), Ordering::Relaxed);
-                            // an upload consumed here still owes the client
-                            // credit: without this both sides wait forever.
-                            if budget.grant_due() {
-                                let _ = send_packet(
-                                    ws_tx,
-                                    &Packet::Continue {
-                                        stream_id,
-                                        buffer_remaining:
-                                            wisp_core::handshake::INITIAL_BUFFER_SIZE,
-                                    },
-                                )
-                                .await;
-                            }
-                        }
-                        _ => return Drain::WriteFailed,
+                    if !write_upstream(wr, &bytes, budget, ws_tx, stream_id, la).await {
+                        return Drain::WriteFailed;
                     }
                 }
                 None => return Drain::InputClosed,
@@ -62,14 +71,14 @@ pub(super) async fn drain_until_credited(
 pub(super) async fn connect_with_drain<T, F>(
     ws_tx: &WsTx,
     stream_id: u32,
-    input_rx: &mut mpsc::Receiver<Vec<u8>>,
+    input_rx: &mut mpsc::Receiver<bytes::Bytes>,
     fut: F,
-) -> Option<Result<(T, std::collections::VecDeque<Vec<u8>>), ConnectFailure>>
+) -> Option<Result<(T, std::collections::VecDeque<bytes::Bytes>), ConnectFailure>>
 where
     F: std::future::Future<Output = Result<T, ConnectFailure>>,
 {
     tokio::pin!(fut);
-    let mut buffered: std::collections::VecDeque<Vec<u8>> = Default::default();
+    let mut buffered: std::collections::VecDeque<bytes::Bytes> = Default::default();
     let mut buffered_bytes = 0usize;
     loop {
         tokio::select! {
@@ -101,7 +110,7 @@ where
 pub(super) async fn tcp_relay_loop(
     mut rd: tokio::net::tcp::OwnedReadHalf,
     mut wr: tokio::net::tcp::OwnedWriteHalf,
-    mut input_rx: mpsc::Receiver<Vec<u8>>,
+    mut input_rx: mpsc::Receiver<bytes::Bytes>,
     ws_tx: &WsTx,
     stream_id: u32,
     w: &Window,
@@ -160,30 +169,9 @@ pub(super) async fn tcp_relay_loop(
             },
             m = input_rx.recv() => match m {
                 Some(bytes) => {
-                    match tokio::time::timeout(upstream_write_timeout(), wr.write_all(&bytes))
-                        .await
-                    {
-                        Ok(Ok(())) => {
-                            budget.discharge(bytes.len());
-                            la.store(now_ms(), Ordering::Relaxed);
-
-                            if budget.grant_due() {
-                                let _ = send_packet(
-                                    ws_tx,
-                                    &Packet::Continue {
-                                        stream_id,
-                                        buffer_remaining:
-                                            wisp_core::handshake::INITIAL_BUFFER_SIZE,
-                                    },
-                                )
-                                .await;
-                            }
-                        }
-                        _ => {
-                            // upstream write failure, not EOF.
-                            clean = false;
-                            break;
-                        }
+                    if !write_upstream(&mut wr, &bytes, budget, ws_tx, stream_id, la).await {
+                        clean = false;
+                        break;
                     }
                 }
                 None => break,
@@ -218,7 +206,7 @@ pub(super) async fn spawn_tcp_relay(
     let window = Arc::new(Window::default());
     let budget = Arc::new(StreamBudget::new(shared.server_queued.clone()));
     let last_active = Arc::new(AtomicU64::new(now_ms()));
-    let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(64);
+    let (input_tx, input_rx) = mpsc::channel::<bytes::Bytes>(64);
 
     let w = window.clone();
     let task_budget = budget.clone();
@@ -311,11 +299,9 @@ pub(super) async fn spawn_tcp_relay(
             kind: StreamKind::Tcp,
             input: input_tx,
             task,
-            window,
+            state: StreamState::Tcp { window },
             budget,
             last_active,
-            udp_bytes: Arc::new(AtomicU64::new(0)),
-            udp_packets: Arc::new(AtomicU64::new(0)),
         },
     );
 }
@@ -324,7 +310,7 @@ pub(super) async fn spawn_tcp_relay(
 pub(super) async fn udp_relay_loop(
     sock: UdpSocket,
     ws_tx: mpsc::Sender<Message>,
-    mut input_rx: mpsc::Receiver<Vec<u8>>,
+    mut input_rx: mpsc::Receiver<bytes::Bytes>,
     stream_id: u32,
     bytes_ctr: Arc<AtomicU64>,
     pkt_ctr: Arc<AtomicU64>,
@@ -399,7 +385,7 @@ pub(super) async fn spawn_udp_relay(
     let last_active = Arc::new(AtomicU64::new(now_ms()));
     let udp_bytes = Arc::new(AtomicU64::new(0));
     let udp_packets = Arc::new(AtomicU64::new(0));
-    let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(64);
+    let (input_tx, input_rx) = mpsc::channel::<bytes::Bytes>(64);
     let budget = Arc::new(StreamBudget::new(shared.server_queued.clone()));
 
     let cfg = shared.cfg.clone();
@@ -487,11 +473,12 @@ pub(super) async fn spawn_udp_relay(
             kind: StreamKind::Udp,
             input: input_tx,
             task,
-            window: Arc::new(Window::default()),
+            state: StreamState::Udp {
+                bytes: udp_bytes,
+                packets: udp_packets,
+            },
             budget,
             last_active,
-            udp_bytes,
-            udp_packets,
         },
     );
 }

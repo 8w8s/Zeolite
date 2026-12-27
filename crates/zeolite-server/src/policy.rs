@@ -29,11 +29,16 @@ impl Default for DestinationPolicy {
 
 impl DestinationPolicy {
     pub fn check_hostname(&self, hostname: &str) -> Verdict {
-        let h = hostname.trim().trim_end_matches('.').to_ascii_lowercase();
+        let trimmed = hostname.trim().trim_end_matches('.');
+        let h: std::borrow::Cow<'_, str> = if trimmed.bytes().any(|b| b.is_ascii_uppercase()) {
+            std::borrow::Cow::Owned(trimmed.to_ascii_lowercase())
+        } else {
+            std::borrow::Cow::Borrowed(trimmed)
+        };
         let ip_candidate = h
             .strip_prefix('[')
             .and_then(|s| s.strip_suffix(']'))
-            .unwrap_or(h.as_str());
+            .unwrap_or(h.as_ref());
         // Literal-IP destination (including bracketed IPv6): always apply IP policy.
         if let Ok(ip) = ip_candidate.parse::<IpAddr>() {
             return self.check_ip(&ip);
@@ -42,7 +47,7 @@ impl DestinationPolicy {
             return Verdict::Allow;
         }
         let local = matches!(
-            h.as_str(),
+            h.as_ref(),
             "localhost"
                 | "ip6-localhost"
                 | "ip6-loopback"

@@ -804,6 +804,7 @@ function proxyOf(
 ): AnyRecord {
   const send = nativeMethod(pm, "postMessage", 1, target);
   const subProxies = real ? new WeakMap<object, AnyRecord>() : null;
+  const boundCache = new Map<PropertyKey, { orig: unknown; bound: unknown }>();
   const px: AnyRecord = new Proxy(target, {
     get(t: AnyRecord, p: string | symbol): unknown {
       if (p === "postMessage") return send;
@@ -821,7 +822,6 @@ function proxyOf(
         const zlPar = (t as Record<PropertyKey, unknown>)[Symbol.for("__zlParent")];
         if (zlPar) return zlPar;
       }
-      const d = Reflect.getOwnPropertyDescriptor(t, p);
       const v = Reflect.get(t, p, t);
       if ((p === "frames" || p === "self" || p === "window") && v === t) return px;
       if (subProxies && v && typeof v === "object" && v !== t && v !== owner) {
@@ -838,9 +838,14 @@ function proxyOf(
       }
       if (typeof v !== "function") return v;
 
+      const cached = boundCache.get(p);
+      if (cached && cached.orig === v) return cached.bound;
+      const d = Reflect.getOwnPropertyDescriptor(t, p);
       const pd = Object.getOwnPropertyDescriptor(v, "prototype");
       if ((d && !d.configurable) || (pd && !pd.writable)) return v;
-      return (v as (...a: unknown[]) => unknown).bind(t);
+      const bound = (v as (...a: unknown[]) => unknown).bind(t);
+      boundCache.set(p, { orig: v, bound });
+      return bound;
     },
 
     getOwnPropertyDescriptor(t: AnyRecord, p: string | symbol): PropertyDescriptor | undefined {

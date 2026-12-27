@@ -92,17 +92,22 @@ export async function materializeBlobBody(init: { headers?: HeadersInit | null; 
   await frameStreamBody(init);
 }
 
+const decompressFormatCache = new Map<string, string | null>();
 function decompressFormat(enc: string): string | null {
   if (enc === "gzip" || enc === "x-gzip") return "gzip";
   if (enc === "deflate") return "deflate";
-  const cands = enc === "br" ? ["br", "brotli"] : enc === "zstd" ? ["zstd"] : [];
+  if (enc !== "br" && enc !== "zstd") return null;
+  if (decompressFormatCache.has(enc)) return decompressFormatCache.get(enc) ?? null;
+  const cands = enc === "br" ? ["br", "brotli"] : ["zstd"];
   for (const c of cands) {
     try {
       new DecompressionStream(c as "gzip");
+      decompressFormatCache.set(enc, c);
       return c;
     } catch {
     }
   }
+  decompressFormatCache.set(enc, null);
   return null;
 }
 
