@@ -99,7 +99,7 @@ function fixture(script = SCRIPT) {
 describe("engine precache manifest", () => {
   it("covers static dist files, exact root aliases and vendored transports", () => {
     const entries = precacheEntries(SCRIPT);
-    expect(entries).toHaveLength(37);
+    expect(entries).toHaveLength(30);
     expect(entries).toContain("https://engine.test/zlsw/codec.js");
     expect(entries).not.toContain("https://engine.test/codec.js");
     expect(entries).toContain("https://engine.test/zlsw/evalrw.js");
@@ -110,10 +110,11 @@ describe("engine precache manifest", () => {
     expect(entries).toContain("https://engine.test/libcurl/index.mjs");
     expect(entries).toContain("https://engine.test/epoxy/epoxy.js");
     expect(entries).toContain("https://engine.test/epoxy/epoxy.wasm");
-    expect(entries).toContain("https://engine.test/zlsw/hooks/x-passkey.js");
+    expect(entries).not.toContain("https://engine.test/zlsw/hooks/x-passkey.js");
+    expect(entries).not.toContain("https://engine.test/zlsw/adblock_wasm_bg.wasm");
     expect(entries).not.toContain("https://engine.test/zlsw/sw.js");
     expect(entries).not.toContain("https://engine.test/zlsw/navset");
-    expect(entries).toContain("https://engine.test/zlsw/devtools.html");
+    expect(entries).not.toContain("https://engine.test/zlsw/devtools.html");
     expect(entries).not.toContain("https://engine.test/devtools.html");
     expect(entries).toContain("https://engine.test/zlsw/guest-host.html");
     expect(entries).toContain("https://engine.test/guest-host.html");

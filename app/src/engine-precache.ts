@@ -32,6 +32,16 @@ const HTML_MARKERS: Readonly<Record<string, readonly string[]>> = {
 type PrecacheAsset = Pick<Asset, "path" | "resolve">;
 
 // Dist entries absent from Doctor's core probes.
+const LAZY_ASSETS = new Set([
+  "adblock_wasm_bg.wasm",
+  "devtools.html",
+  "devtools.js",
+  "dominspect.js",
+  "finder.js",
+  "lazy-shims.js",
+  "hooks/x-passkey.js",
+]);
+
 const EXTRA_ASSETS: readonly PrecacheAsset[] = [
   { path: "bootstrap-eval.js", resolve: "sibling" },
   { path: "devtools.html", resolve: "sibling" },
@@ -98,11 +108,11 @@ export function precacheEntries(scriptUrl: string): string[] {
     throw new TypeError("precache requires an HTTP worker URL");
   }
   const assets: readonly PrecacheAsset[] = [
-    ...ASSETS.filter((asset) => asset.resolve !== "script").map((asset) => ({
+    ...ASSETS.filter((asset) => asset.resolve !== "script" && !LAZY_ASSETS.has(asset.path)).map((asset) => ({
       path: asset.path,
       resolve: asset.resolve,
     })),
-    ...EXTRA_ASSETS,
+    ...EXTRA_ASSETS.filter((asset) => !LAZY_ASSETS.has(asset.path)),
   ];
   const entries = new Set<string>();
   for (const asset of assets) {
