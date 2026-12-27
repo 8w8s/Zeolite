@@ -1,8 +1,22 @@
-import {
-  FiltersEngine,
-  Request as GhosteryRequest,
-  type RequestType,
-} from "@ghostery/adblocker";
+export type RequestType =
+  | "beacon"
+  | "csp_report"
+  | "document"
+  | "eventsource"
+  | "font"
+  | "image"
+  | "imageset"
+  | "main_frame"
+  | "manifest"
+  | "media"
+  | "object"
+  | "other"
+  | "ping"
+  | "script"
+  | "stylesheet"
+  | "sub_frame"
+  | "websocket"
+  | "xmlhttprequest";
 import type { ResourceType } from "./rules";
 import { initAdblockWasm, type AdblockWasmGlue, type WasmAdblockLike } from "./adblockwasm";
 import { DIAG } from "./diag";
@@ -38,7 +52,6 @@ export const WASM_LIST_URLS: readonly string[] = [
 ];
 
 let fetchLists: typeof fetch | null = null;
-let engine: FiltersEngine | null = null;
 
 let wasmEngine: WasmAdblockLike | null = null;
 let wasmDead = false;
@@ -97,7 +110,7 @@ async function fetchListsText(url: string): Promise<string> {
 }
 
 async function loadEngine(force = false): Promise<void> {
-  if (loading || !fetchLists || ((engine || wasmEngine) && !force) || Date.now() < retryAt) {
+  if (loading || !fetchLists || (wasmEngine && !force) || Date.now() < retryAt) {
     return loading ?? Promise.resolve();
   }
   loading = (async () => {
@@ -160,31 +173,10 @@ async function loadEngine(force = false): Promise<void> {
         }
       }
       if (!installed) {
-
-        const bodies = await Promise.all(WASM_LIST_URLS.map(fetchListsText));
-        const fresh = await FiltersEngine.parse(bodies.join("\n"), {
-          enableCompression: false,
-        });
-
-        const network = fresh.getFilters().networkFilters.length;
-        if (network < MIN_NETWORK_FILTERS) {
-          retryAt = Date.now() + retryDelay;
-          refreshAt = retryAt;
-          retryDelay = Math.min(retryDelay * 4, RETRY_CAP_MS);
-          DIAG.emit({
-            requestId: DIAG.trace(),
-            category: "TRANSPORT",
-            cause: "proxy",
-            severity: "warning",
-            stage: "UPSTREAM_RESPONSE",
-            message:
-              "ghostery filter lists parsed " + network + " network filters (empty or partial matcher); " +
-              (engine ? "keeping the previously loaded rules" : "local rules stay active") +
-              "; retrying after cooldown",
-          });
-          return;
-        }
-        engine = fresh;
+        retryAt = Date.now() + retryDelay;
+        refreshAt = retryAt;
+        retryDelay = Math.min(retryDelay * 4, RETRY_CAP_MS);
+        return;
       }
       retryAt = 0;
       retryDelay = RETRY_AFTER_MS;
@@ -220,7 +212,7 @@ function kickListLoad(force = false): void {
   let quiet = 0;
   const poll = () => {
     kickTimer = null;
-    if (loading || !fetchLists || ((engine || wasmEngine) && !force) || Date.now() < retryAt) return;
+    if (loading || !fetchLists || (wasmEngine && !force) || Date.now() < retryAt) return;
     if (!firstStreamSettled() || loadInflight() > 0 || activeStreams() > 0) {
       quiet = 0;
       kickTimer = setTimeout(poll, KICK_IDLE_POLL_MS);
@@ -276,8 +268,8 @@ export function ghosteryListFetcher(): typeof fetch {
   return fetchLists;
 }
 
-export function ghosteryEngine(): FiltersEngine | null {
-  return engine;
+export function ghosteryEngine(): null {
+  return null;
 }
 
 export function ghosteryLoadInProgress(): Promise<void> | null {
@@ -309,7 +301,7 @@ export function ghosteryBlock(
   sourceUrl?: string,
   destination?: string,
 ): GhosteryDecision | null {
-  if (!engine && !wasmEngine) {
+  if (!wasmEngine) {
 
     if (!notLoadedReported) {
       notLoadedReported = true;
@@ -345,23 +337,5 @@ export function ghosteryBlock(
     }
   }
 
-  if (!engine) return null;
-  try {
-    const result = engine.match(
-      GhosteryRequest.fromRawDetails({
-        url,
-        sourceUrl: sourceUrl ?? "",
-        type: requestType(type, destination),
-      }),
-    );
-    if (!result.match) return null;
-    return {
-      host: result.filter?.getHostname() || "Ghostery network filter",
-      ...(result.redirect
-        ? { redirect: { body: result.redirect.body, contentType: result.redirect.contentType } }
-        : {}),
-    };
-  } catch {
-    return null;
-  }
+  return null;
 }
