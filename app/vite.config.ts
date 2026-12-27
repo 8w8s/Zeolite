@@ -4,7 +4,6 @@ import { defineConfig, type Plugin } from "vite";
 import wasm from "vite-plugin-wasm";
 
 function wasmGlueTestFallback(): Plugin {
-
   const glues = [
     { suffix: "rewriter_wasm/rewriter_wasm.js", real: "src/rewriter_wasm/rewriter_wasm.js", stub: "./src/rewriter_wasm_stub.ts" },
     { suffix: "seam_wasm/seam_wasm.js", real: "src/seam_wasm/seam_wasm.js", stub: "./src/seam_wasm_stub.ts" },
@@ -25,22 +24,12 @@ function wasmGlueTestFallback(): Plugin {
   };
 }
 
-function pslDataProdStub(): Plugin {
-  const stubPath = resolve(process.cwd(), "./src/psl-data-empty.ts");
-  return {
-    name: "zl-psl-data-prod-stub",
-    enforce: "pre",
-    resolveId(id) {
-      if (id === "./psl-data" || id.endsWith("/psl-data") || id.endsWith("/psl-data.ts")) {
-        return stubPath;
-      }
-      return null;
-    },
-  };
-}
-
 export default defineConfig({
-  plugins: [wasm(), ...(process.env.VITEST ? [wasmGlueTestFallback()] : [pslDataProdStub()])],
+  plugins: [wasm(), ...(process.env.VITEST ? [wasmGlueTestFallback()] : [])],
+
+  test: {
+    setupFiles: ["./vitest.setup.ts"],
+  },
 
   define: {
     __ZL_LISTS_ORIGIN__: JSON.stringify(process.env.VITE_ZL_LISTS_ORIGIN ?? "https://raw.githubusercontent.com"),
@@ -48,7 +37,6 @@ export default defineConfig({
 
   base: "./",
   build: {
-
     rollupOptions: {
       input: {
         main: "index.html",

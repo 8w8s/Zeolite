@@ -16,6 +16,15 @@ export function getPublicSuffix(): string | undefined {
 export function getDomain(): string | undefined {
   return missing();
 }
+export function parseCookieDate(): number | undefined {
+  return missing();
+}
+export function domainMatch(): boolean {
+  return missing();
+}
+export function pathMatch(): boolean {
+  return missing();
+}
 export function storeBatch(): string {
   return missing();
 }

@@ -5,6 +5,9 @@ export interface CookiesWasmCore {
   setPsl(f: (domain: string) => boolean): void;
   getPublicSuffix?(input: string, allowPrivate: boolean): string | undefined;
   getDomain?(input: string, allowPrivate: boolean): string | undefined;
+  parseCookieDate?(s: string): number | undefined;
+  domainMatch?(host: string, domain: string): boolean;
+  pathMatch?(reqPath: string, cookiePath: string): boolean;
 
   storeBatch(ns: string, bucket: string, originUrl: string, headersJson: string, fromScript: boolean, now: number): string;
 
