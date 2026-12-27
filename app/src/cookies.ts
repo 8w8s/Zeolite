@@ -3,7 +3,7 @@ import { DIAG } from "./diag";
 import { traceDecision } from "./tracing";
 import { openDb, idbGet, idbPut, STORE_COOKIES } from "./extensions/idb";
 
-import { attachWasmPsl, getDomain, getPublicSuffix } from "./psl";
+import { attachWasmPsl, getDomain } from "./psl";
 import { initCookiesWasmGlue, type CookiesWasmCore } from "./cookieswasm";
 
 export type SameSite = "strict" | "lax" | "none";
@@ -126,9 +126,33 @@ export function registerOrigin(origin: string): VirtualOrigin {
   return e;
 }
 
-const jars = new Map<string, Cookie[]>();
+const TEST_WASM_SYM = Symbol.for("__zlTestCookiesWasm");
+let testWasmCore: CookiesWasmCore | null =
+  ((globalThis as Record<symbol, CookiesWasmCore | undefined>)[TEST_WASM_SYM] ?? null);
+let wasmCore: CookiesWasmCore | null = testWasmCore;
+if (wasmCore && typeof wasmCore.getPublicSuffix === "function" && typeof wasmCore.getDomain === "function") {
+  const c = wasmCore;
+  attachWasmPsl({
+    getPublicSuffix: (input, allowPrivate) => c.getPublicSuffix!(input, allowPrivate),
+    getDomain: (input, allowPrivate) => c.getDomain!(input, allowPrivate),
+  });
+}
 
-let wasmCore: CookiesWasmCore | null = null;
+function requireWasm(): CookiesWasmCore {
+  if (!wasmCore) throw new Error("zeolite: cookies wasm not initialized");
+  return wasmCore;
+}
+
+export function attachCookiesWasmForTests(core: CookiesWasmCore | null): void {
+  testWasmCore = core;
+  wasmCore = core;
+  if (core && typeof core.getPublicSuffix === "function" && typeof core.getDomain === "function") {
+    attachWasmPsl({
+      getPublicSuffix: (input, allowPrivate) => core.getPublicSuffix!(input, allowPrivate),
+      getDomain: (input, allowPrivate) => core.getDomain!(input, allowPrivate),
+    });
+  }
+}
 
 const jarChains = new Map<string, Promise<unknown>>();
 const JAR_CHAIN_GLOBAL = "\u0000jar";
@@ -189,24 +213,6 @@ interface WasmOutcome {
   evicted?: Cookie[];
 }
 
-function jarsByNamespace(): Map<string, Array<[string, Cookie[]]>> {
-  const groups = new Map<string, Array<[string, Cookie[]]>>();
-  for (const [key, list] of jars) {
-    const sep = key.indexOf(SEP);
-    const ns = sep < 0 ? PROFILE_DEFAULT : key.slice(0, sep);
-    const id = sep < 0 ? key : key.slice(sep + 1);
-    let g = groups.get(ns);
-    if (!g) groups.set(ns, (g = []));
-    g.push([id, list]);
-  }
-  return groups;
-}
-
-function migrateJarsIntoWasm(core: CookiesWasmCore): void {
-  for (const [ns, entries] of jarsByNamespace()) core.replaceNs(ns, JSON.stringify(entries));
-  jars.clear();
-}
-
 export async function initCookiesWasm(): Promise<void> {
   const core = await initCookiesWasmGlue();
   if (typeof core.getPublicSuffix === "function" && typeof core.getDomain === "function") {
@@ -214,18 +220,8 @@ export async function initCookiesWasm(): Promise<void> {
       getPublicSuffix: (input, allowPrivate) => core.getPublicSuffix!(input, allowPrivate),
       getDomain: (input, allowPrivate) => core.getDomain!(input, allowPrivate),
     });
-  } else {
-    core.setPsl((d: string) => {
-      try {
-        return isPublicSuffix(d);
-      } catch {
-        return true;
-      }
-    });
   }
-
   await withWholeJar(() => {
-    migrateJarsIntoWasm(core);
     wasmCore = core;
   });
 }
@@ -345,20 +341,8 @@ function profileNameForNamespace(namespace: string): string {
   }
 }
 
-function jarKey(originId: string, namespace = PROFILE_DEFAULT): string {
-  return namespace === PROFILE_DEFAULT ? originId : namespace + SEP + originId;
-}
-
-function inProfile(key: string, namespace = PROFILE_DEFAULT): boolean {
-  return namespace === PROFILE_DEFAULT ? !key.includes(SEP) : key.startsWith(namespace + SEP);
-}
-
 function clearNamespace(namespace: string): void {
-  if (wasmCore) {
-    wasmCore.clearNs(namespace);
-    return;
-  }
-  for (const key of [...jars.keys()]) if (key.startsWith(namespace + SEP)) jars.delete(key);
+  if (wasmCore) wasmCore.clearNs(namespace);
 }
 
 const navHandleRoots = new Map<string, { root: string; expires: number }>();
@@ -501,25 +485,12 @@ function parseUrl(u: string): ParsedUrl | null {
   }
 }
 
-function isLoopbackHost(host: string): boolean {
-  return host === "localhost" || host.endsWith(".localhost") || /^127\.\d+\.\d+\.\d+$/.test(host) || host === "[::1]";
-}
-
-function isSecureOrigin(u: ParsedUrl): boolean {
-  return u.secure || isLoopbackHost(u.host);
-}
-
 function looksLikeIp(host: string): boolean {
   return /^\d+\.\d+\.\d+\.\d+$/.test(host);
 }
 
 export function domainMatch(host: string, domain: string): boolean {
-  return host === domain || (host.endsWith("." + domain) && !looksLikeIp(host));
-}
-
-function isPublicSuffix(domain: string): boolean {
-  if (!domain.includes(".")) return false;
-  return getPublicSuffix(domain, { allowPrivateDomains: true }) === domain;
+  return requireWasm().domainMatch!(host, domain);
 }
 
 function siteOfHost(host: string): string {
@@ -538,144 +509,17 @@ function sameSiteAllows(c: Cookie, u: ParsedUrl, ctx?: CookieRequestContext): bo
   return effective === "lax" && ctx?.navigation === true;
 }
 
-function defaultPath(uriPath: string): string {
-  if (!uriPath.startsWith("/")) return "/";
-  const last = uriPath.lastIndexOf("/");
-  return last <= 0 ? "/" : uriPath.slice(0, last);
-}
-
 export function pathMatch(reqPath: string, cookiePath: string): boolean {
-  if (cookiePath === "/" || reqPath === cookiePath) return true;
-  return reqPath.startsWith(cookiePath) && (cookiePath.endsWith("/") || reqPath[cookiePath.length] === "/");
+  return requireWasm().pathMatch!(reqPath, cookiePath);
 }
-
-const COOKIE_MONTHS: Record<string, number> = {
-  jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
-  jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11,
-};
 
 export function parseCookieDate(s: string): number | null {
-  let hour = -1, minute = -1, second = -1;
-  let day = -1, month = -1, year = -1;
-  let foundTime = false, foundDay = false, foundMonth = false, foundYear = false;
-  let overflowDay = 0;
-  for (const tok of s.split(/[\x09\x20-\x2F\x3B-\x40\x5B-\x60\x7B-\x7E]+/)) {
-    if (!tok) continue;
-    if (!foundTime) {
-      const m = /^(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?/.exec(tok);
-      if (m) {
-        hour = Number(m[1]);
-        minute = Number(m[2]);
-        second = m[3] === undefined ? 0 : Number(m[3]);
-        foundTime = true;
-        continue;
-      }
-    }
-    if (!foundDay) {
-      const m = /^(\d{1,2})(?!\d)/.exec(tok);
-      if (m) {
-        const d = Number(m[1]);
-        if (d >= 1 && d <= 31) { day = d; foundDay = true; continue; }
-        if (!overflowDay && d >= 60 && d <= 99) { overflowDay = d; continue; }
-      }
-    }
-    if (!foundMonth) {
-      const mm = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.exec(tok);
-      if (mm) { month = COOKIE_MONTHS[mm[1].toLowerCase()]; foundMonth = true; continue; }
-    }
-    if (!foundYear) {
-      const m = /^(\d{2,4})(?!\d)/.exec(tok);
-      if (m) {
-        let y = Number(m[1]);
-
-        if (y <= 99) y = y >= 70 ? 1900 + y : 2000 + y;
-        year = y; foundYear = true; continue;
-      }
-    }
-  }
-  if (overflowDay && day === -1) {
-
-    day = overflowDay - 1;
-    if (day >= 1 && day <= 31) foundDay = true;
-  }
-  if (!foundTime || !foundDay || !foundMonth || !foundYear) return null;
-  if (year < 1601 || hour > 23 || minute > 59 || second > 59) return null;
-  return Date.UTC(year, month, day, hour, minute, second);
+  return requireWasm().parseCookieDate!(s) ?? null;
 }
-
-const COOKIE_MAX_BYTES = 4096;
 
 export const COOKIE_MAX_PER_DOMAIN = 180;
 
 export const COOKIE_MAX_TOTAL = 3300;
-
-const COOKIE_AGE_LIMIT_SECONDS = 34560000;
-
-function cookieByteSize(name: string, value: string): number {
-  const enc = new TextEncoder();
-  return enc.encode(name).length + enc.encode(value).length;
-}
-
-function sweepJarLimits(namespace: string, protect?: (c: Cookie) => boolean): Cookie[] {
-  const now = Date.now();
-  const live = (c: Cookie): boolean => c.expires === 0 || c.expires > now;
-  const order = (a: Cookie, b: Cookie): number => {
-    const ea = a.expires === 0 ? Number.MAX_SAFE_INTEGER : a.expires;
-    const eb = b.expires === 0 ? Number.MAX_SAFE_INTEGER : b.expires;
-    return ea - eb || a.created - b.created;
-  };
-  const removed: Cookie[] = [];
-  const dropFrom = (bucket: string, doomed: Cookie[]): void => {
-    if (!doomed.length) return;
-    const dead = new Set(doomed);
-    const keep = (jars.get(bucket) ?? []).filter((c) => !dead.has(c));
-    if (keep.length) jars.set(bucket, keep);
-    else jars.delete(bucket);
-  };
-
-  for (const [k, list] of jars) {
-    if (!inProfile(k, namespace)) continue;
-    const dead = list.filter((c) => !live(c));
-    if (dead.length) {
-      dropFrom(k, dead);
-      removed.push(...dead);
-    }
-  }
-
-  const collect = (): Map<string, Array<{ k: string; c: Cookie }>> => {
-    const byDomain = new Map<string, Array<{ k: string; c: Cookie }>>();
-    for (const [k, list] of jars) {
-      if (!inProfile(k, namespace)) continue;
-      for (const c of list) {
-        if (!live(c)) continue;
-        let arr = byDomain.get(c.domain);
-        if (!arr) byDomain.set(c.domain, (arr = []));
-        arr.push({ k, c });
-      }
-    }
-    return byDomain;
-  };
-  const evict = (entries: Array<{ k: string; c: Cookie }>, excess: number): void => {
-    const candidates = entries.filter((e) => !protect || !protect(e.c));
-    candidates.sort((x, y) => order(x.c, y.c));
-    const perBucket = new Map<string, Cookie[]>();
-    for (const e of candidates.slice(0, excess)) {
-      let arr = perBucket.get(e.k);
-      if (!arr) perBucket.set(e.k, (arr = []));
-      arr.push(e.c);
-      removed.push(e.c);
-    }
-    for (const [k, doomed] of perBucket) dropFrom(k, doomed);
-  };
-
-  for (const entries of collect().values()) {
-    if (entries.length > COOKIE_MAX_PER_DOMAIN) evict(entries, entries.length - COOKIE_MAX_PER_DOMAIN);
-  }
-
-  const all = [...collect().values()].flat();
-  if (all.length > COOKIE_MAX_TOTAL) evict(all, all.length - COOKIE_MAX_TOTAL);
-  return removed;
-}
 
 function noteEvictions(removed: Cookie[], namespace: string): void {
   if (!removed.length) return;
@@ -766,287 +610,13 @@ function admitCookie(
   fromScript = false,
   namespace = PROFILE_DEFAULT,
 ): SetCookieResult {
-  const core = wasmCore;
-  if (core) {
-    const u = parseUrl(responseUrl);
-    if (u) {
-      const bucket = registerOrigin(u.origin).id;
-      const batch = core.storeBatch(namespace, bucket, responseUrl, JSON.stringify([header]), fromScript, Date.now());
-      let outcomes: WasmOutcome[] | null = null;
-      try {
-        const parsed = JSON.parse(batch) as unknown;
-        if (Array.isArray(parsed) && parsed.length === 1) outcomes = parsed as WasmOutcome[];
-      } catch {
-      }
-      if (outcomes) return wasmOutcomeToResult(outcomes[0], namespace, responseUrl, fromScript);
-    }
-  }
-  return admitCookieTs(responseUrl, header, fromScript, namespace);
-}
-
-function admitCookieTs(
-  responseUrl: string,
-  header: string,
-  fromScript = false,
-  namespace = PROFILE_DEFAULT,
-): SetCookieResult {
   const u = parseUrl(responseUrl);
-  const semi = header.indexOf(";");
-  const pair = (semi < 0 ? header : header.slice(0, semi)).trim();
-  const eq = pair.indexOf("=");
-  const name = eq > 0 ? pair.slice(0, eq).trim() : "";
-  if (!name || !u) {
-    DIAG.emit({ category: "COOKIE", cause: "blocked", severity: "warning", message: "set-cookie rejected: malformed" });
-    return { name: "", stored: false, deleted: false, rejected: "malformed" };
-  }
-  const value = eq > 0 ? pair.slice(eq + 1).trim() : "";
-
-  if (/[\x00-\x1F\x7F]/.test(name) || /[\x00-\x1F\x7F]/.test(value)) {
-    DIAG.emit({ category: "COOKIE", cause: "blocked", severity: "warning", message: "set-cookie rejected: control character in name or value" });
-    return { name: "", stored: false, deleted: false, rejected: "control character" };
-  }
-
-  let domain = "";
-  let hostOnly = true;
-  let path = "";
-  let secure = false;
-  let httpOnly = false;
-  let sameSite: SameSite | null = null;
-  let expires = 0;
-  let hasExpires = false;
-  let maxAge: number | null = null;
-
-  const rest = semi < 0 ? "" : header.slice(semi + 1);
-  for (const part of rest.split(";")) {
-    const p = part.trim();
-    if (!p) continue;
-    const i = p.indexOf("=");
-    const key = (i < 0 ? p : p.slice(0, i)).trim().toLowerCase();
-    const val = i < 0 ? "" : p.slice(i + 1).trim();
-    switch (key) {
-      case "domain": {
-
-        if (val !== "" && !/[\x00-\x1F\x7F]/.test(val)) {
-
-          const stripped = val.startsWith(".") ? val.slice(1) : val;
-          if (stripped !== "") {
-            domain = stripped.toLowerCase();
-            hostOnly = false;
-          }
-        }
-        break;
-      }
-      case "path": {
-        if (val.startsWith("/") && !/[\x00-\x1F\x7F]/.test(val)) path = val;
-        break;
-      }
-      case "secure":
-        secure = true;
-        break;
-      case "httponly":
-        httpOnly = true;
-        break;
-      case "samesite": {
-        const sv = val.toLowerCase();
-        sameSite = sv === "strict" ? "strict" : sv === "lax" ? "lax" : sv === "none" ? "none" : null;
-        break;
-      }
-      case "max-age": {
-        if (/^-?\d+$/.test(val)) maxAge = Number(val);
-        break;
-      }
-      case "expires": {
-
-        const t = parseCookieDate(val);
-        if (t !== null && !Number.isNaN(t)) {
-          expires = t;
-          hasExpires = true;
-        }
-        break;
-      }
-    }
-  }
-
-  if (sameSite === "none" && !secure) {
-    DIAG.emit({ category: "COOKIE", cause: "blocked", severity: "warning", message: "set-cookie rejected: samesite none without secure" });
-    return { name, stored: false, deleted: false, rejected: "samesite none without secure" };
-  }
-
-  if (secure && !isSecureOrigin(u)) {
-    DIAG.emit({ category: "COOKIE", cause: "blocked", severity: "warning", message: "set-cookie rejected: secure cookie from insecure origin" });
-    return { name, stored: false, deleted: false, rejected: "secure from insecure origin" };
-  }
-
-  if (!domain) domain = u.host;
-  const pathAttr = path;
-  path = path || defaultPath(u.path);
-
-  const refuseDomain = (): SetCookieResult => {
-    DIAG.emit({
-      category: "COOKIE",
-      cause: "blocked",
-      severity: "warning",
-      message: "set-cookie rejected: domain does not scope response host",
-      url: responseUrl,
-    });
-    traceDecision({ subsystem: "cookies", original: responseUrl, result: "rejected:domain " + name });
-    return { name, stored: false, deleted: false, rejected: "domain" };
-  };
-  if (!hostOnly) {
-    if (isPublicSuffix(domain)) {
-      if (domain !== u.host) return refuseDomain();
-      hostOnly = true;
-      domain = u.host;
-    } else if (!domainMatch(u.host, domain) || (!domain.includes(".") && domain !== u.host)) {
-      return refuseDomain();
-    }
-  }
-
-  const lname = name.toLowerCase();
-  if ((lname.startsWith("__secure-") || lname.startsWith("__host-")) && !secure) {
-    DIAG.emit({ category: "COOKIE", cause: "blocked", severity: "warning", message: "set-cookie rejected: __Secure- or __Host- prefix without secure" });
-    return { name, stored: false, deleted: false, rejected: "prefix requires secure" };
-  }
-  if (lname.startsWith("__host-") && (!hostOnly || pathAttr !== "/")) {
-    DIAG.emit({ category: "COOKIE", cause: "blocked", severity: "warning", message: "set-cookie rejected: __Host- prefix needs host-only and path /" });
-    return { name, stored: false, deleted: false, rejected: "__Host- requires host-only and path /" };
-  }
-
-  if (!secure && !isSecureOrigin(u)) {
-    let shadowed = false;
-    for (const [key, list] of jars) {
-      if (!inProfile(key, namespace)) continue;
-      for (const c of list) {
-        if (
-          c.secure &&
-          c.name === name &&
-          (domainMatch(c.domain, domain) || domainMatch(domain, c.domain)) &&
-          pathMatch(path, c.path)
-        ) {
-          shadowed = true;
-          break;
-        }
-      }
-      if (shadowed) break;
-    }
-    if (shadowed) {
-      DIAG.emit({ category: "COOKIE", cause: "blocked", severity: "warning", message: "set-cookie refused: a non-secure write would shadow a secure cookie" });
-      return { name, stored: false, deleted: false, rejected: "secure shadow" };
-    }
-  }
-
-  const now = Date.now();
-
-  const isDeletion = maxAge !== null ? maxAge <= 0 : hasExpires && expires <= now;
-
-  const expiry =
-    maxAge !== null
-      ? now + Math.min(maxAge, COOKIE_AGE_LIMIT_SECONDS) * 1000
-      : expires > now + COOKIE_AGE_LIMIT_SECONDS * 1000
-        ? now + COOKIE_AGE_LIMIT_SECONDS * 1000
-        : expires;
-
-  if (!isDeletion && cookieByteSize(name, value) > COOKIE_MAX_BYTES) {
-    DIAG.emit({ category: "COOKIE", cause: "blocked", severity: "warning", message: "set-cookie rejected: name+value exceed the 4096-byte limit" });
-    traceDecision({ subsystem: "cookies", original: responseUrl, result: "rejected:size " + name });
-    return { name, stored: false, deleted: false, rejected: "size" };
-  }
-
-  const key = jarKey(registerOrigin(u.origin).id, namespace);
-  const sameCookie = (c: Cookie) => c.name === name && c.domain === domain && c.hostOnly === hostOnly && c.path === path;
-
-  if (isDeletion) {
-
-    let removedCookie: Cookie | null = null;
-    let removedAny = false;
-    for (const [k, list] of jars) {
-      if (!inProfile(k, namespace)) continue;
-      const kept = list.filter((c) => {
-        if (sameCookie(c) && !(fromScript && c.httpOnly)) {
-          if (removedCookie === null || c.created < removedCookie.created) removedCookie = c;
-          removedAny = true;
-          return false;
-        }
-        return true;
-      });
-      if (kept.length !== list.length) {
-        if (kept.length) jars.set(k, kept);
-        else jars.delete(k);
-      }
-    }
-    if (removedAny) {
-      schedulePersist();
-      traceDecision({ subsystem: "cookies", original: responseUrl, result: "deleted " + name });
-      const result: SetCookieResult = {
-        name,
-        stored: false,
-        deleted: true,
-        cookie: removedCookie ?? undefined,
-        replaced: true,
-        namespace,
-      };
-      noteJarChange(result, responseUrl, fromScript);
-      return result;
-    }
-    return { name, stored: false, deleted: false };
-  }
-
-  let targetKey: string | null = null;
-  let targetIdx = -1;
-  let existing: Cookie | null = null;
-  for (const [k, list] of jars) {
-    if (!inProfile(k, namespace)) continue;
-    for (let i = 0; i < list.length; i++) {
-      if (!sameCookie(list[i])) continue;
-      if (existing === null || list[i].created < existing.created) {
-        targetKey = k;
-        targetIdx = i;
-        existing = list[i];
-      }
-    }
-  }
-
-  if (fromScript && existing && existing.httpOnly) {
-    DIAG.emit({ category: "COOKIE", cause: "blocked", severity: "warning", message: "document.cookie write refused: HttpOnly cookie" });
-    return { name, stored: false, deleted: false, rejected: "httponly" };
-  }
-  const fresh: Cookie = {
-    name,
-    value,
-    domain,
-    hostOnly,
-    path,
-    secure,
-    httpOnly,
-    sameSite,
-    expires: expiry,
-    created: existing ? existing.created : now,
-  };
-  if (existing && targetKey !== null) {
-
-    for (const [k, list] of jars) {
-      if (!inProfile(k, namespace) || k === targetKey) continue;
-      const kept = list.filter((c) => !sameCookie(c));
-      if (kept.length !== list.length) {
-        if (kept.length) jars.set(k, kept);
-        else jars.delete(k);
-      }
-    }
-    const jar = jars.get(targetKey)!;
-    jar[targetIdx] = fresh;
-    jars.set(targetKey, jar);
-  } else {
-    const jar = jars.get(key) ?? [];
-    jar.push(fresh);
-    jars.set(key, jar);
-  }
-
-  noteEvictions(sweepJarLimits(namespace, (c) => c === fresh), namespace);
-  schedulePersist();
-  traceDecision({ subsystem: "cookies", original: responseUrl, result: "stored " + name });
-  const result: SetCookieResult = { name, stored: true, deleted: false, cookie: fresh, replaced: existing !== null, namespace };
-  noteJarChange(result, responseUrl, fromScript);
-  return result;
+  if (!u) return { name: "", stored: false, deleted: false, rejected: "malformed" };
+  const bucket = registerOrigin(u.origin).id;
+  const batch = requireWasm().storeBatch(namespace, bucket, responseUrl, JSON.stringify([header]), fromScript, Date.now());
+  const parsed = parseWasmJson<WasmOutcome[]>(batch, []);
+  if (parsed.length === 1) return wasmOutcomeToResult(parsed[0], namespace, responseUrl, fromScript);
+  return { name: "", stored: false, deleted: false, rejected: "malformed" };
 }
 
 export function jarHeaders(resp: Response): Headers {
@@ -1115,71 +685,27 @@ export function applySetCookie(responseUrl: string, headers: Headers, clientId?:
 export function cookieHeaderFor(requestUrl: string, ctx?: CookieRequestContext): string | null {
   const u = parseUrl(requestUrl);
   if (!u) return null;
-  if (wasmCore) {
-
-    const namespace = namespaceForClient(ctx?.clientId);
-    if (namespace === UNBOUND_GLOBAL_NAMESPACE) return null;
-    const r = parseWasmJson<{ matched: Cookie[]; purged: Cookie[] }>(wasmCore.matchRequest(namespace, requestUrl, Date.now()), { matched: [], purged: [] });
-    if (r.purged.length) schedulePersist();
-    const matched = r.matched.filter((c) => sameSiteAllows(c, u, ctx));
-    return matched.length ? matched.map((c) => c.name + "=" + c.value).join("; ") : null;
-  }
-  const now = Date.now();
-  let purged = false;
-  for (const [key, list] of jars) {
-    const keep = list.filter((c) => c.expires === 0 || c.expires > now);
-    if (keep.length !== list.length) {
-      purged = true;
-      if (keep.length) jars.set(key, keep);
-      else jars.delete(key);
-    }
-  }
-  if (purged) schedulePersist();
-
   const namespace = namespaceForClient(ctx?.clientId);
   if (namespace === UNBOUND_GLOBAL_NAMESPACE) return null;
-  const matched: Cookie[] = [];
-  for (const [key, list] of jars) {
-    if (!inProfile(key, namespace)) continue;
-    for (const c of list) {
-      const domainOk = c.hostOnly ? u.host === c.domain : domainMatch(u.host, c.domain);
-
-      if (domainOk && (!c.secure || u.secure) && pathMatch(u.path, c.path) && sameSiteAllows(c, u, ctx)) {
-        matched.push(c);
-      }
-    }
-  }
-  matched.sort((a, b) => b.path.length - a.path.length || a.created - b.created);
+  const r = parseWasmJson<{ matched: Cookie[]; purged: Cookie[] }>(
+    requireWasm().matchRequest(namespace, requestUrl, Date.now()),
+    { matched: [], purged: [] },
+  );
+  if (r.purged.length) schedulePersist();
+  const matched = r.matched.filter((c) => sameSiteAllows(c, u, ctx));
   return matched.length ? matched.map((c) => c.name + "=" + c.value).join("; ") : null;
 }
 
 export function documentCookieRead(pageUrl: string, clientId?: string): string {
-
   return matchDocumentCookies(pageUrl, clientId).map((c) => c.name + "=" + c.value).join("; ");
 }
 
 function matchDocumentCookies(pageUrl: string, clientId?: string): Cookie[] {
   const u = parseUrl(pageUrl);
   if (!u) return [];
-  const now = Date.now();
   const namespace = namespaceForClient(clientId);
-
   if (namespace === UNBOUND_GLOBAL_NAMESPACE) return [];
-  if (wasmCore) {
-    return parseWasmJson<Cookie[]>(wasmCore.matchDocument(namespace, pageUrl, Date.now()), []);
-  }
-  const matched: Cookie[] = [];
-  for (const [key, list] of jars) {
-    if (!inProfile(key, namespace)) continue;
-    for (const c of list) {
-      if (c.httpOnly || (c.expires !== 0 && c.expires <= now)) continue;
-      const domainOk = c.hostOnly ? u.host === c.domain : domainMatch(u.host, c.domain);
-
-      if (domainOk && (!c.secure || u.secure) && pathMatch(u.path, c.path)) matched.push(c);
-    }
-  }
-  matched.sort((a, b) => b.path.length - a.path.length || a.created - b.created);
-  return matched;
+  return parseWasmJson<Cookie[]>(requireWasm().matchDocument(namespace, pageUrl, Date.now()), []);
 }
 
 export interface FacadeCookie {
@@ -1296,33 +822,10 @@ export function jarRemoveIdentities(
   ids: Array<{ name: string; domain: string; hostOnly: boolean; path: string }>,
   clientId?: string,
 ): number {
-  if (wasmCore) {
-    const removed = wasmCore.removeIdentities(
-      clientId ? namespaceForClient(clientId) : PROFILE_DEFAULT,
-      JSON.stringify(ids),
-    );
-    if (removed > 0) {
-      schedulePersist();
-      for (const i of ids) {
-        traceDecision({ subsystem: "cookies", original: "browser.cookies.remove", result: "api-removed " + i.name });
-      }
-    }
-    return removed;
-  }
-  const sameIdentity = (c: Cookie) =>
-    ids.some(
-      (i) => i.name === c.name && i.domain === c.domain && i.hostOnly === c.hostOnly && i.path === c.path,
-    );
-  let removed = 0;
-  const namespace = clientId ? namespaceForClient(clientId) : PROFILE_DEFAULT;
-  for (const [key, list] of jars) {
-    if (!inProfile(key, namespace)) continue;
-    const keep = list.filter((c) => !sameIdentity(c));
-    if (keep.length === list.length) continue;
-    removed += list.length - keep.length;
-    if (keep.length) jars.set(key, keep);
-    else jars.delete(key);
-  }
+  const removed = requireWasm().removeIdentities(
+    clientId ? namespaceForClient(clientId) : PROFILE_DEFAULT,
+    JSON.stringify(ids),
+  );
   if (removed > 0) {
     schedulePersist();
     for (const i of ids) {
@@ -1335,16 +838,8 @@ export function jarRemoveIdentities(
 export function jarSnapshot(clientId?: string): Map<string, Cookie[]> {
   const out = new Map<string, Cookie[]>();
   const namespace = namespaceForClient(clientId);
-  if (wasmCore) {
-    const entries = parseWasmJson<Array<[string, Cookie[]]>>(wasmCore.exportNs(namespace), []);
-    for (const [id, list] of entries) out.set(id, list.map((c) => ({ ...c })));
-    return out;
-  }
-  for (const [k, v] of jars) {
-    if (!inProfile(k, namespace)) continue;
-    const id = k.includes(SEP) ? k.slice(k.indexOf(SEP) + 1) : k;
-    out.set(id, v.map((c) => ({ ...c })));
-  }
+  const entries = parseWasmJson<Array<[string, Cookie[]]>>(requireWasm().exportNs(namespace), []);
+  for (const [id, list] of entries) out.set(id, list.map((c) => ({ ...c })));
   return out;
 }
 
@@ -1372,33 +867,18 @@ export interface JarProfileView {
 export function jarEnumeration(clientId?: string): JarProfileView[] {
   const byProfile = new Map<string, Map<string, Cookie[]>>();
   const activeNamespace = namespaceForClient(clientId);
-  if (wasmCore) {
-    const all: Array<[string, Array<[string, Cookie[]]>]> = clientId
-      ? [[activeNamespace, parseWasmJson<Array<[string, Cookie[]]>>(wasmCore.exportNs(activeNamespace), [])]]
-      : Object.entries(parseWasmJson<Record<string, Array<[string, Cookie[]]>>>(wasmCore.exportAll(), {}));
-    for (const [ns, entries] of all) {
-      const pid = profileNameForNamespace(ns);
-      let m = byProfile.get(pid);
-      if (!m) {
-        m = new Map<string, Cookie[]>();
-        byProfile.set(pid, m);
-      }
-      for (const [id, list] of entries) m.set(id, list);
+  const core = requireWasm();
+  const all: Array<[string, Array<[string, Cookie[]]>]> = clientId
+    ? [[activeNamespace, parseWasmJson<Array<[string, Cookie[]]>>(core.exportNs(activeNamespace), [])]]
+    : Object.entries(parseWasmJson<Record<string, Array<[string, Cookie[]]>>>(core.exportAll(), {}));
+  for (const [ns, entries] of all) {
+    const pid = profileNameForNamespace(ns);
+    let m = byProfile.get(pid);
+    if (!m) {
+      m = new Map<string, Cookie[]>();
+      byProfile.set(pid, m);
     }
-  } else {
-    for (const [k, list] of jars) {
-      const sep = k.indexOf(SEP);
-      const namespace = sep < 0 ? PROFILE_DEFAULT : k.slice(0, sep);
-      if (clientId && namespace !== activeNamespace) continue;
-      const pid = profileNameForNamespace(namespace);
-      const id = sep < 0 ? k : k.slice(sep + 1);
-      let m = byProfile.get(pid);
-      if (!m) {
-        m = new Map<string, Cookie[]>();
-        byProfile.set(pid, m);
-      }
-      m.set(id, list);
-    }
+    for (const [id, list] of entries) m.set(id, list);
   }
   const active = activeProfile(clientId);
   if (!byProfile.has(active)) byProfile.set(active, new Map<string, Cookie[]>());
@@ -1417,25 +897,10 @@ export function jarEnumeration(clientId?: string): JarProfileView[] {
 }
 
 export function jarDefaultEnumeration(): JarProfileView[] {
-  if (wasmCore) {
-    const views: JarOriginView[] = [];
-    let count = 0;
-    const entries = parseWasmJson<Array<[string, Cookie[]]>>(wasmCore.exportNs(PROFILE_DEFAULT), []);
-    for (const [id, list] of entries) {
-      count += list.length;
-      views.push({ origin: originById.get(id) ?? null, id, cookies: list.map((c) => ({ ...c })) });
-    }
-    views.sort((a, b) => (a.origin ?? a.id).localeCompare(b.origin ?? b.id));
-    return [{ profile: PROFILE_DEFAULT, active: true, cookies: count, origins: views }];
-  }
-  const origins = new Map<string, Cookie[]>();
-  for (const [key, list] of jars) {
-    if (!inProfile(key, PROFILE_DEFAULT)) continue;
-    origins.set(key, list);
-  }
   const views: JarOriginView[] = [];
   let count = 0;
-  for (const [id, list] of origins) {
+  const entries = parseWasmJson<Array<[string, Cookie[]]>>(requireWasm().exportNs(PROFILE_DEFAULT), []);
+  for (const [id, list] of entries) {
     count += list.length;
     views.push({ origin: originById.get(id) ?? null, id, cookies: list.map((c) => ({ ...c })) });
   }
@@ -1463,62 +928,23 @@ export function jarClearScope(
     id = originIdOf(origin);
     if (id === null) return { ok: false, error: "invalid origin", jars: 0, cookies: 0 };
   }
-  if (wasmCore) {
-    const namespace = namespaceForProfile(pid, rootOf(clientId));
-    let jarsCleared = 0;
-    let cookiesCleared = 0;
-    if (id === null) {
-      const cleared = parseWasmJson<{ jars: number; cookies: number }>(wasmCore.clearNs(namespace), { jars: 0, cookies: 0 });
-      jarsCleared = cleared.jars;
-      cookiesCleared = cleared.cookies;
-    } else {
-
-      const host = parseUrl(String(origin))?.host ?? null;
-      if (host !== null) {
-        const cleared = parseWasmJson<{ jars: number; cookies: number; matched?: number; removed?: number }>(wasmCore.clearScoped(namespace, host), { jars: 0, cookies: 0 });
-        jarsCleared = cleared.jars;
-        cookiesCleared = cleared.cookies;
-      } else {
-        cookiesCleared = wasmCore.clearBucket(namespace, id);
-        jarsCleared = cookiesCleared > 0 ? 1 : 0;
-      }
-    }
-    if (jarsCleared > 0 && pid === PROFILE_DEFAULT) schedulePersist();
-    return { ok: true, jars: jarsCleared, cookies: cookiesCleared };
-  }
+  const core = requireWasm();
+  const namespace = namespaceForProfile(pid, rootOf(clientId));
   let jarsCleared = 0;
   let cookiesCleared = 0;
-  const namespace = namespaceForProfile(pid, rootOf(clientId));
   if (id === null) {
-    const scoped = (k: string) => inProfile(k, namespace);
-    for (const k of [...jars.keys()]) {
-      if (!scoped(k)) continue;
-      const list = jars.get(k);
-      cookiesCleared += list ? list.length : 0;
-      jars.delete(k);
-      jarsCleared++;
-    }
+    const cleared = parseWasmJson<{ jars: number; cookies: number }>(core.clearNs(namespace), { jars: 0, cookies: 0 });
+    jarsCleared = cleared.jars;
+    cookiesCleared = cleared.cookies;
   } else {
     const host = parseUrl(String(origin))?.host ?? null;
     if (host !== null) {
-
-      for (const [k, list] of [...jars]) {
-        if (!inProfile(k, namespace)) continue;
-        const keep = list.filter((c) => !(c.hostOnly ? c.domain === host : domainMatch(host, c.domain)));
-        if (keep.length === list.length) continue;
-        cookiesCleared += list.length - keep.length;
-        jarsCleared++;
-        if (keep.length) jars.set(k, keep);
-        else jars.delete(k);
-      }
+      const cleared = parseWasmJson<{ jars: number; cookies: number }>(core.clearScoped(namespace, host), { jars: 0, cookies: 0 });
+      jarsCleared = cleared.jars;
+      cookiesCleared = cleared.cookies;
     } else {
-      const k = jarKey(id, namespace);
-      const list = jars.get(k);
-      if (list) {
-        cookiesCleared = list.length;
-        jars.delete(k);
-        jarsCleared = 1;
-      }
+      cookiesCleared = core.clearBucket(namespace, id);
+      jarsCleared = cookiesCleared > 0 ? 1 : 0;
     }
   }
   if (jarsCleared > 0 && pid === PROFILE_DEFAULT) schedulePersist();
@@ -1564,17 +990,10 @@ function schedulePersist(): void {
 }
 
 export async function jarPersist(): Promise<void> {
-
-  noteEvictions(
-    wasmCore
-      ? parseWasmJson<Cookie[]>(wasmCore.sweep(PROFILE_DEFAULT, Date.now()), [])
-      : sweepJarLimits(PROFILE_DEFAULT),
-    PROFILE_DEFAULT,
-  );
+  const core = requireWasm();
+  noteEvictions(parseWasmJson<Cookie[]>(core.sweep(PROFILE_DEFAULT, Date.now()), []), PROFILE_DEFAULT);
   const db = await openDb();
-  const entries: Array<[string, Cookie[]]> = wasmCore
-    ? parseWasmJson<Array<[string, Cookie[]]>>(wasmCore.exportNs(PROFILE_DEFAULT), [])
-    : ([...jars].filter(([k]) => !k.includes(SEP)) as Array<[string, Cookie[]]>);
+  const entries = parseWasmJson<Array<[string, Cookie[]]>>(core.exportNs(PROFILE_DEFAULT), []);
   await idbPut(db, STORE_COOKIES, "jar", entries);
 
   const durable = new Set(entries.map(([k]) => k));
@@ -1611,14 +1030,11 @@ function isStoredCookie(c: unknown): c is Cookie {
 }
 
 export async function jarLoad(): Promise<void> {
-
   try {
     const db = await openDb();
     const rec = (await idbGet(db, STORE_COOKIES, "jar")) as Array<[string, Cookie[]]> | undefined;
     const ids = (await idbGet(db, STORE_COOKIES, "origins")) as Array<[string, string]> | undefined;
 
-    const liveTs = new Map(jars);
-    jars.clear();
     originById.clear();
     if (Array.isArray(ids)) {
       for (const entry of ids) {
@@ -1638,10 +1054,11 @@ export async function jarLoad(): Promise<void> {
     }
     originById.clear();
     for (const [k, v] of migrated) originById.set(k, v);
+
+    const byNs = new Map<string, Array<[string, Cookie[]]>>();
     if (Array.isArray(rec)) {
       for (const entry of rec) {
         if (Array.isArray(entry) && typeof entry[0] === "string" && Array.isArray(entry[1])) {
-
           const list = entry[1].filter(isStoredCookie);
           if (!list.length) continue;
           const sep = entry[0].indexOf(SEP);
@@ -1655,33 +1072,28 @@ export async function jarLoad(): Promise<void> {
             } catch {
             }
           }
-          if (pid === "") {
-
-            jars.set(newId, list);
-          } else if (pid.startsWith("client:") || pid.startsWith("legacy:")) {
-
-            jars.set(pid + SEP + newId, list);
-          } else {
-
-            jars.set(namespaceForProfile(pid, null) + SEP + newId, list);
-          }
+          const ns =
+            pid === ""
+              ? PROFILE_DEFAULT
+              : pid.startsWith("client:") || pid.startsWith("legacy:")
+                ? pid
+                : namespaceForProfile(pid, null);
+          let arr = byNs.get(ns);
+          if (!arr) byNs.set(ns, (arr = []));
+          arr.push([newId, list]);
         }
       }
     }
-    for (const [k, v] of liveTs) if (!jars.has(k)) jars.set(k, v);
-    const core = wasmCore;
-    if (core) {
-
-      await withWholeJar(() => {
-        const live = core.exportAll();
-        core.clearAll();
-        migrateJarsIntoWasm(core);
-        const liveNs = JSON.parse(live) as Record<string, Array<[string, Cookie[]]>>;
-        for (const [ns, entries] of Object.entries(liveNs)) {
-          if (entries.length) core.mergeNs(ns, JSON.stringify(entries), "keep-newest");
-        }
-      });
-    }
+    const core = requireWasm();
+    await withWholeJar(() => {
+      const live = core.exportAll();
+      core.clearAll();
+      for (const [ns, entries] of byNs) core.replaceNs(ns, JSON.stringify(entries));
+      const liveNs = JSON.parse(live) as Record<string, Array<[string, Cookie[]]>>;
+      for (const [ns, entries] of Object.entries(liveNs)) {
+        if (entries.length) core.mergeNs(ns, JSON.stringify(entries), "keep-newest");
+      }
+    });
   } catch {
   }
 }
@@ -1692,26 +1104,14 @@ function validImportKey(k: unknown): k is string {
 
 export function jarReplace(entries: Array<[string, unknown[]]>, clientId?: string): void {
   const namespace = namespaceForClient(clientId);
-  if (wasmCore) {
-    const clean: Array<[string, Cookie[]]> = [];
-    for (const entry of entries) {
-      if (Array.isArray(entry) && validImportKey(entry[0]) && Array.isArray(entry[1])) {
-        const list = entry[1].filter(isStoredCookie);
-        if (list.length) clean.push([entry[0], list]);
-      }
-    }
-    wasmCore.replaceNs(namespace, JSON.stringify(clean));
-    runPersist().catch(persistDiag);
-    return;
-  }
-  for (const key of [...jars.keys()]) if (inProfile(key, namespace)) jars.delete(key);
+  const clean: Array<[string, Cookie[]]> = [];
   for (const entry of entries) {
     if (Array.isArray(entry) && validImportKey(entry[0]) && Array.isArray(entry[1])) {
-
       const list = entry[1].filter(isStoredCookie);
-      if (list.length) jars.set(jarKey(entry[0], namespace), list);
+      if (list.length) clean.push([entry[0], list]);
     }
   }
+  requireWasm().replaceNs(namespace, JSON.stringify(clean));
   runPersist().catch(persistDiag);
 }
 
@@ -1720,66 +1120,22 @@ export function jarMerge(
   rule: JarConflictRule,
   clientId?: string,
 ): { jars: number; cookies: number; conflicts: number } {
-  if (wasmCore) {
-    const namespace = namespaceForClient(clientId);
-    const clean: Array<[string, Cookie[]]> = [];
-    for (const entry of entries) {
-      if (!Array.isArray(entry) || !validImportKey(entry[0]) || !Array.isArray(entry[1])) continue;
-      const list = entry[1].filter(isStoredCookie);
-      if (list.length) clean.push([entry[0], list]);
-    }
-    const r = parseWasmJson<{ jars: number; cookies: number; conflicts: number }>(wasmCore.mergeNs(namespace, JSON.stringify(clean), rule), { jars: 0, cookies: 0, conflicts: 0 });
-    runPersist().catch(persistDiag);
-    return r;
-  }
-  let cookies = 0;
-  let conflicts = 0;
   const namespace = namespaceForClient(clientId);
-
-  const findIdentity = (c: Cookie): { key: string; idx: number; existing: Cookie } | null => {
-    let best: { key: string; idx: number; existing: Cookie } | null = null;
-    for (const [k, list] of jars) {
-      if (!inProfile(k, namespace)) continue;
-      for (let i = 0; i < list.length; i++) {
-        const x = list[i];
-        if (x.name === c.name && x.domain === c.domain && x.hostOnly === c.hostOnly && x.path === c.path) {
-          if (!best || x.created < best.existing.created) best = { key: k, idx: i, existing: x };
-        }
-      }
-    }
-    return best;
-  };
-  const touchedKeys = new Set<string>();
+  const clean: Array<[string, Cookie[]]> = [];
   for (const entry of entries) {
     if (!Array.isArray(entry) || !validImportKey(entry[0]) || !Array.isArray(entry[1])) continue;
-    const key = entry[0];
-    for (const raw of entry[1]) {
-
-      if (!isStoredCookie(raw)) continue;
-      const c = raw;
-      const hit = findIdentity(c);
-      if (hit) {
-        conflicts++;
-        const list = jars.get(hit.key)!;
-        if (rule === "import-wins") list[hit.idx] = c;
-        else if (rule === "keep-newest" && c.created > list[hit.idx].created) list[hit.idx] = c;
-        touchedKeys.add(hit.key);
-      } else {
-        const k = jarKey(key, namespace);
-        const jar = jars.get(k) ?? [];
-        jar.push(c);
-        jars.set(k, jar);
-        cookies++;
-        touchedKeys.add(k);
-      }
-    }
+    const list = entry[1].filter(isStoredCookie);
+    if (list.length) clean.push([entry[0], list]);
   }
+  const r = parseWasmJson<{ jars: number; cookies: number; conflicts: number }>(
+    requireWasm().mergeNs(namespace, JSON.stringify(clean), rule),
+    { jars: 0, cookies: 0, conflicts: 0 },
+  );
   runPersist().catch(persistDiag);
-  return { jars: touchedKeys.size, cookies, conflicts };
+  return r;
 }
 
 export function jarClear(): void {
-  jars.clear();
   if (wasmCore) wasmCore.clearAll();
   registry.clear();
   originById.clear();
@@ -1801,8 +1157,8 @@ export function cookiesResetForTests(): void {
     saveTimer = null;
   }
   if (wasmCore) wasmCore.clearAll();
-  wasmCore = null;
-  jars.clear();
+  wasmCore = testWasmCore;
+  if (testWasmCore) testWasmCore.clearAll();
   engineHostForTests = null;
   registry.clear();
   originById.clear();
