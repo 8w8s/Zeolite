@@ -1,11 +1,6 @@
-const MAX_POLICY_BYTES = 8192;
-const MAX_DIRECTIVES = 64;
-const MAX_SOURCES = 64;
-const CLIENTS_CAP = 256;
+import { requireSeam } from "./seam";
 
-const FETCH_DIRECTIVES = new Set([
-  "script-src", "style-src", "img-src", "font-src", "media-src", "connect-src",
-]);
+const CLIENTS_CAP = 256;
 
 const DEST_DIRECTIVE: Record<string, string> = {
   script: "script-src",
@@ -49,151 +44,23 @@ export function emptyCspPlan(selfOrigin: string, pageScheme: string): CspEngineP
   };
 }
 
-const IGNORED_KEYWORDS = new Set([
-  "'none'",
-  "'unsafe-inline'",
-  "'unsafe-eval'",
-  "'wasm-unsafe-eval'",
-  "'unsafe-hashes'",
-  "'report-sample'",
-]);
-
-type TokenVerdict =
-  | { ok: true; src?: CspSource }
-  | { ok: false; ignore: true }
-  | { ok: false; unverifiable: true };
-
-function parseToken(tok: string): TokenVerdict {
-  const lower = tok.toLowerCase();
-  if (IGNORED_KEYWORDS.has(lower)) return { ok: false, ignore: true };
-  if (lower === "'self'") return { ok: true, src: { k: "self" } };
-  if (lower === "'strict-dynamic'" || lower === "'allow'" || lower.startsWith("'nonce-"))
-    return { ok: false, unverifiable: true };
-  if (tok === "*") return { ok: true, src: { k: "any" } };
-
-  if (!tok.startsWith("'") && /^sha(?:256|384|512)-[A-Za-z0-9+/=]+$/.test(tok))
-    return { ok: false, unverifiable: true };
-  if (/^[a-z][a-z0-9+.-]*:$/i.test(tok)) {
-    const scheme = tok.slice(0, -1).toLowerCase();
-    // CSP3 scheme sources - http/https plus ws/wss.
-    if (scheme === "http" || scheme === "https" || scheme === "ws" || scheme === "wss")
-      return { ok: true, src: { k: "scheme", scheme } };
-    return { ok: false, ignore: true };
-  }
-  const m = tok.match(/^(?:([a-z][a-z0-9+.-]*)?:\/\/)?([^/:]+)(?::(\*|\d+))?(\/.*)?$/i);
-  if (!m) return { ok: false, unverifiable: true };
-  const [, scheme, host, port, path] = m;
-  if (scheme !== undefined) {
-    const s = scheme.toLowerCase();
-    if (s !== "http" && s !== "https" && s !== "ws" && s !== "wss") return { ok: false, ignore: true };
-  }
-  if (host === "*") return { ok: true, src: { k: "any" } };
-  let wildcard = false;
-  let h = host.toLowerCase();
-  if (h.startsWith("*.")) {
-    wildcard = true;
-    h = h.slice(2);
-  }
-  if (!/^[a-z0-9.-]+$/.test(h) || h.length === 0) return { ok: false, unverifiable: true };
-  if (h.includes("*")) return { ok: false, unverifiable: true };
-  return {
-    ok: true,
-    src: {
-      k: "host",
-      scheme: scheme ? scheme.toLowerCase() : undefined,
-      host: h,
-      wildcard,
-      port,
-      path,
-    },
-  };
-}
-
-function parseSourceList(tokens: string[]): { sources: CspSource[] } | { unverifiable: true } {
-  const out: CspSource[] = [];
-  for (const tok of tokens) {
-    const v = parseToken(tok);
-    if (!v.ok) {
-      if ("ignore" in v) continue;
-      return { unverifiable: true };
-    }
-    if (v.src) out.push(v.src);
-  }
-  return { sources: out };
-}
-
-import { activeSeam } from "./seam";
-
 export function planEngineCsp(raw: string, docUrl: string): CspEnginePlan {
-  const w = activeSeam();
-  if (w) {
-    try {
-
-      const j = JSON.parse(w.planEngineCsp(raw, docUrl)) as {
-        selfOrigin: string;
-        pageScheme: string;
-        enforced: string[];
-        unsupported: string[];
-        sources: Record<string, CspSource[]>;
-        defaultSrc: CspSource[] | null;
-      };
-      return {
-        selfOrigin: j.selfOrigin,
-        pageScheme: j.pageScheme,
-        enforced: j.enforced,
-        unsupported: j.unsupported,
-        sources: new Map(Object.entries(j.sources)),
-        defaultSrc: j.defaultSrc,
-      };
-    } catch {
-
-    }
-  }
-  let selfOrigin = "";
-  let pageScheme = "https:";
-  try {
-    const u = new URL(docUrl);
-    if (u.protocol !== "http:" && u.protocol !== "https:") return emptyCspPlan("", "https:");
-    selfOrigin = u.origin;
-    pageScheme = u.protocol;
-  } catch {
-    return emptyCspPlan("", "https:");
-  }
-  const plan = emptyCspPlan(selfOrigin, pageScheme);
-  if (!raw.trim() || /[\x00-\x1f\x7f,]/.test(raw) || raw.length > MAX_POLICY_BYTES)
-    return plan;
-  const parts = raw.split(";");
-  if (parts.length > MAX_DIRECTIVES + 1) return plan;
-  const seen = new Set<string>();
-  for (const part of parts) {
-    const directive = part.trim();
-    if (!directive) continue;
-    const tokens = directive.split(/\s+/);
-    const name = tokens[0].toLowerCase();
-    if (!/^[a-z][a-z0-9-]*$/.test(name)) return emptyCspPlan(selfOrigin, pageScheme);
-    if (seen.has(name)) return emptyCspPlan(selfOrigin, pageScheme);
-    seen.add(name);
-
-    if (tokens.length < 2) continue;
-
-    if (tokens.length - 1 > MAX_SOURCES) {
-      plan.unsupported.push(name);
-      continue;
-    }
-    if (!FETCH_DIRECTIVES.has(name) && name !== "default-src") continue;
-    const list = parseSourceList(tokens.slice(1));
-    if ("unverifiable" in list) {
-      plan.unsupported.push(name);
-      continue;
-    }
-    if (name === "default-src") {
-      plan.defaultSrc = list.sources;
-      continue;
-    }
-    plan.sources.set(name, list.sources);
-    plan.enforced.push(name);
-  }
-  return plan;
+  const j = JSON.parse(requireSeam().planEngineCsp(raw, docUrl)) as {
+    selfOrigin: string;
+    pageScheme: string;
+    enforced: string[];
+    unsupported: string[];
+    sources: Record<string, CspSource[]>;
+    defaultSrc: CspSource[] | null;
+  };
+  return {
+    selfOrigin: j.selfOrigin,
+    pageScheme: j.pageScheme,
+    enforced: j.enforced,
+    unsupported: j.unsupported,
+    sources: new Map(Object.entries(j.sources)),
+    defaultSrc: j.defaultSrc,
+  };
 }
 
 const SCHEME_DEFAULT_PORTS: Record<string, string> = { "http": "80", "https": "443", "ws": "80", "wss": "443" };

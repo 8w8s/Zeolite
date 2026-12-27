@@ -1,6 +1,5 @@
-import { parseKdl, type KdlNode } from "./kdl";
 import { fetchWithPrecache } from "./engine-precache";
-import { activeSeam } from "./seam";
+import { requireSeam } from "./seam";
 import { ghosteryBlock, type GhosteryRedirect } from "./ghostery";
 import { hostOf, undotHost } from "./origin";
 
@@ -185,46 +184,6 @@ export function applyRules(
   return dec;
 }
 
-function typesOf(node: KdlNode): ResourceType[] | undefined {
-  const t = node.children.find((c) => c.name === "types");
-  return t ? t.args.filter((a): a is ResourceType => typeof a === "string") : undefined;
-}
-
-function parseRulesKdl(doc: KdlNode[]): RulesData {
-  const data: RulesData = {};
-  for (const node of doc) {
-    const host = node.args[0];
-    if (node.name === "block" || node.name === "allow") {
-      if (typeof host !== "string" || host.length === 0) continue;
-      const entry: HostEntry = { host, types: typesOf(node) };
-      if (node.name === "block") {
-        if (!data.block) data.block = [];
-        data.block.push(entry);
-      } else {
-        if (!data.allow) data.allow = [];
-        data.allow.push(entry);
-      }
-    } else if (node.name === "rewrite") {
-      const to = node.args[1];
-      if (typeof host !== "string" || typeof to !== "string" || !host || !to) continue;
-      if (!data.rewrite) data.rewrite = [];
-      data.rewrite.push({ from: host, to, types: typesOf(node) });
-    } else if (node.name === "modify") {
-      if (typeof host !== "string" || host.length === 0) continue;
-      const headers: Record<string, string> = {};
-      for (const c of node.children) {
-        if (c.name !== "header") continue;
-        const n = c.args[0];
-        const v = c.args[1];
-        if (typeof n === "string" && typeof v === "string") headers[n] = v;
-      }
-      if (!data.modify) data.modify = [];
-      data.modify.push({ host, headers, types: typesOf(node) });
-    }
-  }
-  return data;
-}
-
 let cached: Promise<CompiledRules> | null = null;
 let doctorState: "not-loaded" | "loaded" | "missing" | "invalid" | "unavailable" = "not-loaded";
 export function rulesDoctorState(): typeof doctorState { return doctorState; }
@@ -240,15 +199,9 @@ export function loadRules(): Promise<CompiledRules> {
         if (!resp.ok) { doctorState = resp.status === 404 ? "missing" : "unavailable"; return compileRules(null); }
         const body = await resp.text();
         parsing = true;
-        const w = activeSeam();
-        let data: RulesData;
-        if (w) {
-          const j = w.parseRulesKdl(body);
-          if (j === null) throw new Error("rules kdl parse failed");
-          data = JSON.parse(j) as RulesData;
-        } else {
-          data = parseRulesKdl(parseKdl(body));
-        }
+        const j = requireSeam().parseRulesKdl(body);
+        if (j === null) throw new Error("rules kdl parse failed");
+        const data = JSON.parse(j) as RulesData;
         const result = compileRules(data);
         doctorState = "loaded";
         return result;
