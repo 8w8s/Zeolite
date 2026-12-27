@@ -241,11 +241,26 @@ mod tests {
 
     #[test]
     fn icann_and_private_suffixes() {
-        assert_eq!(get_public_suffix("example.com", false).as_deref(), Some("com"));
-        assert_eq!(get_domain("sub.example.co.uk", false).as_deref(), Some("example.co.uk"));
-        assert_eq!(get_public_suffix("foo.github.io", false).as_deref(), Some("io"));
-        assert_eq!(get_public_suffix("foo.github.io", true).as_deref(), Some("github.io"));
-        assert_eq!(get_domain("foo.github.io", true).as_deref(), Some("foo.github.io"));
+        assert_eq!(
+            get_public_suffix("example.com", false).as_deref(),
+            Some("com")
+        );
+        assert_eq!(
+            get_domain("sub.example.co.uk", false).as_deref(),
+            Some("example.co.uk")
+        );
+        assert_eq!(
+            get_public_suffix("foo.github.io", false).as_deref(),
+            Some("io")
+        );
+        assert_eq!(
+            get_public_suffix("foo.github.io", true).as_deref(),
+            Some("github.io")
+        );
+        assert_eq!(
+            get_domain("foo.github.io", true).as_deref(),
+            Some("foo.github.io")
+        );
         assert_eq!(get_domain("github.io", true), None);
         assert!(is_public_suffix("co.uk"));
         assert!(is_public_suffix("github.io"));
@@ -257,8 +272,14 @@ mod tests {
     fn wildcards_exceptions_and_ips() {
         assert_eq!(get_public_suffix("www.ck", false).as_deref(), Some("ck"));
         assert_eq!(get_public_suffix("a.b.ck", false).as_deref(), Some("b.ck"));
-        assert_eq!(get_domain("city.kawasaki.jp", false).as_deref(), Some("city.kawasaki.jp"));
+        assert_eq!(
+            get_domain("city.kawasaki.jp", false).as_deref(),
+            Some("city.kawasaki.jp")
+        );
         assert_eq!(get_public_suffix("127.0.0.1", false), None);
-        assert_eq!(get_domain("https://Sub.Example.Co.UK:8443/path?a=1", false).as_deref(), Some("example.co.uk"));
+        assert_eq!(
+            get_domain("https://Sub.Example.Co.UK:8443/path?a=1", false).as_deref(),
+            Some("example.co.uk")
+        );
     }
 }
