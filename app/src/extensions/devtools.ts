@@ -10,7 +10,15 @@ export interface DevtoolsBinding {
 const devtoolsClients = new Map<string, DevtoolsBinding>();
 
 export function registerDevtoolsClient(clientId: string | undefined, extId: string, tabId: number): void {
-  if (clientId && Number.isInteger(tabId)) devtoolsClients.set(clientId, { extId, tabId });
+  if (clientId && Number.isInteger(tabId)) {
+    devtoolsClients.delete(clientId);
+    devtoolsClients.set(clientId, { extId, tabId });
+    while (devtoolsClients.size > 256) {
+      const oldest = devtoolsClients.keys().next().value;
+      if (oldest === undefined) break;
+      devtoolsClients.delete(oldest);
+    }
+  }
 }
 
 export function devtoolsBindingOf(clientId: string | undefined): DevtoolsBinding | null {

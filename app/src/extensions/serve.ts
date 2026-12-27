@@ -213,7 +213,14 @@ function bareRootNavRedirect(rec: ExtensionRecord, path: string): Response | nul
 const pageClients = new Map<string, string>();
 
 export function registerPageClient(clientId: string | undefined, extId: string): void {
-  if (clientId) pageClients.set(clientId, extId);
+  if (!clientId) return;
+  pageClients.delete(clientId);
+  pageClients.set(clientId, extId);
+  while (pageClients.size > 512) {
+    const oldest = pageClients.keys().next().value;
+    if (oldest === undefined) break;
+    pageClients.delete(oldest);
+  }
 }
 
 export function pageClientOf(clientId: string | undefined): string | null {

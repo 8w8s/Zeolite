@@ -54,7 +54,6 @@ jobs:
             cp "$1/pkg/$2"* "app/src/$2/"
           }
           build crates/rewriter rewriter_wasm
-          build crates/wisp-wasm wisp_wasm
           build crates/seam-wasm seam_wasm
           build crates/adblock adblock_wasm
           build crates/cookies-wasm cookies_wasm

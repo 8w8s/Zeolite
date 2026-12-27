@@ -148,7 +148,7 @@ struct StreamEntry {
     task: tokio::task::JoinHandle<()>,
     window: Arc<Window>,
     budget: Arc<StreamBudget>,
-    last_active: Arc<Mutex<Instant>>,
+    last_active: Arc<AtomicU64>,
     udp_bytes: Arc<AtomicU64>,
     udp_packets: Arc<AtomicU64>,
 }
@@ -889,7 +889,9 @@ impl Session {
         let idle = self.shared.cfg.stream_idle_timeout;
         let mut kill: Vec<u32> = Vec::new();
         for (id, e) in &self.streams {
-            let idle_for = e.last_active.lock().map(|t| t.elapsed()).unwrap_or(idle);
+            let idle_for = Duration::from_millis(
+                now_ms().saturating_sub(e.last_active.load(Ordering::Relaxed)),
+            );
             if idle_for > idle {
                 tracing::info!(stream_id = *id, "stream idle timeout");
                 kill.push(*id);
@@ -1330,6 +1332,11 @@ async fn send_session_packet(tx: &WsTx, pkt: &Packet) -> bool {
         tokio::time::timeout(SESSION_SEND_TIMEOUT, send_packet(tx, pkt)).await,
         Ok(Ok(()))
     )
+}
+
+pub(crate) fn now_ms() -> u64 {
+    static EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    EPOCH.get_or_init(Instant::now).elapsed().as_millis() as u64
 }
 
 pub async fn send_packet(tx: &WsTx, pkt: &Packet) -> Result<(), mpsc::error::SendError<Message>> {

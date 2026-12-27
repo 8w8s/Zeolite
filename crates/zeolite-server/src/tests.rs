@@ -317,7 +317,7 @@ async fn tcp_relay_roundtrip_with_window() {
     let (ws_tx, mut ws_rx) = mpsc::channel::<Message>(16);
     let window = Arc::new(Window::default());
     window.grant(8);
-    let last_active = Arc::new(Mutex::new(Instant::now()));
+    let last_active = Arc::new(AtomicU64::new(now_ms()));
     let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(8);
     let stream_id = 7u32;
     let w = window.clone();
@@ -381,7 +381,7 @@ async fn tcp_relay_starved_window_keeps_draining_input() {
     let (ws_tx, mut ws_rx) = mpsc::channel::<Message>(16);
     let window = Arc::new(Window::default());
     // Deliberately starved: no initial grant.
-    let la = Arc::new(Mutex::new(Instant::now()));
+    let la = Arc::new(AtomicU64::new(now_ms()));
     let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(8);
     let stream_id = 9u32;
     let w = window.clone();
@@ -618,7 +618,7 @@ async fn tcp_relay_replenishes_client_window() {
     let (ws_tx, mut ws_rx) = mpsc::channel::<Message>(256);
     let window = Arc::new(Window::default());
     window.grant(wisp_core::handshake::INITIAL_BUFFER_SIZE);
-    let la = Arc::new(Mutex::new(Instant::now()));
+    let la = Arc::new(AtomicU64::new(now_ms()));
     let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(1024);
     let budget = Arc::new(StreamBudget::new(Arc::new(AtomicU64::new(0))));
     let stream_id = 5u32;
@@ -681,7 +681,7 @@ async fn tcp_relay_replenishes_client_window_v1() {
     let sock = TcpStream::connect(addr).await.unwrap();
     let (ws_tx, mut ws_rx) = mpsc::channel::<Message>(256);
     let window = Arc::new(Window::default());
-    let la = Arc::new(Mutex::new(Instant::now()));
+    let la = Arc::new(AtomicU64::new(now_ms()));
     let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(1024);
     let budget = Arc::new(StreamBudget::new(Arc::new(AtomicU64::new(0))));
     let stream_id = 6u32;
@@ -745,7 +745,7 @@ async fn wedged_upstream_write_times_out_and_closes() {
     let sock = TcpStream::connect(addr).await.unwrap();
     let (ws_tx, mut ws_rx) = mpsc::channel::<Message>(64);
     let window = Arc::new(Window::default());
-    let la = Arc::new(Mutex::new(Instant::now()));
+    let la = Arc::new(AtomicU64::new(now_ms()));
     let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(1024);
     let budget = Arc::new(StreamBudget::new(Arc::new(AtomicU64::new(0))));
     let stream_id = 3u32;
@@ -814,7 +814,7 @@ async fn udp_relay_datagram_boundaries() {
     let stream_id = 3u32;
     let bytes_ctr = Arc::new(AtomicU64::new(0));
     let pkt_ctr = Arc::new(AtomicU64::new(0));
-    let la = Arc::new(Mutex::new(Instant::now()));
+    let la = Arc::new(AtomicU64::new(now_ms()));
     let bc = bytes_ctr.clone();
     let pc = pkt_ctr.clone();
     let relay = tokio::spawn(async move {
@@ -881,7 +881,7 @@ async fn udp_relay_survives_econnrefused() {
             Arc::new(AtomicU64::new(0)),
             Arc::new(AtomicU64::new(0)),
             &Arc::new(StreamBudget::new(Arc::new(AtomicU64::new(0)))),
-            Arc::new(Mutex::new(Instant::now())),
+            Arc::new(AtomicU64::new(now_ms())),
             4096,
             16 * 1024 * 1024,
             50_000,
@@ -925,7 +925,7 @@ async fn udp_relay_releases_budget_on_econnrefused() {
             Arc::new(AtomicU64::new(0)),
             Arc::new(AtomicU64::new(0)),
             &b,
-            Arc::new(Mutex::new(Instant::now())),
+            Arc::new(AtomicU64::new(now_ms())),
             4096,
             16 * 1024 * 1024,
             50_000,
@@ -982,7 +982,7 @@ async fn udp_relay_enforces_budget_in_recv_arm() {
             Arc::new(AtomicU64::new(0)),
             Arc::new(AtomicU64::new(0)),
             &Arc::new(StreamBudget::new(Arc::new(AtomicU64::new(0)))),
-            Arc::new(Mutex::new(Instant::now())),
+            Arc::new(AtomicU64::new(now_ms())),
             4096,
             16 * 1024 * 1024,
             2, // 1 outbound + 1 inbound datagram, then over budget
@@ -1776,7 +1776,7 @@ async fn tcp_relay_credits_upload_with_server_window_closed() {
     let sock = TcpStream::connect(addr).await.unwrap();
     let (ws_tx, mut ws_rx) = mpsc::channel::<Message>(256);
     let window = Arc::new(Window::default());
-    let la = Arc::new(Mutex::new(Instant::now()));
+    let la = Arc::new(AtomicU64::new(now_ms()));
     let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(1024);
     let budget = Arc::new(StreamBudget::new(Arc::new(AtomicU64::new(0))));
     let stream_id = 9u32;
@@ -1816,7 +1816,7 @@ async fn tcp_relay_reports_write_failure_as_network_error() {
     drop(peer);
     let (ws_tx, mut ws_rx) = mpsc::channel::<Message>(256);
     let window = Arc::new(Window::default());
-    let la = Arc::new(Mutex::new(Instant::now()));
+    let la = Arc::new(AtomicU64::new(now_ms()));
     let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(8);
     let budget = Arc::new(StreamBudget::new(Arc::new(AtomicU64::new(0))));
     let stream_id = 11u32;

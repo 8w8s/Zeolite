@@ -864,14 +864,14 @@ impl Rewriter {
         Some(format!("{}{}", self.cfg.origin, &abs[host_end..]))
     }
 
-    fn meta_body(&self, js: &str) -> String {
+    fn meta_body<'a>(&self, js: &'a str) -> std::borrow::Cow<'a, str> {
         if !self.cfg.rewrite_js_literals || !js.contains("import.meta") {
-            return js.to_string();
+            return std::borrow::Cow::Borrowed(js);
         }
         let Some(v) = self.virtual_module_url(&self.doc_base) else {
-            return js.to_string();
+            return std::borrow::Cow::Borrowed(js);
         };
-        crate::js::meta::rewrite_import_meta_url(js, &v)
+        std::borrow::Cow::Owned(crate::js::meta::rewrite_import_meta_url(js, &v))
     }
 
     fn rewrite_srcdoc(&self, v: &str) -> String {
