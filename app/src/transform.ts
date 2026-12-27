@@ -37,6 +37,7 @@ export function initTransform(d: TransformDeps): void {
   deps = d;
 }
 
+const SHARED_ENCODER = new TextEncoder();
 const PUMP_YIELD_CHUNKS = 256;
 const PUMP_YIELD_MS = 8;
 
@@ -203,6 +204,7 @@ export function rawFrom(
   return new ReadableStream<Uint8Array>({
     async start(c) {
       streamAlive(base);
+      let rw: JsRewriter | null = null;
       try {
         if (head) c.enqueue(head);
         for (;;) {
@@ -255,7 +257,7 @@ export function rewriteStream(
   frame = false,
   skipLiterals = false,
 ): ReadableStream<Uint8Array> {
-  const encoder = new TextEncoder();
+  const encoder = SHARED_ENCODER;
   const modP = rewriter();
 
   /* Top-level chrome rides only the top-site document (never frames). */
@@ -271,6 +273,7 @@ export function rewriteStream(
   return new ReadableStream<Uint8Array>({
     async start(controller) {
       streamAlive(base);
+      let rw: JsRewriter | null = null;
       try {
 
         await deps!.routeReady();
@@ -316,14 +319,14 @@ export function rewriteStream(
         upstream = reader;
 
         const mod = await modP;
-        const rw = new mod.JsRewriter(self.location.origin, base, currentPrefix(), "b64u", deps!.routeKey() ?? undefined); // scheme fixed since (mirror removed)
+        rw = new mod.JsRewriter(self.location.origin, base, currentPrefix(), "b64u", deps!.routeKey() ?? undefined); // scheme fixed since (mirror removed)
         configureLocation(rw, resolveLocationPolicy(base, rule), frame);
 
         const metaDest = rule.importMetaOrigin === "virtual" ? destOriginOf(base) : null;
 
         const drainPrefetch = (): void => {
           if (!onPrefetch) return;
-          const raw = rw.take_prefetch_urls?.();
+          const raw = rw!.take_prefetch_urls?.();
           if (!raw || raw === "[]") return;
           try {
             const items = JSON.parse(raw) as unknown;
@@ -333,11 +336,11 @@ export function rewriteStream(
         if (onPrefetch) rw.set_prefetch_collect?.(true);
         const proc = (s: string): string => {
           const armed = callSetImportMetaDest(mod, metaDest);
-          try { const out = rw.process(s); drainPrefetch(); return out; } finally { if (armed) callSetImportMetaDest(mod, null); }
+          try { const out = rw!.process(s); drainPrefetch(); return out; } finally { if (armed) callSetImportMetaDest(mod, null); }
         };
         const fin = (): string => {
           const armed = callSetImportMetaDest(mod, metaDest);
-          try { const out = rw.finish(); drainPrefetch(); return out; } finally { if (armed) callSetImportMetaDest(mod, null); }
+          try { const out = rw!.finish(); drainPrefetch(); return out; } finally { if (armed) callSetImportMetaDest(mod, null); }
         };
 
         if (originPinningRelaxed(base)) rw.set_origin_pinning_skip?.(false);
@@ -428,8 +431,9 @@ export function rewriteStream(
             if (rest) sriScan?.feed(rest); mapScan?.feed(rest);
             if (!injected) {
               if (decoder === null) {
-                decoder = makeDecoder(resolveCharset(contentType, cat(held), true));
-                head = decoder.decode(cat(held), { stream: true });
+                const buf = cat(held);
+                decoder = makeDecoder(resolveCharset(contentType, buf, true));
+                head = decoder.decode(buf, { stream: true });
 
                 sriScan?.feed(head); mapScan?.feed(head);
                 held = [];
@@ -477,8 +481,9 @@ export function rewriteStream(
             heldLen += value.length;
 
             if (heldLen < (headerLabel ? 3 : 1024)) continue;
-            decoder = makeDecoder(resolveCharset(contentType, cat(held), true));
-            { const t = decoder.decode(cat(held), { stream: true }); sriScan?.feed(t); mapScan?.feed(t); head += t; }
+            const buf = cat(held);
+            decoder = makeDecoder(resolveCharset(contentType, buf, true));
+            { const t = decoder.decode(buf, { stream: true }); sriScan?.feed(t); mapScan?.feed(t); head += t; }
             held = [];
           }
           const at = initSplicePoint(head);
@@ -498,6 +503,7 @@ export function rewriteStream(
           controller.error(e);
         }
       } finally {
+        rw?.free?.();
         streamDone(base); // every exit path settles the stream
       }
     },
@@ -518,7 +524,7 @@ export function cssRewriteStream(
   contentType: string,
   onDone?: () => void,
 ): ReadableStream<Uint8Array> {
-  const encoder = new TextEncoder();
+  const encoder = SHARED_ENCODER;
   const modP = rewriter();
 
   let upstream: ReadableStreamDefaultReader<Uint8Array> | null = null;
@@ -526,9 +532,10 @@ export function cssRewriteStream(
   return new ReadableStream<Uint8Array>({
     async start(controller) {
       streamAlive(base);
+      let rw: { process(s: string): string; finish(): string; free?(): void } | null = null;
       try {
         const mod = await modP;
-        const rw = new mod.JsCssRewriter(self.location.origin, base, currentPrefix(), "b64u", deps!.routeKey() ?? undefined); // scheme fixed since (mirror removed)
+        rw = new mod.JsCssRewriter(self.location.origin, base, currentPrefix(), "b64u", deps!.routeKey() ?? undefined); // scheme fixed since (mirror removed)
         const reader = body.getReader();
         upstream = reader;
         const emit = (out: string) => {
@@ -545,8 +552,9 @@ export function cssRewriteStream(
           if (done) {
             let text = "";
             if (decoder === null) {
-              decoder = makeDecoder(resolveCharset(contentType, cat(held), false));
-              text = decoder.decode(cat(held), { stream: true });
+              const buf = cat(held);
+              decoder = makeDecoder(resolveCharset(contentType, buf, false));
+              text = decoder.decode(buf, { stream: true });
               held = [];
             }
 
@@ -566,8 +574,9 @@ export function cssRewriteStream(
           held.push(value);
           heldLen += value.length;
           if (heldLen < (headerLabel ? 3 : 64)) continue;
-          decoder = makeDecoder(resolveCharset(contentType, cat(held), false));
-          emit(rw.process(decoder.decode(cat(held), { stream: true })));
+          const buf = cat(held);
+          decoder = makeDecoder(resolveCharset(contentType, buf, false));
+          emit(rw.process(decoder.decode(buf, { stream: true })));
           held = [];
         }
       } catch (e) {
@@ -582,6 +591,7 @@ export function cssRewriteStream(
           controller.error(e);
         }
       } finally {
+        rw?.free?.();
         streamDone(base); // every exit path settles the stream
       }
     },

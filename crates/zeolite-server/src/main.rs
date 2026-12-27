@@ -102,6 +102,9 @@ async fn main() {
                 };
                 cfg.bind = v;
             }
+            "--auto-tune" => {
+                cfg.auto_tune = true;
+            }
             "--config" => {
                 // Consumed by config_path before this loop; skip here.
                 if args.next().is_none() {
@@ -117,6 +120,14 @@ async fn main() {
     }
     let port = cfg.port;
     let bind = cfg.bind.clone();
+    if let Some(cores) = cfg.apply_auto_tune() {
+        tracing::info!(
+            cores,
+            max_connections = cfg.max_connections,
+            max_streams_per_conn = cfg.max_streams_per_conn,
+            "zeolite-server auto-tune active"
+        );
+    }
     let app = zeolite_server::build_app(zeolite_server::Shared::new(cfg));
 
     // operator's explicit choice (ZL_BIND / --bind). The tuple form parses

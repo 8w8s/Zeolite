@@ -25,6 +25,7 @@ pub struct Config {
     pub key_user: String,
     pub allowed_origins: Vec<String>,
     pub frame_ancestors: Option<String>,
+    pub auto_tune: bool,
 }
 
 impl Default for Config {
@@ -51,6 +52,7 @@ impl Default for Config {
             key_user: "user".into(),
             allowed_origins: Vec::new(),
             frame_ancestors: None,
+            auto_tune: false,
         }
     }
 }
@@ -172,10 +174,32 @@ impl Config {
                 cfg.key_user = v;
             }
         }
+        if let Ok(v) = std::env::var("ZL_AUTO_TUNE") {
+            let v = v.trim().to_ascii_lowercase();
+            cfg.auto_tune = matches!(v.as_str(), "1" | "true" | "yes" | "on");
+        }
         let (password, key_hex) = auth_config(user, pass, key)?;
         cfg.password = password;
         cfg.key_hex = key_hex;
         Ok(cfg)
+    }
+
+    pub fn apply_auto_tune(&mut self) -> Option<usize> {
+        if !self.auto_tune {
+            return None;
+        }
+        let cores = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1);
+        if std::env::var("MAX_CONNECTIONS").is_err() {
+            self.max_connections = self.max_connections.max(cores.saturating_mul(256));
+        }
+        if std::env::var("MAX_STREAMS_PER_CONNECTION").is_err() {
+            self.max_streams_per_conn = cores
+                .saturating_mul(128)
+                .clamp(self.max_streams_per_conn, 1024);
+        }
+        Some(cores)
     }
 }
 
@@ -317,4 +341,3 @@ pub(crate) fn kdl_auth_field(node: &KdlNode, key: &str) -> Option<String> {
     }
     None
 }
-

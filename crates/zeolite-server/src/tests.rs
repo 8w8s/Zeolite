@@ -1010,7 +1010,10 @@ async fn udp_relay_enforces_budget_in_recv_arm() {
         ws_rx.try_recv().is_err(),
         "over-budget datagram must be dropped, not relayed"
     );
-    assert!(relay.is_finished(), "over-budget stream terminates cleanly instead of spinning");
+    assert!(
+        relay.is_finished(),
+        "over-budget stream terminates cleanly instead of spinning"
+    );
     relay.abort();
     echo_task.abort();
 }
@@ -1372,8 +1375,7 @@ async fn static_responses_carry_security_headers() {
     })
     .await;
     let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
-    let req =
-        format!("GET /no-such-file HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
+    let req = format!("GET /no-such-file HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
     s.write_all(req.as_bytes()).await.unwrap();
     let mut buf = Vec::new();
     let mut chunk = [0u8; 4096];

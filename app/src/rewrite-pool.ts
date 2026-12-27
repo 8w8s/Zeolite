@@ -15,6 +15,47 @@ export const POOL_MIN_BYTES = 16 * 1024;
 export const POOL_MAX_BRIDGE_PORTS = 6;
 export const POOL_BRIDGE_INFLIGHT_PER_PORT = 16;
 
+let activeMaxWorkers = POOL_MAX_WORKERS;
+let activeMaxInflight = POOL_MAX_INFLIGHT;
+let activeMemoryBudget = POOL_MEMORY_BUDGET;
+let activeMaxBridgePorts = POOL_MAX_BRIDGE_PORTS;
+let autoTuneEnabled = false;
+
+export interface HardwareTuneStats {
+  enabled: boolean;
+  cores: number;
+  deviceMemoryGB: number;
+  maxWorkers: number;
+  maxBridgePorts: number;
+  memoryBudgetBytes: number;
+}
+
+export function configureRewritePool(opts: { autoTune?: boolean }): HardwareTuneStats {
+  const nav = (globalThis as { navigator?: { hardwareConcurrency?: number; deviceMemory?: number } }).navigator;
+  const cores = Math.max(1, Math.floor(Number(nav?.hardwareConcurrency) || 4));
+  const memGB = Math.max(2, Number(nav?.deviceMemory) || 4);
+  autoTuneEnabled = opts.autoTune === true;
+  if (autoTuneEnabled) {
+    activeMaxWorkers = Math.min(16, Math.max(POOL_MAX_WORKERS, cores));
+    activeMaxBridgePorts = Math.min(16, Math.max(POOL_MAX_BRIDGE_PORTS, cores));
+    activeMaxInflight = activeMaxWorkers * POOL_SPAWN_RATIO;
+    activeMemoryBudget = Math.min(1024, Math.max(192, Math.floor(memGB * 64))) * 1024 * 1024;
+  } else {
+    activeMaxWorkers = POOL_MAX_WORKERS;
+    activeMaxBridgePorts = POOL_MAX_BRIDGE_PORTS;
+    activeMaxInflight = POOL_MAX_INFLIGHT;
+    activeMemoryBudget = POOL_MEMORY_BUDGET;
+  }
+  return {
+    enabled: autoTuneEnabled,
+    cores,
+    deviceMemoryGB: memGB,
+    maxWorkers: activeMaxWorkers,
+    maxBridgePorts: activeMaxBridgePorts,
+    memoryBudgetBytes: activeMemoryBudget,
+  };
+}
+
 export interface PoolJobFlags {
   locationMode: string;
   locationMaxBytes: number;
@@ -111,7 +152,7 @@ export function unregisterRewritePool(owner: string): void {
 }
 
 export function registerRewritePool(port: RewritePortLike, owner?: string): boolean {
-  if (bridgePorts.length >= POOL_MAX_BRIDGE_PORTS) {
+  if (bridgePorts.length >= activeMaxBridgePorts) {
     const stale = bridgePorts.find((r) => r.inFlight === 0) ?? bridgePorts[0];
     if (stale) dropBridge(stale, "rewrite bridge evicted");
   }
@@ -144,7 +185,7 @@ export function registerRewritePool(port: RewritePortLike, owner?: string): bool
 function acquireBridge(): BridgeRec | null {
   const n = bridgePorts.length;
   if (n === 0) return null;
-  if (inFlight >= Math.max(POOL_MAX_INFLIGHT, n * POOL_BRIDGE_INFLIGHT_PER_PORT)) return null;
+  if (inFlight >= Math.max(activeMaxInflight, n * POOL_BRIDGE_INFLIGHT_PER_PORT)) return null;
   let bestReady: BridgeRec | null = null;
   let bestAny: BridgeRec | null = null;
   for (let k = 0; k < n; k++) {
@@ -159,7 +200,7 @@ function acquireBridge(): BridgeRec | null {
 }
 
 export function governorAllows(workers: number, retainedBytes: number): boolean {
-  return (workers + 1) * WORKER_WASM_MEM + retainedBytes <= POOL_MEMORY_BUDGET;
+  return (workers + 1) * WORKER_WASM_MEM + retainedBytes <= activeMemoryBudget;
 }
 
 export function poolStats(): { workers: number; ready: number; inFlight: number; inFlightBytes: number } {
@@ -170,7 +211,7 @@ let warmedOnce = false;
 export function warmRewritePool(target = 1): void {
   if (warmedOnce || bridgePorts.length > 0) return;
   warmedOnce = true;
-  const want = Math.max(0, Math.min(target, POOL_MAX_WORKERS));
+  const want = Math.max(0, Math.min(target, activeMaxWorkers));
   while (recs.length < want && governorAllows(recs.length, inFlightBytes)) {
     if (!spawnWorker()) break;
   }
@@ -232,8 +273,8 @@ function onMsg(rec: Rec, data: any): void {
 }
 
 function acquire(): Rec | null {
-  if (inFlight >= POOL_MAX_INFLIGHT) return null;
-  if ((recs.length === 0 || inFlight >= recs.length * POOL_SPAWN_RATIO) && recs.length < POOL_MAX_WORKERS && governorAllows(recs.length, inFlightBytes)) {
+  if (inFlight >= activeMaxInflight) return null;
+  if ((recs.length === 0 || inFlight >= recs.length * POOL_SPAWN_RATIO) && recs.length < activeMaxWorkers && governorAllows(recs.length, inFlightBytes)) {
     spawnWorker();
   }
 
@@ -312,4 +353,5 @@ export function resetPoolForTests(): void {
   bridgeRr = 0;
   nestedWorkerFailed = false;
   warmedOnce = false;
+  configureRewritePool({ autoTune: false });
 }

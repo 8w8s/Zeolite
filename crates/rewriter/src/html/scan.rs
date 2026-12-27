@@ -152,7 +152,10 @@ pub(super) fn find_script_close(buf: &str) -> Option<(usize, usize)> {
     scan_script_close(buf, ScriptScan::default()).0
 }
 
-pub(super) fn scan_script_close(buf: &str, mut st: ScriptScan) -> (Option<(usize, usize)>, ScriptScan) {
+pub(super) fn scan_script_close(
+    buf: &str,
+    mut st: ScriptScan,
+) -> (Option<(usize, usize)>, ScriptScan) {
     let b = buf.as_bytes();
     while st.i < b.len() {
         if b.len() - st.i < 9 {
@@ -804,4 +807,3 @@ pub(super) fn format_attr(name: &str, value: &str, quote: Option<char>) -> Strin
         _ => format!("{}={}", name, value),
     }
 }
-

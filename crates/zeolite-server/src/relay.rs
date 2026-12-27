@@ -111,7 +111,7 @@ pub(super) async fn tcp_relay_loop(
     client_flow: bool,
     la: &Mutex<Instant>,
 ) {
-    let mut buf = vec![0u8; 16 * 1024];
+    let mut buf = vec![0u8; 64 * 1024];
     // EOF (upstream Ok(0)) closes Voluntary; every upstream
 
     // from a normal end.
@@ -151,11 +151,7 @@ pub(super) async fn tcp_relay_loop(
                     break;
                 }
                 Ok(n) => {
-                    let data = Packet::Data {
-                        stream_id,
-                        payload: buf[..n].to_vec(),
-                    };
-                    if send_packet(ws_tx, &data).await.is_err() {
+                    if send_data_frame(ws_tx, stream_id, &buf[..n]).await.is_err() {
                         break;
                     }
                     if client_flow {
@@ -352,11 +348,7 @@ pub(super) async fn udp_relay_loop(
                     {
                         break;
                     }
-                    let data = Packet::Data {
-                        stream_id,
-                        payload: buf[..n].to_vec(),
-                    };
-                    if send_packet(&ws_tx, &data).await.is_err() {
+                    if send_data_frame(&ws_tx, stream_id, &buf[..n]).await.is_err() {
                         break;
                     }
                     bytes_ctr.fetch_add(n as u64, Ordering::Relaxed);
@@ -402,7 +394,12 @@ pub(super) async fn udp_relay_loop(
     }
 }
 
-pub(super) async fn spawn_udp_relay(sess: &mut Session, stream_id: u32, port: u16, hostname: String) {
+pub(super) async fn spawn_udp_relay(
+    sess: &mut Session,
+    stream_id: u32,
+    port: u16,
+    hostname: String,
+) {
     let shared = sess.shared.clone();
     let ws_tx = sess.ws_tx.clone();
     let last_active = Arc::new(Mutex::new(Instant::now()));
@@ -511,4 +508,3 @@ pub(super) async fn spawn_udp_relay(sess: &mut Session, stream_id: u32, port: u1
         },
     );
 }
-

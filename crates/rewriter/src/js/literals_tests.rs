@@ -85,7 +85,8 @@ fn subdomain_prefix_literals_stay_verbatim() {
 
 #[test]
 fn rewrites_url_literals_only() {
-    let js = r#"var a = "https://www.example.com/x"; var b = 'hello'; fetch("//cdn.example.net/y");"#;
+    let js =
+        r#"var a = "https://www.example.com/x"; var b = 'hello'; fetch("//cdn.example.net/y");"#;
     let out = rewrite_script(js, &|u| format!("[{}]", u));
     assert!(out.contains(r#""[https://www.example.com/x]""#), "{}", out);
     assert!(out.contains("'hello'"));
@@ -241,8 +242,7 @@ fn unicode_escaped_url_literal_routes_with_optin() {
 
 #[test]
 fn unsafe_unicode_escapes_keep_the_verbatim_bail_even_with_optin() {
-    let js =
-        r#"var a = "https://safe.example/x\u0000y"; var b = "https://quote.example/\u0022z";"#;
+    let js = r#"var a = "https://safe.example/x\u0000y"; var b = "https://quote.example/\u0022z";"#;
     assert_eq!(rewrite_script_unescaped(js, &|u| format!("[{u}]")), js);
     // Capital-hex escapes unescape fine.
     let js2 = r#"var c = "https://caps.example/x\u0026y=1";"#;
@@ -269,7 +269,8 @@ fn module_specifiers_route() {
 
 #[test]
 fn template_literal_dynamic_import_routes() {
-    let js = "import(`./chunk.js`); import(`https://cdn.example.com/m.js`); import(`./dyn-${{n}.js`);";
+    let js =
+        "import(`./chunk.js`); import(`https://cdn.example.com/m.js`); import(`./dyn-${{n}.js`);";
     let out = rewrite_script(js, &|u| format!("[{}]", u));
     assert!(out.contains("`[./chunk.js]`"), "{out}");
     assert!(out.contains("`[https://cdn.example.com/m.js]`"), "{out}");
@@ -528,8 +529,7 @@ fn origin_only_literal_still_mints_in_split_mode() {
 #[test]
 fn turnstile_challenge_script_literals_stay_verbatim() {
     let enc = |u: &str| format!("/r/{u}");
-    let js =
-        r#"s.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";"#;
+    let js = r#"s.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";"#;
     let out = rewrite_script(js, &enc);
     assert_eq!(out, js);
 }

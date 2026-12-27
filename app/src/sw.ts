@@ -8,6 +8,7 @@ import { epoxyVoiceDefaultForUserAgent, initTransport, setEpoxyIdentityVoice, se
 import { configureGhostery } from "./ghostery";
 
 import { initTransform, prewarmRewriter } from "./transform";
+import { configureRewritePool, warmRewritePool } from "./rewrite-pool";
 import { enginePrecache, fetchWithPrecache } from "./engine-precache";
 import { initSeamWasm } from "./seam";
 
@@ -36,6 +37,12 @@ declare const self: ServiceWorkerGlobalScope;
 
 startLoopLag();
 
+try {
+  if (new URL(self.location.href).searchParams.get("autoTune") === "1") {
+    const hw = configureRewritePool({ autoTune: true });
+    warmRewritePool(Math.min(hw.maxWorkers, Math.max(2, Math.floor(hw.cores / 2))));
+  }
+} catch {}
 initTransport({ setDegraded: setEngineDegraded });
 const bootUa = self.navigator?.userAgent ?? "";
 if (bootUa) {
