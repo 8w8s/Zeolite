@@ -2,7 +2,7 @@ import { applyReemit, mintRoute } from "./mint";
 import { applyCookie } from "./cookie";
 import { applyIsolation } from "./isolation";
 import { applyStorage } from "./storage";
-import { applySenderShim, hookSubcontext, isChallengePath, recordShadowRoot } from "./postmsg";
+import { applySenderShim, hookSubcontext, isChallengePath, pendingProxiedFrame, recordShadowRoot } from "./postmsg";
 import { anchorVirtual, NativeURL } from "./anchorshim";
 import { embedPopup, popupFacade } from "./embed-bridge";
 import { installToString, nativeGetter } from "./native";
@@ -827,6 +827,7 @@ export function applyNavGuard(
       return;
     }
     const win = (doc?.defaultView ?? readFrameProp(el, "contentWindow")) as AnyRecord | undefined;
+    if (win && pendingProxiedFrame(w, win)) return;
     try {
       if (isChallengePath(doc?.baseURI) || isChallengePath(win?.location?.href)) return;
       if (win) armRwRealm(win, engineOrigin);
@@ -957,8 +958,8 @@ export function applyNavGuard(
   if (D) {
     const dproto = Object.getPrototypeOf(D) as object | null;
     const taken =
-      (dproto !== null && Object.prototype.hasOwnProperty.call(dproto, "referrer")) ||
-      Object.prototype.hasOwnProperty.call(D, "referrer");
+      (dproto !== null && Object.hasOwn(dproto, "referrer")) ||
+      Object.hasOwn(D, "referrer");
     if (!taken) {
       const getReferrer = (): string => {
         try {

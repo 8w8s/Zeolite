@@ -897,6 +897,132 @@ describe("ancestor location helper (gsign)", () => {
     expect(helperOf(w)(same)).toBe(same.location);
   });
 
+  it.each(["readable", "throwing"] as const)(
+    "uses the ancestor virtual origin for a %s ancestor",
+    (kind) => {
+      const { w } = makeWin(ENGINE + ENTRY);
+      applyVloc(w, "/home");
+      applyAncLoc(w);
+      const vo = "https://ancestor.example";
+      const throwing = anc();
+      const win = kind === "readable"
+        ? { location: { href: ENGINE + "/native", origin: ENGINE }, __zlVO: vo }
+        : Object.assign(throwing.win, { __zlVO: vo });
+      const loc = helperOf(w)(win);
+      expect(loc.origin).toBe(vo);
+      expect(loc.href).toBe(kind === "readable" ? ENGINE + "/native" : ENGINE + "/home");
+    },
+  );
+
+  it("accepts a normalized default-port HTTP origin", () => {
+    const { w } = makeWin(ENGINE + ENTRY);
+    applyVloc(w, "/home");
+    applyAncLoc(w);
+    const readable = { href: ENGINE + "/native", origin: ENGINE };
+    const loc = helperOf(w)({
+      location: readable,
+      __zlVO: "https://ancestor.example:443",
+    });
+    expect(loc.origin).toBe("https://ancestor.example");
+    expect(loc.href).toBe(ENGINE + "/native");
+  });
+
+  it("keeps readable ancestor methods and writes forwarded with a marker", () => {
+    const { w } = makeWin(ENGINE + ENTRY);
+    applyVloc(w, "/home");
+    applyAncLoc(w);
+    const calls: string[] = [];
+    let href = ENGINE + "/native";
+    const location = {
+      get href(): string { return href; },
+      set href(v: string) { href = v; },
+      origin: ENGINE,
+      replace(u: string) { calls.push("replace " + u); },
+      assign(u: string) { calls.push("assign " + u); },
+      reload() { calls.push("reload"); },
+    };
+    const loc = helperOf(w)({ location, __zlVO: "https://ancestor.example" }) as {
+      href: string;
+      origin: string;
+      replace(u: string): void;
+      assign(u: string): void;
+      reload(): void;
+    };
+    expect(loc.origin).toBe("https://ancestor.example");
+    expect(loc.href).toBe(ENGINE + "/native");
+    loc.replace("https://shell.host/x");
+    loc.assign("https://shell.host/y");
+    loc.reload();
+    loc.href = "https://shell.host/";
+    expect(href).toBe("https://shell.host/");
+    expect(calls).toEqual([
+      "replace https://shell.host/x",
+      "assign https://shell.host/y",
+      "reload",
+    ]);
+  });
+
+  it("overrides a non-configurable origin accessor without changing href", () => {
+    const { w } = makeWin(ENGINE + ENTRY);
+    applyVloc(w, "/home");
+    applyAncLoc(w);
+    const location = { href: ENGINE + "/native" };
+    Object.defineProperty(location, "origin", {
+      get: () => ENGINE,
+      configurable: false,
+    });
+    const loc = helperOf(w)({
+      location,
+      __zlVO: "https://ancestor.example",
+    }) as { href: string; origin: string };
+    expect(loc.origin).toBe("https://ancestor.example");
+    expect(loc.href).toBe(ENGINE + "/native");
+  });
+
+  it.each([
+    ["readable", "https://ancestor.example/path"],
+    ["readable", "javascript:https://ancestor.example"],
+    ["throwing", "https://ancestor.example/path"],
+    ["throwing", "javascript:https://ancestor.example"],
+  ] as const)("falls back for a %s ancestor with marker %s", (kind, marker) => {
+    const { w } = makeWin(ENGINE + ENTRY);
+    applyVloc(w, "/home");
+    applyAncLoc(w);
+    const a = anc();
+    const readable = { href: ENGINE + "/native", origin: ENGINE };
+    const win = kind === "readable"
+      ? { location: readable, __zlVO: marker }
+      : Object.assign(a.win, { __zlVO: marker });
+    const loc = helperOf(w)(win) as { href: string; origin: string };
+    if (kind === "readable") {
+      expect(loc).toBe(readable);
+      return;
+    }
+    expect(loc.href).toBe(ENGINE + "/home");
+    expect(loc.origin).toBe(ENGINE);
+  });
+
+  it("uses the highest virtual ancestor for a native top handle only", () => {
+    const { w } = makeWin(ENGINE + ENTRY);
+    applyVloc(w, "/home");
+    applyAncLoc(w);
+    w.__zlVO = "https://child.example";
+    const top = { location: { href: ENGINE + "/ui", origin: ENGINE } };
+    const outer: Record<string, any> = { location: { href: ENGINE + "/outer", origin: ENGINE } };
+    outer.parent = outer;
+    const site = {
+      location: { href: ENGINE + "/site", origin: ENGINE },
+      __zl: {},
+      __zlVO: "https://site.example",
+      parent: outer,
+    };
+    w.parent = site;
+    w.top = top;
+    expect(helperOf(w)(top).origin).toBe("https://site.example");
+    const arbitrary = { location: { href: ENGINE + "/other", origin: ENGINE } };
+    expect(helperOf(w)(arbitrary)).toBe(arbitrary.location);
+  });
+
   it("answers the realm's own window with its virtual view", () => {
     const { w } = makeWin(ENGINE + ENTRY);
     applyVloc(w, "/home");

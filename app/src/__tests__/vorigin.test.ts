@@ -66,6 +66,17 @@ describe("applyVirtualOrigin", () => {
     expect(Object.keys(w)).not.toContain("__zlVO"); // non-enumerable
   });
 
+  it("does not send the page URL or its query to the origin endpoint", () => {
+    const { w } = fakeWindow();
+    (w.location as Record<string, unknown>).href = "https://engine.example/j/route?secret=do-not-send";
+    (w.location as Record<string, unknown>).pathname = "/j/route";
+    const { calls } = stubController();
+    applyVirtualOrigin(w);
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0]).toEqual({ type: "zl:getVirtualOrigin" });
+    expect(JSON.stringify(calls[0][0])).not.toContain("do-not-send");
+  });
+
   it("seeds __zlVO synchronously for /_/bscframe from parent and clears if SW answers null", async () => {
     const { w } = fakeWindow();
     (w.location as Record<string, unknown>).pathname = "/_/bscframe";

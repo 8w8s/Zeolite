@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPostMessage, childProxyByFrame, childProxyOf, mintChildProxy } from "../bootstrap/postmsg";
+import { applyPostMessage, applySenderShim, childProxyByFrame, childProxyOf, mintChildProxy } from "../bootstrap/postmsg";
 
 function fakeWindow(origin = "https://engine.example") {
   const calls: { m: unknown; t?: unknown; tr?: unknown; n: number }[] = [];
@@ -204,6 +204,21 @@ describe("applyPostMessage (sender-side identity repair)", () => {
     expect(stash[0]![0]).toEqual({ setup: 1 });
     expect(stash[0]![1]).toBe("https://engine.example");
     expect(stash[0]![2]).toEqual([port]);
+  });
+
+  it("keeps the early real origin when a later sender pass sees null", () => {
+    const parent = fakeWindow();
+    parent.w.parent = parent.w;
+    const child = fakeWindow();
+    child.w.parent = parent.w;
+    applyPostMessage(child.w);
+    applyPostMessage(parent.w);
+    (child.w.location as { origin: string }).origin = "null";
+    applySenderShim(child.w);
+    const px = child.w.parent as Record<string, unknown>;
+    (px.postMessage as (m: unknown, t: string) => void)("up", "https://site.example");
+    expect(parent.calls).toHaveLength(1);
+    expect(parent.calls[0]!.t).toBe("https://engine.example");
   });
 
   it("keeps the parent proxy identity for inbound source relabel", () => {
@@ -608,5 +623,113 @@ describe("childProxyByFrame negative cache", () => {
 
     expect(childProxyByFrame(w, "https://engine.example", grandchild)).toBeUndefined();
     expect(qsaCalls).toBe(firstCalls);
+  });
+});
+
+
+describe("ancestor postMessage receiver helper", () => {
+  const REAL = "https://engine.example";
+
+  function fixture() {
+    const calls: { label: string; receiver: unknown; args: unknown[] }[] = [];
+    let functionCalls = 0;
+    const native = (label: string) => function (this: unknown, ...args: unknown[]) {
+      calls.push({ label, receiver: this, args });
+    };
+    const top: Record<string, any> = { location: { origin: REAL } };
+    const mid: Record<string, any> = { location: { origin: REAL } };
+    const w: Record<string, any> = {
+      location: { origin: REAL },
+      postMessage: native("self"),
+    };
+    top.postMessage = native("top");
+    top.__zlNativePM = top.postMessage;
+    top.parent = top;
+    top.top = top;
+    mid.postMessage = native("mid");
+    mid.__zlNativePM = mid.postMessage;
+    mid.parent = top;
+    mid.top = top;
+    w.parent = mid;
+    w.top = top;
+    w.Function = (...args: string[]) => {
+      functionCalls += 1;
+      return Function(...args);
+    };
+    applyPostMessage(w, false, REAL);
+    return { w, mid, top, calls, functionCalls: () => functionCalls };
+  }
+
+  it("maps an outer ancestor through a cached sender-realm proxy", () => {
+    const { w, top, calls, functionCalls } = fixture();
+    const helper = w.__zlAncPm as (receiver: unknown) => Record<string, any>;
+    expect(typeof helper).toBe("function");
+    const first = helper(w.top);
+    const second = helper(w.top);
+    expect(second).toBe(first);
+    expect(first).not.toBe(top);
+    first.postMessage("outer", "https://virtual.example");
+    expect(calls).toHaveLength(1);
+    expect(calls[0].label).toBe("top");
+    expect(calls[0].receiver).toBe(top);
+    expect(calls[0].args).toEqual(["outer", REAL]);
+    expect(functionCalls()).toBeGreaterThan(0);
+  });
+
+  it("maps an already proxied parent without losing delivery", () => {
+    const { w, mid, calls } = fixture();
+    const helper = w.__zlAncPm as (receiver: unknown) => Record<string, any>;
+    const receiver = helper(w.parent);
+    receiver.postMessage("parent", { targetOrigin: "https://virtual.example" });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].label).toBe("mid");
+    expect(calls[0].receiver).toBe(mid);
+    expect(calls[0].args[0]).toBe("parent");
+    expect((calls[0].args[1] as { targetOrigin: string }).targetOrigin).toBe(REAL);
+  });
+
+  it("returns the native receiver for self, arbitrary windows, and missing hooks", () => {
+    const { w, top } = fixture();
+    const helper = w.__zlAncPm as (receiver: unknown) => unknown;
+    const arbitrary = { postMessage: () => {}, __zlNativePM: () => {} };
+    expect(helper(arbitrary)).toBe(arbitrary);
+
+    const solo: Record<string, any> = {
+      location: { origin: REAL },
+      postMessage: () => {},
+    };
+    solo.parent = solo;
+    solo.top = solo;
+    applyPostMessage(solo, false, REAL);
+    const soloHelper = solo.__zlAncPm as (receiver: unknown) => unknown;
+    expect(soloHelper(solo.top)).toBe(solo);
+
+    const rawParent: Record<string, any> = {
+      location: { origin: REAL },
+      postMessage: () => {},
+    };
+    rawParent.parent = rawParent;
+    rawParent.top = rawParent;
+    const child: Record<string, any> = {
+      location: { origin: REAL },
+      postMessage: () => {},
+      parent: rawParent,
+      top: rawParent,
+    };
+    applyPostMessage(child, false, REAL);
+    const childHelper = child.__zlAncPm as (receiver: unknown) => unknown;
+    expect(childHelper(child.parent)).toBe(child.parent);
+    expect(top.parent).toBe(top);
+  });
+
+  it("installs a frozen non-enumerable helper descriptor", () => {
+    const { w } = fixture();
+    const d = Object.getOwnPropertyDescriptor(w, "__zlAncPm");
+    expect(d).toMatchObject({
+      configurable: false,
+      enumerable: false,
+      writable: false,
+    });
+    expect(typeof d?.value).toBe("function");
   });
 });

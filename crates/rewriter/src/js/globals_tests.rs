@@ -1066,3 +1066,51 @@ mod origin_tests {
     );
     }
 }
+
+#[test]
+fn frame_mode_routes_direct_ancestor_post_message_receivers() {
+    let rwf = rewrite_globals_frame;
+    assert_eq!(
+        rwf("window.top.postMessage(data, origin);"),
+        "__zlAncPm(window.top).postMessage(data, origin);"
+    );
+    assert_eq!(
+        rwf("parent.postMessage(data, origin);"),
+        "__zlAncPm(parent).postMessage(data, origin);"
+    );
+    assert_eq!(
+        rwf("self.parent.postMessage(data, origin);"),
+        "__zlAncPm(self.parent).postMessage(data, origin);"
+    );
+    assert_eq!(
+        rwf("window.parent.parent.postMessage(data, origin);"),
+        "__zlAncPm(window.parent.parent).postMessage(data, origin);"
+    );
+    assert_eq!(
+        rwf("window[\"top\"][\"postMessage\"](data, origin);"),
+        "__zlAncPm(window[\"top\"])[\"postMessage\"](data, origin);"
+    );
+}
+
+#[test]
+fn frame_mode_post_message_preserves_native_edge_cases() {
+    let rwf = rewrite_globals_frame;
+    for js in [
+        "var t = window.top;",
+        "arbitrary.postMessage(data, origin);",
+        "x.parent.postMessage(data, origin);",
+        "window.top?.postMessage(data, origin);",
+        "window.top.postMessage?.(data, origin);",
+        "function f(top) { top.postMessage(data, origin); }",
+        "function f(window) { window.top.postMessage(data, origin); }",
+        "window.top.postMessage = native;",
+        "delete window.top.postMessage;",
+        "__zlAncPm(window.top).postMessage(data, origin);",
+    ] {
+        assert_eq!(rwf(js), js, "{js}");
+    }
+    assert_eq!(
+        rw("window.top.postMessage(data, origin);"),
+        "self.postMessage(data, origin);"
+    );
+}

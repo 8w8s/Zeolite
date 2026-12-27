@@ -873,6 +873,35 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
 }
 export function applyAncLoc(w: Record<string, unknown>): void {
   if (typeof w.__zlAncLoc === "function") return;
+  const validOrigin = (value: unknown): string | null => {
+    if (typeof value !== "string") return null;
+    try {
+      const u = new NativeURL(value);
+      const valid = /^https?:$/.test(u.protocol) && u.href === u.origin + "/";
+      return valid ? u.origin : null;
+    } catch {
+      return null;
+    }
+  };
+  const ancestorOrigin = (win: unknown): string | null => {
+    try {
+      const direct = validOrigin((win as { __zlVO?: unknown }).__zlVO);
+      if (direct) return direct;
+      if (win !== w.top) return null;
+      let cur = w;
+      const seen = new Set<unknown>([w]);
+      for (;;) {
+        const parent = (cur as { parent?: unknown }).parent;
+        if (!parent || typeof parent !== "object" || parent === cur || seen.has(parent)) break;
+        if (!("__zl" in parent)) break;
+        seen.add(parent);
+        cur = parent as Record<string, unknown>;
+      }
+      return cur === w ? null : validOrigin(cur.__zlVO);
+    } catch {
+      return null;
+    }
+  };
   const ancLoc = (win: unknown): unknown => {
     const real = (win as { location?: unknown }).location;
     const view = w.__zl;
@@ -885,14 +914,16 @@ export function applyAncLoc(w: Record<string, unknown>): void {
     } catch {
       same = false;
     }
-    if (same) return real;
+    const vo = ancestorOrigin(win);
+    if (same && !vo) return real;
     return new Proxy(real as Record<string | symbol, unknown>, {
       get(t, k): unknown {
-        if (k === "assign" || k === "replace" || k === "reload") {
+        if (k === "origin" && vo) return vo;
+        if (!same && (k === "assign" || k === "replace" || k === "reload")) {
           const f = (t as Record<string, (...a: unknown[]) => unknown>)[k];
           return (...a: unknown[]): unknown => f(...a);
         }
-        if (k in (view as object)) {
+        if (!same && k in (view as object)) {
           return (view as Record<string | symbol, unknown>)[k];
         }
         try {

@@ -1,3 +1,231 @@
+use std::collections::{HashMap, HashSet};
+
+use oxc_allocator::Allocator;
+use oxc_ast::ast::{
+    Argument, BindingPattern, CallExpression, Expression, FunctionType, IdentifierReference,
+    ObjectExpression, ObjectPropertyKind, PropertyKey,
+};
+use oxc_ast::ast_kind::AstKind;
+use oxc_ast_visit::Visit;
+use oxc_semantic::{Semantic, SemanticBuilder, SymbolId};
+
+type LiteralSpans = HashSet<(usize, usize)>;
+
+fn is_target_origin_key(key: &PropertyKey) -> bool {
+    match key {
+        PropertyKey::StaticIdentifier(id) => id.name == "targetOrigin",
+        PropertyKey::StaticStringLiteral(lit) | PropertyKey::StringLiteral(lit) => {
+            lit.value.as_str().is_some_and(|v| v == "targetOrigin")
+        }
+        _ => false,
+    }
+}
+
+fn protect_origin_value(e: &Expression, out: &mut LiteralSpans) {
+    match e {
+        Expression::StringLiteral(lit) => {
+            let span = lit.span;
+            out.insert((span.start as usize, span.end as usize));
+        }
+        Expression::TemplateLiteral(t) if t.expressions.is_empty() => {
+            let span = t.span;
+            out.insert((span.start as usize, span.end as usize));
+        }
+        Expression::ParenthesizedExpression(p) => protect_origin_value(&p.expression, out),
+        Expression::ObjectExpression(o) => protect_options_origin(o, out),
+        _ => {}
+    }
+}
+
+fn protect_options_origin(o: &ObjectExpression, out: &mut LiteralSpans) {
+    for prop in &o.properties {
+        if let ObjectPropertyKind::ObjectProperty(p) = prop {
+            if is_target_origin_key(&p.key) {
+                protect_origin_value(&p.value, out);
+            }
+        }
+    }
+}
+
+fn computed_post_message_key(e: &Expression) -> bool {
+    match e {
+        Expression::StringLiteral(lit) => lit.value.as_str().is_some_and(|v| v == "postMessage"),
+        Expression::TemplateLiteral(t) if t.expressions.is_empty() && t.quasis.len() == 1 => t
+            .quasis[0]
+            .value
+            .cooked
+            .as_ref()
+            .and_then(|c| c.as_str())
+            .is_some_and(|v| v == "postMessage"),
+        Expression::ParenthesizedExpression(p) => computed_post_message_key(&p.expression),
+        _ => false,
+    }
+}
+
+fn post_message_callee(e: &Expression) -> bool {
+    match e {
+        Expression::StaticMemberExpression(m) => m.property.name == "postMessage",
+        Expression::ComputedMemberExpression(m) => computed_post_message_key(&m.expression),
+        Expression::ParenthesizedExpression(p) => post_message_callee(&p.expression),
+        _ => false,
+    }
+}
+
+fn called_identifier<'a>(e: &'a Expression<'a>) -> Option<&'a IdentifierReference<'a>> {
+    match e {
+        Expression::Identifier(id) => Some(id),
+        Expression::ParenthesizedExpression(p) => called_identifier(&p.expression),
+        _ => None,
+    }
+}
+
+struct OriginCollector<'a, 's> {
+    sem: &'s Semantic<'a>,
+    params: HashMap<SymbolId, (SymbolId, usize)>,
+    param_origins: HashSet<SymbolId>,
+    protected: LiteralSpans,
+}
+
+impl OriginCollector<'_, '_> {
+    fn record_origin_value(&mut self, e: &Expression) {
+        match e {
+            Expression::Identifier(id) => {
+                if let Some(rid) = id.reference_id.get() {
+                    if let Some(sid) = self.sem.scoping().get_reference(rid).symbol_id() {
+                        self.param_origins.insert(sid);
+                    }
+                }
+            }
+            Expression::ParenthesizedExpression(p) => self.record_origin_value(&p.expression),
+            Expression::ObjectExpression(o) => {
+                for prop in &o.properties {
+                    if let ObjectPropertyKind::ObjectProperty(p) = prop {
+                        if is_target_origin_key(&p.key) {
+                            self.record_origin_value(&p.value);
+                        }
+                    }
+                }
+            }
+            _ => protect_origin_value(e, &mut self.protected),
+        }
+    }
+
+    fn record_argument(&mut self, arg: Option<&Argument>) {
+        if let Some(e) = arg.and_then(Argument::as_expression) {
+            self.record_origin_value(e);
+        }
+    }
+}
+
+impl<'a> Visit<'a> for OriginCollector<'a, '_> {
+    fn enter_node(&mut self, kind: AstKind<'a>) {
+        match kind {
+            AstKind::Function(f) if f.r#type == FunctionType::FunctionDeclaration => {
+                let Some(fn_sid) = f.id.as_ref().and_then(|id| id.symbol_id.get()) else {
+                    return;
+                };
+                for (index, param) in f.params.items.iter().enumerate() {
+                    if let BindingPattern::BindingIdentifier(id) = &param.pattern {
+                        if let Some(param_sid) = id.symbol_id.get() {
+                            self.params.insert(param_sid, (fn_sid, index));
+                        }
+                    }
+                }
+            }
+            AstKind::CallExpression(c) => self.record_direct_call(c),
+            _ => {}
+        }
+    }
+}
+
+impl OriginCollector<'_, '_> {
+    fn record_direct_call(&mut self, c: &CallExpression) {
+        if !post_message_callee(&c.callee) {
+            return;
+        }
+        let first = c.arguments.get(1);
+        self.record_argument(first);
+        let legacy_or_unknown = first.and_then(Argument::as_expression).is_some_and(|e| {
+            matches!(
+                e,
+                Expression::ArrayExpression(_) | Expression::Identifier(_)
+            )
+        });
+        if legacy_or_unknown {
+            self.record_argument(c.arguments.get(2));
+        }
+    }
+}
+
+struct HelperOriginCollector<'a, 's, 'm> {
+    sem: &'s Semantic<'a>,
+    required: &'m HashMap<SymbolId, Vec<usize>>,
+    protected: &'m mut LiteralSpans,
+}
+
+impl<'a> Visit<'a> for HelperOriginCollector<'a, '_, '_> {
+    fn enter_node(&mut self, kind: AstKind<'a>) {
+        let AstKind::CallExpression(c) = kind else {
+            return;
+        };
+        let Some(id) = called_identifier(&c.callee) else {
+            return;
+        };
+        let Some(rid) = id.reference_id.get() else {
+            return;
+        };
+        let Some(sid) = self.sem.scoping().get_reference(rid).symbol_id() else {
+            return;
+        };
+        let Some(indices) = self.required.get(&sid) else {
+            return;
+        };
+        for &index in indices {
+            if index >= c.arguments.len() {
+                continue;
+            }
+            if c.arguments[..index]
+                .iter()
+                .any(|a| matches!(a, Argument::SpreadElement(_)))
+            {
+                continue;
+            }
+            if let Some(e) = c.arguments[index].as_expression() {
+                protect_origin_value(e, self.protected);
+            }
+        }
+    }
+}
+
+fn post_message_origin_spans(js: &str) -> Option<LiteralSpans> {
+    if !js.contains("postMessage") {
+        return Some(HashSet::new());
+    }
+    let allocator = Allocator::default();
+    let program = crate::js::parse_module_or_script(&allocator, js)?;
+    let semantic = SemanticBuilder::new().build(&program).semantic;
+    let mut collector = OriginCollector {
+        sem: &semantic,
+        params: HashMap::new(),
+        param_origins: HashSet::new(),
+        protected: HashSet::new(),
+    };
+    collector.visit_program(&program);
+    let mut required: HashMap<SymbolId, Vec<usize>> = HashMap::new();
+    for param_sid in &collector.param_origins {
+        if let Some((fn_sid, index)) = collector.params.get(param_sid) {
+            required.entry(*fn_sid).or_default().push(*index);
+        }
+    }
+    let mut helper = HelperOriginCollector {
+        sem: &semantic,
+        required: &required,
+        protected: &mut collector.protected,
+    };
+    helper.visit_program(&program);
+    Some(collector.protected)
+}
+
 pub fn has_origin_pinning_regex(js: &str) -> bool {
     js.contains("^https?:") || js.contains("^https?\\:")
 }
@@ -67,6 +295,9 @@ fn rewrite_literals(
     // already-broken script stay unrewritten; upgrade if it bites.
     let mut dead = [false; 3];
     let skip_rel_assets = has_rel_module_keys(js);
+    let Some(protected_origins) = post_message_origin_spans(js) else {
+        return js.to_string();
+    };
     while i < b.len() {
         let c = b[i];
         // Comments: skip verbatim (never rewrite inside comments).
@@ -123,7 +354,10 @@ fn rewrite_literals(
                 });
                 let probe = cand.as_deref().unwrap_or(inner);
                 let dyn_tmpl = q == '\u{60}' && inner.contains("${");
-                if !dyn_tmpl
+                let literal_end = i + close + 2;
+                let protected_origin = protected_origins.contains(&(i, literal_end));
+                if !protected_origin
+                    && !dyn_tmpl
                     && looks_like_url(probe)
                     && !(keep_origin_bases && is_origin_only_url(probe))
                 {
@@ -138,7 +372,8 @@ fn rewrite_literals(
                     }
                     out.push(q);
                     last = i + 1 + close + 1;
-                } else if !dyn_tmpl
+                } else if !protected_origin
+                    && !dyn_tmpl
                     && unesc.is_none()
                     && !skip_rel_assets
                     && looks_like_rel_asset(inner)

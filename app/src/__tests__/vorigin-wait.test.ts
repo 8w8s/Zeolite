@@ -30,7 +30,6 @@ describe("bounded Turnstile frame virtual-origin wait", () => {
     const req = (vorigin as unknown as {
       requestVirtualOrigin?: (
         ctl: { postMessage: (msg: unknown, transfer?: unknown[]) => void },
-        href: string,
         onDone: (vo: string | null, meta: { timedOut: boolean; retries: number }) => void,
         timeoutMs?: number,
       ) => boolean;
@@ -52,7 +51,7 @@ describe("bounded Turnstile frame virtual-origin wait", () => {
       },
     };
     const results: Array<{ vo: string | null; meta: { timedOut: boolean; retries: number } }> = [];
-    const ok = req!(ctl, "https://w.example.org/cdn-cgi/challenge-platform/h/g", (vo, meta) => {
+    const ok = req!(ctl, (vo, meta) => {
       results.push({ vo, meta });
     }, 1000);
 
@@ -81,7 +80,6 @@ describe("bounded Turnstile frame virtual-origin wait", () => {
     const req = (vorigin as unknown as {
       requestVirtualOrigin?: (
         ctl: { postMessage: (msg: unknown, transfer?: unknown[]) => void },
-        href: string,
         onDone: (vo: string | null, meta: { timedOut: boolean; retries: number }) => void,
         timeoutMs?: number,
       ) => boolean;
@@ -99,7 +97,7 @@ describe("bounded Turnstile frame virtual-origin wait", () => {
     let posts = 0;
     const ctl = { postMessage: () => { posts++; } };
     const results: Array<{ vo: string | null; meta: { timedOut: boolean; retries: number } }> = [];
-    req!(ctl, "https://w.example.org/cdn-cgi/challenge-platform/h/g", (vo, meta) => {
+    req!(ctl, (vo, meta) => {
       results.push({ vo, meta });
     }, 500);
 

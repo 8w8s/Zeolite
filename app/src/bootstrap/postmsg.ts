@@ -5,8 +5,324 @@ import { inertServiceWorker } from "./siteid";
 import { applyVloc } from "./vloc";
 type AnyRecord = Record<string, any>;
 
+const VO_WATCH = Symbol.for("__zlVOVerified");
+const VO_QUEUE_WAIT_MS = 6000;
+const VO_QUEUE_MESSAGE_CAP = 32;
+const VO_QUEUE_TARGET_CAP = 64;
+
+type VOStatus = "pending" | "ready" | "failed";
+type VOSnapshot = Readonly<{ status: VOStatus; origin: string | null; nonce: object }>;
+type VOListener = (state: VOSnapshot) => void;
+type VOWatch = Readonly<{
+  read: () => VOSnapshot;
+  subscribe: (listener: VOListener) => () => void;
+}>;
+type VOGeneration = {
+  nonce: object;
+  document: unknown;
+  route: string;
+  status: VOStatus;
+  origin: string | null;
+};
+type VOHolder = { current: VOGeneration; listeners: Set<VOListener> };
+
+const voHolders = new WeakMap<object, VOHolder>();
+
+function voRoute(w: AnyRecord): string {
+  try {
+    const loc = w.location as Location | undefined;
+    return String(loc?.href ?? "") || String(loc?.origin ?? "") + String(loc?.pathname ?? "") + String(loc?.search ?? "");
+  } catch {
+    return "";
+  }
+}
+
+function voGeneration(w: AnyRecord): VOGeneration {
+  return { nonce: {}, document: w.document, route: voRoute(w), status: "pending", origin: null };
+}
+
+function voSnapshot(g: VOGeneration): VOSnapshot {
+  return Object.freeze({ status: g.status, origin: g.origin, nonce: g.nonce });
+}
+
+function voEmit(holder: VOHolder, g: VOGeneration): void {
+  const state = voSnapshot(g);
+  for (const listener of Array.from(holder.listeners)) {
+    try { listener(state); } catch {}
+  }
+}
+
+function voCurrent(w: AnyRecord, g: VOGeneration): boolean {
+  try { return w.document === g.document && voRoute(w) === g.route; } catch { return false; }
+}
+
+function voOrigin(value: unknown): string | null {
+  if (typeof value !== "string" || !value) return null;
+  try {
+    const u = new NativeURL(value);
+    return (u.protocol === "https:" || u.protocol === "http:") && u.origin === value ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function beginVirtualOriginVerification(w: AnyRecord): object | null {
+  const existing = voHolders.get(w);
+  if (existing) {
+    const current = existing.current;
+    if (voCurrent(w, current)) return current.nonce;
+    const next = voGeneration(w);
+    existing.current = next;
+    if (current.status === "pending") {
+      current.status = "failed";
+      voEmit(existing, current);
+    }
+    voEmit(existing, next);
+    return next.nonce;
+  }
+
+  const holder: VOHolder = { current: voGeneration(w), listeners: new Set() };
+  const api: VOWatch = Object.freeze({
+    read: () => voSnapshot(holder.current),
+    subscribe: (listener: VOListener): (() => void) => {
+      if (typeof listener !== "function") return () => {};
+      holder.listeners.add(listener);
+      try { listener(voSnapshot(holder.current)); } catch {}
+      return () => { holder.listeners.delete(listener); };
+    },
+  });
+  try {
+    Object.defineProperty(w, VO_WATCH, { value: api, configurable: false, enumerable: false, writable: false });
+  } catch {
+    return null;
+  }
+  voHolders.set(w, holder);
+  return holder.current.nonce;
+}
+
+export function completeVirtualOriginVerification(
+  w: AnyRecord,
+  nonce: object,
+  value: unknown,
+): string | null | undefined {
+  const holder = voHolders.get(w);
+  if (!holder || holder.current.nonce !== nonce) return undefined;
+  const current = holder.current;
+  const origin = voCurrent(w, current) ? voOrigin(value) : null;
+  current.status = origin ? "ready" : "failed";
+  current.origin = origin;
+  voEmit(holder, current);
+  return origin;
+}
+
+function voWatchOf(target: AnyRecord): VOWatch | null | undefined {
+  try {
+    if (!Object.hasOwn(target, VO_WATCH)) return undefined;
+    const api = Reflect.get(target, VO_WATCH) as VOWatch | undefined;
+    if (!api || typeof api.read !== "function" || typeof api.subscribe !== "function") return null;
+    return api;
+  } catch {
+    return null;
+  }
+}
+
+export function verifiedOriginOf(target: AnyRecord): string | null | undefined {
+  const api = voWatchOf(target);
+  if (api === undefined) return undefined;
+  if (api === null) return null;
+  try {
+    const state = api.read();
+    if (!state || typeof state.nonce !== "object" || state.nonce === null) return null;
+    return state.status === "ready" && typeof state.origin === "string" ? state.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+type VOQueueEntry = { deliver: (origin?: string) => void; origin?: string };
+type VOQueue = {
+  nonce: object;
+  entries: VOQueueEntry[];
+  origin: string | null;
+  flushing: boolean;
+  timer: ReturnType<typeof setTimeout>;
+  unsubscribe: () => void;
+};
+const voQueues = new Map<object, VOQueue>();
+
+function dropVOQueue(target: object, queue: VOQueue): void {
+  clearTimeout(queue.timer);
+  queue.unsubscribe();
+  queue.entries.length = 0;
+  if (voQueues.get(target) === queue) voQueues.delete(target);
+}
+
+function flushVOQueue(target: object, queue: VOQueue): void {
+  if (queue.flushing) return;
+  queue.flushing = true;
+  clearTimeout(queue.timer);
+  if (queue.origin) {
+    while (queue.entries.length > 0) {
+      const entry = queue.entries.shift()!;
+      try { entry.deliver(entry.origin ?? queue.origin ?? undefined); } catch {}
+    }
+  } else {
+    queue.entries.length = 0;
+  }
+  queue.flushing = false;
+  if (voQueues.get(target) === queue) voQueues.delete(target);
+  queue.unsubscribe();
+}
+
+function dispatchVerifiedVO(target: AnyRecord, deliver: (origin?: string) => void): void {
+  const api = voWatchOf(target);
+  if (api === undefined) { deliver(); return; }
+  if (api === null) return;
+  let state: VOSnapshot;
+  try { state = api.read(); } catch { return; }
+  if (!state || typeof state.nonce !== "object" || state.nonce === null) return;
+
+  const existing = voQueues.get(target);
+  if (existing && existing.nonce !== state.nonce) dropVOQueue(target, existing);
+  const queue = voQueues.get(target);
+  if (state.status === "failed") {
+    if (queue) dropVOQueue(target, queue);
+    return;
+  }
+  if (state.status === "ready" && typeof state.origin === "string") {
+    if (!queue) { deliver(state.origin); return; }
+    if (queue.entries.length >= VO_QUEUE_MESSAGE_CAP) return;
+    queue.entries.push({ deliver, origin: state.origin });
+    flushVOQueue(target, queue);
+    return;
+  }
+  if (state.status !== "pending") return;
+
+  let pending = queue;
+  if (!pending) {
+    if (voQueues.size >= VO_QUEUE_TARGET_CAP) {
+      const oldest = voQueues.keys().next().value;
+      if (oldest !== undefined) {
+        const oldQueue = voQueues.get(oldest);
+        if (oldQueue) dropVOQueue(oldest, oldQueue);
+      }
+    }
+    const created: VOQueue = {
+      nonce: state.nonce,
+      entries: [],
+      origin: null,
+      flushing: false,
+      timer: setTimeout(() => {
+        const current = voQueues.get(target);
+        if (current === created) dropVOQueue(target, created);
+      }, VO_QUEUE_WAIT_MS),
+      unsubscribe: () => {},
+    };
+    pending = created;
+    voQueues.set(target, created);
+    const subscribed = api.subscribe((next) => {
+      const current = voQueues.get(target);
+      if (current !== created || next.nonce !== created.nonce) return;
+      if (next.status === "pending") return;
+      created.origin = next.status === "ready" ? next.origin : null;
+      flushVOQueue(target, created);
+    });
+    if (voQueues.get(target) === created) created.unsubscribe = subscribed;
+    else subscribed();
+  }
+  if (pending.entries.length >= VO_QUEUE_MESSAGE_CAP) return;
+  pending.entries.push({ deliver });
+}
+
+function validTargetOrigin(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  if (value === "*" || value === "/") return true;
+  try {
+    const origin = new NativeURL(value).origin;
+    return !!origin && origin !== "null";
+  } catch {
+    return false;
+  }
+}
+
+function needsVerifiedOrigin(value: unknown, real: string): value is string {
+  if (!validTargetOrigin(value)) return false;
+  return value === "*" || value === "/" || !!foreignOrigin(value, real);
+}
+
+function canWaitForVO(args: unknown[], real: string): boolean {
+  const a2 = args[1];
+  const a3 = args[2];
+  if (a2 && typeof a2 === "object" && !Array.isArray(a2)) {
+    return needsVerifiedOrigin((a2 as { targetOrigin?: unknown }).targetOrigin, real);
+  }
+  if (typeof a2 === "string") {
+    return needsVerifiedOrigin(a2, real) && (args.length < 3 || (a3 !== null && a3 !== undefined));
+  }
+  return Array.isArray(a2) && needsVerifiedOrigin(a3, real);
+}
+
+function virtualOriginMode(w: AnyRecord): boolean {
+  try {
+    return (w.__ZL as { locationOrigin?: unknown } | undefined)?.locationOrigin === "virtual";
+  } catch {
+    return false;
+  }
+}
+
+function slashTarget(args: unknown[]): boolean {
+  const a2 = args[1];
+  const a3 = args[2];
+  if (a2 && typeof a2 === "object" && !Array.isArray(a2)) {
+    const value = (a2 as { targetOrigin?: unknown }).targetOrigin;
+    return value === undefined || value === "/";
+  }
+  if (typeof a2 === "string") return a2 === "/";
+  if (Array.isArray(a2)) return a3 === undefined || a3 === "/";
+  return a2 === undefined && a3 === undefined;
+}
+
+function dispatchVerifiedSlash(
+  sender: AnyRecord,
+  target: AnyRecord,
+  deliver: (origin?: string) => void,
+): void {
+  const senderVirtual = virtualOriginMode(sender);
+  const targetVirtual = virtualOriginMode(target);
+  if (senderVirtual && verifiedOriginOf(sender) === undefined) return;
+  if (targetVirtual && verifiedOriginOf(target) === undefined) return;
+  if (!senderVirtual || !targetVirtual) {
+    dispatchVerifiedVO(target, deliver);
+    return;
+  }
+  dispatchVerifiedVO(sender, (senderOrigin) => {
+    if (typeof senderOrigin !== "string" || !senderOrigin) return;
+    dispatchVerifiedVO(target, (targetOrigin) => {
+      if (targetOrigin !== senderOrigin) return;
+      deliver(targetOrigin);
+    });
+  });
+}
+
 export const isChallengePath = (u: unknown): boolean =>
   typeof u === "string" && u.includes("/cdn-cgi/challenge-platform/");
+
+export function pendingProxiedFrame(parent: AnyRecord, child: unknown): boolean {
+  if (!child || typeof child !== "object") return false;
+  try {
+    const c = child as AnyRecord;
+    const href = String(c.location?.href ?? "");
+    if (href !== "about:blank" && href !== "about:srcdoc") return false;
+    const el = c.frameElement as AnyRecord | null;
+    if (!el) return false;
+    for (const value of [el.src, el.getAttribute?.("src")]) {
+      if (typeof value !== "string" || !value) continue;
+      if (/^https?:\/\/[^/]+\/j\//.test(value)) return true;
+      if (value.startsWith("/j/") && /^https?:\/\/[^/]+\/j\//.test(String(parent.location?.href ?? ""))) return true;
+    }
+  } catch {}
+  return false;
+}
 
 export function hookVerbatimParent(parent: AnyRecord, child: AnyRecord, real: string): void {
   try {
@@ -22,7 +338,7 @@ export function hookVerbatimParent(parent: AnyRecord, child: AnyRecord, real: st
     }
     if (!childInvoke) return;
     const inv = (...a: unknown[]) => childInvoke!(npPar, parent, a);
-    const parentPx = proxyOf(parent, senderPm(parent, inv, real), real, child);
+    const parentPx = proxyOf(parent, senderPm(parent, inv, real, child), real, child);
     Object.defineProperty(child, "parent", {
       get: nativeGetter("parent", () => parentPx) ?? (() => parentPx),
       configurable: true,
@@ -46,6 +362,7 @@ export function hookSubcontext(parent: AnyRecord, child: AnyRecord, opaque = fal
       (!opaque && /^https?:\/\/[^/]+\/j\//.test(href))
     )
       return;
+    if (pendingProxiedFrame(parent, child)) return;
     if (!("__zlVO" in child)) {
       if (opaque) {
         Object.defineProperty(child, "__zlVO", { value: "null", configurable: true });
@@ -143,7 +460,7 @@ export function hookSubcontext(parent: AnyRecord, child: AnyRecord, opaque = fal
         const inv = childInvoke
           ? (...a: unknown[]) => childInvoke!(npPar, parent, a)
           : (...a: unknown[]) => npPar.apply(parent, a);
-        parentPx = proxyOf(parent, senderPm(parent, inv, realOrigin));
+        parentPx = proxyOf(parent, senderPm(parent, inv, realOrigin, child));
         try {
           Object.defineProperty(child, "parent", {
             get: nativeGetter("parent", () => parentPx) ?? (() => parentPx),
@@ -243,6 +560,7 @@ export function childProxyOf(child: unknown, real: string): AnyRecord | undefine
 export function mintChildProxy(
   real: string,
   child: unknown,
+  sender?: AnyRecord,
 ): AnyRecord | undefined {
   const c = child as AnyRecord | null;
   if (!c || typeof c !== "object") return undefined;
@@ -286,7 +604,7 @@ export function mintChildProxy(
     if (typeof fn === "function") fn.apply(c, a);
     else np!.apply(c, a);
   };
-  const px = proxyOf(c, senderPm(c, livePm, real));
+  const px = proxyOf(c, senderPm(c, livePm, real, sender));
   if (m) m.set(real, px);
   childProxies.set(c, px);
   if (stashless) {
@@ -347,7 +665,7 @@ export function childProxyByFrame(w: AnyRecord, real: string, src: unknown): Any
   if (notChild.get(w)?.has(src)) return undefined;
   try {
     const p = (src as AnyRecord).parent;
-    if (p === w || unwrapProxy(p) === w || p?.window === w) return mintChildProxy(real, src);
+    if (p === w || unwrapProxy(p) === w || p?.window === w) return mintChildProxy(real, src, w);
     const ifP = (w.HTMLIFrameElement as { prototype?: object } | undefined)?.prototype;
     const frP = (w.HTMLFrameElement as { prototype?: object } | undefined)?.prototype;
     const ifG = ifP ? Object.getOwnPropertyDescriptor(ifP, "contentWindow")?.get : undefined;
@@ -361,7 +679,7 @@ export function childProxyByFrame(w: AnyRecord, real: string, src: unknown): Any
             : frP && frG && Object.prototype.isPrototypeOf.call(frP, el)
               ? frG.call(el)
               : el.contentWindow) as AnyRecord | null | undefined;
-          if (cw === src || unwrapProxy(cw) === src || cw?.window === src) return mintChildProxy(real, src);
+          if (cw === src || unwrapProxy(cw) === src || cw?.window === src) return mintChildProxy(real, src, w);
         } catch {}
       }
       return undefined;
@@ -439,34 +757,39 @@ function senderPm(
     } catch {}
   }
 
-  const resolve = (origin: string | undefined, hasPorts: boolean): string | undefined | null => {
+  const resolve = (origin: string | undefined, hasPorts: boolean, verified?: string): string | undefined | null => {
     let to = origin;
 
     if (typeof origin !== "string" && hasPorts) to = real;
     const want = foreignOrigin(origin, real);
     if (want) {
-      const vo = gateVO(target);
+      const vo = verified === undefined ? gateVO(target) : verified;
       if (typeof vo === "string" && vo && want !== vo) return null;
       to = real;
     }
     return to;
   };
   return function (msg, a2, a3) {
-
-    if (a2 && typeof a2 === "object" && !Array.isArray(a2)) {
-      const opts = a2 as { targetOrigin?: unknown };
-      const origin = typeof opts.targetOrigin === "string" ? opts.targetOrigin : undefined;
-      const to = resolve(origin, false);
+    const args = arguments.length === 1 ? [msg] : arguments.length === 2 ? [msg, a2] : [msg, a2, a3];
+    const deliver = (verified?: string): void => {
+      if (a2 && typeof a2 === "object" && !Array.isArray(a2)) {
+        const opts = a2 as { targetOrigin?: unknown };
+        const origin = typeof opts.targetOrigin === "string" ? opts.targetOrigin : undefined;
+        const to = resolve(origin, false, verified);
+        if (to === null) return;
+        invoke(target, [msg, { ...opts, targetOrigin: to ?? "/" }]);
+        return;
+      }
+      const origin = typeof a2 === "string" ? a2 : typeof a3 === "string" ? a3 : undefined;
+      const to = resolve(origin, Array.isArray(a2), verified);
       if (to === null) return;
-      invoke(target, [msg, { ...opts, targetOrigin: to ?? "/" }]);
-      return;
-    }
-    const origin = typeof a2 === "string" ? a2 : typeof a3 === "string" ? a3 : undefined;
-    const to = resolve(origin, Array.isArray(a2));
-    if (to === null) return;
-    const ports = typeof a2 === "string" ? a3 : a2;
-    if (Array.isArray(ports)) invoke(target, [msg, to, ports]);
-    else invoke(target, [msg, to]);
+      const ports = typeof a2 === "string" ? a3 : a2;
+      if (Array.isArray(ports)) invoke(target, [msg, to, ports]);
+      else invoke(target, [msg, to]);
+    };
+    if (sender && slashTarget(args)) dispatchVerifiedSlash(sender, target, deliver);
+    else if (canWaitForVO(args, real)) dispatchVerifiedVO(target, deliver);
+    else deliver();
   };
 }
 
@@ -504,7 +827,7 @@ function proxyOf(
         if (typeof np === "function") {
           let sp = subProxies.get(v as object);
           if (!sp) {
-            sp = proxyOf(v as AnyRecord, senderPm(v as AnyRecord, np as (...a: unknown[]) => void, real!), real, owner);
+            sp = proxyOf(v as AnyRecord, senderPm(v as AnyRecord, np as (...a: unknown[]) => void, real!, owner), real, owner);
             subProxies.set(v as object, sp);
           }
           return sp;
@@ -555,25 +878,29 @@ function ownPm(
   readVo: () => unknown,
 ): (...args: unknown[]) => void {
   return function (...args: unknown[]): void {
-    const a2 = args[1];
-    const a3 = args[2];
-    const vo = readVo();
-    const ro = rewriteOptions(a2, real, vo);
-    if (ro === null) return;
-    if (ro) {
-      native.call(target, args[0], ro);
-      return;
-    }
-    const origin = typeof a2 === "string" ? a2 : typeof a3 === "string" ? a3 : undefined;
-    const want = foreignOrigin(origin, real);
-    if (want) {
-      if (typeof vo === "string" && vo && want !== vo) return;
-      const ports = typeof a2 === "string" ? a3 : a2;
-      if (Array.isArray(ports)) native.call(target, args[0], real, ports);
-      else native.call(target, args[0], real);
-      return;
-    }
-    native.apply(target, args);
+    const deliver = (verified?: string): void => {
+      const a2 = args[1];
+      const a3 = args[2];
+      const vo = verified === undefined ? readVo() : verified;
+      const ro = rewriteOptions(a2, real, vo);
+      if (ro === null) return;
+      if (ro) {
+        native.call(target, args[0], ro);
+        return;
+      }
+      const origin = typeof a2 === "string" ? a2 : typeof a3 === "string" ? a3 : undefined;
+      const want = foreignOrigin(origin, real);
+      if (want) {
+        if (typeof vo === "string" && vo && want !== vo) return;
+        const ports = typeof a2 === "string" ? a3 : a2;
+        if (Array.isArray(ports)) native.call(target, args[0], real, ports);
+        else native.call(target, args[0], real);
+        return;
+      }
+      native.apply(target, args);
+    };
+    if (canWaitForVO(args, real)) dispatchVerifiedVO(target, deliver);
+    else deliver();
   };
 }
 
@@ -638,7 +965,7 @@ function applyChildWindowShim(w: AnyRecord, real: string, rawIdentity = false): 
       patchRawChildPm(c, real);
       return child;
     }
-    const px = mintChildProxy(real, c);
+    const px = mintChildProxy(real, c, w);
     if (px) return px;
     patchRawChildPm(c, real);
     return child;
@@ -663,7 +990,9 @@ function applyChildWindowShim(w: AnyRecord, real: string, rawIdentity = false): 
         } catch {}
       }
       try {
-        const res = wrap(orig.call(this));
+        const child = orig.call(this);
+        if (pendingProxiedFrame(w, child)) return child;
+        const res = wrap(child);
         if (!rawIdentity && res && typeof res === "object") noteRchProxy(this, res as AnyRecord);
         return res;
       } catch {
@@ -692,15 +1021,79 @@ function applyChildWindowShim(w: AnyRecord, real: string, rawIdentity = false): 
   shadow("HTMLFrameElement");
 }
 
-export function applySenderShim(w: AnyRecord, rawIdentity = false): void {
-  let real = "";
+function installAncestorPm(w: AnyRecord, real: string): void {
+  const cache = new WeakMap<object, AnyRecord>();
+  const unwrap = (value: unknown): unknown => {
+    let current = value;
+    const seen = new Set<object>();
+    while (current && typeof current === "object" && !seen.has(current)) {
+      seen.add(current);
+      const target = proxyTargets.get(current);
+      if (!target) break;
+      current = target;
+    }
+    return current;
+  };
+  const isAncestor = (target: AnyRecord): boolean => {
+    let current = w as AnyRecord;
+    const seen = new Set<object>();
+    while (current && typeof current === "object" && !seen.has(current)) {
+      seen.add(current);
+      let parent: unknown;
+      try { parent = current.parent; } catch { return false; }
+      const raw = unwrap(parent);
+      if (raw === target) return true;
+      if (!raw || typeof raw !== "object" || raw === current) return false;
+      current = raw as AnyRecord;
+    }
+    return false;
+  };
+  const ancestorPm = (receiver: unknown): unknown => {
+    if (!receiver || typeof receiver !== "object") return receiver;
+    const raw = unwrap(receiver);
+    if (!raw || typeof raw !== "object") return receiver;
+    const target = raw as AnyRecord;
+    if (target === w) return w;
+    if (!isAncestor(target)) return receiver;
+    const cached = cache.get(target);
+    if (cached) return cached;
+    let native: unknown;
+    try { native = target.__zlNativePM; } catch { return receiver; }
+    if (typeof native !== "function") return receiver;
+    const px = proxyOf(
+      target,
+      senderPm(target, native as (...args: unknown[]) => void, real, w),
+      real,
+      w,
+    );
+    cache.set(target, px);
+    return px;
+  };
   try {
-    real = (w.location as Location | undefined)?.origin ?? "";
-  } catch {
-    return;
-  }
-  if (!real) return;
+    Object.defineProperty(w, "__zlAncPm", {
+      value: nativeMethod(ancestorPm, "__zlAncPm", 1, w),
+      configurable: false,
+      enumerable: false,
+      writable: false,
+    });
+  } catch {}
+}
 
+const realOrigins = new WeakMap<object, string>();
+
+export function applySenderShim(w: AnyRecord, rawIdentity = false): void {
+  let real = realOrigins.get(w) ?? "";
+  if (!real) {
+    try {
+      real = (w.location as Location | undefined)?.origin ?? "";
+    } catch {
+      return;
+    }
+  }
+  if (!real || real === "null") return;
+  if (!realOrigins.has(w)) realOrigins.set(w, real);
+
+  installAncestorPm(w, real);
   applyChildWindowShim(w, real, rawIdentity);
   let pw: AnyRecord | undefined;
   let np: ((...a: unknown[]) => void) | undefined;
@@ -769,7 +1162,7 @@ export function applyPostMessage(w: AnyRecord, rawIdentity = false, realOverride
       if (po && po !== "null") real = po;
     } catch {}
   }
-  if (!real) return;
+  if (!real || real === "null") return;
 
   try {
     Object.defineProperty(w, "__zlNativePM", {
