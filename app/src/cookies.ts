@@ -498,15 +498,19 @@ function siteOfHost(host: string): string {
   return getDomain(host, { allowPrivateDomains: true }) ?? host;
 }
 
-function sameSiteAllows(c: Cookie, u: ParsedUrl, ctx?: CookieRequestContext): boolean {
-  if (sameSitePolicy !== "approx") return true;
+function sameSiteModeFor(u: ParsedUrl, ctx?: CookieRequestContext): 0 | 1 | 2 {
+  if (sameSitePolicy !== "approx") return 0;
+  const init = ctx?.initiator ? parseUrl(ctx.initiator) : null;
+  if (!init) return 0;
+  if (u.secure === init.secure && siteOfHost(u.host) === siteOfHost(init.host)) return 0;
+  return ctx?.navigation === true ? 1 : 2;
+}
+
+function sameSiteAllowsMode(c: Cookie, mode: 0 | 1 | 2): boolean {
+  if (mode === 0) return true;
   const effective = c.sameSite ?? "lax";
   if (effective === "none") return true;
-  const init = ctx?.initiator ? parseUrl(ctx.initiator) : null;
-  if (!init) return true;
-  const siteKey = (x: ParsedUrl): string => (x.secure ? "https" : "http") + " " + siteOfHost(x.host);
-  if (siteKey(u) === siteKey(init)) return true;
-  return effective === "lax" && ctx?.navigation === true;
+  return mode === 1 && effective === "lax";
 }
 
 export function pathMatch(reqPath: string, cookiePath: string): boolean {
@@ -687,16 +691,31 @@ export function cookieHeaderFor(requestUrl: string, ctx?: CookieRequestContext):
   if (!u) return null;
   const namespace = namespaceForClient(ctx?.clientId);
   if (namespace === UNBOUND_GLOBAL_NAMESPACE) return null;
+  const mode = sameSiteModeFor(u, ctx);
+  const w = requireWasm();
+  if (typeof w.matchRequestHeader === "function") {
+    const raw = w.matchRequestHeader(namespace, requestUrl, Date.now(), mode);
+    if (raw.charCodeAt(0) === 49) schedulePersist();
+    return raw.length > 1 ? raw.slice(1) : null;
+  }
   const r = parseWasmJson<{ matched: Cookie[]; purged: Cookie[] }>(
-    requireWasm().matchRequest(namespace, requestUrl, Date.now()),
+    w.matchRequest(namespace, requestUrl, Date.now()),
     { matched: [], purged: [] },
   );
   if (r.purged.length) schedulePersist();
-  const matched = r.matched.filter((c) => sameSiteAllows(c, u, ctx));
+  const matched = r.matched.filter((c) => sameSiteAllowsMode(c, mode));
   return matched.length ? matched.map((c) => c.name + "=" + c.value).join("; ") : null;
 }
 
 export function documentCookieRead(pageUrl: string, clientId?: string): string {
+  const u = parseUrl(pageUrl);
+  if (!u) return "";
+  const namespace = namespaceForClient(clientId);
+  if (namespace === UNBOUND_GLOBAL_NAMESPACE) return "";
+  const w = requireWasm();
+  if (typeof w.matchDocumentHeader === "function") {
+    return w.matchDocumentHeader(namespace, pageUrl, Date.now());
+  }
   return matchDocumentCookies(pageUrl, clientId).map((c) => c.name + "=" + c.value).join("; ");
 }
 

@@ -303,7 +303,7 @@ impl Rewriter {
         } else {
             (js.to_owned(), "disabled")
         };
-        let out = if self.eval_rewrite {
+        let out = if self.eval_rewrite && crate::js::globals::has_ident_word(&out, "eval") {
             crate::js::globals::rewrite_eval_calls(&out)
         } else {
             out
@@ -475,16 +475,15 @@ impl Rewriter {
     /// collapsing onto the engine origin (x.com jetfuel base). Split
     /// mode keeps the behavior unchanged.
     fn antiframe_apply(&self, js: &str) -> String {
-        if self.cfg.frame_globals {
-            if self.antiframe_computed {
-                crate::js::antiframe_frame(&crate::js::antiframe_computed(js))
-            } else {
-                crate::js::antiframe_frame(js)
-            }
-        } else if self.antiframe_computed {
-            crate::js::antiframe(&crate::js::antiframe_computed(js))
+        let input = if self.antiframe_computed {
+            crate::js::antiframe::antiframe_computed_cow(js)
         } else {
-            crate::js::antiframe(js)
+            std::borrow::Cow::Borrowed(js)
+        };
+        if self.cfg.frame_globals {
+            crate::js::antiframe_frame(&input)
+        } else {
+            crate::js::antiframe(&input)
         }
     }
 
@@ -764,10 +763,10 @@ impl Rewriter {
         ))
     }
 
-    fn turbopack_base_body(&self, js: &str) -> String {
+    fn turbopack_base_body<'a>(&self, js: &'a str) -> std::borrow::Cow<'a, str> {
         const NEEDLE: &str = "TURBOPACK_CHUNK_BASE_PATH";
         if !js.contains(NEEDLE) {
-            return js.to_string();
+            return std::borrow::Cow::Borrowed(js);
         }
         let b = js.as_bytes();
         let word_edge = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'$';
@@ -838,7 +837,7 @@ impl Rewriter {
             }
         }
         out.push_str(&js[i..]);
-        out
+        std::borrow::Cow::Owned(out)
     }
 
     pub fn rewrite_js_body(&self, js: &str) -> String {
@@ -848,7 +847,7 @@ impl Rewriter {
         let rewritten = self.literal_pass(js);
 
         let rewritten = if self.origin_pinning_skip && crate::js::has_origin_pinning_regex(js) {
-            rewritten
+            std::borrow::Cow::Borrowed(rewritten.as_str())
         } else {
             self.turbopack_base_body(&rewritten)
         };
@@ -1186,7 +1185,7 @@ impl Rewriter {
                             let rewritten = if self.origin_pinning_skip
                                 && crate::js::has_origin_pinning_regex(&raw)
                             {
-                                rewritten
+                                std::borrow::Cow::Borrowed(rewritten.as_str())
                             } else {
                                 self.turbopack_base_body(&rewritten)
                             };

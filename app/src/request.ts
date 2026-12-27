@@ -3562,11 +3562,7 @@ export function handleFetch(e: FetchEvent): void {
                   });
                 }
               }
-              const jsOutcome = planJsServeOutcome(raw0, afterSpecifiers, literalOut);
-              recordJsServeOutcome(target, jsOutcome);
-              if (jsOutcome.provenUnchanged) netLogAnnotateRewrite(traceId, "js-proven-unchanged");
-              else if (jsOutcome.literalChanged) netLogAnnotateRewrite(traceId, "js-literal-rewritten");
-              else if (jsOutcome.specifierChanged) netLogAnnotateRewrite(traceId, "js-specifier-rewritten");
+              recordAndAnnotateJsOutcome(target, traceId, raw0, afterSpecifiers, literalOut);
               hitHeaders.set("content-type", utf8ContentType(jsCt));
               const out = new Response(src, { status: hit.status, headers: hitHeaders });
               if (src !== raw0) {
@@ -4935,11 +4931,7 @@ export function handleFetch(e: FetchEvent): void {
               }
             }
 
-            const jsOutcome = planJsServeOutcome(jsRaw, afterSpecifiers, literalOut);
-            recordJsServeOutcome(target, jsOutcome);
-            if (jsOutcome.provenUnchanged) netLogAnnotateRewrite(traceId, "js-proven-unchanged");
-            else if (jsOutcome.literalChanged) netLogAnnotateRewrite(traceId, "js-literal-rewritten");
-            else if (jsOutcome.specifierChanged) netLogAnnotateRewrite(traceId, "js-specifier-rewritten");
+            recordAndAnnotateJsOutcome(target, traceId, jsRaw, afterSpecifiers, literalOut);
 
             DIAG.stage(traceId, "REWRITE_COMPLETED", { url: target, category: "REWRITE" });
             WEBREQ.completed({ ...wrDetailsFinal, statusCode: resp.status });
@@ -5255,3 +5247,17 @@ export {
   stripCrossOriginHopHeaders,
   forwardedHeaders,
 } from "./request/headers";
+
+function recordAndAnnotateJsOutcome(
+  target: string,
+  traceId: string,
+  raw: string,
+  afterSpecifiers: string,
+  literalOut: string | null,
+): void {
+  const jsOutcome = planJsServeOutcome(raw, afterSpecifiers, literalOut);
+  recordJsServeOutcome(target, jsOutcome);
+  if (jsOutcome.provenUnchanged) netLogAnnotateRewrite(traceId, "js-proven-unchanged");
+  else if (jsOutcome.literalChanged) netLogAnnotateRewrite(traceId, "js-literal-rewritten");
+  else if (jsOutcome.specifierChanged) netLogAnnotateRewrite(traceId, "js-specifier-rewritten");
+}

@@ -12,7 +12,9 @@ export interface CookiesWasmCore {
   storeBatch(ns: string, bucket: string, originUrl: string, headersJson: string, fromScript: boolean, now: number): string;
 
   matchRequest(ns: string, requestUrl: string, now: number): string;
+  matchRequestHeader?(ns: string, requestUrl: string, now: number, sameSiteMode: number): string;
   matchDocument(ns: string, pageUrl: string, now: number): string;
+  matchDocumentHeader?(ns: string, pageUrl: string, now: number): string;
   sweep(ns: string, now: number): string;
   removeIdentities(ns: string, idsJson: string): number;
   exportNs(ns: string): string;

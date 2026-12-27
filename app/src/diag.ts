@@ -161,6 +161,11 @@ function redactDiagEvent(e: DiagEvent): DiagEvent {
   };
 }
 
+const diagStr = (v: unknown): string => (typeof v === "string" ? v : String(v));
+const diagRaw = (v: unknown): string | undefined =>
+  v === undefined || v === null || v === "" ? undefined : diagStr(v);
+const STAGE_LABELS: Record<string, string> = Object.create(null);
+
 class Diag {
 
   trace(clientId?: string): string {
@@ -175,28 +180,26 @@ class Diag {
 
   emit(e: Omit<DiagEvent, "seq" | "ts">): void {
     try {
-      const str = (v: unknown): string => (typeof v === "string" ? v : String(v));
-      const raw = (v: unknown): string | undefined => (v === undefined || v === null || v === "" ? undefined : str(v));
       const now = Date.now();
       if (now - winStart >= 1000) {
         winStart = now;
         winCount = 0;
       }
       winCount++;
+      if (e.severity === "info" && winCount > 240) {
+        demotedInfo++;
+        return;
+      }
       const ev: DiagEvent = {
         ...e,
         clientId: traceClient(e.traceId) ?? e.clientId,
         ts: now,
         seq: ++diagSeq,
-        message: str(e.message),
-        technicalReason: raw(e.technicalReason),
-        url: raw(e.url),
-        stack: raw(e.stack),
+        message: diagStr(e.message),
+        technicalReason: diagRaw(e.technicalReason),
+        url: diagRaw(e.url),
+        stack: diagRaw(e.stack),
       };
-      if (ev.severity === "info" && winCount > 240) {
-        demotedInfo++;
-        return;
-      }
       /* The ring has to keep the NEWEST events. A full ring used to drop every
          incoming info row instead of evicting the oldest, and nothing ever
          shrinks the array, so one burst froze the diagnostics for the life of
@@ -227,7 +230,7 @@ class Diag {
       stage,
       category: extra?.category ?? "TRANSPORT",
       severity: "info",
-      message: extra?.message ?? stage.toLowerCase().replace(/_/g, " "),
+      message: extra?.message ?? (STAGE_LABELS[stage] ??= stage.toLowerCase().replace(/_/g, " ")),
       url: extra?.url,
     });
   }
