@@ -109,6 +109,14 @@ function scan(): void {
       harvested.add(n);
       return true;
     };
+    const qsa = (root: AnyRecord, sel: string): ArrayLike<AnyRecord> => {
+      try {
+        const list = root.querySelectorAll(sel);
+        return list && typeof list.length === "number" ? list : [];
+      } catch {
+        return [];
+      }
+    };
     const sels = [["script[src],iframe[src]", "src"], ["link[href],a[href],area[href]", "href"], ["img[src]", "src"]] as const;
     for (const root of roots) {
       if (root !== doc) {
@@ -122,12 +130,14 @@ function scan(): void {
         if (root.childElementCount === 0 || typeof root.querySelectorAll !== "function") continue;
       }
       for (const [sel, attrName] of sels) {
-        for (const n of root.querySelectorAll(sel) as Iterable<AnyRecord>) {
-          if (!checkAttr(n, attrName)) break;
+        const list = qsa(root, sel);
+        for (let i = 0; i < list.length; i++) {
+          if (!checkAttr(list[i], attrName)) break;
         }
       }
-      for (const n of root.querySelectorAll("script:not([src])") as Iterable<AnyRecord>) {
-        if (!checkScript(n)) break;
+      const inlineScripts = qsa(root, "script:not([src])");
+      for (let i = 0; i < inlineScripts.length; i++) {
+        if (!checkScript(inlineScripts[i])) break;
       }
     }
     if (batch.size) decodeBatch([...batch], more, (r, d) => {
@@ -235,7 +245,12 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
           } else if (m.addedNodes) {
             for (let i = 0; i < m.addedNodes.length; i++) {
               const n = m.addedNodes[i];
-              if (n && n.nodeType === 1) { dirty.add(n); hit = true; }
+              if (!n || n.nodeType !== 1) continue;
+              if (n.childElementCount === 0) {
+                const tag = String(n.tagName ?? "").toUpperCase();
+                if (tag !== "SCRIPT" && tag !== "IFRAME" && tag !== "IMG" && tag !== "LINK" && tag !== "A" && tag !== "AREA") continue;
+              }
+              dirty.add(n); hit = true;
             }
           }
         }

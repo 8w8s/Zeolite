@@ -331,6 +331,14 @@ const unwrapProxy = (v: unknown): unknown =>
   v && typeof v === "object" ? (proxyTargets.get(v) ?? v) : v;
 
 const notChild = new WeakMap<object, WeakSet<object>>();
+const trackedShadows = new WeakMap<object, Set<WeakRef<AnyRecord>>>();
+
+export function recordShadowRoot(w: AnyRecord, root: AnyRecord): void {
+  if (!w || !root || typeof WeakRef !== "function") return;
+  let s = trackedShadows.get(w);
+  if (!s) trackedShadows.set(w, s = new Set());
+  s.add(new WeakRef(root));
+}
 
 export function childProxyByFrame(w: AnyRecord, real: string, src: unknown): AnyRecord | undefined {
   const hit = childProxyOf(src, real);
@@ -340,12 +348,12 @@ export function childProxyByFrame(w: AnyRecord, real: string, src: unknown): Any
   try {
     const p = (src as AnyRecord).parent;
     if (p === w || unwrapProxy(p) === w || p?.window === w) return mintChildProxy(real, src);
-    const seen = new Set<object>();
-    const find = (root: AnyRecord): AnyRecord | undefined => {
-      const ifP = (w.HTMLIFrameElement as { prototype?: object } | undefined)?.prototype;
-      const frP = (w.HTMLFrameElement as { prototype?: object } | undefined)?.prototype;
-      const ifG = ifP ? Object.getOwnPropertyDescriptor(ifP, "contentWindow")?.get : undefined;
-      const frG = frP ? Object.getOwnPropertyDescriptor(frP, "contentWindow")?.get : undefined;
+    const ifP = (w.HTMLIFrameElement as { prototype?: object } | undefined)?.prototype;
+    const frP = (w.HTMLFrameElement as { prototype?: object } | undefined)?.prototype;
+    const ifG = ifP ? Object.getOwnPropertyDescriptor(ifP, "contentWindow")?.get : undefined;
+    const frG = frP ? Object.getOwnPropertyDescriptor(frP, "contentWindow")?.get : undefined;
+    const scanFrames = (root: AnyRecord): AnyRecord | undefined => {
+      if (typeof root.querySelectorAll !== "function") return undefined;
       for (const el of root.querySelectorAll("iframe,frame") as Iterable<AnyRecord>) {
         try {
           const cw = (ifP && ifG && Object.prototype.isPrototypeOf.call(ifP, el)
@@ -356,6 +364,14 @@ export function childProxyByFrame(w: AnyRecord, real: string, src: unknown): Any
           if (cw === src || unwrapProxy(cw) === src || cw?.window === src) return mintChildProxy(real, src);
         } catch {}
       }
+      return undefined;
+    };
+    const shadowHooked = Boolean(((w.Element as AnyRecord | undefined)?.prototype?.attachShadow as AnyRecord | undefined)?.__zlShadow);
+    const seen = new Set<object>();
+    const find = (root: AnyRecord): AnyRecord | undefined => {
+      const direct = scanFrames(root);
+      if (direct) return direct;
+      if (shadowHooked) return undefined;
       for (const el of root.querySelectorAll("*") as Iterable<AnyRecord>) {
         let sr: unknown;
         try { sr = el.shadowRoot; } catch { continue; }
@@ -367,7 +383,18 @@ export function childProxyByFrame(w: AnyRecord, real: string, src: unknown): Any
       }
       return undefined;
     };
-    const found = w.document ? find(w.document as AnyRecord) : undefined;
+    let found = w.document ? find(w.document as AnyRecord) : undefined;
+    if (!found && shadowHooked) {
+      const refs = trackedShadows.get(w);
+      if (refs) {
+        for (const ref of refs) {
+          const sr = ref.deref();
+          if (!sr) { refs.delete(ref); continue; }
+          found = scanFrames(sr);
+          if (found) break;
+        }
+      }
+    }
     if (!found) {
       let ns = notChild.get(w);
       if (!ns) notChild.set(w, ns = new WeakSet());
