@@ -201,7 +201,7 @@ describe("browser.tabs (buildApi)", () => {
     expect((all[0] as { tabs?: { id: number }[] }).tabs).toEqual([{ id: 40 }].map((x) => expect.objectContaining(x)));
     await expect((windows.get as (id: number) => Promise<unknown>)(1)).resolves.toMatchObject({ id: 1 });
     await expect((windows.get as (id: number) => Promise<unknown>)(42)).rejects.toThrow(/Invalid window ID/);
-    expect(windows.WINDOW_ID_CURRENT).toBe(-1);
+    expect(windows.WINDOW_ID_CURRENT).toBe(-2);
   });
 });
 

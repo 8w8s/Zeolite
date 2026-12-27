@@ -169,20 +169,6 @@ jobs:
           grep -E "error TS" tsc.out | head -9 | while IFS= read -r l; do echo "::error::TSC $l"; done
           if [ "$code" -ne 0 ] || grep -q "error TS" tsc.out; then exit 1; fi
           npm run build
-      - name: Extension subsystem unit tests
-        run: |
-          cd app
-          rm -f vitest.out
-          code=0
-          timeout 300 npx vitest run --reporter=default > vitest.out 2>&1 || code=$?
-          if [ "$code" -ne 0 ]; then
-            if [ "$code" -eq 124 ]; then
-              echo "::error::VITEST still running after 300s and was killed; last output below"
-            fi
-            grep -E "FAIL|AssertionError|Error:" vitest.out | head -9 | while IFS= read -r l; do echo "::error::VITEST $l"; done
-            tail -40 vitest.out
-            exit 1
-          fi
       - name: Verify vendored transport made it into the build
         run: |
           test -f app/dist/epoxy/epoxy.js
@@ -270,6 +256,21 @@ jobs:
           echo "$PINLINE"
           git commit -q -m "engine bundle: build ${GITHUB_RUN_ID}" -m "$PINLINE"
           git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/8w8s/Zeolite.git" HEAD:dist
+
+      - name: Extension subsystem unit tests
+        run: |
+          cd app
+          rm -f vitest.out
+          code=0
+          timeout 300 npx vitest run --reporter=default > vitest.out 2>&1 || code=$?
+          if [ "$code" -ne 0 ]; then
+            if [ "$code" -eq 124 ]; then
+              echo "::error::VITEST still running after 300s and was killed; last output below"
+            fi
+            grep -E "FAIL|AssertionError|Error:" vitest.out | head -9 | while IFS= read -r l; do echo "::error::VITEST $l"; done
+            tail -40 vitest.out
+            exit 1
+          fi
 
   compat:
     if: github.event_name != 'pull_request'

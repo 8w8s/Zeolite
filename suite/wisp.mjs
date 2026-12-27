@@ -27,7 +27,7 @@ const frame = (type, streamId, payload = new Uint8Array(0)) => {
 
 export function wispSession(base) {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(base.replace(/^http/, "ws").replace(/\/$/, "") + "/wisp/", "wisp");
+    const ws = new WebSocket(base.replace(/^http/, "ws").replace(/\/$/, "") + "/menura/", "wisp");
     ws.binaryType = "arraybuffer";
     const streams = new Map();
     let nextStream = 1;
@@ -122,7 +122,7 @@ export function wispSession(base) {
       }
     });
     ws.addEventListener("close", () => {
-      finishHandshake(new Error("wisp session closed before the handshake completed (server not listening, refused, or no /wisp/ route)"));
+      finishHandshake(new Error("wisp session closed before the handshake completed (server not listening, refused, or no /menura/ route)"));
       for (const s of streams.values()) s._close(0);
     });
     ws.addEventListener("error", () => {
