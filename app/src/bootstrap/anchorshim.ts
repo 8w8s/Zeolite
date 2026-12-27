@@ -47,7 +47,7 @@ function memoSet(k: string, v: string): void {
     const sp = splitPrefixOf(k);
     if (sp && v.endsWith(sp[1]) && v.length > sp[1].length) {
       const orig = v.slice(0, v.length - sp[1].length);
-      if (/^https?:\/\/[^/]+$/.test(orig)) originMemo.set(sp[0], orig);
+      if (/^https?:\/\/[^/]+$/.test(orig)) { if (originMemo.size >= MEMO_MAX) { const k = originMemo.keys().next().value; if (k !== undefined) originMemo.delete(k); } originMemo.set(sp[0], orig); }
     }
   }
 }

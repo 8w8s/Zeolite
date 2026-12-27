@@ -22,7 +22,7 @@ pub(super) async fn drain_until_credited(
     wr: &mut tokio::net::tcp::OwnedWriteHalf,
     ws_tx: &WsTx,
     stream_id: u32,
-    la: &Mutex<Instant>,
+    la: &AtomicU64,
 ) -> Drain {
     while w.get() == 0 {
         tokio::select! {
@@ -34,9 +34,7 @@ pub(super) async fn drain_until_credited(
                     {
                         Ok(Ok(())) => {
                             budget.discharge(bytes.len());
-                            if let Ok(mut t) = la.lock() {
-                                *t = Instant::now();
-                            }
+                            la.store(now_ms(), Ordering::Relaxed);
                             // an upload consumed here still owes the client
                             // credit: without this both sides wait forever.
                             if budget.grant_due() {
@@ -109,7 +107,7 @@ pub(super) async fn tcp_relay_loop(
     w: &Window,
     budget: &StreamBudget,
     client_flow: bool,
-    la: &Mutex<Instant>,
+    la: &AtomicU64,
 ) {
     let mut buf = vec![0u8; 64 * 1024];
     // EOF (upstream Ok(0)) closes Voluntary; every upstream
@@ -157,9 +155,7 @@ pub(super) async fn tcp_relay_loop(
                     if client_flow {
                         w.take();
                     }
-                    if let Ok(mut t) = la.lock() {
-                        *t = Instant::now();
-                    }
+                    la.store(now_ms(), Ordering::Relaxed);
                 }
             },
             m = input_rx.recv() => match m {
@@ -169,9 +165,7 @@ pub(super) async fn tcp_relay_loop(
                     {
                         Ok(Ok(())) => {
                             budget.discharge(bytes.len());
-                            if let Ok(mut t) = la.lock() {
-                                *t = Instant::now();
-                            }
+                            la.store(now_ms(), Ordering::Relaxed);
 
                             if budget.grant_due() {
                                 let _ = send_packet(
@@ -223,7 +217,7 @@ pub(super) async fn spawn_tcp_relay(
     let ws_tx = sess.ws_tx.clone();
     let window = Arc::new(Window::default());
     let budget = Arc::new(StreamBudget::new(shared.server_queued.clone()));
-    let last_active = Arc::new(Mutex::new(Instant::now()));
+    let last_active = Arc::new(AtomicU64::new(now_ms()));
     let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(64);
 
     let w = window.clone();
@@ -331,7 +325,7 @@ pub(super) async fn udp_relay_loop(
     bytes_ctr: Arc<AtomicU64>,
     pkt_ctr: Arc<AtomicU64>,
     budget: &StreamBudget,
-    la: Arc<Mutex<Instant>>,
+    la: Arc<AtomicU64>,
     max_dgram: usize,
     max_bytes: u64,
     max_packets: u64,
@@ -353,9 +347,7 @@ pub(super) async fn udp_relay_loop(
                     }
                     bytes_ctr.fetch_add(n as u64, Ordering::Relaxed);
                     pkt_ctr.fetch_add(1, Ordering::Relaxed);
-                    if let Ok(mut t) = la.lock() {
-                        *t = Instant::now();
-                    }
+                    la.store(now_ms(), Ordering::Relaxed);
                 }
             },
             m = input_rx.recv() => match m {
@@ -384,9 +376,7 @@ pub(super) async fn udp_relay_loop(
                     budget.discharge(dgram.len());
                     bytes_ctr.fetch_add(dgram.len() as u64, Ordering::Relaxed);
                     pkt_ctr.fetch_add(1, Ordering::Relaxed);
-                    if let Ok(mut t) = la.lock() {
-                        *t = Instant::now();
-                    }
+                    la.store(now_ms(), Ordering::Relaxed);
                 }
                 None => break,
             },
@@ -402,7 +392,7 @@ pub(super) async fn spawn_udp_relay(
 ) {
     let shared = sess.shared.clone();
     let ws_tx = sess.ws_tx.clone();
-    let last_active = Arc::new(Mutex::new(Instant::now()));
+    let last_active = Arc::new(AtomicU64::new(now_ms()));
     let udp_bytes = Arc::new(AtomicU64::new(0));
     let udp_packets = Arc::new(AtomicU64::new(0));
     let (input_tx, input_rx) = mpsc::channel::<Vec<u8>>(64);

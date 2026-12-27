@@ -50,7 +50,13 @@ export function establishContext(
     ...(subframe ? { subframe: true } : {}),
     ...(browsingSurface ? { browsingSurface: true } : {}),
   };
+  map.delete(clientId);
   map.set(clientId, ctx);
+  while (map.size > VCTX_CAP) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
   return ctx;
 }
 
