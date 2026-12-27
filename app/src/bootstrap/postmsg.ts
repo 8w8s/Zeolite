@@ -608,7 +608,10 @@ export function mintChildProxy(
   if (m) m.set(real, px);
   childProxies.set(c, px);
   if (stashless) {
-    if (stashlessMinted.size >= 8) stashlessMinted.clear();
+    if (stashlessMinted.size >= 8) {
+      const first = stashlessMinted.keys().next().value;
+      if (first !== undefined) stashlessMinted.delete(first);
+    }
     stashlessMinted.set(real, px);
   }
   return px;
@@ -784,8 +787,8 @@ function senderPm(
       const to = resolve(origin, Array.isArray(a2), verified);
       if (to === null) return;
       const ports = typeof a2 === "string" ? a3 : a2;
-      if (Array.isArray(ports)) invoke(target, [msg, to, ports]);
-      else invoke(target, [msg, to]);
+      if (Array.isArray(ports)) invoke(target, [msg, to ?? "/", ports]);
+      else invoke(target, [msg, to ?? "/"]);
     };
     if (sender && slashTarget(args)) dispatchVerifiedSlash(sender, target, deliver);
     else if (canWaitForVO(args, real)) dispatchVerifiedVO(target, deliver);

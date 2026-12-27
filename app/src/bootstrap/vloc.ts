@@ -425,7 +425,7 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
 
             const emb = d.indexOf(NAVP);
             if (emb >= 0) d = d.slice(0, emb);
-            return u.hash ? d + u.hash : d;
+            return u.hash ? d.split("#")[0] + u.hash : d;
           }
         } catch {
         }
@@ -730,7 +730,7 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
 
     set search(v: string) {
       const c = new NativeURL("http://v" + cur);
-      const q = v === "" ? "" : v.startsWith("?") ? v : "?" + v;
+      const q = v === "" || v === "?" ? "" : v.startsWith("?") ? v : "?" + v;
       go(c.pathname + q + c.hash, false);
     },
     get hash(): string {
@@ -738,7 +738,7 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
     },
 
     set hash(v: string) {
-      const h = v.startsWith("#") ? v : "#" + v;
+      const h = v === "" ? "" : v.startsWith("#") ? v : "#" + v;
       cur = cur.split("#")[0] + h;
       moved(cur);
       try {
@@ -785,7 +785,7 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
         }
       }
       const verdict = reloadGuardVerdict(guardedBy(readReloadGuard(store)), cur, now);
-      writeReloadGuard(store, { ...verdict.next, t: now }, src);
+      writeReloadGuard(store, verdict.allow || self ? { ...verdict.next, t: now } : verdict.next, src);
       if (!self && !verdict.allow) {
         try {
           console.warn(
@@ -921,7 +921,7 @@ export function applyAncLoc(w: Record<string, unknown>): void {
         if (k === "origin" && vo) return vo;
         if (!same && (k === "assign" || k === "replace" || k === "reload")) {
           const f = (t as Record<string, (...a: unknown[]) => unknown>)[k];
-          return (...a: unknown[]): unknown => f(...a);
+          return (...a: unknown[]): unknown => f.apply(t, a);
         }
         if (!same && k in (view as object)) {
           return (view as Record<string | symbol, unknown>)[k];

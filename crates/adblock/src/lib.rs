@@ -28,7 +28,7 @@ pub struct CosmeticDecision {
 }
 
 fn newline() -> char {
-    10u8 as char
+    '\n'
 }
 
 fn is_rule_line(line: &str) -> bool {

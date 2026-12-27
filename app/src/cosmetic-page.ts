@@ -212,14 +212,19 @@ export function applyCosmeticPage(w: Record<string, unknown>, payload: unknown):
       try { mc.port1.close(); } catch {  }
       resolve(r);
     };
-    mc.port1.onmessage = (ev: { data: unknown }) => done(ev.data as Reply);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const settle = (r: Reply | null) => {
+      if (timer !== null) { clearTimeout(timer); timer = null; }
+      done(r);
+    };
+    mc.port1.onmessage = (ev: { data: unknown }) => settle(ev.data as Reply);
     try {
       ctl.postMessage({ type: MSG, ...msg }, [mc.port2]);
     } catch {
-      done(null);
+      settle(null);
       return;
     }
-    setTimeout(() => done(null), 5000);
+    timer = setTimeout(() => settle(null), 5000);
   });
 
   const teardown = (): void => {

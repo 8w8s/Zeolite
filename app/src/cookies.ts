@@ -1053,6 +1053,7 @@ export async function jarLoad(): Promise<void> {
     const db = await openDb();
     const rec = (await idbGet(db, STORE_COOKIES, "jar")) as Array<[string, Cookie[]]> | undefined;
     const ids = (await idbGet(db, STORE_COOKIES, "origins")) as Array<[string, string]> | undefined;
+    const liveOrigins = new Map(originById);
 
     originById.clear();
     if (Array.isArray(ids)) {
@@ -1072,6 +1073,7 @@ export async function jarLoad(): Promise<void> {
       }
     }
     originById.clear();
+    for (const [k, v] of liveOrigins) originById.set(k, v);
     for (const [k, v] of migrated) originById.set(k, v);
 
     const byNs = new Map<string, Array<[string, Cookie[]]>>();
@@ -1160,9 +1162,12 @@ export function jarClear(): void {
   originById.clear();
   clientRoots.clear();
   rootProfiles.clear();
+  assignedRoots.clear();
   navHandleRoots.clear();
   unboundClients.clear();
   profile = PROFILE_DEFAULT;
+  globalProfileAssigned = false;
+  persistJarProfiles();
   runPersist().catch(persistDiag);
 }
 

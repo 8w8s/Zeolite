@@ -75,6 +75,7 @@ export function siteRules(): Promise<SiteRules> {
         return result;
       } catch {
         doctorState = parsing ? "invalid" : "unavailable";
+        cached = null;
         return {};
       }
     })();

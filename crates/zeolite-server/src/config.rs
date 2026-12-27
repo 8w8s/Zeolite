@@ -26,6 +26,8 @@ pub struct Config {
     pub allowed_origins: Vec<String>,
     pub frame_ancestors: Option<String>,
     pub auto_tune: bool,
+    pub max_connections_explicit: bool,
+    pub max_streams_explicit: bool,
 }
 
 impl Default for Config {
@@ -53,6 +55,8 @@ impl Default for Config {
             allowed_origins: Vec::new(),
             frame_ancestors: None,
             auto_tune: false,
+            max_connections_explicit: false,
+            max_streams_explicit: false,
         }
     }
 }
@@ -191,10 +195,10 @@ impl Config {
         let cores = std::thread::available_parallelism()
             .map(|n| n.get())
             .unwrap_or(1);
-        if std::env::var("MAX_CONNECTIONS").is_err() {
+        if !self.max_connections_explicit && std::env::var("MAX_CONNECTIONS").is_err() {
             self.max_connections = self.max_connections.max(cores.saturating_mul(256));
         }
-        if std::env::var("MAX_STREAMS_PER_CONNECTION").is_err() {
+        if !self.max_streams_explicit && std::env::var("MAX_STREAMS_PER_CONNECTION").is_err() {
             self.max_streams_per_conn = cores
                 .saturating_mul(128)
                 .clamp(self.max_streams_per_conn, 1024);
@@ -215,7 +219,10 @@ impl Config {
                 "bind" => cfg.bind = kdl_string(node, "bind")?,
                 "port" => cfg.port = kdl_u16(node, "port", 1)?,
                 "static" => cfg.static_dir = kdl_string(node, "static")?,
-                "max_connections" => cfg.max_connections = kdl_usize(node, "max_connections", 1)?,
+                "max_connections" => {
+                    cfg.max_connections = kdl_usize(node, "max_connections", 1)?;
+                    cfg.max_connections_explicit = true;
+                }
                 "max_connections_per_ip" => {
                     cfg.max_connections_per_ip = kdl_usize(node, "max_connections_per_ip", 0)?
                 }
@@ -223,7 +230,8 @@ impl Config {
                     cfg.trusted_proxy_hops = kdl_usize(node, "trusted_proxy_hops", 0)?
                 }
                 "max_streams_per_connection" => {
-                    cfg.max_streams_per_conn = kdl_usize(node, "max_streams_per_connection", 1)?
+                    cfg.max_streams_per_conn = kdl_usize(node, "max_streams_per_connection", 1)?;
+                    cfg.max_streams_explicit = true;
                 }
                 "connect_timeout" => cfg.connect_timeout = kdl_secs(node, "connect_timeout")?,
                 "handshake_timeout" => cfg.handshake_timeout = kdl_secs(node, "handshake_timeout")?,

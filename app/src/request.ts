@@ -4120,7 +4120,7 @@ export function handleFetch(e: FetchEvent): void {
                   const [serveBranch, diagBranch] = resp.body.tee();
                   resp = teeKeepRawHeaders(resp, serveBranch);
                   const statusForDiag = resp.status;
-                  void new Response(diagBranch).text().then((t: string) => {
+                  void captureErrorBodyPrefix(diagBranch, 64 * 1024).then((t: string) => {
                     const marks = ['"er"', '"error"', 'SignInError'].filter((m) => t.includes(m));
                     DIAG.emit({
                       traceId,
@@ -4637,9 +4637,10 @@ export function handleFetch(e: FetchEvent): void {
               } catch (firstErr) {
                 if (refetchFinalHop && !e.request.signal?.aborted) {
                   const retryResp = await refetchFinalHop();
-                  if (retryResp && retryResp.body) {
+                  if (retryResp && retryResp.ok && retryResp.body) {
                     docBody = await readHeadOrStream(retryResp.body);
                   } else {
+                    if (retryResp?.body) void retryResp.body.cancel().catch(() => {});
                     throw firstErr;
                   }
                 } else {
@@ -4939,10 +4940,11 @@ export function handleFetch(e: FetchEvent): void {
             outHeaders.set("content-type", utf8ContentType(respCt));
             const out = new Response(src, { status: resp.status, headers: outHeaders });
             if (e.request.method === "GET") {
-              const jsCacheHeaders = new Headers(outHeaders);
+              const jsCacheHeaders = new Headers(resp.headers);
+              jsCacheHeaders.set("content-type", utf8ContentType(respCt));
               jsCacheHeaders.set(
                 ZL_PRETRANSFORMED,
-                pretransformedKey("js", finalDest ?? target, `${rule.literalRewrite ?? ""}|${scriptSubframe ? 1 : 0}`),
+                pretransformedKey("js", finalDest ?? target, `${effectiveRule.literalRewrite ?? ""}|${scriptSubframe ? 1 : 0}`),
               );
               void pageCacheStore(
                 e.request,

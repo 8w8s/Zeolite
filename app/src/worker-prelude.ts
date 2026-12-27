@@ -412,7 +412,8 @@ export function installWorkerPrelude(route: string): void {
     const LJWS = function (url: string, protocols?: string | string[]) {
       let u: URL;
       try {
-        u = new URL(url);
+        const wsBase = workerUrl.replace(/^http(?=:)/i, "ws").replace(/^https(?=:)/i, "wss");
+        u = new URL(url, wsBase);
       } catch {
         throw new DOMException(String(url), "SyntaxError");
       }
@@ -531,7 +532,7 @@ export function installWorkerPrelude(route: string): void {
           value: (data: unknown) => {
             const payload = wsPayload(data);
             if (wsState === 0) throw new DOMException("invalid state", "InvalidStateError");
-            if (wsState >= 2) { bufferedBytes += payload.bytes; return; }
+            if (wsState >= 2) return;
             ch.port1.postMessage({ op: "send", data: payload.data });
             bufferedBytes += payload.bytes;
           },

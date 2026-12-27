@@ -590,18 +590,18 @@ export function applyTransportEOF(session: object): boolean {
   ) => Promise<unknown>;
   proto.stream_response = patchedStreamResponse;
   proto.__zl_eof_patched = true;
-  httpProto.request_async = function (
+  httpProto.request_async = async function (
     this: { __zl_req_method?: string },
     url: string,
     params: { method?: string },
     body: unknown,
   ): Promise<unknown> {
-
+    const prev = this.__zl_req_method;
     this.__zl_req_method = String(params?.method ?? "GET").toUpperCase();
     try {
-      return orig.call(this, url, params, body);
+      return await orig.call(this, url, params, body);
     } finally {
-      this.__zl_req_method = "GET";
+      this.__zl_req_method = prev ?? "GET";
     }
   };
   httpProto.__zl_method_patched = true;

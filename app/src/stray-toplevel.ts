@@ -187,7 +187,12 @@ export function mintedTopLevelNav(e: FetchEvent, url: URL): boolean {
 }
 
 export function shouldRecaptureStrayTopLevel(e: FetchEvent): boolean {
-  const url = new URL(e.request.url);
+  let url: URL;
+  try {
+    url = new URL(e.request.url);
+  } catch {
+    return false;
+  }
   if (url.origin !== self.location.origin) return false;
   const scopeRoot = new URL(self.registration.scope).pathname;
   
@@ -262,15 +267,24 @@ async function askBootPageEmbedder(): Promise<string | null> {
           if (left <= 0) break;
           const ch = new MessageChannel();
           const reply = new Promise<string | null>((resolve) => {
+            let settled = false;
+            const finish = (val: string | null) => {
+              if (settled) return;
+              settled = true;
+              clearTimeout(timer);
+              try { ch.port1.close(); } catch {}
+              try { ch.port2.close(); } catch {}
+              resolve(val);
+            };
             ch.port1.onmessage = (ev: MessageEvent) => {
               try {
                 const d = ev.data as { ok?: boolean; origin?: unknown };
-                resolve(d && d.ok === true && typeof d.origin === "string" ? d.origin : null);
+                finish(d && d.ok === true && typeof d.origin === "string" ? d.origin : null);
               } catch {
-                resolve(null);
+                finish(null);
               }
             };
-            setTimeout(() => resolve(null), left);
+            const timer = setTimeout(() => finish(null), left);
           });
           c.postMessage({ type: "zl:askEmbedder" }, [ch.port2]);
           const o = await raceBoot(reply, "boot page embedder ask", left).catch(() => null);

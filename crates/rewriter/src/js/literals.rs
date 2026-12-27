@@ -804,7 +804,7 @@ fn find_literal_end(s: &str, q: char) -> Option<usize> {
         match b[i] {
             b'\\' => i += 2, // escape: skip next byte
             c if c == q as u8 => return Some(i),
-            b'$' if q == 96u8 as char && i + 1 < b.len() && b[i + 1] == b'{' => return None,
+            b'$' if q == '`' && i + 1 < b.len() && b[i + 1] == b'{' => return None,
             _ => i += 1,
         }
     }

@@ -61,6 +61,12 @@ export function clearBucket(): number {
 export function clearScoped(): string {
   return missing();
 }
+export function matchRequestHeader(): string {
+  return missing();
+}
+export function matchDocumentHeader(): string {
+  return missing();
+}
 export function clearAll(): void {
   missing();
 }

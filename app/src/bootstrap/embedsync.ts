@@ -325,7 +325,7 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
       const fromPlayer = wallFromPlayer(initial);
       if (fromPlayer) {
         const id = (initial as { videoDetails?: { videoId?: unknown } } | undefined)?.videoDetails?.videoId;
-        if (typeof id !== "string" || !id || id === key.slice(-11)) return fromPlayer;
+        if (typeof id !== "string" || !id || id === key.slice("/watch?v=".length)) return fromPlayer;
       }
       const doc = w.document as
         | { querySelector?: (sel: string) => { textContent?: unknown } | null }
@@ -339,7 +339,7 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
   const railLook = (key: string, ss: Storage | undefined, t0: number): void => {
     if (railWatchKey(cur, NativeURL) !== key) return;
     const shape = railShape(w.document as RailDoc);
-    if (!shape.flexy) return;
+    if (!shape.flexy) { railArmedKey = ""; return; }
     if (shape.visible > 0) {
       writeRailTries(ss, null);
       railProbe("drawn", key, shape, 0);

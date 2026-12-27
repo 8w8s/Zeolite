@@ -501,11 +501,18 @@ export async function dispatchExtControl(msg: ControlMessage, ctx: ExtCtx): Prom
     case "zl:openExtPage": {
 
       const op = msg as { extId?: unknown; which?: unknown; tabId?: unknown };
-      const which = op.which === "popup" ? "popup" : op.which === "devtools" ? "devtools" : "options";
+      const which =
+        op.which === "popup" || op.which === "devtools" || op.which === "options" || op.which === undefined
+          ? (op.which ?? "options")
+          : null;
+      if (!which) {
+        reply({ ok: false, error: "invalid page type" });
+        break;
+      }
       const extId = typeof op.extId === "string" ? op.extId : "";
       const orec = extId ? extensions.get(extId) : null;
 
-      const url = orec
+      const url = orec && orec.enabled
         ? extPageOpenUrl(
             orec,
             which,

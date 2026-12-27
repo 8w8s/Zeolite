@@ -186,7 +186,7 @@ export function virtualRecaptchaCo(target: string, referrer: string, engineOrigi
   } catch {
     return target;
   }
-  return u.href.replace(m[0], m[1] + "co=" + co);
+  return u.href.replace(m[0], () => m[1] + "co=" + co);
 }
 
 export function virtualOgsOrigin(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
@@ -237,8 +237,10 @@ export function virtualOgsOrigin(target: string, referrer: string, engineOrigin:
     return decodeNavHandle(v) === null && decodeExpiredNavHandle(v) === null;
   });
   const wSearch = (wKept.length > 0 ? "?" : "") + wKept.join("&");
-  const rebuilt = u.origin + u.pathname + wSearch + u.hash;
-  return rebuilt.replace(m[0], m[1] + "origin=" + encodeURIComponent(parent));
+  const m2 = wSearch.match(/([?&])origin=([^&]*)/);
+  if (!m2) return target;
+  const patchedSearch = wSearch.replace(m2[0], () => m2[1] + "origin=" + encodeURIComponent(parent));
+  return u.origin + u.pathname + patchedSearch + u.hash;
 }
 
 export function virtualTelegramOrigin(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
@@ -265,7 +267,7 @@ export function virtualTelegramOrigin(target: string, referrer: string, engineOr
 
   const parent = referrerOrigin(referrer, initiator);
   if (!parent) return target;
-  return u.href.replace(m[0], m[1] + "origin=" + encodeURIComponent(parent));
+  return u.href.replace(m[0], () => m[1] + "origin=" + encodeURIComponent(parent));
 }
 
 export function virtualPersonaIframeOrigin(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
@@ -292,7 +294,7 @@ export function virtualPersonaIframeOrigin(target: string, referrer: string, eng
 
   const parent = referrerOrigin(referrer, initiator);
   if (!parent) return target;
-  return u.href.replace(m[0], m[1] + "iframe-origin=" + encodeURIComponent(parent));
+  return u.href.replace(m[0], () => m[1] + "iframe-origin=" + encodeURIComponent(parent));
 }
 
 const BARE_HOST_KEYS = new Set(["host", "parent", "site", "embed_domain", "origin", "domain"]);
@@ -342,7 +344,7 @@ export function virtualNavQueryEngineOrigins(target: string, referrer: string, e
   });
   const search = changed.join("&");
   const rebuilt = u.origin + u.pathname + (search ? "?" + search : "") + u.hash;
-  return rebuilt === target ? target : rebuilt;
+  return rebuilt === u.href ? target : rebuilt;
 }
 
 export function virtualGsiOrigin(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
@@ -368,7 +370,7 @@ export function virtualGsiOrigin(target: string, referrer: string, engineOrigin:
     if (!parent) return full;
     return sep + key + "=" + encodeURIComponent(parent);
   });
-  return fixed === u.search ? target : u.href.replace(u.search, fixed);
+  return fixed === u.search ? target : u.href.replace(u.search, () => fixed);
 }
 
 export function virtualGoogleFrameOrigin(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
@@ -398,7 +400,7 @@ export function virtualGoogleFrameOrigin(target: string, referrer: string, engin
     if (!parent) return full;
     return sep + key + "=" + encodeURIComponent(parent);
   });
-  return fixed === u.search ? target : u.href.replace(u.search, fixed);
+  return fixed === u.search ? target : u.href.replace(u.search, () => fixed);
 }
 
 export function virtualHcaptchaHost(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
@@ -443,7 +445,7 @@ export function virtualHcaptchaHost(target: string, referrer: string, engineOrig
   } catch {
     return target;
   }
-  return u.href.replace(m[0], m[1] + "host=" + encodeURIComponent(vu.hostname));
+  return u.href.replace(m[0], () => m[1] + "host=" + encodeURIComponent(vu.hostname));
 }
 
 export function virtualTwitchParent(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
@@ -481,7 +483,7 @@ export function virtualTwitchParent(target: string, referrer: string, engineOrig
     }
     return sep + "parent=" + encodeURIComponent(vu.hostname);
   });
-  return fixed === u.search ? target : u.href.replace(u.search, fixed);
+  return fixed === u.search ? target : u.href.replace(u.search, () => fixed);
 }
 
 export function virtualNeverminedParentOrigin(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
@@ -512,7 +514,7 @@ export function virtualNeverminedParentOrigin(target: string, referrer: string, 
     if (!home) return full;
     return sep + "parentOrigin=" + encodeURIComponent(home);
   });
-  return fixed === u.search ? target : u.href.replace(u.search, fixed);
+  return fixed === u.search ? target : u.href.replace(u.search, () => fixed);
 }
 
 export function virtualYouTubeEmbedDomain(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
@@ -548,7 +550,7 @@ export function virtualYouTubeEmbedDomain(target: string, referrer: string, engi
     }
     return sep + "embed_domain=" + encodeURIComponent(vu.hostname);
   });
-  return fixed === u.search ? target : u.href.replace(u.search, fixed);
+  return fixed === u.search ? target : u.href.replace(u.search, () => fixed);
 }
 
 function isMicrosoftLoginHost(host: string): boolean {
@@ -648,7 +650,7 @@ export function virtualAuthorizeRedirect(target: string, referrer: string, engin
             const rebuilt = pageBase + tu.pathname + (tu.search || "");
             const enc = b64uEncode(new TextEncoder().encode(rebuilt));
             const newState = (parts.length > 1 ? parts.slice(0, -1).join("|") + "|" : "") + enc;
-            out = out.replace(st[0], st[1] + "state=" + encodeURIComponent(newState));
+            out = out.replace(st[0], () => st[1] + "state=" + encodeURIComponent(newState));
             changed = true;
           }
         } catch {
@@ -786,7 +788,7 @@ function rewritePageParams(
     }
     if (!/^https?:$/.test(du.protocol)) continue;
     if (!same(du.origin)) continue;
-    out = out.replace(m[0], m[1] + key + "=" + encodeURIComponent(value(du)));
+    out = out.replace(m[0], () => m[1] + key + "=" + encodeURIComponent(value(du)));
     replaced = true;
   }
   return replaced ? out : null;
@@ -986,7 +988,7 @@ export function virtualVkWidgetUrl(target: string, referrer: string, engineOrigi
 
     const page = referrerPageUrl(referrer, initiator);
     if (!page) return target;
-    return u.href.replace(m[0], m[1] + "url=" + encodeURIComponent(page));
+    return u.href.replace(m[0], () => m[1] + "url=" + encodeURIComponent(page));
   }
   if (u.host === "login.vk.com") {
     if (u.searchParams.get("act") !== "openapi") return target;
@@ -1013,7 +1015,7 @@ export function virtualVkWidgetUrl(target: string, referrer: string, engineOrigi
     } catch {
       return target;
     }
-    return u.href.replace(m[0], m[1] + "location=" + encodeURIComponent(vu.hostname));
+    return u.href.replace(m[0], () => m[1] + "location=" + encodeURIComponent(vu.hostname));
   }
   return target;
 }
@@ -1054,7 +1056,7 @@ export function virtualYandexCaptchaUrl(target: string, referrer: string, engine
       const parent = referrerOrigin(referrer, initiator);
       if (parent) {
         try {
-          fixed = fixed.replace(hm[0], hm[1] + "host=" + encodeURIComponent(new URL(parent).host));
+          fixed = fixed.replace(hm[0], () => hm[1] + "host=" + encodeURIComponent(new URL(parent).host));
           changed = true;
         } catch {
         }
@@ -1085,7 +1087,7 @@ export function virtualYandexCaptchaUrl(target: string, referrer: string, engine
     ) {
       const page = referrerPageUrl(referrer, initiator);
       if (page) {
-        fixed = fixed.replace(am[0], am[1] + "href=" + encodeURIComponent(page));
+        fixed = fixed.replace(am[0], () => am[1] + "href=" + encodeURIComponent(page));
         changed = true;
       }
     }
@@ -1109,7 +1111,7 @@ export function virtualHcaptchaFrameFragment(target: string, engineOrigin: strin
   if (fixed === probe) return target;
   const host = new URL(fixed).searchParams.get("host");
   if (!host) return target;
-  return target.slice(0, cut) + fragment.replace(m[0], m[1] + "host=" + encodeURIComponent(host));
+  return target.slice(0, cut) + fragment.replace(m[0], () => m[1] + "host=" + encodeURIComponent(host));
 }
 
 export function isChallengeFrameUrl(target: string): boolean {
