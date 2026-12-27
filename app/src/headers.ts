@@ -1,6 +1,6 @@
 import { encodeDest } from "./codec";
 
-export const HOSTILE = [
+const HOSTILE = [
   "content-security-policy",
   "content-security-policy-report-only",
   "x-frame-options",
@@ -131,11 +131,11 @@ const UTF8_DECODER = new TextDecoder("utf-8");
 
 export function makeDecoder(label: string): TextDecoder {
   const norm = label.trim().toLowerCase();
-  if (norm === "utf-8" || norm === "utf8") return UTF8_DECODER;
+  if (norm === "utf-8" || norm === "utf8") return new TextDecoder("utf-8");
   try {
     return new TextDecoder(label);
   } catch {
-    return UTF8_DECODER;
+    return new TextDecoder("utf-8");
   }
 }
 

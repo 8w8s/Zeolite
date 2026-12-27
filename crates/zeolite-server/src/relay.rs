@@ -250,14 +250,18 @@ pub(super) async fn spawn_tcp_relay(
                 return;
             }
             Some(Ok((sock, prebuffer))) => {
-                let _ = send_packet(
+                if send_packet(
                     &ws_tx,
                     &Packet::Continue {
                         stream_id,
                         buffer_remaining: wisp_core::handshake::INITIAL_BUFFER_SIZE,
                     },
                 )
-                .await;
+                .await
+                .is_err()
+                {
+                    return;
+                }
                 tracing::info!(stream_id, host, port, "tcp stream opened");
                 let (rd, mut wr) = sock.into_split();
                 // Flush what arrived during the connect, in order.
@@ -329,21 +333,21 @@ pub(super) async fn udp_relay_loop(
     max_dgram: usize,
     max_bytes: u64,
     max_packets: u64,
-) {
+) -> CloseReason {
     let mut buf = vec![0u8; max_dgram];
     loop {
         tokio::select! {
             r = sock.recv(&mut buf) => match r {
                 Err(e) if e.kind() == std::io::ErrorKind::ConnectionRefused => continue,
-                Err(_) => break,
+                Err(_) => return CloseReason::NetworkError,
                 Ok(n) => {
                     if bytes_ctr.load(Ordering::Relaxed) >= max_bytes
                         || pkt_ctr.load(Ordering::Relaxed) >= max_packets
                     {
-                        break;
+                        return CloseReason::Throttled;
                     }
                     if send_data_frame(&ws_tx, stream_id, &buf[..n]).await.is_err() {
-                        break;
+                        return CloseReason::Voluntary;
                     }
                     bytes_ctr.fetch_add(n as u64, Ordering::Relaxed);
                     pkt_ctr.fetch_add(1, Ordering::Relaxed);
@@ -356,7 +360,7 @@ pub(super) async fn udp_relay_loop(
                         || pkt_ctr.load(Ordering::Relaxed) >= max_packets
                     {
                         budget.discharge(dgram.len());
-                        break;
+                        return CloseReason::Throttled;
                     }
                     if dgram.len() > max_dgram {
                         budget.discharge(dgram.len());
@@ -369,7 +373,7 @@ pub(super) async fn udp_relay_loop(
                         }
                         Err(_) => {
                             budget.discharge(dgram.len());
-                            break;
+                            return CloseReason::NetworkError;
                         }
                         Ok(_) => {}
                     }
@@ -378,7 +382,7 @@ pub(super) async fn udp_relay_loop(
                     pkt_ctr.fetch_add(1, Ordering::Relaxed);
                     la.store(now_ms(), Ordering::Relaxed);
                 }
-                None => break,
+                None => return CloseReason::Voluntary,
             },
         }
     }
@@ -459,7 +463,7 @@ pub(super) async fn spawn_udp_relay(
             return;
         }
         tracing::info!(stream_id, host, port, "udp stream opened");
-        udp_relay_loop(
+        let reason = udp_relay_loop(
             sock,
             ws_tx.clone(),
             input_rx,
@@ -473,14 +477,7 @@ pub(super) async fn spawn_udp_relay(
             max_packets,
         )
         .await;
-        let _ = send_packet(
-            &ws_tx,
-            &Packet::Close {
-                stream_id,
-                reason: CloseReason::Voluntary,
-            },
-        )
-        .await;
+        let _ = send_packet(&ws_tx, &Packet::Close { stream_id, reason }).await;
         tracing::info!(stream_id, "udp relay ended");
     });
 

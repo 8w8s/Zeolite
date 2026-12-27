@@ -4,7 +4,7 @@ import { ZEOLITE_VERSION } from "./version";
 
 declare const self: ServiceWorkerGlobalScope;
 
-export const PRECACHE_PREFIX = "zeolite-precache-v1:";
+const PRECACHE_PREFIX = "zeolite-precache-v1:";
 export const PRECACHE_RETRY_MS = 60_000;
 
 const STATE_CACHE = PRECACHE_PREFIX + "state";
@@ -75,7 +75,7 @@ export interface PrecacheReport {
   complete: boolean;
 }
 
-export interface EnginePrecacheDeps {
+interface EnginePrecacheDeps {
   scriptUrl: () => string;
   version: () => string;
   vendorVersion: () => Promise<string>;
@@ -84,7 +84,7 @@ export interface EnginePrecacheDeps {
   now: () => number;
 }
 
-export interface EnginePrecache {
+interface EnginePrecache {
   warm: () => Promise<PrecacheReport>;
   fetch: (request: Request, fallback?: () => Promise<Response>) => Promise<Response> | null;
 }

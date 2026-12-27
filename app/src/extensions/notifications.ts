@@ -1,11 +1,11 @@
 import type { ExtensionId, ExtensionRecord } from "./types";
 
-export interface NotificationButton {
+interface NotificationButton {
   title: string;
   iconUrl?: string;
 }
 
-export interface NotificationRecord {
+interface NotificationRecord {
   extId: ExtensionId;
   id: string;
   title: string;
@@ -21,7 +21,7 @@ export interface NotifyOp {
   notification?: { title: string; message: string; iconUrl: string | null; buttons: NotificationButton[] };
 }
 
-export type NotifyEventKind = "clicked" | "closed" | "buttonClicked";
+type NotifyEventKind = "clicked" | "closed" | "buttonClicked";
 
 export type NotificationClickedListener = (id: string) => void;
 export type NotificationClosedListener = (id: string, byUser: boolean) => void;
@@ -29,7 +29,7 @@ export type ButtonClickedListener = (id: string, buttonIndex: number) => void;
 
 const MAX_BUTTONS = 2;
 
-export class NotificationsHost {
+class NotificationsHost {
   private seq = 0;
   private dispatch: ((op: NotifyOp) => void) | null = null;
   private readonly notes = new Map<string, NotificationRecord>();

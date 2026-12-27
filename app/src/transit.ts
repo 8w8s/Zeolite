@@ -1,6 +1,6 @@
-export type TransportMode = "NativeTransit" | "RewriteFallback" | "Blocked";
+type TransportMode = "NativeTransit" | "RewriteFallback" | "Blocked";
 
-export type FallbackReason =
+type FallbackReason =
   | "DOCUMENT_REWRITE_REQUIRED"
   | "CSS_URL_REWRITE_REQUIRED"
   | "JS_LITERAL_REWRITE_REQUIRED"
@@ -8,12 +8,12 @@ export type FallbackReason =
   | "UNSUPPORTED_PROTOCOL"
   | "POLICY_REWRITE";
 
-export type NativeReason = "NON_DOCUMENT_RESOURCE" | "POLICY_NATIVE" | "CDN_CGI_NATIVE" | "CF_CHALLENGE_VERBATIM" | "CHALLENGE_SUBRESOURCE_NATIVE" | "ADAPTIVE_NATIVE";
-export type BlockReason = "BLOCKED_RULES" | "BLOCKED_INTERCEPT" | "BLOCKED_WEBREQUEST" | "BLOCKED_CSP"
+type NativeReason = "NON_DOCUMENT_RESOURCE" | "POLICY_NATIVE" | "CDN_CGI_NATIVE" | "CF_CHALLENGE_VERBATIM" | "CHALLENGE_SUBRESOURCE_NATIVE" | "ADAPTIVE_NATIVE";
+type BlockReason = "BLOCKED_RULES" | "BLOCKED_INTERCEPT" | "BLOCKED_WEBREQUEST" | "BLOCKED_CSP"
   | "BLOCKED_DNR";
-export type TransitReason = FallbackReason | NativeReason | BlockReason;
+type TransitReason = FallbackReason | NativeReason | BlockReason;
 
-export interface OriginContext {
+interface OriginContext {
   scheme: string;
   host: string;
   port: number | null;
@@ -440,8 +440,8 @@ export function refineWithContent(
   return dec;
 }
 
-export type RewriteStrategy = "native" | "light" | "full" | "required" | "blocked";
-export type AdaptiveEvidence =
+type RewriteStrategy = "native" | "light" | "full" | "required" | "blocked";
+type AdaptiveEvidence =
   | "default"
   | "request-destination"
   | "response-content-type"
@@ -449,18 +449,18 @@ export type AdaptiveEvidence =
   | "challenge-namespace"
   | "adaptive-evidence";
 
-export interface AdaptiveTransitPlan {
+interface AdaptiveTransitPlan {
   decision: TransitDecision;
   strategy: RewriteStrategy;
   evidence: AdaptiveEvidence;
 }
 
-export interface BehaviorOverride {
+interface BehaviorOverride {
   id: string;
   route: string;
 }
 
-export interface PlanTransitOptions {
+interface PlanTransitOptions {
   verbatimChallenge?: boolean;
   adaptiveNative?: boolean;
 }
@@ -522,7 +522,7 @@ export function planResponseTransit(
   return { decision, strategy, evidence };
 }
 
-export interface FallbackEvent {
+interface FallbackEvent {
   ts: number;
   url: string;
   reason: FallbackReason;
@@ -578,7 +578,7 @@ export function transitResetForTests(): void {
   fallbacks.length = 0;
 }
 
-export interface JsServeOutcome {
+interface JsServeOutcome {
   specifierChanged: boolean;
   literalChanged: boolean;
   literalSkipped: boolean;

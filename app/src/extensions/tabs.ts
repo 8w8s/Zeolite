@@ -14,7 +14,7 @@ export interface UiTab {
   nonce?: string;
 }
 
-export interface TabChangeInfo {
+interface TabChangeInfo {
   url?: string;
   title?: string;
   pinned?: boolean;
@@ -27,7 +27,7 @@ export type TabsEvent =
   | { type: "activated"; tabId: number; windowId: number }
   | { type: "removed"; tabId: number; windowId: number };
 
-export type TabsListener = (ev: TabsEvent) => void;
+type TabsListener = (ev: TabsEvent) => void;
 
 export interface TabsOp {
   op: "create" | "update" | "remove";

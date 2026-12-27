@@ -6,7 +6,7 @@ export const PREFETCH_DOC_BYTE_CAP = 8 * 1024 * 1024;
 
 let globalInFlight = 0;
 
-export interface PrefetchDispatch {
+interface PrefetchDispatch {
   (routeUrl: string, destKind: string, sink: PrefetchSink): void;
 }
 

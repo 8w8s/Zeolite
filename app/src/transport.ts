@@ -1,5 +1,5 @@
-import { hostOf as parseHostOf } from "./origin";
 /// <reference lib="webworker" />
+import { hostOf as parseHostOf } from "./origin";
 
 import { attemptDelivery, deliveryResponse, deliveryState, prepareDelivery, deliveryFailure, type DeliveryTransport, TransportDeliveryError } from "./delivery";
 import { DIAG } from "./diag";
@@ -32,11 +32,11 @@ import {
   setEpoxyIdentityVoice,
   epoxyIdentityVoiceOf,
   epoxyVoiceDefaultForUserAgent,
+  uploadStreamingSupported,
   type TransportEngine,
 } from "./libcurl-transport-vendored";
 import { relayAvailable, relayFetch, relayHeaderDeadlineMs, RelayDeliveryUnknownError } from "./relayfetch";
 import { materializeBlobBody } from "./transport-body";
-import { uploadStreamingSupported } from "./libcurl-transport-vendored";
 
 export { currentEngine, openWebSocket, altRegister, altConfigured, altEndpoint, setEpoxyUserAgent, setEpoxyIdentityVoice, epoxyIdentityVoiceOf, epoxyVoiceDefaultForUserAgent, type TransportEngine };
 

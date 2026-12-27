@@ -3,7 +3,7 @@ const g = globalThis as typeof globalThis & {
   location?: Location;
 };
 
-export const ZL_WISP_URL: string =
+const ZL_WISP_URL: string =
   g.ZL_WISP_URL ??
   ((g.location?.protocol === "https:" ? "wss://" : "ws://") +
     (g.location?.host ?? "localhost:6002") +
@@ -63,7 +63,7 @@ export interface TurnRelayConfig {
 
 let turnRelayValue: TurnRelayConfig | null = null;
 
-export function normalizeTurnRelay(raw: unknown): TurnRelayConfig | null {
+function normalizeTurnRelay(raw: unknown): TurnRelayConfig | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as { urls?: unknown; username?: unknown; credential?: unknown };
   if (typeof r.urls !== "string") return null;

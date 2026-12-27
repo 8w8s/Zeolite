@@ -330,6 +330,7 @@ export async function bootExtension(
   } catch (e) {
     extensions.setState(live.id, "error", "background: " + String(e));
     console.warn("[zl-ext] background failed", live.id, String(e));
+    return;
   }
 
   const rt = ctx.api.browser.runtime as unknown as {

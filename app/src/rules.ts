@@ -44,7 +44,7 @@ export interface RulesData {
   modify?: ModifyEntry[];
 }
 
-export interface RuleDecision {
+interface RuleDecision {
   action: "block" | "allow" | "pass";
   url?: string;
   headers?: Record<string, string>;
@@ -215,7 +215,7 @@ export function loadRules(): Promise<CompiledRules> {
   return cached;
 }
 
-export interface SiteOverrideEntry {
+interface SiteOverrideEntry {
   host: string;
 
   adblock?: boolean;

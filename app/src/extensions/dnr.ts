@@ -31,20 +31,20 @@ const ACTION_CLASS: Record<string, number> = {
   modifyHeaders: 5,
 };
 
-export interface DnrModifyHeaderOp {
+interface DnrModifyHeaderOp {
   header: string;
   operation: "set" | "remove" | "append";
   value?: string;
 }
 
-export interface DnrRequestFacts {
+interface DnrRequestFacts {
   url: string;
   method: string;
   type: string;
   initiator?: string;
 }
 
-export interface DnrExtView {
+interface DnrExtView {
   id: ExtensionId;
   hosts: string[];
   withHostAccess: boolean;
@@ -52,9 +52,9 @@ export interface DnrExtView {
   staticRulesets: DnrRulesetSpec[];
 }
 
-export type DnrVerdict = { kind: "none" } | { kind: "block" } | { kind: "redirect"; url: string };
+type DnrVerdict = { kind: "none" } | { kind: "block" } | { kind: "redirect"; url: string };
 
-export type DnrPermProvider = () => DnrExtView[];
+type DnrPermProvider = () => DnrExtView[];
 
 type DnrMatchSource = "session" | "dynamic" | "static";
 
@@ -111,17 +111,24 @@ function strDomainArr(v: unknown, field: string): string[] | null {
   return out;
 }
 
-export function urlFilterToRegex(filter: string): RegExp {
-  const anchoredStart = filter.startsWith("|");
-  const anchoredEnd = filter.length > 1 && filter.endsWith("|");
-  const body = filter.slice(anchoredStart ? 1 : 0, anchoredEnd ? -1 : undefined);
+export function urlFilterToRegex(filter: string, caseSensitive = false): RegExp {
+  const domainAnchored = filter.startsWith("||");
+  const anchoredStart = !domainAnchored && filter.startsWith("|");
+  const anchoredEnd = filter.length > (domainAnchored ? 2 : 1) && filter.endsWith("|");
+  const startCut = domainAnchored ? 2 : anchoredStart ? 1 : 0;
+  const body = filter.slice(startCut, anchoredEnd ? -1 : undefined);
   let src = "";
   for (const c of body) {
     if (c === "*") src += "[\\s\\S]*";
     else if (c === "^") src += "(?:$|[^\\w\\-.%])";
     else src += c.replace(/[|.*+?^${}()[\]\\]/g, "\\$&");
   }
-  return new RegExp((anchoredStart ? "^" : "") + src + (anchoredEnd ? "$" : ""));
+  const prefix = domainAnchored
+    ? "^[a-z][a-z0-9+.-]*://(?:[^/?#]*\\.)?"
+    : anchoredStart
+      ? "^"
+      : "";
+  return new RegExp(prefix + src + (anchoredEnd ? "$" : ""), caseSensitive ? "" : "i");
 }
 
 function validateHeaderOps(v: unknown, field: string): DnrModifyHeaderOp[] {
@@ -342,7 +349,7 @@ interface StaticCacheEntry {
   load: Promise<void>;
 }
 
-export class DnrRegistry {
+class DnrRegistry {
   private readonly dynamic = new Map<ExtensionId, Map<number, NormRule>>();
   private readonly session = new Map<ExtensionId, Map<number, NormRule>>();
 
@@ -453,7 +460,7 @@ export class DnrRegistry {
     if (!views || views.length === 0) return false;
     for (const v of views) {
       if (!v.enabled) continue;
-      if (this.dynamic.has(v.id) || this.session.has(v.id) || v.staticRulesets.length > 0) return true;
+      if ((this.dynamic.get(v.id)?.size ?? 0) > 0 || (this.session.get(v.id)?.size ?? 0) > 0 || v.staticRulesets.length > 0) return true;
     }
     return false;
   }

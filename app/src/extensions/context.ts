@@ -10,7 +10,7 @@ export const MESSENGER = new ExtensionMessenger();
 
 MESSENGER.setExternallyConnectableProvider((id) => extensions.get(id) ?? null);
 
-export interface ExtensionContext {
+interface ExtensionContext {
   storage: {
     local: ExtensionStorageArea;
     sync: ExtensionStorageArea;

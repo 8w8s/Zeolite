@@ -20,7 +20,7 @@ export const STORE_HISTORY = "history";
 
 export const STORE_CSREG = "cs-registrations";
 
-export const STORE_MODULES = "modules";
+const STORE_MODULES = "modules";
 
 export const STORE_COMMANDS = "commands";
 

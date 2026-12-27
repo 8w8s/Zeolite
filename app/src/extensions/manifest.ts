@@ -13,13 +13,13 @@ import {
 import { MAX_NUMBER_OF_STATIC_RULESETS } from "./dnr";
 import { looksLikeHostPattern } from "./permissions";
 
-export interface ManifestDiagnostics {
+interface ManifestDiagnostics {
   errors: string[];
   warnings: string[];
   unsupportedFields: string[];
 }
 
-export type ParsedExtension = Omit<
+type ParsedExtension = Omit<
   ExtensionRecord,
   "id" | "state" | "enabled" | "installTime" | "lastError"
 >;

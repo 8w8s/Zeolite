@@ -188,7 +188,7 @@ function registration(
   return reg;
 }
 
-export function swShimRecord(
+function swShimRecord(
   pageUrl: string,
   scriptURL: string | URL,
   options?: { scope?: string },
@@ -253,7 +253,7 @@ function swShimGetAll(
     .map((r) => registration(r.scriptURL, r.scope, store, true, deps));
 }
 
-export type SwShimPageBase = string | (() => string);
+type SwShimPageBase = string | (() => string);
 
 function shimPageBase(pageUrl: SwShimPageBase): string {
   let v = "";

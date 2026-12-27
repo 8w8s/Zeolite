@@ -1,11 +1,11 @@
 import { DIAG } from "./diag";
 
-export type DeliveryState = "definitely-not-delivered" | "delivered-response" | "delivery-unknown";
+type DeliveryState = "definitely-not-delivered" | "delivered-response" | "delivery-unknown";
 export type DeliveryTransport = "wisp" | "wisp-route" | "relay";
 
 const provenance = new WeakMap<object, Exclude<DeliveryState, "delivered-response">>();
 
-export type DeliveryOutcome =
+type DeliveryOutcome =
   | { state: "definitely-not-delivered"; transport: DeliveryTransport; cause: unknown }
   | { state: "delivered-response"; transport: DeliveryTransport; response: Response }
   | { state: "delivery-unknown"; transport: DeliveryTransport; cause: unknown };

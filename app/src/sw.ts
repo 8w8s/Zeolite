@@ -70,8 +70,8 @@ initTransform({
 initSeamWasm().catch((err) => {
   DIAG.emit({
     category: "SERVICE_WORKER",
-    severity: "warning",
-    message: "seam wasm init failed; TS fallbacks active",
+    severity: "error",
+    message: "seam wasm init failed; seam-dependent operations will throw",
     technicalReason: String(err),
   });
 });
@@ -79,8 +79,8 @@ initSeamWasm().catch((err) => {
 initCookiesWasm().catch((err) => {
   DIAG.emit({
     category: "SERVICE_WORKER",
-    severity: "warning",
-    message: "cookies wasm init failed; TS jar arm active",
+    severity: "error",
+    message: "cookies wasm init failed; cookie jar operations will throw",
     technicalReason: String(err),
   });
 });

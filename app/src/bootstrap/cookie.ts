@@ -19,7 +19,7 @@ export function deletionShaped(v: string): boolean {
   return expires !== null && expires <= Date.now();
 }
 
-export function domainAllowed(raw: string, doc: Document = document): boolean {
+function domainAllowed(raw: string, doc: Document = document): boolean {
   let dom = "";
   for (const part of raw.split(";").slice(1)) {
     const i = part.indexOf("=");

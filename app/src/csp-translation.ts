@@ -1,11 +1,11 @@
 import { requireSeam } from "./seam";
 
-export type CspUnsupportedReason =
+type CspUnsupportedReason =
   | "oversize" | "invalid-syntax" | "duplicate-directive"
   | "unsupported-directive" | "unsupported-source"
   | "report-only";
 
-export type CspTranslationPlan =
+type CspTranslationPlan =
   | { kind: "candidate"; policy: string; directives: readonly string[] }
   | { kind: "unsupported"; reason: CspUnsupportedReason };
 

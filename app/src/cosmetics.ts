@@ -25,7 +25,7 @@ const SCRIPTLET_ALLOWLIST: ReadonlySet<string> = new Set([
 const SCRIPTLET_ARG_MAX = 4;
 const SCRIPTLET_ARG_LEN = 256;
 
-export function parseScriptlet(text: unknown): ScriptletInvocation | null {
+function parseScriptlet(text: unknown): ScriptletInvocation | null {
   if (typeof text !== "string" || !text) return null;
   const parts = text.split(",").map((p) => p.trim());
   let name = parts.shift() ?? "";
@@ -35,7 +35,7 @@ export function parseScriptlet(text: unknown): ScriptletInvocation | null {
   return { name, args };
 }
 
-export interface CosmeticOutcome {
+interface CosmeticOutcome {
 
   styles: string;
 
@@ -89,7 +89,7 @@ interface CosmeticMatchContext {
   filterType?: string | number;
 }
 
-export async function computeCosmeticStyles(
+async function computeCosmeticStyles(
   eng: CosmeticEngineLike,
   docUrl: string,
 ): Promise<CosmeticOutcome | null> {
@@ -164,7 +164,7 @@ export async function computeCosmeticStyles(
   };
 }
 
-export function cosmeticStyleTag(styles: string): string {
+function cosmeticStyleTag(styles: string): string {
   if (!styles.trim()) return "";
   const safe = styles.replace(/<\/(style)/gi, "<\\/$1");
   return `<style data-zl-cosmetic>${safe}</style>`;
@@ -180,7 +180,7 @@ function loadCosmeticRuntime(): Promise<string | null> {
   return runtimeSource;
 }
 
-export async function cosmeticRuntimeTag(scriptlets: ScriptletInvocation[]): Promise<string> {
+async function cosmeticRuntimeTag(scriptlets: ScriptletInvocation[]): Promise<string> {
   const src = await loadCosmeticRuntime();
   if (src === null) return "";
   if (src.toLowerCase().includes("</" + "script")) return "";

@@ -289,7 +289,7 @@ export function applyNavGuard(
       if (isDeferFrame) deferFrame(this);
       if (mode === "defer") O.call(this, n, "");
       else O.call(this, n, navEncode(dest));
-      mintUp(this, attr, s, dest, (r) => O.call(this, n, r), isDeferFrame);
+      if (mode !== "sync") mintUp(this, attr, s, dest, (r) => O.call(this, n, r), isDeferFrame);
     };
   };
 
@@ -556,7 +556,6 @@ export function applyNavGuard(
       if (d === null) return;
 
       ev.preventDefault();
-      if (driven.has(n)) return;
       driven.add(n);
       if (popup) {
 

@@ -1,13 +1,13 @@
-export type DoctorStatus = "pass" | "warn" | "fail" | "unknown" | "skipped";
-export type DoctorBoot = "ready" | "failed" | "timeout";
-export type DoctorConfigState = "not-loaded" | "loaded" | "missing" | "invalid" | "unavailable";
+type DoctorStatus = "pass" | "warn" | "fail" | "unknown" | "skipped";
+type DoctorBoot = "ready" | "failed" | "timeout";
+type DoctorConfigState = "not-loaded" | "loaded" | "missing" | "invalid" | "unavailable";
 export interface DoctorCheck {
   code: string;
   status: DoctorStatus;
   summary: string;
   remedy?: string;
 }
-export interface DoctorReport {
+interface DoctorReport {
 
   ok: boolean;
   healthy: boolean | null;

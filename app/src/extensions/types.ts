@@ -1,6 +1,6 @@
 export type ExtensionId = string;
 
-export type ExtensionState =
+type ExtensionState =
   | "installing"
   | "installed"
   | "starting"
@@ -66,7 +66,7 @@ export interface DnrManifestSpec {
   ruleResources: DnrRulesetSpec[];
 }
 
-export interface ThemeSpec {
+interface ThemeSpec {
   colors: Record<string, unknown>;
   images: Record<string, unknown>;
 }

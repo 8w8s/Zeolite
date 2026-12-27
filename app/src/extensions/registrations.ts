@@ -2,9 +2,9 @@ import type { ContentScriptSpec, ExtensionId } from "./types";
 import { parseHostPattern, WILDCARD_SCHEMES, type HostPattern } from "./permissions";
 import { openDb, idbPut, idbDelete, STORE_CSREG } from "./idb";
 
-export type RegistrationOrigin = "contentScripts" | "scripting" | "userScripts";
+type RegistrationOrigin = "contentScripts" | "scripting" | "userScripts";
 
-export interface RegisteredScript {
+interface RegisteredScript {
 
   id: string;
   origin: RegistrationOrigin;
@@ -20,7 +20,7 @@ interface PersistedRecord {
 
 const CSREG_WARN = "zeolite: content-script registrations degraded to memory-only";
 
-export interface RegistrationOptions {
+interface RegistrationOptions {
   matches?: unknown;
   excludeMatches?: unknown;
   includeGlobs?: unknown;
@@ -98,13 +98,13 @@ function pathCovers(grant: string, req: string): boolean {
   return req.startsWith(grant.slice(0, -1));
 }
 
-export function hostPatternCovers(grant: HostPattern, req: HostPattern): boolean {
+function hostPatternCovers(grant: HostPattern, req: HostPattern): boolean {
   if (grant.all) return true;
   if (req.all) return false;
   return schemeCovers(grant, req) && hostCovers(grant, req) && pathCovers(grant.path, req.path);
 }
 
-export function uncoveredRegistrationMatch(matches: string[], hosts: string[]): string | null {
+function uncoveredRegistrationMatch(matches: string[], hosts: string[]): string | null {
   for (const m of matches) {
     const req = parseHostPattern(m);
     if (!req) return m;
@@ -121,7 +121,7 @@ export function uncoveredRegistrationMatch(matches: string[], hosts: string[]): 
   return null;
 }
 
-export function normalizeRegistration(
+function normalizeRegistration(
   opts: RegistrationOptions,
   origin: RegistrationOrigin,
   requireId: boolean,
@@ -181,7 +181,7 @@ export function normalizeRegistration(
   };
 }
 
-export class RegistrationStore {
+class RegistrationStore {
   private readonly byExt = new Map<ExtensionId, PersistedRecord>();
   private hydrated = false;
 

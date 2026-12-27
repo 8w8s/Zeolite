@@ -1,7 +1,7 @@
-export const EXT_SCHEME = "extension://";
+const EXT_SCHEME = "extension://";
 export const EXT_ID_RE = /^[a-f0-9]{32}$/;
 
-export interface ExtensionUrl {
+interface ExtensionUrl {
   id: string;
   path: string;
 }

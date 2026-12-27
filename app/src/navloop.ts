@@ -1,7 +1,7 @@
 import { DIAG, type DiagEvent } from "./diag";
 
-export const NAVLOOP_WINDOW_MS = 30_000;
-export const NAVLOOP_THRESHOLD = 3;
+const NAVLOOP_WINDOW_MS = 30_000;
+const NAVLOOP_THRESHOLD = 3;
 const NAVLOOP_CAP = 128;
 const UNANSWERED_WINDOW_MS = 60_000;
 const UNANSWERED_SAMPLES = 4;
@@ -10,7 +10,7 @@ const CROSS_GEN_THRESHOLD = 4;
 const CROSS_GEN_MIN_CLIENTS = 4;
 const CROSS_GEN_MIN_GAP_MS = 800;
 
-export interface NavLoopHit {
+interface NavLoopHit {
   url: string;
   ts: number;
   clientId: string;

@@ -637,13 +637,12 @@ export function applyEvalShim(
     installSentinelNative(w);
   }
   const wrapped = installIEval(w, frame);
-  if (!wrapped || evalProxy !== "on") return;
-
   try {
     Object.defineProperty(w, "__zlEvalShim", { value: true, configurable: true });
   } catch {
     return;
   }
+  if (!wrapped || evalProxy !== "on") return;
   try {
     w.eval = wrapped;
   } catch {

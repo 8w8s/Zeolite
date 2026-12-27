@@ -1,3 +1,4 @@
+import { DIAG } from "./diag";
 function prefixStream(prefix: Uint8Array[], reader: ReadableStreamDefaultReader<Uint8Array>): ReadableStream<Uint8Array> {
   let i = 0;
   return new ReadableStream<Uint8Array>({
@@ -69,7 +70,6 @@ export async function frameStreamBody(init: { headers?: HeadersInit | null; body
   });
 }
 
-import { DIAG } from "./diag";
 
 export const TRANSPORT_BODY_BOUND = 8 * 1024 * 1024;
 

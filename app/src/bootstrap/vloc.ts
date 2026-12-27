@@ -77,7 +77,7 @@ type Hist = {
   replaceState(s: unknown, t: string, u?: string | null): void;
 };
 
-export interface ReloadGuardEntry {
+interface ReloadGuardEntry {
   v: string;
   t: number;
   n: number;
@@ -92,13 +92,13 @@ const RGK = "zl:reload-guard-v2";
    keys (zl:reload-guard, zl:page-reload, zl:reload-guard-v2) with three
    windows, so a reload loop could hop from one guard to the next and never be
    seen by either. The entry now carries who recorded it. */
-export type ReloadGuardSource = "boot" | "page" | "self";
+type ReloadGuardSource = "boot" | "page" | "self";
 
-export interface ReloadGuardRecord extends ReloadGuardEntry {
+interface ReloadGuardRecord extends ReloadGuardEntry {
   s: ReloadGuardSource;
 }
 
-export function readReloadGuard(store: Storage | undefined): ReloadGuardRecord | null {
+function readReloadGuard(store: Storage | undefined): ReloadGuardRecord | null {
   try {
     const raw = store?.getItem(RGK) ?? "";
     if (!raw) return null;
@@ -111,7 +111,7 @@ export function readReloadGuard(store: Storage | undefined): ReloadGuardRecord |
   }
 }
 
-export function writeReloadGuard(
+function writeReloadGuard(
   store: Storage | undefined,
   e: ReloadGuardEntry,
   s: ReloadGuardSource,
@@ -129,7 +129,7 @@ function guardedBy(rec: ReloadGuardRecord | null): ReloadGuardEntry | null {
 
 /* an engine initiated repeat of the same URL is paused for a short window: it
    fires right after a load, and a long block would hang a post update reload */
-export const RELOAD_GUARD_SELF_PAUSE_MS = 15_000;
+const RELOAD_GUARD_SELF_PAUSE_MS = 15_000;
 
 export function reloadGuardVerdict(
   prev: ReloadGuardEntry | null,
@@ -200,7 +200,7 @@ export function installReloadGuard(w: Record<string, unknown>): boolean {
   }
 }
 
-export function tellPageReload(url: string, n: number, allowed: boolean): void {
+function tellPageReload(url: string, n: number, allowed: boolean): void {
   try {
     swc()?.postMessage({
       type: "zl:pageReload",
@@ -425,7 +425,7 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
 
             const emb = d.indexOf(NAVP);
             if (emb >= 0) d = d.slice(0, emb);
-            return u.hash ? d + u.hash : d;
+            return u.hash ? d.split("#")[0] + u.hash : d;
           }
         } catch {
         }
@@ -730,7 +730,7 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
 
     set search(v: string) {
       const c = new NativeURL("http://v" + cur);
-      const q = v === "" ? "" : v.startsWith("?") ? v : "?" + v;
+      const q = v === "" || v === "?" ? "" : v.startsWith("?") ? v : "?" + v;
       go(c.pathname + q + c.hash, false);
     },
     get hash(): string {
@@ -738,7 +738,7 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
     },
 
     set hash(v: string) {
-      const h = v.startsWith("#") ? v : "#" + v;
+      const h = v === "" ? "" : v.startsWith("#") ? v : "#" + v;
       cur = cur.split("#")[0] + h;
       moved(cur);
       try {
@@ -785,7 +785,7 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
         }
       }
       const verdict = reloadGuardVerdict(guardedBy(readReloadGuard(store)), cur, now);
-      writeReloadGuard(store, { ...verdict.next, t: now }, src);
+      writeReloadGuard(store, verdict.allow || self ? { ...verdict.next, t: now } : verdict.next, src);
       if (!self && !verdict.allow) {
         try {
           console.warn(
@@ -921,7 +921,7 @@ export function applyAncLoc(w: Record<string, unknown>): void {
         if (k === "origin" && vo) return vo;
         if (!same && (k === "assign" || k === "replace" || k === "reload")) {
           const f = (t as Record<string, (...a: unknown[]) => unknown>)[k];
-          return (...a: unknown[]): unknown => f(...a);
+          return (...a: unknown[]): unknown => f.apply(t, a);
         }
         if (!same && k in (view as object)) {
           return (view as Record<string | symbol, unknown>)[k];

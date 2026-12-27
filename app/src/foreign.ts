@@ -1,6 +1,6 @@
 import { decodePath, isOpaqueUrl } from "./codec";
 
-export type ForeignPolicy = "passthrough" | "preflight" | "route";
+type ForeignPolicy = "passthrough" | "preflight" | "route";
 
 export function classifyForeign(input: {
   requestUrl: string;

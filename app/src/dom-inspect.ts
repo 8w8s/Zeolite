@@ -3,14 +3,14 @@ import { senderIsProxiedPath } from "./cpgate";
 
 declare const self: ServiceWorkerGlobalScope;
 
-export interface DomInspectSession {
+interface DomInspectSession {
   clientId: string;
   gen: number;
   ts: number;
   storage: boolean;
 }
 
-export type DomInspectOp = "snapshot" | "styles" | "console" | "highlight" | "storage";
+type DomInspectOp = "snapshot" | "styles" | "console" | "highlight" | "storage";
 
 const SESSION_CAP = 8;
 const sessions = new Map<string, DomInspectSession>();

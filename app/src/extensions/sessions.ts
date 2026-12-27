@@ -10,7 +10,7 @@ const CLOSED_KEY = "closed";
 const VALUES_PREFIX = "v:";
 const MAX_KEYS_PER_CONTEXT = 256;
 
-export interface SessionTab {
+interface SessionTab {
   id: number;
   index: number;
   windowId: number;
@@ -20,13 +20,13 @@ export interface SessionTab {
   sessionId: string;
 }
 
-export interface SessionWindow {
+interface SessionWindow {
   id: number;
   sessionId: string;
   tabs: SessionTab[];
 }
 
-export interface ClosedSession {
+interface ClosedSession {
   sessionId: string;
   kind: "tab" | "window";
   lastModified: number;
@@ -34,7 +34,7 @@ export interface ClosedSession {
   window?: SessionWindow;
 }
 
-export type SessionChangeListener = (session?: ClosedSession) => void;
+type SessionChangeListener = (session?: ClosedSession) => void;
 
 interface ExtValues {
   tabs: Record<string, Record<string, unknown>>;
@@ -72,7 +72,7 @@ function cloneTab(t: SessionTab): SessionTab {
   return { ...t };
 }
 
-export class SessionRegistry {
+class SessionRegistry {
   private closed: ClosedSession[] = [];
   private readonly global = new Set<SessionChangeListener>();
   private readonly exts = new Map<ExtensionId, ExtState>();

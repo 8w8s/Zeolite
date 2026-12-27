@@ -9,11 +9,11 @@ function physicalFullVersionHint(): string | null {
   }
 }
 
-export type WebGLParamValue = number | string | boolean | number[] | null;
+type WebGLParamValue = number | string | boolean | number[] | null;
 
-export const FINGERPRINT_SCHEMA_VERSION = 2;
+const FINGERPRINT_SCHEMA_VERSION = 2;
 
-export interface ScreenShape {
+interface ScreenShape {
   width: number;
   height: number;
   availWidth: number;
@@ -107,7 +107,7 @@ export function etcNameOffsetMin(name: string): number | null {
   return m[1] === "-" ? n * 60 : -n * 60;
 }
 
-export interface TimezoneIdentity {
+interface TimezoneIdentity {
 
   zone: string;
 

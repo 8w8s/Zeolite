@@ -1,4 +1,4 @@
-export interface GuestRegistrationIdentity {
+interface GuestRegistrationIdentity {
   readonly origin: string;
   readonly scope: string;
   readonly scriptURL: string;

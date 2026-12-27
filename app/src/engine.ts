@@ -7,7 +7,7 @@ export function swScriptUrl(pageSearch: string): string {
   return "/sw.js?ttfb=" + raw;
 }
 
-export interface EngineConfig {
+interface EngineConfig {
   wispUrl?: string;
 
   pathScheme?: "b64u";

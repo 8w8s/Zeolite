@@ -2,7 +2,7 @@
    names the event it wants, the engine subscribes then, so an event the page
    never touches costs nothing and webRequest hooks stay off. */
 
-export interface PageEventChannel {
+interface PageEventChannel {
   postMessage(v: unknown): void;
 }
 

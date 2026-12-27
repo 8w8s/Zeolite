@@ -1,10 +1,10 @@
 import type { ExtensionId } from "./types";
 import { idbGet, idbGetAllKeys, idbPut, openDb, STORE_STORAGE } from "./idb";
 
-export type StorageAreaName = "local" | "sync" | "session";
+type StorageAreaName = "local" | "sync" | "session";
 export type StorageValue = null | boolean | number | string | StorageValue[] | { [k: string]: StorageValue };
-export type StorageChange = { oldValue: StorageValue | undefined; newValue: StorageValue | undefined };
-export type ChangeListener = (changes: Record<string, StorageChange>, area: string) => void;
+type StorageChange = { oldValue: StorageValue | undefined; newValue: StorageValue | undefined };
+type ChangeListener = (changes: Record<string, StorageChange>, area: string) => void;
 
 export const SYNC_QUOTA_BYTES = 102400;
 export const SYNC_QUOTA_BYTES_PER_ITEM = 8192;
@@ -14,7 +14,7 @@ export const SYNC_MAX_WRITE_OPERATIONS_PER_MINUTE = 120;
 
 const DEFAULT_QUOTA = { local: 5 * 1024 * 1024, sync: SYNC_QUOTA_BYTES, session: 1 * 1024 * 1024 };
 
-export type SessionAccessLevel =
+type SessionAccessLevel =
   | "TRUSTED_CONTEXTS_ONLY"
   | "TRUSTED_AND_UNTRUSTED_CONTEXTS";
 const sessionAccess = new Map<ExtensionId, SessionAccessLevel>();

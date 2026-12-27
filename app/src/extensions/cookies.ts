@@ -123,7 +123,7 @@ function gate(ext: ExtensionRecord, url: unknown): UrlFacts | string {
   return f;
 }
 
-export const ZEOLITE_COOKIE_STORE_ID = "zeolite-default";
+const ZEOLITE_COOKIE_STORE_ID = "zeolite-default";
 
 function storeIdGate(details: Record<string, unknown>): boolean {
   return typeof details?.storeId !== "string" || details.storeId === ZEOLITE_COOKIE_STORE_ID;

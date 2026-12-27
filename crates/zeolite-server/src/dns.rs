@@ -175,7 +175,8 @@ pub async fn lookup(hostname: &str, port: u16) -> Result<Vec<SocketAddr>, Lookup
             info!(
                 ?active,
                 hostname,
-                "pinned resolver answered NXDOMAIN/SERVFAIL; retrying once through the fallback provider"
+                error = %e,
+                "pinned resolver lookup failed; retrying once through the fallback provider"
             );
             match PINNED_FALLBACK
                 .get_or_init(|| build_resolver(&fb))

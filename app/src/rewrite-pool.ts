@@ -12,8 +12,8 @@ export const POOL_MEMORY_BUDGET = 192 * 1024 * 1024;
 export const WORKER_WASM_MEM = 32 * 1024 * 1024;
 
 export const POOL_MIN_BYTES = 16 * 1024;
-export const POOL_MAX_BRIDGE_PORTS = 6;
-export const POOL_BRIDGE_INFLIGHT_PER_PORT = 16;
+const POOL_MAX_BRIDGE_PORTS = 6;
+const POOL_BRIDGE_INFLIGHT_PER_PORT = 16;
 
 let activeMaxWorkers = POOL_MAX_WORKERS;
 let activeMaxInflight = POOL_MAX_INFLIGHT;
@@ -21,7 +21,7 @@ let activeMemoryBudget = POOL_MEMORY_BUDGET;
 let activeMaxBridgePorts = POOL_MAX_BRIDGE_PORTS;
 let autoTuneEnabled = false;
 
-export interface HardwareTuneStats {
+interface HardwareTuneStats {
   enabled: boolean;
   cores: number;
   deviceMemoryGB: number;
@@ -56,7 +56,7 @@ export function configureRewritePool(opts: { autoTune?: boolean }): HardwareTune
   };
 }
 
-export interface PoolJobFlags {
+interface PoolJobFlags {
   locationMode: string;
   locationMaxBytes: number;
   frameGlobals: boolean;
@@ -68,7 +68,7 @@ export interface PoolJobFlags {
   literalRewriteOff?: boolean;
   metaDest: string | null;
 }
-export interface PoolJob {
+interface PoolJob {
   js: string;
   origin: string;
   base: string;
@@ -77,7 +77,7 @@ export interface PoolJob {
   key?: string;
   flags: PoolJobFlags;
 }
-export interface PoolResult {
+interface PoolResult {
   out: string;
   events: string;
   globalsFailed: number;

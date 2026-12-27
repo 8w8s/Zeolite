@@ -8,7 +8,7 @@ const MAX_SCAN_BYTES = 65536;
 const REPEAT_MS = 60_000;
 const SEEN_MAX = 256;
 
-export type HintTarget = [string, number];
+type HintTarget = [string, number];
 
 type HintSocket = { send: (data: Uint8Array) => void };
 
@@ -27,7 +27,7 @@ export function clearHints(): void {
   hinted = new Map();
 }
 
-export function hintsReady(): boolean {
+function hintsReady(): boolean {
   return socket !== null && negotiated;
 }
 

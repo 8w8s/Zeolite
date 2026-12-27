@@ -2,7 +2,7 @@ import { acceptLanguageValue } from "./origin";
 import { siteUaFor } from "./rules";
 import { cookieHeaderFor } from "./cookies";
 
-export type WsHeaderPair = [string, string];
+type WsHeaderPair = [string, string];
 
 export interface WsIdentityProfile {
   matchUserAgent?: boolean;
@@ -10,7 +10,7 @@ export interface WsIdentityProfile {
   languages: string[];
 }
 
-export interface WsIdentityOpts {
+interface WsIdentityOpts {
 
   profile?: WsIdentityProfile | null;
 

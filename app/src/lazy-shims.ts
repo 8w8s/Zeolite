@@ -8,7 +8,7 @@ let updH: ((ev: MessageEvent) => void) | null = null;
 let erudaH: ((ev: MessageEvent) => void) | null = null;
 let findH: ((ev: MessageEvent) => void) | null = null;
 
-w.__zlLazyShims = {
+w.__zlLazyShims = Object.assign((w.__zlLazyShims as Record<string, unknown> | undefined) ?? {}, {
   update: (replay?: unknown[]): void => {
     const h = (updH ??= updateNoticeHandler(w));
     for (const ev of replay ?? []) {
@@ -52,4 +52,4 @@ w.__zlLazyShims = {
       try { h(ev as MessageEvent); } catch {}
     }
   },
-};
+});

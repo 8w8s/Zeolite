@@ -356,11 +356,11 @@ pub struct Shared {
 }
 
 impl Shared {
-    pub fn new(cfg: Config) -> Arc<Self> {
+    pub fn new(mut cfg: Config) -> Arc<Self> {
         let password = cfg
             .password
-            .as_ref()
-            .map(|(u, p)| PasswordAuth::new(true, vec![(u.clone(), p.clone())]));
+            .take()
+            .map(|(u, p)| PasswordAuth::new(true, vec![(u, p)]));
         Arc::new(Self {
             cfg: Arc::new(cfg),
             dest: policy::DestinationPolicy::default(),
@@ -1085,8 +1085,60 @@ async fn wisp_session(
             match handshake.handle(&pkt) {
                 Ok(Some(reply)) => {
                     if !auth_verified && shared.auth_required() {
-                        match check_auth(&shared, keyauth.as_ref(), &handshake.client_extensions())
-                        {
+                        let auth_state = {
+                            let shared_cl = Arc::clone(&shared);
+                            let exts = handshake.client_extensions();
+                            let has_pw =
+                                exts.iter().any(|(id, _)| *id == ExtensionId::PasswordAuth);
+                            if has_pw {
+                                // PBKDF2-HMAC-SHA256 (600k rounds) must not block Tokio worker threads.
+                                let ka_ok = keyauth.as_ref().map(|ka| {
+                                    exts.iter()
+                                        .find(|(id, _)| *id == ExtensionId::KeyAuth)
+                                        .map(|(_, m)| ka.verify_payload(m))
+                                });
+                                let pw_exts = exts.clone();
+                                tokio::task::spawn_blocking(move || {
+                                    let mut need_password = shared_cl.password.is_some();
+                                    let mut need_key = shared_cl.cfg.key_hex.is_some();
+                                    for (id, meta) in &pw_exts {
+                                        match id {
+                                            ExtensionId::PasswordAuth => {
+                                                need_password = false;
+                                                if let Some(pw) = &shared_cl.password {
+                                                    if !pw.verify_payload(meta) {
+                                                        return AuthState::Reject(
+                                                            CloseReason::AuthBadCredentials,
+                                                        );
+                                                    }
+                                                }
+                                            }
+                                            ExtensionId::KeyAuth => {
+                                                if let Some(Some(ok)) = ka_ok {
+                                                    need_key = false;
+                                                    if !ok {
+                                                        return AuthState::Reject(
+                                                            CloseReason::AuthBadSignature,
+                                                        );
+                                                    }
+                                                }
+                                            }
+                                            _ => {}
+                                        }
+                                    }
+                                    if need_password || need_key {
+                                        AuthState::Reject(CloseReason::AuthRequired)
+                                    } else {
+                                        AuthState::Ok
+                                    }
+                                })
+                                .await
+                                .unwrap_or(AuthState::Reject(CloseReason::AuthBadCredentials))
+                            } else {
+                                check_auth(&shared, keyauth.as_ref(), &exts)
+                            }
+                        };
+                        match auth_state {
                             AuthState::Reject(reason) => {
                                 let _ =
                                     send_packet(&ws_tx, &wisp_core::handshake_reject(reason)).await;

@@ -431,13 +431,17 @@ export async function pageCacheMatch(
     cacheReason("match:revalidated");
     return await revalidateBeforeUse(req, hit, context);
   }
-  const swrMs = staleWhileRevalidateMs(hit.headers);
+  const swrMs = staleWhileRevalidateMs(hit.headers, bk.ttlCap);
   const ageMs = Date.now() - at;
   if (!ttl && !(swrMs > 0 && ageMs < swrMs)) {
     cacheReason("match:no-ttl");
     return null;
   }
   if (ageMs >= ttl) {
+    if (ageMs >= ttl + swrMs) {
+      cacheReason("match:expired");
+      return null;
+    }
     cacheReason("match:stale");
 
     const refreshKey = JSON.stringify([req.url, context.clientId ?? "", req.credentials, context.initiator ?? ""]);
@@ -472,7 +476,7 @@ export async function pageCacheMatch(
       })();
       staleRefreshInFlight.set(refreshKey, refresh);
 
-      void refresh.then(() => staleRefreshInFlight.delete(refreshKey));
+      void refresh.finally(() => staleRefreshInFlight.delete(refreshKey));
     }
     keepAlive(refresh);
   }
@@ -625,7 +629,7 @@ export async function pageCacheStore(
     const storedHeaders = stripHostile(resp.headers);
     applyEngineCors(storedHeaders, self.location.origin, req.credentials);
     const cu = new URL(req.url);
-    const croute = decodePath(cu.pathname);
+    const croute = decodePath(cu.pathname) || recoverPath(cu.pathname);
     mapRefreshHeader(storedHeaders, croute ? mergeRouteSearch(croute, cu.search) : cu.href);
     const fields = varyFields(resp.headers);
     storeVaryMeta(storedHeaders, fields, req.headers);
@@ -656,7 +660,9 @@ export async function pageCacheStore(
     await writePageCacheUsage(req, index, fields, { bytes: bodyBytes, lastUsed: nowStored, ...(clientId ? { client: clientId } : {}) }, bk);
     bucketIndexFor(cache).record({ identity: pageCacheIdentity(req, fields, bk), key: req, bytes: bodyBytes, lastUsed: nowStored, ...(clientId ? { client: clientId } : {}) });
 
-    return keepView ? new Response(resp.body, { status: 200, headers: stripInternalHeaders(storedHeaders) }) : stored;
+    return keepView
+      ? new Response(resp.body, { status: 200, headers: stripInternalHeaders(storedHeaders) })
+      : new Response(null, { status: 200, headers: stripInternalHeaders(storedHeaders) });
   } catch {
     if (oversized) {
       cacheReason("store:oversized");
@@ -755,8 +761,13 @@ async function cacheRefreshFetch(
 
       if (resp.body) void resp.body.cancel().catch(() => {});
 
-      const next = destUpgraded(new URL(loc, dest).href);
-      const hopRule = applyRules(await loadRules(), next, classifyRtype(next, "").toLowerCase() as ResourceType);
+      let next: string;
+      try {
+        next = destUpgraded(new URL(loc, dest).href);
+      } catch {
+        return { resp, finalUrl };
+      }
+      const hopRule = applyRules(await loadRules(), next, classifyRtype(reqDest(req), "").toLowerCase() as ResourceType);
       if (siteDisabled(next) || hopRule.action === "block") {
         throw new Error("cache refresh stopped by a block rule on a redirect hop");
       }
@@ -801,7 +812,7 @@ async function revalidateBeforeUse(req: Request, hit: Response, context: CookieR
       await bumpStoredEntry(req, probe);
       return hit;
     }
-    if (probe.ok) return (await pageCacheStore(req, probe, true, probeUrl, context.clientId)) ?? null;
+    if (probe.ok) return (await pageCacheStore(req, probe, true, probeUrl, context.clientId)) ?? probe;
     return null;
   } catch {
     return null;

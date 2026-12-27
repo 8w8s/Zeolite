@@ -9,7 +9,7 @@ export type EmbedPopup = {
   dead?: boolean;
 };
 
-export interface EmbedBridgeState {
+interface EmbedBridgeState {
   popups: WeakMap<object, (p: EmbedPopup) => void>;
   facadeRouted: WeakSet<object>;
   shut: WeakSet<object>;

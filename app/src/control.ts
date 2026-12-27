@@ -446,12 +446,12 @@ function senderIsProxiedPage(e: ExtendableMessageEvent): boolean {
   return !senderIsHostPage(src.url, self.location.origin);
 }
 
-export interface ControlDeps {
+interface ControlDeps {
   ready: Promise<unknown>;
   persistRoute: (...args: any[]) => any;
 }
 
-export interface CoreCtx {
+interface CoreCtx {
   e: ExtendableMessageEvent;
   reply: (data: any) => void;
   port: any;
@@ -1145,7 +1145,8 @@ case "zl:tracing":
       };
       handle(msg.set, (msg as { cs?: CsMsg }).cs);
       port.onmessage = (ev: MessageEvent) => {
-        const d = ev.data as { set?: unknown; cs?: CsMsg };
+        const d = ev.data && typeof ev.data === "object" ? (ev.data as { set?: unknown; cs?: CsMsg }) : null;
+        if (!d) return;
         handle(d.set, d.cs);
       };
 
@@ -1159,8 +1160,12 @@ case "zl:tracing":
       const raw = typeof (msg as { url?: unknown }).url === "string" ? (msg as { url: string }).url : "";
       let u: URL | null = null;
       try { u = new URL(raw, self.location.origin); } catch { u = null; }
+      let originProto = "";
+      if (origin) {
+        try { originProto = new URL(origin).protocol; } catch { originProto = ""; }
+      }
       if (
-        origin && /^https?:$/.test(new URL(origin).protocol) && u && u.origin === self.location.origin &&
+        origin && /^https?:$/.test(originProto) && u && u.origin === self.location.origin &&
         u.pathname.startsWith("/") && !queryHandlePathShaped(u.pathname)
       ) {
         const token = encodeNavHandle(origin, NAVH_TTL_MS, sourceClientId ?? undefined);
@@ -1414,12 +1419,14 @@ case "zl:tracing":
     case "zl:fingerprint":
 
       {
-        const fpKey = JSON.stringify(msg.profile ?? null);
-        if (fpKey !== lastFingerprintKey) {
-          lastFingerprintKey = fpKey;
-          void pageCacheClear();
-        }
         const r = setFingerprint(msg.profile ?? null);
+        if (r.ok) {
+          const fpKey = JSON.stringify(msg.profile ?? null);
+          if (fpKey !== lastFingerprintKey) {
+            lastFingerprintKey = fpKey;
+            void pageCacheClear();
+          }
+        }
 
         if (r.ok) setEpoxyUserAgent(r.profile ? r.profile.userAgent : (self.navigator?.userAgent ?? ""));
 
@@ -1535,10 +1542,14 @@ case "zl:tracing":
             finish({ ok: false, error: "find: no proxied page at dest" });
             return;
           }
-          target.postMessage(
-            { type: "zl:findLoad", cmd: msg.cmd, pattern: msg.pattern, options: msg.options, code },
-            [mc.port2],
-          );
+          try {
+            target.postMessage(
+              { type: "zl:findLoad", cmd: msg.cmd, pattern: msg.pattern, options: msg.options, code },
+              [mc.port2],
+            );
+          } catch {
+            finish({ ok: false, error: "find: post failed" });
+          }
         })(),
       );
       break;

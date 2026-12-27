@@ -199,7 +199,7 @@ mod log_writer_tests {
             v
         });
         let mut w = writer_from(tx);
-        let nl = char::from(10);
+        let nl = '\n';
         for i in 0..5 {
             let line = format!("line-{i}{nl}");
             w.write_all(line.as_bytes()).unwrap();

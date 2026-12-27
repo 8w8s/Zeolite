@@ -78,7 +78,7 @@ interface Conn {
   errored: boolean;
 }
 
-export interface WsBridgeOptions {
+interface WsBridgeOptions {
 
   keepaliveIntervalMs?: number;
   keepaliveMisses?: number;

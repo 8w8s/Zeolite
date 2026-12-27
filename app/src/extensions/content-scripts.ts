@@ -29,7 +29,7 @@ export function contentScriptMatches(
   return true;
 }
 
-export interface ResolvedContentScripts {
+interface ResolvedContentScripts {
   extId: ExtensionId;
   js: string[];
   css: string[];

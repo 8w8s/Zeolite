@@ -1,6 +1,6 @@
 import { openDb, idbGet, idbDelete, idbGetAllKeys, idbPut, STORE_DOWNLOADS, STORE_PARTIALS } from "./extensions/idb";
 
-export interface DownloadEntry {
+interface DownloadEntry {
   id: string;
   filename: string;
   mime: string;
@@ -105,7 +105,7 @@ const RING = 200;
 const INTENT_LIMIT = 32;
 const INTENT_TTL_MS = 20 * 1000;
 
-export interface DownloadIntent {
+interface DownloadIntent {
 
   url: string;
 
@@ -646,7 +646,7 @@ export class DownloadTracker {
 
 export const DL = new DownloadTracker();
 
-export interface DlIntentProbe {
+interface DlIntentProbe {
   url: string;
   clientId: string;
 }

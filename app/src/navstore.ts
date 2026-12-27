@@ -12,7 +12,7 @@ interface GlobalRec {
   ambiguous: boolean;
 }
 
-export interface NavHit {
+interface NavHit {
   rec: NavRec;
   own: boolean;
 }

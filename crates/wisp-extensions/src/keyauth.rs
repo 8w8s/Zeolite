@@ -1,11 +1,13 @@
 use ed25519_dalek::{Signature, Verifier, VerifyingKey};
 use rand::Rng;
+use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
 
 pub const ED25519_MASK: u8 = 0b0000_0001;
 
 pub struct KeyAuth {
     required: bool,
-    keys: Vec<(String, VerifyingKey)>,
+    keys: Vec<(String, VerifyingKey, [u8; 32])>,
     challenge: Vec<u8>,
 }
 
@@ -13,6 +15,13 @@ impl KeyAuth {
     pub fn new(required: bool, keys: Vec<(String, VerifyingKey)>) -> Self {
         let mut challenge = vec![0u8; 64];
         rand::rng().fill_bytes(&mut challenge);
+        let keys = keys
+            .into_iter()
+            .map(|(user, key)| {
+                let hash: [u8; 32] = Sha256::digest(key.as_bytes()).into();
+                (user, key, hash)
+            })
+            .collect();
         Self {
             required,
             keys,
@@ -40,15 +49,10 @@ impl KeyAuth {
             return false;
         }
 
-        use sha2::Digest;
-        for (user, key) in &self.keys {
-            let mut h = sha2::Sha256::new();
-            h.update(key.as_bytes());
-            let hash = h.finalize();
-            if hash.as_slice() != pubkey_hash {
-                continue;
-            }
-            if *user != username {
+        for (user, key, hash) in &self.keys {
+            let hash_ok = bool::from(hash.as_slice().ct_eq(pubkey_hash));
+            let user_ok = bool::from(user.as_bytes().ct_eq(username.as_bytes()));
+            if !(hash_ok && user_ok) {
                 continue;
             }
             let Ok(sig) = Signature::from_slice(signature) else {

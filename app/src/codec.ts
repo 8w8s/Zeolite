@@ -668,7 +668,7 @@ export function handleRouteShaped(u: URL): boolean {
   return decodeQueryHandle(u) !== null;
 }
 
-export function escapeLeadingSlashes(path: string): string {
+function escapeLeadingSlashes(path: string): string {
   return path.replace(
     /^(\/)(\/+)/,
     (_s: string, one: string, rest: string) => one + "%2F".repeat(rest.length),

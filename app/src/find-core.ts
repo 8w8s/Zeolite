@@ -1,4 +1,4 @@
-export interface FindOptions {
+interface FindOptions {
   caseSensitive?: boolean;
   wholeWord?: boolean;
   wrap?: boolean;

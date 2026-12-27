@@ -89,7 +89,7 @@ export function zlBwHead(prefix: string, site: string, base: string): string {
   );
 }
 
-export interface ZlStreamGuards {
+interface ZlStreamGuards {
   upstream: TransformStream<Uint8Array, Uint8Array>;
   downstream: TransformStream<Uint8Array, Uint8Array>;
 }

@@ -2,7 +2,7 @@ import { SCRIPTING } from "./scripting";
 import { TABS } from "./tabs";
 import type { ExtensionRecord } from "./types";
 
-export interface DevtoolsBinding {
+interface DevtoolsBinding {
   extId: string;
   tabId: number;
 }
@@ -30,7 +30,7 @@ export function devtoolsTabOf(clientId: string | undefined): number | null {
   return b ? b.tabId : null;
 }
 
-export interface DevtoolsPanel {
+interface DevtoolsPanel {
   id: string;
   extId: string;
   clientId: string;

@@ -76,7 +76,7 @@ export function streamRangeSlice(
   });
 }
 
-export interface BucketUsageEntry {
+interface BucketUsageEntry {
   identity: string;
   key: Request;
   bytes: number;

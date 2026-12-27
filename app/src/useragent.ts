@@ -1,6 +1,6 @@
 import { physicalFullVersion, physicalPlatformVersion } from "./chentropy";
 
-export interface UaBrand { brand: string; version: string }
+interface UaBrand { brand: string; version: string }
 export interface UaIdentity {
   brands: UaBrand[]; mobile: boolean; platform: string;
   uaFullVersion?: string; fullVersionList?: UaBrand[];
@@ -116,7 +116,7 @@ export function clientHintsForUa(userAgent: string, fullVersionHint?: string | n
   return data;
 }
 
-export function chromeFullVersionOf(userAgent: string): string | null {
+function chromeFullVersionOf(userAgent: string): string | null {
   const m = /(?:Chrome|Chromium)\/(\d+(?:\.\d+){3})(?![\d.])/.exec(userAgent);
   return m ? m[1] : null;
 }

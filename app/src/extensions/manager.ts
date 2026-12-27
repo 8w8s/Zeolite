@@ -25,7 +25,7 @@ import type { ExtensionId, ExtensionRecord } from "./types";
 
 export type LifecycleListener = (rec: ExtensionRecord) => void;
 
-export interface InstallResult {
+interface InstallResult {
   id: ExtensionId;
   warnings: string[];
   unsupportedFields: string[];

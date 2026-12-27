@@ -15,7 +15,7 @@ import type { ExtensionRecord } from "./types";
 export const EXT_ROUTE = "/zl-ext/";
 export const CS_ROUTE = "/zl-cs/";
 
-export type ServeReq =
+type ServeReq =
   | { kind: "war"; id: string; path: string }
   | { kind: "pagejs"; id: string }
   | { kind: "bridge"; id: string }
@@ -235,7 +235,7 @@ export function pageClientsOf(extId: string): string[] {
   return out;
 }
 
-export interface RootedPageGrant {
+interface RootedPageGrant {
   extId: string;
   path: string;
 }
@@ -308,7 +308,7 @@ function rememberServed(serveKey: string, secret: string): void {
   csServed.set(serveKey, secret);
 }
 
-export interface ServeCtx {
+interface ServeCtx {
   nav: boolean;
   clientId?: string;
   resultingClientId?: string;

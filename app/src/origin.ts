@@ -2,7 +2,7 @@ import { decodeClientUrl, recoverPath, unwrapDest } from "./codec";
 import { clientHintsForUa, formatUaBrands, truthFullVersion, type UaIdentity } from "./useragent";
 import { getDomain } from "./psl";
 
-export interface VirtualOriginHeaders {
+interface VirtualOriginHeaders {
   origin?: string;
 
   secFetchSite?: "same-origin" | "same-site" | "cross-site";
@@ -209,7 +209,7 @@ export function virtualRefererFallback(initiator: string | null | undefined): st
   return ii.origin + "/";
 }
 
-export interface SecFetchHeaderSet {
+interface SecFetchHeaderSet {
   site?: "same-origin" | "same-site" | "cross-site" | "none";
   mode?: string;
   dest?: string;
@@ -415,7 +415,7 @@ function physicalChValue(header: string, value: unknown): string | undefined {
   return JSON.stringify(value);
 }
 
-export type HighEntropyReader = (hints: string[]) => Promise<Record<string, unknown>>;
+type HighEntropyReader = (hints: string[]) => Promise<Record<string, unknown>>;
 
 let nativeHighEntropyCache: Promise<Record<string, unknown>> | null = null;
 const ALL_HIGH_ENTROPY_KEYS = [...new Set(Object.values(CH_UA_DATA_KEY))];

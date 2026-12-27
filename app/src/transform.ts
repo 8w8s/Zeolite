@@ -47,7 +47,7 @@ function yieldToEventLoop(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-export function makePumpYield(): () => Promise<void> {
+function makePumpYield(): () => Promise<void> {
   let chunks = 0;
   let last = performance.now();
   return async () => {

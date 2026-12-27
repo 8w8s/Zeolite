@@ -1,4 +1,4 @@
-export type ArgKind = "string" | "number" | "boolean" | "object" | "array" | "function" | "null" | "any";
+type ArgKind = "string" | "number" | "boolean" | "object" | "array" | "function" | "null" | "any";
 
 export interface ArgSchema {
   min: number;
@@ -250,13 +250,13 @@ export function argKindOf(v: unknown): ArgKind {
   return typeof v as ArgKind;
 }
 
-export interface ResolvedCallArgs {
+interface ResolvedCallArgs {
   args: unknown[];
 
   callback?: (value?: unknown) => void;
 }
 
-export function resolveCallArgs(schema: ArgSchema, raw: unknown[]): ResolvedCallArgs {
+function resolveCallArgs(schema: ArgSchema, raw: unknown[]): ResolvedCallArgs {
   let end = raw.length;
   while (end > schema.min && raw[end - 1] === undefined) end--;
   let callback: ((value?: unknown) => void) | undefined;
