@@ -24,3 +24,6 @@ oxc_semantic = "0.162.0"
 [features]
 default = ["wasm"]
 wasm = ["dep:wasm-bindgen"]
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ["-Oz", "--enable-bulk-memory", "--enable-nontrapping-float-to-int"]

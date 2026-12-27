@@ -2,13 +2,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import swSrc from "../sw.ts?raw";
 import requestSrc from "../request.ts?raw";
 
-vi.mock("@ghostery/adblocker", () => ({
-  FiltersEngine: {
-    parse: async () => {
-      throw new Error("list host down");
+vi.mock("../adblockwasm", () => ({
+  initAdblockWasm: async () => ({
+    WasmAdblock: class {
+      constructor(_listsJson: string) { throw new Error("list host down"); }
+      check_network(): string | null { return null; }
+      cosmetic(): string { return "{}"; }
+      hidden_css(): string { return ""; }
+      input_rules(): number { return 0; }
+      canary_blocks(): boolean { return false; }
     },
-  },
-  Request: { fromRawDetails: (d: unknown) => d },
+  }),
 }));
 
 class FakePort {
@@ -34,7 +38,7 @@ describe("ghostery list transport", () => {
   it("wires the list fetch through ghosteryListFetch, not the raw wisp client", () => {
     expect(swSrc).toContain("ghosteryListFetch(dest, init)");
     expect(swSrc).not.toContain("wispTransport.fetch(dest, init)");
-    expect(requestSrc).toContain("export function ghosteryListFetch");
+    expect(requestSrc).toContain("ghosteryListFetch");
   });
 
   it("routes a list fetch through the relay when the policy says relay", async () => {
@@ -78,7 +82,7 @@ describe("ghostery list transport", () => {
     if (pending) await pending;
     const row = emit.mock.calls
       .map((c) => c[0])
-      .find((e) => String(e.message).startsWith("ghostery filter-list load failed"));
+      .find((e) => String(e.message).startsWith("ghostery filter-list load failed") || String(e.message).startsWith("adblock wasm"));
     expect(row).toBeTruthy();
     expect(row!.category).toBe("TRANSPORT");
   });

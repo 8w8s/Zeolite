@@ -1,16 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@ghostery/adblocker", () => ({
-  FiltersEngine: {
-
-    parse: async () => {
-      return {
-        getFilters: () => ({ networkFilters: new Array(1200), cosmeticFilters: [] }),
-        match: () => ({ match: false }),
-      };
+vi.mock("../adblockwasm", () => ({
+  initAdblockWasm: async () => ({
+    WasmAdblock: class {
+      constructor(_listsJson: string) {}
+      check_network(): string | null { return null; }
+      cosmetic(): string { return "{}"; }
+      hidden_css(): string { return ""; }
+      input_rules(): number { return 1200; }
+      canary_blocks(): boolean { return true; }
     },
-  },
-  Request: { fromRawDetails: (d: unknown) => d },
+  }),
 }));
 
 const tick = (ms = 0) => new Promise<void>((r) => setTimeout(r, ms));
@@ -82,15 +82,7 @@ describe("ghostery idle-gated list load", () => {
   it("backs the failed-load cooldown off instead of bursting every minute", async () => {
     const { ghostery, streams } = await fresh();
     settle(streams);
-    vi.doMock("@ghostery/adblocker", () => ({
-      FiltersEngine: {
-        parse: async () => {
-          throw new Error("list origin unreachable");
-        },
-      },
-      Request: { fromRawDetails: (d: unknown) => d },
-    }));
-    vi.resetModules();
+vi.resetModules();
     const streams2 = await import("../streams-alive");
     const fresh2 = await import("../ghostery");
     fresh2.configureGhostery(() => Promise.reject(new Error("unreachable")));

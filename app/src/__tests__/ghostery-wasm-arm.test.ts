@@ -35,19 +35,6 @@ vi.mock("../adblockwasm", () => ({
   },
 }));
 
-vi.mock("@ghostery/adblocker", () => ({
-  FiltersEngine: {
-    parse: async () => {
-      cap.tsLoads += 1;
-      return {
-        getFilters: () => ({ networkFilters: new Array(1200), cosmeticFilters: [] }),
-        match: () => ({ match: true, filter: { getHostname: () => "ads.example" } }),
-      };
-    },
-  },
-  Request: { fromRawDetails: (d: unknown) => d },
-}));
-
 vi.mock("../diag", () => ({ DIAG: { emit: vi.fn(), trace: () => "trace" } }));
 
 import {
@@ -151,17 +138,16 @@ describe("ghostery wasm arm preference", () => {
     expect(hit!.redirect).toEqual({ body: expect.stringMatching(/^GIF8/), contentType: "image/gif" });
   });
 
-  it("a canary failure refuses the wasm engine and falls back to the TS matcher", async () => {
+  it("a canary failure refuses the wasm engine without falling back to a TS matcher", async () => {
     const x = await fresh();
     cap.canary = false;
     await load(x);
     expect(x.wasmAdblockEngine()).toBeNull();
-    expect(cap.tsLoads).toBe(1);
+    expect(cap.tsLoads).toBe(0);
     const row = rows(x, "adblock wasm engine parsed");
     expect(row.length).toBe(1);
     expect(row[0]).toContain("canary not blocked");
-    expect(row[0]).toContain("falling back to the TS matcher");
-    expect(x.ghosteryBlock("https://ads.example/x.js", "script")).toEqual({ host: "ads.example" });
+    expect(x.ghosteryBlock("https://ads.example/x.js", "script")).toBeNull();
   });
 
   it("a floor failure (handful of rules) refuses the wasm engine the same way", async () => {
@@ -170,7 +156,7 @@ describe("ghostery wasm arm preference", () => {
     cap.canary = true;
     await load(x);
     expect(x.wasmAdblockEngine()).toBeNull();
-    expect(cap.tsLoads).toBe(1);
+    expect(cap.tsLoads).toBe(0);
     const row = rows(x, "adblock wasm engine parsed");
     expect(row.length).toBe(1);
     expect(row[0]).toContain("12 input rules");
@@ -181,16 +167,16 @@ describe("ghostery wasm arm preference", () => {
     cap.canary = false;
     await load(x);
     expect(x.wasmAdblockEngine()).toBeNull();
-    expect(cap.tsLoads).toBe(1);
+    expect(cap.tsLoads).toBe(0);
     cap.canary = true;
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(Date.now() + 8 * 24 * 60 * 60 * 1000));
-    expect(x.ghosteryBlock("https://ads.example/x.js", "script")).not.toBeNull();
+    expect(x.ghosteryBlock("https://ads.example/x.js", "script")).toBeNull();
     await new Promise<void>((r) => setTimeout(r, 300));
     const pending = x.ghosteryLoadInProgress();
     if (pending) await pending;
     expect(x.wasmAdblockEngine()).not.toBeNull();
-    expect(cap.tsLoads).toBe(1);
+    expect(cap.tsLoads).toBe(0);
     expect(cap.builds).toBe(2);
   });
 
@@ -199,18 +185,18 @@ describe("ghostery wasm arm preference", () => {
     cap.glueFail = "no glue";
     await load(x);
     expect(x.wasmAdblockEngine()).toBeNull();
-    expect(cap.tsLoads).toBe(1);
+    expect(cap.tsLoads).toBe(0);
     const row = rows(x, "adblock wasm arm unavailable");
     expect(row.length).toBe(1);
     expect(row[0]).toContain("no glue");
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(Date.now() + 8 * 24 * 60 * 60 * 1000));
-    expect(x.ghosteryBlock("https://ads.example/x.js", "script")).not.toBeNull();
+    expect(x.ghosteryBlock("https://ads.example/x.js", "script")).toBeNull();
     await new Promise<void>((r) => setTimeout(r, 300));
     const pending = x.ghosteryLoadInProgress();
     if (pending) await pending;
     expect(cap.inits).toBe(1);
-    expect(cap.tsLoads).toBe(2);
+    expect(cap.tsLoads).toBe(0);
   });
 
   it("the wasm list URL set is the uBlock Origin default set", () => {
