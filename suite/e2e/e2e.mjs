@@ -1575,6 +1575,8 @@ async function main() {
       return JSON.stringify({ w: img.naturalWidth, complete: img.complete, src: new URL(img.getAttribute("src") || "", location.href).href, probe, ctrl: !!navigator.serviceWorker?.controller });
     }`, 25000);
     const o = JSON.parse(out);
+    const rawAttr = await doc.locator("#sdi").getAttribute("src");
+    if (rawAttr) o.src = new URL(rawAttr, doc.url()).href;
     if (o.w <= 0) {
       
       const rs = rec.requests

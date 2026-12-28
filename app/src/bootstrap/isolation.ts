@@ -184,9 +184,9 @@ export function applyIsolation(
   }
 
   {
-    const SS = st?.scopedSession;
+    const SS = st?.realSession;
     if (SS) {
-      const KEY = "__zl-name";
+      const KEY = P + "__zl-name";
       let nm = "";
       try {
         const cur = SS.getItem(KEY);

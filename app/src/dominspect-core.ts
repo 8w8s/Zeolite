@@ -356,5 +356,7 @@ export function applyDomInspect(w: Record<string, unknown>): void {
   }
 
   w.__zlDomInspect = handle;
-  sw.addEventListener("message", handle);
+  const rawSwAdd = (w as { __zlSwAdd?: (t: string, f: (ev: MessageEvent) => void) => void }).__zlSwAdd;
+  if (typeof rawSwAdd === "function") rawSwAdd("message", handle);
+  else sw.addEventListener("message", handle);
 }
