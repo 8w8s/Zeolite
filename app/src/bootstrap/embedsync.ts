@@ -166,6 +166,9 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
   let parent: unknown;
   try { parent = w.parent; } catch { return; }
   if (!parent || parent === w) return;
+  let top: unknown;
+  try { top = w.top; } catch { return; }
+  if (top && parent !== top) return; // skip nested subframes
   let origin = "";
   let base = "";
   let cur = "";
