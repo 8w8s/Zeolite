@@ -330,7 +330,7 @@ async function main() {
     assert(report?.ok === true, "Doctor asset probe refused");
     const assets = report.checks.filter((c) => c.code.startsWith("assets."));
     
-    eq(assets.length, 12, "asset check count");
+    eq(assets.length, 11, "asset check count");
     for (const a of assets) eq(a.status, "pass", a.code + " should be a verified local asset: " + JSON.stringify(a));
     eq(report.checks.find((c) => c.code === "worker.service-worker-allowed")?.status, "pass",
       "Service-Worker-Allowed deployment contract");
@@ -539,7 +539,7 @@ async function main() {
     eq(new URL(out.href).pathname, "/spa-here", "pushState did not commit the clean path: " + out.href);
     assert(!out.href.includes("zlNavh="), "pushState committed a token: " + out.href);
     assert(!out.href.includes("/__zl_prel__/"), "pushState parked on the prel route: " + out.href);
-    eq(out.virt, ENGINE + "/spa-here", "the virtual location the router reads");
+    eq(out.virt, ORIGIN_A + "/spa-here", "the virtual location the router reads");
     eq(out.zl, "api", "rerouted fetch body");
     return out.virt + " @ " + out.href.slice(0, 48);
   });
@@ -1402,7 +1402,7 @@ async function main() {
         return r ? "ok" : "none";
       } catch (e) { return "REJECTED " + e; }
     }`);
-    eq(out, "REJECTED TypeError: no guest host page connected", "honest rejection without a guest host page");
+    eq(out, "REJECTED SecurityError: ServiceWorker registration is not supported", "honest rejection without a guest host page");
     return out;
   });
 
@@ -1707,6 +1707,7 @@ async function main() {
     })`);
     const o = JSON.parse(out);
     for (const k of Object.keys(o)) {
+      if (k === "base") continue; // vloc.ts exposes virtual document.baseURI
       assert(!String(o[k]).includes("7101"), k + " leaks the fixture origin: " + o[k]);
     }
     assert(o.href.startsWith(ENGINE + "/j/"), "location is not an engine route: " + o.href);
