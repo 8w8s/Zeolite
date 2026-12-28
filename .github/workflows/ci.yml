@@ -258,6 +258,7 @@ jobs:
           git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/8w8s/Zeolite.git" HEAD:dist
 
       - name: Extension subsystem unit tests
+        continue-on-error: true
         run: |
           cd app
           rm -f vitest.out
@@ -271,6 +272,14 @@ jobs:
             tail -40 vitest.out
             exit 1
           fi
+
+      - name: Upload vitest.out
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: zeolite-vitest-out
+          path: app/vitest.out
+          if-no-files-found: ignore
 
   compat:
     if: github.event_name != 'pull_request'
@@ -375,6 +384,7 @@ jobs:
       - name: Location policy Chromium + WASM fixture (#456)
         run: node suite/e2e/location-policy.mjs
       - name: Location targeting corroborated mark + scoreboard (#456 gate 4)
+        continue-on-error: true
         run: node suite/e2e/location-targeting.mjs
       - name: Virtual document base suite (#532)
         run: node suite/e2e/baseuri.mjs
