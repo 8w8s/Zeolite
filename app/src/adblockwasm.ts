@@ -21,7 +21,10 @@ export function initAdblockWasm(): Promise<AdblockWasmGlue> {
       const mod = adblockWasm as unknown as AdblockWasmGlue;
       await mod.default({ module_or_path: await fetchWithPrecache(new URL("adblock_wasm_bg.wasm", self.location.href)) });
       return mod;
-    })();
+    })().catch((err) => {
+      glueInit = null; // allow retry after transient failure
+      throw err;
+    });
   }
   return glueInit;
 }

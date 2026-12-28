@@ -465,7 +465,7 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
     }
 
     private withMenura(frame: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
-      if (!this.menura || this.menuraSeen) return frame;
+      if (!this.menura || this.menuraSeen || (this.protocol && this.protocol !== MENURA_SUBPROTOCOL)) return frame;
       const native = appendNativeExtension(frame);
       const both = native ? appendExtension(native, EXT_HINTS) : null;
       if (both) this.menuraSeen = true;
@@ -478,7 +478,7 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
     }
 
     private onMenuraMessage(ev: MessageEvent): void {
-      if (!this.menura) return;
+      if (!this.menura || (this.protocol && this.protocol !== MENURA_SUBPROTOCOL)) return;
       const bytes = toBytes(ev.data);
       if (!bytes || bytes.length === 0) return;
       if (bytes[0] > PKT_INFO) {
