@@ -54,6 +54,7 @@ relaySubscribe((m) => {
     bin?: boolean;
     code?: number;
     reason?: string;
+    clean?: boolean;
     error?: string;
   };
   if (typeof msg?.rid !== "number") return;
