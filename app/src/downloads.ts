@@ -470,7 +470,7 @@ export class DownloadTracker {
         return { ok: false, error: entry.error };
       }
       if (res.status === 206) {
-        const m = /bytes (\d+)-/.exec(res.headers.get("content-range") ?? "");
+        const m = /bytes\s+(\d+)-/i.exec(res.headers.get("content-range") ?? "");
         if (!m || Number(m[1]) !== entry.received) {
           entry.status = "paused";
           entry.error = "206 content-range mismatch: upstream answered a different start";

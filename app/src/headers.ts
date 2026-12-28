@@ -66,6 +66,10 @@ export function mapRefreshHeader(headers: Headers, dest: string): void {
   try {
 
     const full = new URL(v, dest);
+    if (full.protocol !== "http:" && full.protocol !== "https:") {
+      headers.delete("refresh");
+      return;
+    }
     const hash = full.hash;
     full.hash = "";
     headers.set("refresh", prefix + "; url=" + encodeDest(full.href) + hash);
@@ -79,6 +83,10 @@ export function mapLocationHeader(headers: Headers, base: string): void {
   if (!loc) return;
   try {
     const full = new URL(loc, base);
+    if (full.protocol !== "http:" && full.protocol !== "https:") {
+      headers.delete("location");
+      return;
+    }
     const hash = full.hash;
     full.hash = "";
     headers.set("location", encodeDest(full.href) + hash);

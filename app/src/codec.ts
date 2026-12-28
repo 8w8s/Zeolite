@@ -488,6 +488,11 @@ export function decodeClientUrl(u: URL): string | null {
   return u.hash ? d.split("#")[0] + u.hash : d;
 }
 
+function appendSearch(dest: string, search: string): string {
+  if (!search) return dest;
+  return dest.includes("?") ? dest + "&" + search.slice(1) : dest + search;
+}
+
 function decodeClientUrlNoHash(u: URL): string | null {
 
   if (u.pathname.startsWith("/__zl_nav__/")) {
@@ -495,7 +500,7 @@ function decodeClientUrlNoHash(u: URL): string | null {
     if (!bytes) return null;
     try {
       const dest = DEC_STRICT.decode(bytes);
-      return /^https?:\/\//.test(dest) ? dest + u.search : null;
+      return /^https?:\/\//.test(dest) ? appendSearch(dest, u.search) : null;
     } catch { return null; }
   }
 
@@ -503,16 +508,16 @@ function decodeClientUrlNoHash(u: URL): string | null {
   if (q !== null) return q.destination;
   if (u.pathname.startsWith(NAVH + "/")) {
     const d = decodeNavHandlePath(u.pathname.slice(NAVH.length + 1));
-    return d === null ? null : d + u.search;
+    return d === null ? null : appendSearch(d, u.search);
   }
   const d = decodePath(u.pathname);
-  if (d !== null) return d + u.search;
+  if (d !== null) return appendSearch(d, u.search);
 
   const rec = recoverPath(u.pathname);
-  if (rec !== null) return rec + u.search;
+  if (rec !== null) return appendSearch(rec, u.search);
 
   const legacy = decodeLegacyRoute(u.pathname);
-  return legacy === null ? null : legacy + u.search;
+  return legacy === null ? null : appendSearch(legacy, u.search);
 }
 
 export function buildNavHandleUrl(

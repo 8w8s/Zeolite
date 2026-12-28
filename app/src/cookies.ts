@@ -350,8 +350,10 @@ const navHandleRoots = new Map<string, { root: string; expires: number }>();
 function navHandleToken(routeUrl: string | undefined): string | null {
   if (!routeUrl) return null;
   try {
-    const path = routeUrl.startsWith("/") ? routeUrl.split(/[?#]/, 1)[0] : new URL(routeUrl).pathname;
-    return /^\/__zl_navh__\/([^/]+)/.exec(path)?.[1] ?? null;
+    const u = routeUrl.startsWith("/") ? new URL(routeUrl, "https://z.invalid") : new URL(routeUrl);
+    const q = u.searchParams.get("zlNavh");
+    if (q) return q;
+    return /^\/__zl_navh__\/([^/]+)/.exec(u.pathname)?.[1] ?? null;
   } catch {
     return null;
   }
@@ -766,6 +768,7 @@ export function cookieStoreOp(
         throw new TypeError("cookieStore.set: invalid cookie path");
       }
       const parts: string[] = [name + "=" + value];
+      if (typeof init.domain === "string" && init.domain.trim()) parts.push("Domain=" + init.domain.trim());
       if (typeof init.path === "string" && init.path.startsWith("/")) parts.push("Path=" + init.path);
       if (typeof init.expires === "number" && init.expires > 0) parts.push("Expires=" + new Date(init.expires).toUTCString());
       const ss = init.sameSite;
@@ -779,6 +782,7 @@ export function cookieStoreOp(
         throw new TypeError("cookieStore.delete: invalid cookie path");
       }
       const parts: string[] = [name + "="];
+      if (typeof init.domain === "string" && init.domain.trim()) parts.push("Domain=" + init.domain.trim());
       if (typeof init.path === "string" && init.path.startsWith("/")) parts.push("Path=" + init.path);
       parts.push("Max-Age=0");
       documentCookieWrite(pageUrl, parts.join("; "), clientId);
@@ -814,7 +818,7 @@ function normalizeEngineScopedDomain(pageUrl: string, cookie: string): string {
     severity: "info",
     message: "document.cookie Domain=" + d + " scopes the engine host; stored host-only on the page origin",
   });
-  return cookie.replace(/;\s*domain=[^\s;]+/i, "");
+  return cookie.replace(/;\s*domain=[^\s;]+/gi, "");
 }
 
 export function documentCookieWrite(pageUrl: string, cookie: string, clientId?: string, traceId?: string): SetCookieResult {
