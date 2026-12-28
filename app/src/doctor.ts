@@ -58,7 +58,6 @@ export const ASSETS: readonly Asset[] = [
 
   { name: "cosmetics-runtime", path: "cosmetics-runtime.js", mime: "script", resolve: "sibling" },
 
-  { name: "libcurl", path: "libcurl/index.mjs", mime: "script", resolve: "root" },
   { name: "epoxy-js", path: "epoxy/epoxy.js", mime: "script", resolve: "root" },
   { name: "epoxy-wasm", path: "epoxy/epoxy.wasm", mime: "wasm", resolve: "root" },
 ];

@@ -21,7 +21,7 @@ impl Default for DestinationPolicy {
                 .map(|v| v == "1")
                 .unwrap_or(false);
         Self {
-            block_local_names: true,
+            block_local_names: !test_private,
             block_private_ips: !test_private,
         }
     }

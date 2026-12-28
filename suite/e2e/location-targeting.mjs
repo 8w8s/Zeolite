@@ -52,6 +52,7 @@ async function startEngine() {
       
       ZL_TEST_ALLOW_PRIVATE_DESTS: "1",
       ZL_TEST_EGRESS: "1",
+      ZL_DNS: "system",
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
