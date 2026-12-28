@@ -71,7 +71,7 @@ export function setTransport(profile: TransportProfile, url: string): boolean {
   if (url !== "" && normalizeWispUrl(url) === null) return false;
   const before = transportProfile();
   
-  configureTransportNegotiation(transportProfile());
+  configureTransportNegotiation(profile);
   setPrimaryWisp(url);
   if (before !== transportProfile()) {
     curlReady = null;

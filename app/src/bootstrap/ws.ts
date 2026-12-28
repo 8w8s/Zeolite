@@ -158,7 +158,7 @@ const disp = (e: Event) => {
              still owes listeners an error and then a 1006 close */
           if (done) return;
           disp(new Event("error"));
-          finish(1006, false);
+          if (wsState === 0) finish(1006, false);
         } else if (m.ev === "close") {
           finish(m.code ?? 1006, m.clean === true, typeof m.reason === "string" ? m.reason : "");
         } else if ((m as { ok?: unknown }).ok === false) {
@@ -208,7 +208,7 @@ const disp = (e: Event) => {
           value: (data: unknown) => {
             const payload = wsPayload(data);
             if (wsState === 0) throw new DOMException("State", "InvalidStateError");
-            if (wsState >= 2) { bufferedBytes += payload.bytes; return; }
+            if (wsState >= 2) return;
             ch.port1.postMessage({ op: "send", data: payload.data });
             bufferedBytes += payload.bytes;
           },
