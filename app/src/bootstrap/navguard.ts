@@ -26,9 +26,9 @@ import { embedPopup, popupFacade } from "./embed-bridge";
 import { installToString, nativeGetter } from "./native";
 import { presentSurface, snapshotSurface } from "./present";
 
-export const NAV = "/__zl_nav__";
+import { NAV, NAVP } from "../nav-constants";
+export { NAV, NAVP };
 
-export const NAVP = "/__zl_prel__";
 
 const SWEEP_MAX_ELEMENTS = 8192;
 export const SWEEP_MAX_ROOTS = 64;
