@@ -192,7 +192,7 @@ async function warmOnce(deps: EnginePrecacheDeps, urls: string[], name: string):
         }
         const request = new Request(url, {
           method: "GET",
-          cache: "no-cache",
+          cache: "default", // avoid forced 304 revalidation on warm
           credentials: "same-origin",
           redirect: "manual",
         });
