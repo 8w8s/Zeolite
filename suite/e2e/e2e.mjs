@@ -116,8 +116,17 @@ async function openProxied(target, marker = "#zl-marker", ctx = context, prefix 
         return out;
       })
       .catch(() => "(probe failed)");
+    const diag = await pg
+      .evaluate(() => ({
+        ctrl: navigator.serviceWorker?.controller?.state ?? null,
+        ifr: document.querySelector("iframe")?.getAttribute("src") ?? null,
+        ifrCount: document.querySelectorAll("iframe").length,
+        statusStyle: document.getElementById("zl-status")?.style?.display ?? null,
+      }))
+      .catch(() => null);
+    const tail = rec.requests.slice(-5).map((r) => `${r.fromSW ? "sw" : "net"}:${r.status}:${r.failed ? "FAIL" : "ok"}:${r.url.slice(-40)}`);
     throw new Error(
-      e.message + "; embedder status: " + status + "; registration probe: " + JSON.stringify(probe) + "; url: " + pg.url(),
+      e.message + "; embedder status: " + status + "; diag: " + JSON.stringify(diag) + "; reqs: " + JSON.stringify(tail) + "; registration probe: " + JSON.stringify(probe) + "; url: " + pg.url(),
     );
   }
   return { page: pg, frame, rec };
