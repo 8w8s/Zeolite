@@ -256,9 +256,10 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
       }
     }
   }
-  if (!out.has("referer") && (req.destination === "iframe" || req.destination === "frame")) {
+  if (!out.has("referer") && req.referrerPolicy !== "no-referrer" && (req.destination === "iframe" || req.destination === "frame")) {
     const fb = virtualRefererFallback(initiator) ?? homeReferer(paneHome, target, self.location.origin);
-    if (fb) out.set("referer", fb);
+    const ref = fb ? refererForPolicy(req.referrerPolicy, initiator, target, fb) : null;
+    if (ref) out.set("referer", ref);
   }
 
   const vo = virtualOriginHeaders(initiator, target, req.method, req.mode);
@@ -295,6 +296,7 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
     ((globalThis as { navigator?: { userAgent?: string } }).navigator?.userAgent ?? "");
   const personaMajor = /(?:Chrome|Chromium)\/(\d+)/.exec(effectiveUa);
   if (
+    req.mode !== "navigate" &&
     req.credentials === "include" &&
     out.get("sec-fetch-site") === "cross-site" &&
     personaMajor &&

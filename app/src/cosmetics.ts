@@ -228,6 +228,10 @@ export async function ghosteryCosmeticsForDocument(
   if (!isRulesEnabled()) return "";
   if (allowlistedHostFor(engineRules, docUrl, "document") !== null) return "";
   if (siteOverrideFor(docUrl)?.adblock === false) return "";
+  try {
+    const u = new URL(docUrl);
+    if (u.pathname === "/_/bscframe" || u.pathname === "/accounts/CheckConnection") return ""; // skip Google sign-in sentinels
+  } catch {}
   const wasm = wasmAdblockEngine();
   let outcome: CosmeticOutcome | null;
   if (wasm) {
