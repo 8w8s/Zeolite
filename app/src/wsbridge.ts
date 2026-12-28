@@ -47,10 +47,22 @@ export interface PortLike {
   onmessage: ((ev: { data: unknown }) => void) | null;
 }
 
-const ENC = new TextEncoder();
+function utf8ByteLen(s: string): number {
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x80) n += 1;
+    else if (c < 0x800) n += 2;
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
+      n += 4;
+      i += 1;
+    } else n += 3;
+  }
+  return n;
+}
 
 function byteSize(d: unknown): number {
-  if (typeof d === "string") return ENC.encode(d).length;
+  if (typeof d === "string") return utf8ByteLen(d);
   if (d instanceof Blob) return d.size;
   if (d instanceof ArrayBuffer) return d.byteLength;
   if (ArrayBuffer.isView(d)) return (d as ArrayBufferView).byteLength;
