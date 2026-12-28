@@ -18,6 +18,13 @@ describe("Google sign-in subframe fixes", () => {
     expect(sf.user).toBeUndefined();
   });
 
+  it("keeps document Sec-Fetch headers for ServiceLogin without initiator", () => {
+    const sf = secFetchHeaders(null, "https://accounts.google.com/ServiceLogin?passive=1209600", "GET", "navigate", "iframe", false);
+    expect(sf.dest).toBe("document");
+    expect(sf.site).toBe("none");
+    expect(sf.user).toBe("?1");
+  });
+
   it("skips applyEmbedSync in nested subframes where parent !== top", () => {
     const postMessage = vi.fn();
     const topWin = { postMessage };

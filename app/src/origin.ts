@@ -248,7 +248,7 @@ export function secFetchHeaders(
       // Sec-Fetch-User ?1) claims a user-typed tab load that never happened; Chrome
       // sends dest iframe, site same-origin and no Sec-Fetch-User for this nav.
       // mainSurface keeps the top-level claim: that path is not the main surface.
-      if ((isSentinelFrameDoc(target) && (dest === "iframe" || !mainSurface)) || ((dest === "iframe" || dest === "frame") && !mainSurface)) {
+      let isCrossSiteCheck = false; try { isCrossSiteCheck = new URL(target).pathname === "/accounts/CheckConnection"; } catch {} if ((isSentinelFrameDoc(target) || isCrossSiteCheck) && (dest === "iframe" || !mainSurface)) {
         return {
           site: isSentinelFrameDoc(target) ? "same-origin" : "cross-site",
           mode: "navigate",
