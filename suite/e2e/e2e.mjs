@@ -25,7 +25,9 @@ function eq(a, b, msg) {
   if (a !== b) throw new Error(msg + " (got " + JSON.stringify(a) + ", want " + JSON.stringify(b) + ")");
 }
 
+let activeCheckPages = [];
 async function check(name, fn) {
+  activeCheckPages = [];
   try {
     const detail = await fn();
     results.push({ name, ok: true });
@@ -33,6 +35,12 @@ async function check(name, fn) {
   } catch (err) {
     results.push({ name, ok: false, error: String(err?.message ?? err) });
     console.log("[FAIL] " + name + " | " + String(err?.message ?? err));
+  } finally {
+    const toClose = activeCheckPages;
+    activeCheckPages = [];
+    for (const pg of toClose) {
+      await pg.close().catch(() => {});
+    }
   }
 }
 
@@ -88,6 +96,7 @@ async function frameWith(pg, sel, prefix = ENGINE + "/j/") {
 
 async function openProxied(target, marker = "#zl-marker", ctx = context, prefix = ENGINE + "/j/") {
   const pg = await ctx.newPage();
+  activeCheckPages.push(pg);
   const rec = attachRecorder(pg);
   await pg.goto(ENGINE + "/?url=" + encodeURIComponent(target));
   let frame = null;
