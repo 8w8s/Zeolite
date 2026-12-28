@@ -1,3 +1,8 @@
+import { beginRecording, finishRecording } from "./recording";
+import { erudaToggle } from "./eruda";
+import { buildDoctor, doctorKdl, observeDoctorBoot, probeDoctorAssets } from "./doctor";
+import { buildCompatibilityReport, compatibilityKdl } from "./compat-debugger";
+import { dispatchExtControl } from "./extensions/control";
 import { buildNavHandleUrl, buildNavSetUrl, currentPrefix, decodeClientUrl, decodeCommittedHandle, encodeDest, encodeNavHandle, isEnginePath, mintableDest, NAVH, NAVH_TTL_MS, queryHandlePathShaped, recoverJoinedPath, recoverSchemeGlued, setScheme, validSchemePrefix, routeCodec } from "./codec";
 import { navGet, navPut } from "./navstore";
 import type { JarConflictRule } from "./cookies";
@@ -1437,7 +1442,6 @@ case "zl:tracing":
         reply({ ok: false, error: "recording already active: " + rec.id });
         break;
       }
-      const { beginRecording } = await import("./recording");
       const snap = tracingSnapshot(0);
       rec = beginRecording({
         id: msg.recId,
@@ -1457,7 +1461,6 @@ case "zl:tracing":
       }
       const r = rec;
       rec = null;
-      const { finishRecording } = await import("./recording");
       const record = finishRecording(r, {
         now: Date.now(),
         engine: ZEOLITE_VERSION,
@@ -1777,7 +1780,7 @@ case "zl:tracing":
         break;
       }
       e.waitUntil(
-        import("./eruda").then(({ erudaToggle }) => erudaToggle(cid, url, 8000)).then(
+        Promise.resolve().then(() => erudaToggle(cid, url, 8000)).then(
           (r) => reply(r),
           (err) => reply({ ok: false, error: String(err) }),
         ),
@@ -1808,7 +1811,6 @@ export async function handleControlEvent(
       reply({ ok: false, error: "host-only control message" });
       return;
     }
-    const { buildDoctor, doctorKdl, observeDoctorBoot, probeDoctorAssets } = await import("./doctor");
     const boot = await observeDoctorBoot(deps.ready);
     let clientControl: "pass" | "fail" | "unknown" | undefined;
     if (msg.clientId !== undefined) {
@@ -1883,7 +1885,6 @@ export async function handleControlEvent(
       reply({ ok: false, status: "identity-unavailable" });
       return;
     }
-    const { buildCompatibilityReport, compatibilityKdl } = await import("./compat-debugger");
     const report = buildCompatibilityReport({
       clientId: id, traceId: trace, engineVersion: ZEOLITE_VERSION,
       generation: netLogGeneration(), now: Date.now(),
@@ -1920,7 +1921,6 @@ export async function handleControlEvent(
   }
 
     if (msg && EXT_CONTROL_TYPES.has(msg.type)) {
-    const { dispatchExtControl } = await import("./extensions/control");
     await dispatchExtControl(msg, { e, reply });
   } else {
     await dispatchCore(msg, { e, reply, port, persistRoute: deps.persistRoute });
