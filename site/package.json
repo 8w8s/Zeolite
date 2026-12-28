@@ -1,0 +1,21 @@
+{
+  "name": "zeolite-wiki",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "vite build && node build-docs.mjs",
+    "check": "node build-docs.mjs --check-only"
+  },
+  "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
+    "@fontsource-variable/roboto-flex": "^6.0.1",
+    "@m3e/web": "^2.17.0",
+    "@material-symbols/svg-400": "^0.51.0"
+  },
+  "devDependencies": {
+    "highlight.js": "^11.13.0",
+    "marked": "^15.0.12",
+    "vite": "^6.4.6"
+  }
+}
