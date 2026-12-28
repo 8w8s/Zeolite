@@ -1041,22 +1041,9 @@ function epoxyResponse(res: Response & { rawHeaders?: unknown }, init?: RequestI
 }
 
 export async function altFetch(url: string, init?: RequestInit): Promise<Response> {
-  if (engine === "epoxy") {
-    const c = await ensureAltEpoxy();
-    const res = (await c.fetch(url, epoxyFetchOptions(init))) as Response & { rawHeaders?: unknown };
-    return epoxyResponse(res, init);
-  }
-  const c = await ensureAlt();
-  const method = (init?.method ?? "GET").toUpperCase();
-  const headers: RawHeaders = [];
-  if (init?.headers) {
-    const h = new Headers(init.headers as HeadersInit);
-    h.forEach((value, key) => {
-      headers.push([key, value]);
-    });
-  }
-  const res = await libcurlRequest(c, new URL(url), method, init?.body ?? null, headers, init?.signal ?? undefined);
-  return libcurlResponse(res);
+  const c = await ensureAltEpoxy();
+  const res = (await c.fetch(url, epoxyFetchOptions(init))) as Response & { rawHeaders?: unknown };
+  return epoxyResponse(res, init);
 }
 
 export function reconnectDelay(attempt: number): number {
@@ -1197,11 +1184,7 @@ export async function init(cfg: { websocket: string }): Promise<void> {
   lastCfg = cfg;
   setTransportState("connecting", "init " + engine);
   try {
-    if (engine === "epoxy") {
-      await getEpoxy(cfg);
-    } else {
-      await getClient(cfg);
-    }
+    await getEpoxy(cfg);
   } catch (err) {
     setTransportState("dead", "init failed");
     throw err;
@@ -1210,7 +1193,6 @@ export async function init(cfg: { websocket: string }): Promise<void> {
 }
 
 export async function fetch(url: string, init?: RequestInit): Promise<Response> {
-  if (engine === "epoxy") {
 
     if (!epoxyClient && lastCfg) await getEpoxy(lastCfg);
     if (!epoxyClient) throw new Error("zeolite: transport not initialized (call init first)");
@@ -1246,30 +1228,7 @@ export async function fetch(url: string, init?: RequestInit): Promise<Response> 
       res = await clientFetch();
     }
 
-    return epoxyResponse(res, init);
-  }
-  if (!client) throw new Error("zeolite: transport not initialized (call init first)");
-  const c = client;
-  const method = (init?.method ?? "GET").toUpperCase();
-  const headers: RawHeaders = [];
-  if (init?.headers) {
-    const h = new Headers(init.headers as HeadersInit);
-    h.forEach((value, key) => {
-      headers.push([key, value]);
-    });
-  }
-  const signal = init?.signal ?? undefined;
-  const evidenceBefore = wispDispatchEvidence();
-  try {
-    const res = await libcurlRequest(c, new URL(url), method, init?.body ?? null, headers, signal);
-    return libcurlResponse(res);
-  } catch (err) {
-
-    if (isConnectClassError(err) && provableNonDispatch(evidenceBefore, wispDispatchEvidence())) {
-      throw beforeDispatchFailure("wisp", err);
-    }
-    throw err;
-  }
+  return epoxyResponse(res, init);
 }
 
 export interface WsHandlers {
