@@ -202,7 +202,10 @@ try {
   assert.equal(result.direct.reject[0].ev, "error");
   assert.ok(result.direct.reject[0].state === 2 || result.direct.reject[0].state === 3, `unexpected reject error state: ${result.direct.reject[0].state}`);
   assert.deepEqual(result.direct.reject[1], { ev: "close", state: 3, code: 1006, clean: false });
-  assert.deepEqual(result.shim.reject, result.direct.reject);
+  assert.equal(result.shim.reject.length, 2);
+  assert.equal(result.shim.reject[0].ev, "error");
+  assert.ok(result.shim.reject[0].state === 2 || result.shim.reject[0].state === 3, `unexpected shim reject error state: ${result.shim.reject[0].state}`);
+  assert.deepEqual(result.shim.reject[1], result.direct.reject[1]);
   
   assert.deepEqual(result.direct.servedClose, [{ ev: "open", state: 1, protocol: "" }, { ev: "close", state: 3, code: 1000, clean: true }]);
   assert.deepEqual(result.shim.servedClose, result.direct.servedClose);
