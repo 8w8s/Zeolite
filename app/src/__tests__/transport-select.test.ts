@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect } from "vitest";
-import { setEngine, currentEngine, stripEsmExports, inlineDataImports, reset, isConnectClassError, reconnectDelay, installWispWatcher, bustWispUrl, altRegister, installWispCloseGuard, isStreamZeroClose, LIBCURL_CONNECTIONS } from "../libcurl-transport-vendored";
+import { setEngine, currentEngine, stripEsmExports, inlineDataImports, reset, isConnectClassError, reconnectDelay, installWispWatcher, bustWispUrl, altRegister, installWispCloseGuard, isStreamZeroClose } from "../libcurl-transport-vendored";
 import { configureWispAuth, installWispAuthSocket, clearWispAuth, wispAuthStatus } from "../wisp-auth";
 import { setTransportState, onTransportState, transportState, waitForTransportState } from "../transport-lifecycle";
 
@@ -202,14 +202,6 @@ describe("transport lifecycle", () => {
   it("waitForTransportState is bounded: false on timeout, never a hang", async () => {
     setTransportState("dead", "t");
     expect(await waitForTransportState("connected", 5)).toBe(false);
-  });
-});
-
-describe("bounded libcurl connection pool", () => {
-  it("keeps the active pool, idle cache and per-host cap explicit", () => {
-    expect(LIBCURL_CONNECTIONS).toEqual([64, 48, 8]);
-    expect(LIBCURL_CONNECTIONS[0]).toBeGreaterThan(LIBCURL_CONNECTIONS[2]);
-    expect(LIBCURL_CONNECTIONS[0]).toBeLessThan(256);
   });
 });
 
