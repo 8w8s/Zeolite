@@ -347,17 +347,23 @@ try {
     var d = new Date(this.getTime() + zlOff * 60000);
     return zlPad2(d.getUTCHours()) + ":" + zlPad2(d.getUTCMinutes()) + ":" + zlPad2(d.getUTCSeconds()) + " " + zlZoneText();
   }, "toTimeString");
+  Date.prototype.toDateString = zlNat(function () {
+    if (isNaN(this.getTime())) return "Invalid Date";
+    var d = new Date(this.getTime() + zlOff * 60000);
+    return zlDays[d.getUTCDay()] + " " + zlMonths[d.getUTCMonth()] + " " + zlPad2(d.getUTCDate()) + " " + d.getUTCFullYear();
+  }, "toDateString");
 } catch (e) {}`;
 }
 
-function intlZoneScript(zone: string): string {
+function intlZoneScript(zone: string, locale?: string): string {
   return `
 try {
   var zlZone = ${JSON.stringify(zone)};
+  var zlLoc = ${JSON.stringify(locale ?? "")};
   var ZlDTF = Intl.DateTimeFormat;
   var zlPatchOpts = function (a) {
-    var l = a[0], o = a[1];
-    if (o && typeof o === "object" && !("timeZone" in o)) o = Object.assign({}, o, { timeZone: zlZone });
+    var l = a[0] === undefined && zlLoc ? zlLoc : a[0], o = a[1];
+    if (o && typeof o === "object" && o.timeZone === undefined) o = Object.assign({}, o, { timeZone: zlZone });
     else if (o === undefined) o = { timeZone: zlZone };
     return [l, o];
   };
@@ -515,7 +521,7 @@ prop(Navigator.prototype, "languages", function () { return zlLangs; });`);
   }
   const tzIdentity = timezoneIdentityFor(p);
   if (tzIdentity) {
-    parts.push(intlZoneScript(tzIdentity.zone));
+    parts.push(intlZoneScript(tzIdentity.zone, p.languages[0]));
   }
 
   const wgl = webglScript(p);
@@ -643,7 +649,7 @@ prop(zlNav, "languages", function () { return zlWLangs; });`);
   }
   const tzIdentity = timezoneIdentityFor(p);
   if (tzIdentity) {
-    parts.push(intlZoneScript(tzIdentity.zone));
+    parts.push(intlZoneScript(tzIdentity.zone, p.languages[0]));
   }
 
   const wgl = webglScript(p);
