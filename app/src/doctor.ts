@@ -50,7 +50,6 @@ export const ASSETS: readonly Asset[] = [
   { name: "worker-prelude", path: "worker-prelude.js", mime: "script", resolve: "sibling" },
   { name: "rewriter-wasm", path: "rewriter_wasm_bg.wasm", mime: "wasm", resolve: "sibling" },
 
-  { name: "seam-wasm", path: "seam_wasm_bg.wasm", mime: "wasm", resolve: "sibling" },
 
   { name: "adblock-wasm", path: "adblock_wasm_bg.wasm", mime: "wasm", resolve: "sibling" },
 
