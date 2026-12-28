@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { ASSETS, type Asset } from "./engine-assets";
+import { ASSETS, type Asset } from "./doctor";
 import { ZEOLITE_VERSION } from "./version";
 
 declare const self: ServiceWorkerGlobalScope;

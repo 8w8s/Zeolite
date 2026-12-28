@@ -11,6 +11,7 @@ import { isStrictPrivacy, setStrictPrivacy, STRICT_REFUSED } from "./privacy";
 import { GUEST_SCRIPT_MAX, guestPostMessage, guestRegisterHost, guestRequestUpdate, guestSpawn, guestTerminate, guestTerminateAll, guestUnregister, requestGuestHost, type GuestPortLike } from "./kernel/guests/executor";
 
 import { canonicalGuestRegistration } from "./kernel/guests/registration";
+import { buildDoctor, doctorKdl, observeDoctorBoot, probeDoctorAssets } from "./doctor";
 import { enginePrecache } from "./engine-precache";
 import { experimentalSnapshot, selectExperimental } from "./experimental-flags";
 import { primaryWispUrl, setTurnRelayConfig, transportProfile, turnRelayConfig } from "./config";
@@ -23,9 +24,10 @@ import { DIAG, allowEnvProbe, allowPageError, allowRailNote, traceClient } from 
 import { cacheReasonsSnapshot } from "./cachereasons";
 import { loopLagStats } from "./looplag";
 import { CAPTCHA_TRACE } from "./captcha-trace";
+import { buildCompatibilityReport, compatibilityKdl } from "./compat-debugger";
 
 import { DL } from "./downloads";
-import { EXT_CONTROL_TYPES } from "./extensions/control-types";
+import { EXT_CONTROL_TYPES, dispatchExtControl } from "./extensions/control";
 import { ALARMS } from "./extensions/alarms";
 import { BOOKMARKS } from "./extensions/bookmarks";
 import { HISTORY } from "./extensions/history";
@@ -59,8 +61,10 @@ import type { UiTab } from "./extensions/tabs";
 import { TABS } from "./extensions/tabs";
 import { armNetlogRaw, disableNetlogRaw, enableNetlogRaw, netLogCursor, netLogGeneration, netlogRawStatus, netLogSince } from "./netlog";
 import { domInspectAuthorize, domInspectRevoke, domInspectRequest } from "./dom-inspect";
+import { erudaToggle } from "./eruda";
 import { senderVirtualOrigin } from "./origin";
 import type { RecordingState } from "./recording";
+import { beginRecording, finishRecording } from "./recording";
 import { ghosteryListFetch, mergeRouteSearch, pageCacheClear, rehydrateClientContext, virtualHcaptchaFrameFragment } from "./request";
 import { acceptLanguageValue } from "./origin";
 import { setRulesEnabled, setSiteOverrides } from "./rules";
@@ -1437,7 +1441,6 @@ case "zl:tracing":
         reply({ ok: false, error: "recording already active: " + rec.id });
         break;
       }
-      const { beginRecording } = await import("./recording");
       const snap = tracingSnapshot(0);
       rec = beginRecording({
         id: msg.recId,
@@ -1457,7 +1460,6 @@ case "zl:tracing":
       }
       const r = rec;
       rec = null;
-      const { finishRecording } = await import("./recording");
       const record = finishRecording(r, {
         now: Date.now(),
         engine: ZEOLITE_VERSION,
@@ -1777,7 +1779,7 @@ case "zl:tracing":
         break;
       }
       e.waitUntil(
-        import("./eruda").then(({ erudaToggle }) => erudaToggle(cid, url, 8000)).then(
+        erudaToggle(cid, url, 8000).then(
           (r) => reply(r),
           (err) => reply({ ok: false, error: String(err) }),
         ),
@@ -1808,7 +1810,6 @@ export async function handleControlEvent(
       reply({ ok: false, error: "host-only control message" });
       return;
     }
-    const { buildDoctor, doctorKdl, observeDoctorBoot, probeDoctorAssets } = await import("./doctor");
     const boot = await observeDoctorBoot(deps.ready);
     let clientControl: "pass" | "fail" | "unknown" | undefined;
     if (msg.clientId !== undefined) {
@@ -1883,7 +1884,6 @@ export async function handleControlEvent(
       reply({ ok: false, status: "identity-unavailable" });
       return;
     }
-    const { buildCompatibilityReport, compatibilityKdl } = await import("./compat-debugger");
     const report = buildCompatibilityReport({
       clientId: id, traceId: trace, engineVersion: ZEOLITE_VERSION,
       generation: netLogGeneration(), now: Date.now(),
@@ -1920,7 +1920,6 @@ export async function handleControlEvent(
   }
 
     if (msg && EXT_CONTROL_TYPES.has(msg.type)) {
-    const { dispatchExtControl } = await import("./extensions/control");
     await dispatchExtControl(msg, { e, reply });
   } else {
     await dispatchCore(msg, { e, reply, port, persistRoute: deps.persistRoute });
