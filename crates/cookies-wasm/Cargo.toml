@@ -20,7 +20,9 @@ crate-type = ["cdylib", "rlib"]
 js-sys = "0.3"
 serde_json = "1"
 wasm-bindgen = { workspace = true }
+zeolite-config = { workspace = true }
 zeolite-cookies = { path = "../cookies" }
+zeolite-csp = { workspace = true }
 
 [package.metadata.wasm-pack.profile.release]
 wasm-opt = ["-Oz", "--enable-bulk-memory", "--enable-nontrapping-float-to-int"]
