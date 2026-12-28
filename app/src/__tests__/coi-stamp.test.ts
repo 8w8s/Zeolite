@@ -90,10 +90,21 @@ describe("COI stamp (withCorp)", () => {
     expect(out.headers.get("cross-origin-embedder-policy")).toBe("credentialless");
   });
 
-  it("the sw.ts funnel passes the request path to withCorp", () => {
-    expect(swSource).toContain("corpPath = cu.pathname");
-    expect(swSource).toContain("corpCoiSkip = mintedTopLevelNav(e, cu)");
-    expect(swSource.split("withCorp(resp, corpPath, corpCoiSkip)").length - 1).toBe(1);
+  it("stamps COEP on embedded iframe and worker navigations to legacy /zl/<token> routes", () => {
+    setCoi(true);
+    for (const dest of ["iframe", "frame", "worker", "sharedworker"]) {
+      const out = withCorp(new Response("body", { status: 200 }), "/zl/aHR0cHM6Ly9leGFtcGxl", false, dest);
+      expect(out.headers.get("cross-origin-embedder-policy")).toBe("credentialless");
+      expect(out.headers.get("cross-origin-resource-policy")).toBe("cross-origin");
+    }
+    const topDoc = withCorp(new Response("body", { status: 200 }), "/zl/aHR0cHM6Ly9leGFtcGxl", false, "document");
+    expect(topDoc.headers.get("cross-origin-embedder-policy")).toBeNull();
+  });
+
+  it("the sw.ts funnel passes the request path and destination to withCorp", () => {
+    expect(swSource).toContain("corpPath = parsedReqUrl.pathname");
+    expect(swSource).toContain("corpCoiSkip = mintedTopLevelNav(e, parsedReqUrl)");
+    expect(swSource.split("withCorp(resp, corpPath, corpCoiSkip, corpDest)").length - 1).toBe(1);
   });
 });
 

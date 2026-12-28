@@ -177,6 +177,7 @@ function swScopePath(): string {
 self.addEventListener("fetch", (e) => {
   let corpPath = "";
   let corpCoiSkip = false;
+  const corpDest = e.request.destination || "";
   let parsedReqUrl: URL | null = null;
   try {
     parsedReqUrl = new URL(e.request.url);
@@ -234,7 +235,7 @@ self.addEventListener("fetch", (e) => {
 
   const withCorpOrLog = (r: Response | Promise<Response>) =>
     Promise.resolve(r).then(
-      (resp) => withCorp(resp, corpPath, corpCoiSkip),
+      (resp) => withCorp(resp, corpPath, corpCoiSkip, corpDest),
       (err: unknown) => {
         DIAG.emit({
           category: "RUNTIME",
