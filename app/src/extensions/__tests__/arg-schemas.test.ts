@@ -4,8 +4,18 @@ import { ExtensionManager } from "../manager";
 import { buildApi } from "../runtime";
 import { ExtensionMessenger } from "../messaging";
 import { ExtensionStorageArea } from "../storage";
-import { buildInventory } from "../inventory";
 import { ARG_SCHEMAS, argKindOf, installArgValidation, validateArgs } from "../arg-schemas";
+
+function buildInventory(browser: Record<string, unknown>): Array<{ name: string; members: Array<{ name: string; kind: string }> }> {
+  return Object.entries(browser).flatMap(([name, value]) => {
+    if (!value || typeof value !== "object") return [];
+    const members = Object.entries(value as Record<string, unknown>).map(([memName, memVal]) => ({
+      name: memName,
+      kind: typeof memVal === "function" ? "method" : "other",
+    }));
+    return [{ name, members }];
+  });
+}
 
 const enc = new TextEncoder();
 
