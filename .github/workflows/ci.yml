@@ -537,6 +537,7 @@ jobs:
           fi
 
   browserbench:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 100
     needs: wasm
