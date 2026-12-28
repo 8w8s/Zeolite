@@ -1,9 +1,8 @@
-import { getDomain } from "./psl";
 import { DIAG } from "./diag";
 import { decodeClientUrl } from "./codec";
 import { allowlistedHostFor, isRulesEnabled, loadRules, siteOverrideFor } from "./rules";
-import { ghosteryEngine, wasmAdblockEngine } from "./ghostery";
-import { COSMETIC_STYLE_CAP, type CosmeticEngineLike } from "./cosmetics";
+import { wasmAdblockEngine } from "./ghostery";
+import { COSMETIC_STYLE_CAP } from "./cosmetics";
 
 const QUERY_CAP = 24;
 const CLIENT_CAP = 512;
@@ -121,48 +120,18 @@ export async function handleCosmeticTokens(e: ExtendableMessageEvent): Promise<v
 
   const classes = boundedTokens(msg?.classes, CLASSES_CAP);
   const ids = boundedTokens(msg?.ids, IDS_CAP);
-  let hostname = "";
-  try {
-    hostname = new URL(docUrl).hostname.toLowerCase();
-  } catch {
-    hostname = "";
-  }
-
   const wasm = wasmAdblockEngine();
-  let styles = "";
-  if (wasm) {
-    try {
-      styles = wasm.hidden_css(docUrl, JSON.stringify(classes), JSON.stringify(ids));
-    } catch {
-      styles = "";
-    }
-    if (typeof styles !== "string") styles = "";
-  } else {
-    const eng = ghosteryEngine() as unknown as CosmeticEngineLike | null;
-    if (!eng) {
-      reply(port, { ok: true, pending: true });
-      return;
-    }
-    try {
-      const out = eng.getCosmeticsFilters({
-        url: docUrl,
-        hostname,
-        domain: getDomain(hostname) ?? "",
-        classes,
-        ids,
-
-        getBaseRules: false,
-        getRulesFromDOM: true,
-        getRulesFromHostname: false,
-        getInjectionRules: false,
-        getExtendedRules: false,
-        callerContext: "zl-cosmetic-dyn",
-      });
-      styles = typeof out.styles === "string" ? out.styles : "";
-    } catch {
-      styles = "";
-    }
+  if (!wasm) {
+    reply(port, { ok: true, pending: true });
+    return;
   }
+  let styles = "";
+  try {
+    styles = wasm.hidden_css(docUrl, JSON.stringify(classes), JSON.stringify(ids));
+  } catch {
+    styles = "";
+  }
+  if (typeof styles !== "string") styles = "";
   if (styles.length > COSMETIC_STYLE_CAP) styles = styles.slice(0, COSMETIC_STYLE_CAP);
   state.applied += Math.min(styles ? styles.split("{").length - 1 : 0, 4096);
   reply(port, { ok: true, styles });

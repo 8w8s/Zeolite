@@ -13,7 +13,6 @@ const cap = vi.hoisted(() => {
 });
 
 vi.mock("../ghostery", () => ({
-  ghosteryEngine: () => null,
   wasmAdblockEngine: () => cap.wasm,
   requestType: (type: string, destination?: string) =>
     destination === "iframe" || destination === "frame" ? "sub_frame" : "document",
