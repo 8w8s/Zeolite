@@ -429,7 +429,7 @@ export function rewriteStream(
           if (done) {
 
             let rest = decoder === null ? "" : decoder.decode();
-            if (rest) sriScan?.feed(rest); mapScan?.feed(rest);
+            if (rest) { sriScan?.feed(rest); mapScan?.feed(rest); }
             if (!injected) {
               if (decoder === null) {
                 const buf = cat(held);

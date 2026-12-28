@@ -71,7 +71,8 @@ relaySubscribe((m) => {
     );
   } else if (msg.type === "zl:wsClose") {
     drop(msg.rid, c);
-    c.onclose(msg.code ?? 1006, msg.reason ?? "");
+    const code = msg.code ?? 1006;
+    c.onclose(code, msg.reason ?? "", msg.clean ?? code === 1000);
   } else if (msg.type === "zl:wsError") {
 
     drop(msg.rid, c);
