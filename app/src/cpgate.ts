@@ -1,5 +1,5 @@
 import { isEnginePath, NAVH, queryHandleToken } from "./codec";
-import { NAV } from "./bootstrap/navguard";
+import { NAV } from "./nav-constants";
 
 import { CS_ROUTE, EXT_ROUTE } from "./extensions/serve";
 

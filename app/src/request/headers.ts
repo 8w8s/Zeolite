@@ -15,7 +15,7 @@ import {
   recoverPath,
   referrerDest,
 } from "../codec";
-import { NAV } from "../bootstrap/navguard";
+import { NAV } from "../nav-constants";
 import { enginePrecache } from "../engine-precache";
 import { navHitSync } from "../navstore";
 import { DIAG } from "../diag";

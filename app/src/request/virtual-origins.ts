@@ -1,5 +1,5 @@
 import { b64uDecodeText, b64uEncode, decodeExpiredNavHandle, decodeLegacyRoute, decodeNavHandle, decodeNavHandlePath, decodePath, decodeQueryHandle, isEnginePath, NAVH, NAVQ_PARAM, queryHandleToken, recoverPath, currentPrefix } from "../codec";
-import { NAV, NAVP } from "../bootstrap/navguard";
+import { NAV, NAVP } from "../nav-constants";
 import { type CaptchaProvider } from "../captcha-trace";
 import { httpExemptHas, isHttpsUpgrade } from "../swstate";
 

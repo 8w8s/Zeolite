@@ -10,7 +10,7 @@ import { cspClearClient, cspGate, cspSetClient, engineCspMarker, newCspRegistry,
 import { experimentalEnabled } from "./experimental-flags";
 import { loadRouteHistory, saveRouteKey } from "./routekey";
 import { classifyForeign, preflightHeaders } from "./foreign";
-import { NAV, NAVP } from "./bootstrap/navguard";
+import { NAV, NAVP } from "./nav-constants";
 
 import { planRange, ZL_RANGE_MAX } from "./range";
 import { applyEngineCors } from "./cors";

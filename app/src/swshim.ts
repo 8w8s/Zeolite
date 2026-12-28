@@ -1,4 +1,4 @@
-import { NativeURL } from "./bootstrap/anchorshim";
+const NativeURL = URL;
 
 export interface VirtualWorker extends EventTarget {
   scriptURL: string;
