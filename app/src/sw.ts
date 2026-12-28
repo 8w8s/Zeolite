@@ -76,7 +76,7 @@ initSeamWasm().catch((err) => {
   });
 });
 
-initCookiesWasm().catch((err) => {
+const cookiesWasmReady = initCookiesWasm().catch((err) => {
   DIAG.emit({
     category: "SERVICE_WORKER",
     severity: "error",
@@ -111,7 +111,8 @@ const initReady = (async () => {
   DL.setResumeFetch((url, init) => wispTransport.fetch(url, { method: "GET", headers: init.headers }));
 
   await Promise.allSettled([
-    jarLoad(),
+    cookiesWasmReady.then(() => jarLoad()),
+    navHydrate(),
     DL.load(),
     DOWNLOADS.load(),
     bootExtensionSubsystem({
@@ -251,7 +252,7 @@ self.addEventListener("fetch", (e) => {
   if (mayRecaptureStrayTopLevelDeep(e)) {
     e.respondWith(
       new Promise<Response>((resolve) => {
-        void strayTopLevelLoadIsBreakout(e).then((breakout) => {
+        void strayTopLevelLoadIsBreakout(e).catch(() => false).then((breakout) => {
           if (breakout) {
             resolve(recaptureStrayTopLevel(e));
             return;

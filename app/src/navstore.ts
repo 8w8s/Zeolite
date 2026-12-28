@@ -38,8 +38,12 @@ function db(): Promise<IDBDatabase> {
       if (!d.objectStoreNames.contains("k")) d.createObjectStore("k");
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error("zl-nav open failed"));
+    req.onerror = () => {
+      dbP = null;
+      reject(req.error ?? new Error("zl-nav open failed"));
+    };
   });
+  dbP.catch(() => { dbP = null; });
   return dbP;
 }
 
@@ -99,7 +103,7 @@ export async function navHit(clientId: string, u: URL): Promise<NavHit | null> {
       const own = readHit(v, true);
       if (own) return own;
     } catch {
-      return null;
+      // Fall through to in-memory global entry on IDB error
     }
   }
   const globalMem = readHit(mem.get(pk), false);
