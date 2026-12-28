@@ -79,6 +79,7 @@ export function installLifecycle(
 
 interface BootPhases {
   startup(): Promise<void> | void;
+  hasExtensions?(): boolean;
   boot(): Promise<void> | void;
   wireAlarm(): void;
   wireMgmt(): void;
@@ -96,6 +97,7 @@ export async function bootExtensionSubsystem(p: BootPhases, ms = BOOT_DEADLINE_M
         });
       });
   await phase("extension registry restore failed; subsystem degraded", p.startup);
+  if (p.hasExtensions && !p.hasExtensions()) return;
   await phase("enabled-extension boot failed", p.boot);
   await phase("alarm wake wiring failed", p.wireAlarm);
   await phase("management wiring failed", p.wireMgmt);

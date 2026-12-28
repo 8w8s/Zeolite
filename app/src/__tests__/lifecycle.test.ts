@@ -389,4 +389,22 @@ describe("bounded boot gates", () => {
     );
     expect(ran).toEqual(["boot", "alarm", "mgmt"]);
   });
+
+  it("bootExtensionSubsystem skips boot and wiring when no extensions are installed", async () => {
+    const startup = vi.fn();
+    const boot = vi.fn();
+    const wireAlarm = vi.fn();
+    const wireMgmt = vi.fn();
+    await bootExtensionSubsystem({
+      startup,
+      hasExtensions: () => false,
+      boot,
+      wireAlarm,
+      wireMgmt,
+    });
+    expect(startup).toHaveBeenCalledTimes(1);
+    expect(boot).not.toHaveBeenCalled();
+    expect(wireAlarm).not.toHaveBeenCalled();
+    expect(wireMgmt).not.toHaveBeenCalled();
+  });
 });

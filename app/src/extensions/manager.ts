@@ -67,7 +67,7 @@ export class ExtensionManager {
         const rec = looksLikeRecord(m);
         if (rec) this.exts.set(rec.id, rec);
       }
-      await REGISTRATIONS.hydrate();
+      if (this.exts.size > 0) await REGISTRATIONS.hydrate();
     } catch (e) {
 
       this.exts.clear();
