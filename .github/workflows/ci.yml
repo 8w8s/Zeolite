@@ -365,6 +365,13 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+      - name: Vendor epoxy transport (fork artifact, sha-pinned)
+        run: |
+          mkdir -p app/public/epoxy
+          curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.js" -o app/public/epoxy/epoxy.js
+          curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.wasm" -o app/public/epoxy/epoxy.wasm
+          curl -fsSL "https://github.com/8w8s/epoxy-tls/releases/download/zeolite/SHA256SUMS" -o /tmp/epoxy.SHA256SUMS
+          (cd app/public/epoxy && sha256sum -c /tmp/epoxy.SHA256SUMS)
       - name: Build engine bundle
         run: |
           cd app
