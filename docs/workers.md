@@ -35,7 +35,7 @@ The prelude then:
 Streaming is preserved: the prelude is one extra first chunk; the
 upstream body is piped through, never buffered.
 
-### Limits (honest)
+### Limits
 
 - **SharedWorker `WebSocket` stays native.** A shared worker has no
   single parent page to relay through; the prelude still routes its

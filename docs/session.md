@@ -36,7 +36,7 @@ environment needs `btoa`.
 
 Passphrases must be at least 8 characters; shorter ones are rejected.
 
-## Honest limits
+## Limits
 
 - `localStorage`/`sessionStorage` are invisible to the service worker
   (no localStorage in worker scopes). The host app can export them by

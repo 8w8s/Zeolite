@@ -58,7 +58,7 @@ proven to work with raw script bodies: runtime navigation already
 flows through the patched fetch/XHR/WS seams, so literal hits
 there are dead code. Documents and stylesheets are never demoted,
 and the demotion records a POLICY_NATIVE transit decision with the
-rule id so the native share stays honest in telemetry.
+rule id so the native share stays in telemetry.
 
 Automatic demotion based on a script containing an anchored origin regex is
 **Planned**, not implemented. Such a regex does not establish that all
@@ -105,7 +105,7 @@ hosts that reject the wasm TLS ClientHello shapes at the
 handshake. The embedder must have registered a relay channel
 (zl:relayRegister); without it the fetch falls back to wisp with a
 TRANSPORT warning, and the decision is recorded (result "relay")
-so diagnostics keep the share honest.
+so diagnostics keep the share accurate.
 
 route "wisp" rides the engine's own wisp transport (the
 libcurl-wasm ClientHello) through a PUBLIC unauthenticated wisp
@@ -114,7 +114,7 @@ brave-search class refuses the relay transport but accepts the
 wasm ClientHello - the inverse of the Akamai set, and no
 single transport satisfies both sets. Without an announced
 endpoint the fetch rides the default path with a TRANSPORT
-warning. Honest limits: the route is only as good as the public
+warning. Limits: the route is only as good as the public
 endpoint's egress (the host shares that endpoint with the embedder's
 engine option), only the libcurl engine carries it, and there is
 no proactive reconnect watcher for the secondary socket (a failed

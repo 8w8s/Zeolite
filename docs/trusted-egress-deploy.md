@@ -44,7 +44,7 @@ With the variables unset the gate is disabled and the relay connection is
 unauthenticated, which is only appropriate for local or otherwise trusted
 deployments.
 
-## Honest limits
+## Limits
 
 - The wisp credentials are delivered to the browser after the visitor passes
   the gate. Any visitor who passes the gate can read them; the password protects

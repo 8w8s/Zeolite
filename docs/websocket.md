@@ -159,7 +159,7 @@ WebRTC is not proxied and not faked: the bootstrap navguard deletes
 outright (a headless-Chromium probe proved the alias is a second live
 constructor), so the exact failure mode is a plain constructor
 absence - a `ReferenceError`/`TypeError` at construction, never a
-half-working object, never a silent fallback onto another transport. The reason is egress honesty:
+half-working object, never a silent fallback onto another transport. The reason is the egress must match what is reported:
 ICE/STUN negotiates direct browser-to-peer UDP paths that bypass the
 service worker and the engine transport entirely, so a constructible
 WebRTC API would leak real connection metadata and traffic around the
@@ -170,13 +170,13 @@ a report of "unavailable" means designed absence, not breakage.
 
 ## Status
 
-Implemented. Honest limits: the bridge requires SW
+Implemented. Limits: the bridge requires SW
 control (a page outside the engine scope fails with error + close
 1006, which matches native offline behavior); subprotocol and
 extension negotiation follow libcurl; plaintext ws:// targets are
 dialed as plaintext (no upgrade, no TLS fallback).
 
-An open phase that never settles fails honestly: the wasm
+An open phase that never settles fails visibly: the wasm
 transports report no lifecycle events, so a handshake that can never
 complete (today: a wss target whose certificate the transport cannot
 verify) is ended by the bridge after 20 seconds - the page receives an

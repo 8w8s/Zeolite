@@ -50,8 +50,7 @@ origin, the extension subsystem's idb helper, DB version 5
 added the `download-handoffs` store): entries
 survive a service-worker restart. Writes are debounced and flush on
 lifecycle transitions (registered, done, error, cancelled, paused).
-On load, an entry that was active when the worker died is honestly
-marked `error` with `interrupted: worker restarted`: no stream
+On load, an entry that was active when the worker died is marked `error` with `interrupted: worker restarted`: no stream
 survives a restart. A `paused` entry restores as `paused`; its
 partial bytes live in the `download-partials` store. Entry ids stay unique across restarts (the sequence restarts
 past every restored id).
@@ -68,7 +67,7 @@ an idle MV3 background is woken. `downloads.search` answers from the
 same registry; an extension sees only its own handoffs, and terminal
 states are final - later reports for the same id are refused.
 
-Honest limits: these ids are the numeric handoff ids from
+Limits: these ids are the numeric handoff ids from
 `zl:downloadOp`, a separate namespace from the `dl<N>` attachment
 registry above, and a handoff the host never reports stays `active`.
 
@@ -105,13 +104,13 @@ data survive untouched):
   ONLY channel reporting what happened to a handoff. A browser-side
   cancel (the browser's own download shelf) and a tab close before the
   report look identical to "the host never answered": the record stays
-  at its last known non-terminal state, honestly, forever (until
+  at its last known non-terminal state, forever (until
   retention). The engine does not guess a terminal state it never
   observed, and recovery fires no synthesized `downloads.onChanged`
   events - a restarted background that wants the truth reads
   `downloads.search` (the `recoveredAt` marker is in the row).
 
-## Honest limits
+## Limits
 
 - A download is classified by a `Content-Disposition: attachment`
   response OR by a page-reported `a[download]` anchor intent whose
@@ -127,7 +126,7 @@ data survive untouched):
   so the registry only claims navigations (the destination gate).
 - Speed is a whole-lifetime average, not a rolling window.
 - The ring is bounded (200 entries): eviction picks the oldest idle
-  entry, never a live stream, so an all-active ring honestly runs
+  entry, never a live stream, so an all-active ring runs
   over capacity instead of losing a running download. Since
   2.2 the ring persists across SW restarts; before 2.2 it was in
   memory only. Eviction also releases the evicted entry's
@@ -135,7 +134,7 @@ data survive untouched):
   resume in flight (the fetch included).
 - Buffered partial bytes are capped globally at
   `ZL_DL_BUFFER_TOTAL_MAX` (128 MiB) across every entry. Past
-  it the oldest buffers are dropped and their entries honestly lose
+  it the oldest buffers are dropped and their entries lose
   resumability. A resume whose buffer is dropped ends as `error`
   ("artifact not retained"), never as a silent empty result. Known
   limit: partials persisted before a worker restart are not counted
@@ -144,7 +143,7 @@ data survive untouched):
   file the browser started writing, so resumable downloads buffer in
   the worker, capped at `ZL_DL_RESUME_MAX` (64 MiB). Above the cap,
   and for every download that completed on its first pass, there is
-  honestly nothing to resume from. A resumed artifact must be saved
+  nothing to resume from. A resumed artifact must be saved
   through `zl:saveDownload` in the same worker lifetime; a restart
   clears a done entry's buffer.
 

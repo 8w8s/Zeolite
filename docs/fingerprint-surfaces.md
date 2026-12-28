@@ -3,13 +3,13 @@
 schemaVersion: 2
 
 Every surface the FingerprintProfile controls, with the scope it is
-patched in, the test file that pins it, and an honest status. This
+patched in, the test file that pins it, and a status. This
 inventory is versioned because the profile contract itself is versioned:
 a change to what the profile controls (not just how) bumps the schema
 version. narrowed the timezone contract to a self-consistent fixed
 offset; everything else is unchanged.
 
-Statuses, defined honestly:
+Statuses, defined:
 
 - **controlled** - the profile value fully determines what the surface
   reports in that scope.
@@ -41,7 +41,7 @@ Statuses, defined honestly:
 - TLS / HTTP2 fingerprint (JA3/JA4, ALPN, SETTINGS) - transport-owned
   by design; no profile field can change it (see docs/fingerprint.md,
   "Transport engine binding").
-- navigator.serviceWorker and registration state - honestly native
+- navigator.serviceWorker and registration state - native
   (documented detection surface).
 - Worker-only surfaces with no document counterpart (a worker's own
   `import.meta`, heap usage) - native.

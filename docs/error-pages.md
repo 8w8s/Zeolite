@@ -9,7 +9,7 @@ When a navigation request fails inside the engine (transport error,
 DNS failure, TLS failure, policy block, interrupted stream), the
 service worker answers with a minimal HTML page it owns:
 
-- one honest category line: dns / tls / timeout / blocked / stream /
+- one category line: dns / tls / timeout / blocked / stream /
   route. The category comes from `classifyFailure` in
   `app/src/errorpage.ts`; an unrecognized failure is reported as a
   stream error, a cause is never invented;
@@ -48,8 +48,7 @@ header dumps and no secrets: the structured rings (diag events, trace,
 netLog) stay the real diagnostics channel. The page is deterministic:
 same failure, byte-identical HTML.
 
-Subresource failures never get a page: they keep the honest
-`502 text/plain` body. A failed script or fetch must not paint UI into
+Subresource failures never get a page: they keep the `502 text/plain` body. A failed script or fetch must not paint UI into
 the document.
 
 ## The no-control case (an engine route with no controller)

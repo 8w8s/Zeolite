@@ -61,7 +61,7 @@ These are deliberate; the check does not assert them equal.
   consumers can detect the conversion. The engine page cache is
   cache-first and only stores fresh 200s, so a revalidation that
   reaches upstream has no stored copy to splice; a null-body 200 is
-  the honest answer. (Transport note: the vendored wasm curl does
+  the answer. (Transport note: the vendored wasm curl does
   not special-case bodiless statuses - it waits for a phantom body
   until connection close - so the vendored transport patch also
   surfaces 204/304 responses at the header block, and likewise any

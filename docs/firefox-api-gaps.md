@@ -13,7 +13,7 @@ ZL_UPDATE_GAPS_DOC=1 npx vitest run src/extensions/__tests__/gaps-doc.test.ts   
 ## Summary
 
 - Mounted namespaces: **28** (264 members), the union of the action-family fixtures
-- Firefox namespaces not mounted: **35**, each with its honest reason
+- Firefox namespaces not mounted: **35**, each with its reason
 - Mounted namespaces with member-level gaps: **19**
 - Mounted members whose semantics are partial: **10**, listed below
 - Engine extras (mounted members Firefox does not have): **13**, each justified in COMPAT
@@ -145,7 +145,7 @@ The wave -diff against this baseline; a namespace that gains an implementation r
 | `webRequest` | `onAuthRequired` | auth challenges terminate inside the transport; no auth-prompt surface exists |
 | `action` | `getUserSettings` | toolbar placement and user toggles are host-UI state the engine cannot see |
 | `action` | `openPopup` | opening the action popup is a host-UI gesture; no popup host verb exists |
-| `notifications` | `onPermissionLevelChanged` | the permission level is install-granted and immutable in this engine, so it can never honestly fire |
+| `notifications` | `onPermissionLevelChanged` | the permission level is install-granted and immutable in this engine, so it can never fire |
 | `notifications` | `onShowSettings` | no OS notification-settings surface exists |
 | `notifications` | `onShown` | the notification host reports click and close only; no shown event exists |
 | `history` | `onTitleChanged` | titles never reach the worker; the visit store records URLs only |

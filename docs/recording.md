@@ -2,7 +2,7 @@
 
 Zeolite can record a session window into a deterministic, replayable
 artifact and replay it later as a regression harness for engine
-changes. Recording is explicit, bounded and honest about what it never
+changes. Recording is explicit, bounded and about what it never
 stores.
 
 ## API
@@ -55,7 +55,7 @@ id is derived from the start timestamp.
   deliberately different from the encrypted 1.7 session export, which
   does carry values inside AES-GCM ciphertext.
 
-## Honest limits
+## Limits
 
 - No request or response bodies, no headers, no timings, no WebSocket
   payloads are recorded. Replay therefore cannot compare them.

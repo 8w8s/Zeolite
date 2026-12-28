@@ -20,7 +20,7 @@ Rules, fail-closed:
   re-pushes after `controllerchange` or on boot. This is by design:
   no secret ever hits IndexedDB or the cache.
 - `wss://` is required everywhere except loopback `ws://` (local
-  test fixtures). The status reports `secure: false` honestly for
+  test fixtures). The status reports `secure: false` for
   loopback.
 - The endpoint is matched on origin + pathname. The engine's own
   `?zlgen` cache-bust query (see ) does not defeat the match.
@@ -70,7 +70,7 @@ no-credential and wrong-credential refusals, credential set without
 secret echo, transport re-init, a proxied fixture page rendering
 through the authenticated session, and the redacted afterwards ping.
 
-## Honest gaps
+## Gaps
 
 - No worker-restart persistence: by design, the host re-pushes.
 - The live probe covers loopback `ws://`; production `wss://` is

@@ -39,7 +39,7 @@ The service worker compiles the profile into an init script once and prepends it
 
 The same profile is also compiled into a worker-context init script prepended to every proxied dedicated, shared, and module worker script, covering `WorkerNavigator`, timezone and Intl patches, WebGL `UNMASKED_*`, and deterministic `OffscreenCanvas` 2D perturbation seeded identically to the document pass.
 
-## Honest limits
+## Limits
 
 - UA-data patches do not recreate every native property descriptor or hide the physical browser engine. Unsupported high-entropy fields stay absent.
 - No per-session randomization by design: the default profile is a fixed fingerprint shared by every default-configured session.

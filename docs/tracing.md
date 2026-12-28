@@ -58,7 +58,7 @@ signal. It is stripped before upstream forwarding and omitted from
 inspector and extension-facing header views. No body or credential
 values are stored.
 
-Honest limits: same-origin requests that bypass the page re-emitter,
+Limits: same-origin requests that bypass the page re-emitter,
 Request-object fetch inputs, and requests without verifiable evidence
 remain UNKNOWN. The controlling-page initiator may be unavailable
 after a worker restart or client lookup failure; WebSocket rows land

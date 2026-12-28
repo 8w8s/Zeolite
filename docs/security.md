@@ -114,7 +114,7 @@ app/src/__tests__/leak.test.ts):
   dropped. This is the core
   tradeoff of an interception engine: the proxied page must run inside
   the embedding application, so the origin's confinement headers
-  cannot survive. Consequences, stated honestly:
+  cannot survive. Consequences:
   - The proxied page's CSP/XFO protections are gone by default; isolation of the
     proxied page from the host app is the HOST's responsibility (its
     own CSP, iframe sandboxing). An opt-in deny-only CSP restoration
@@ -185,7 +185,7 @@ upstream bytes.
 - 2.0 audit correction (closed in 2.2): SameSite is enforced through
   the opt-in zl:sameSite knob ("off" | "approx"), using approximate
   site context recovered from the request referrer. It stays off by
-  default, honestly, because the SW seam has no true site context.
+  default, because the SW seam has no true site context.
 - Merge-mode session import (2.2) takes per-cookie conflict rules and
   writes only through the same jar path; it introduces no new
   cookie source.
@@ -240,7 +240,7 @@ invisible. RTCPeerConnection is removed outright: WebRTC connects
 directly, cannot be routed through the engine, and leaving a
 constructible-looking API would be a fake feature.
 
-Residuals, stated honestly:
+Residuals:
 
 - location and all its properties are LegacyUnforgeable: no page
   script, including the bootstrap, can hook location.href = "...", so
@@ -256,7 +256,7 @@ Residuals, stated honestly:
   marker before the browser's queued iframe load task starts (an
   observer callback is a microtask, the load is a task, so the
   child never receives the plaintext address). Frames inside a
-  shadow root escape the document observer (honest limit).
+  shadow root escape the document observer.
 - srcdoc and about:blank child documents: a frame's
   inline document runs no bootstrap, so the parent hooks cannot see
   its runtime. The parent rewrites the navigable attributes inside
@@ -267,7 +267,7 @@ Residuals, stated honestly:
   runtime meta refresh or location assignment inside the child
   cancels-and-re-drives through the marker instead of committing
   browser-direct (a real-URL subframe navigation is exactly what a
-  browser URL-block policy evaluates). Honest residuals, kept open
+  browser URL-block policy evaluates). Residuals, kept open
   on the issue: cross-origin and sandboxed children stay
   browser-direct on purpose (the realm probe cannot reach them, and
   blanket-routing them would swallow challenge-host and host-app
@@ -306,7 +306,7 @@ could inspect. The known classes, all closed:
   fnv1a token; the keyless degraded mode keeps the fnv1a token, and
   the mint waits for the key to settle so one site never splits
   across both prefixes (storage written under an older prefix is
-  orphaned by the upgrade, honestly).
+  orphaned by the upgrade).
   Storage scoping, the cookie, relay and serviceWorker shims and
   the ws bridge all key off the token; an unrewritten document falls
   back to hashing the origin of its own baseURI.
@@ -330,7 +330,7 @@ could inspect. The known classes, all closed:
   report engine-origin URLs as written. The findLoad message posted
   to the page carries no destination echo.
 
-Honest bounds:
+Bounds:
 
 - b64u is obfuscation, not encryption. decodePath is public and the
   route shape is documented: removes the plaintext from
@@ -400,7 +400,7 @@ engine-local path, preflight rows carry transport "engine" (answered
 locally, no transport touch), and passthrough rows keep the shape
 and are now host-app and unattributable traffic only.
 
-Residuals, stated honestly:
+Residuals:
 
 - location.href navigations are the class: navigations never
   reach the fetch handler (SW interception is scope-bound), so the
@@ -477,7 +477,7 @@ the incumbent realm of a delivered event is the genuine caller. The
 sender identity repair keeps strict page checks working in nested
 engine frames: a stashed child's ev.source is the identical proxy that
 iframe.contentWindow returns. The cache is a non-enumerable child-window
-slot (__zlCP, the same honest marker family as __zlVO and __zlNativePM)
+slot (__zlCP, the same marker family as __zlVO and __zlNativePM)
 holding a map keyed by the minting realm's origin, so the contentWindow
 getter, the virtual-origin relabel and the window.parent seam converge
 on one proxy per child and realm even when the parent page's module
@@ -535,7 +535,7 @@ by suite/e2e/sri.mjs):
   storage and a legitimately rewritten body, and verification
   already ran over the raw upstream bytes when the entry was fresh.
 
-Honest residuals: only script src and link rel=stylesheet href tags
+Residuals: only script src and link rel=stylesheet href tags
 are scanned (preload/modulepreload destinations inherit the
 script gate only when the browser issues them as script
 destinations); integrity metadata the page passes to fetch() is
@@ -543,7 +543,7 @@ ignored (the request is a programmatic read, not a subresource
 load); and bodies over the 4 MiB cap serve with the
 skipped:body-too-large marker rather than blocking.
 
-## Known open items (honest, not fixed by 3.0)
+## Known open items (not fixed by 3.0)
 
 - SameSite approximation quality: referrer-derived site context is
   approximate for engine-initiated subresource requests; the knob
@@ -580,7 +580,7 @@ skipped:body-too-large marker rather than blocking.
 
 - The keyed route token is a synthetic-IV deterministic AEAD assembled
   from domain-separated SipHash-2-4 PRF calls; the full construction
-  analysis, property mapping and honest limits live in
+  analysis, property mapping and limits live in
   docs/route-token-construction.md.
 - Determinism is an intentional stability choice with two accepted
   consequences that are part of the privacy contract: EQUALITY - the

@@ -1,12 +1,10 @@
 import "@m3e/web/theme";
 import "@m3e/web/button";
 import "@m3e/web/icon-button";
-import "@m3e/web/callout";
 import "@m3e/web/drawer-container";
 import "@m3e/web/nav-menu";
 import "@m3e/web/search";
 import "@m3e/web/list";
-import "@m3e/web/shape";
 import "@m3e/web/toc";
 import { M3eSnackbar } from "@m3e/web/snackbar";
 import "@fontsource-variable/roboto-flex/wdth.css";

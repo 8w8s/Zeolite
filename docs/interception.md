@@ -211,8 +211,7 @@ where stream is a TransformStream of byte chunks. Ordering and bounds:
   pin a first chunk delivered while the upstream is still open).
 - Blocked requests fail at the network level for every non-navigate
   context (a network-error response, like a real blocker: fetch probes
-  reject, subresources never load); navigations keep the honest
-  engine error page. Blocks land in diagnostics (category
+  reject, subresources never load); navigations keep the engine error page. Blocks land in diagnostics (category
   BLOCKED) and the network log (verdict blocked:rules or
   blocked:intercept).
 
@@ -235,7 +234,7 @@ deep-integration line; Ghostery network matching added on the
 Ghostery integration line; Ghostery cosmetic styles shipped as the first
 slice, and the class- and id-anchored generic dynamic arm plus the
 defensive scriptlet allowlist as the second slice, bounded as
-listed above). Honest limits: rules.kdl stays global (per-site
+listed above). Limits: rules.kdl stays global (per-site
 compatibility stays in siteconfig.kdl; per-site adblock and UA arrive
 at runtime via zl:rules); Ghostery cosmetic coverage is partial by
 design (scriptlets beyond the defensive allowlist, extended and

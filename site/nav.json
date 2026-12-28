@@ -12,7 +12,7 @@
       "id": "start",
       "label": "Start Here",
       "icon": "explore",
-      "description": "What Zeolite is, how to embed it, and honest limits.",
+      "description": "What Zeolite is, how to embed it, and limits.",
       "docs": [
         {
           "slug": "overview",
@@ -37,7 +37,7 @@
         {
           "slug": "limitations",
           "title": "Known Limitations",
-          "summary": "Honest gaps, browser constraints, and edge cases."
+          "summary": "Gaps, browser constraints, and edge cases."
         },
         {
           "slug": "versioning",

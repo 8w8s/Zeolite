@@ -15,7 +15,7 @@ init(), the watcher socket open/close events, and reset() - and every
 transition reaches DIAG. The request path consults the machine: a
 fetch that arrives while the transport is known-dead waits (bounded,
 10s) for the reconnect instead of racing it; a timeout is not an
-error, the normal path and its honest failure still run. The watcher
+error, the normal path and its failure still run. The watcher
 stays as a fallback for transports that cannot report, and the
 connect-class reset+retry remains the backstop for mid-stream
 failures.
@@ -102,7 +102,7 @@ voice instead of contradicting it. An un-armed engine keeps the native
 hello, and a stock epoxy bundle without the seam ignores the field and
 also stays native.
 
-Honest limits of the wasm artifact: the captured-browser profile pins
+Limits of the wasm artifact: the captured-browser profile pins
 degrade to the ring provider's offerable subset (9 of the real
 browsers' 15 cipher suites; no X25519MLKEM768 key share on this arm),
 and the h2 SETTINGS shape stays hyper's - only the ClientHello is
@@ -114,5 +114,5 @@ parse failure), the engine falls back to the native hello for the rest of the
 worker's life and retries the request once. A refused handshake precedes any
 application data, so the retry cannot double-deliver. The refusal lands in the
 diagnostics ring as a TRANSPORT warning. An explicitly pinned voice keeps its
-honest failure instead: pinning is for observing the shaped wire, not for
+failure instead: pinning is for observing the shaped wire, not for
 availability. A real voice or UA change re-arms the fallback for another chance.

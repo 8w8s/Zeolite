@@ -28,7 +28,7 @@ baseURI, which keeps storage scoped and every shim native.
   it: the native list is filtered to this site's prefix and the
   prefix is stripped from the returned names, so engine-own and
   other-site databases never appear; where the host lacks the API it
-  stays honestly absent (never faked). The shim is installed with
+  stays absent (never faked). The shim is installed with
   `Object.defineProperty`, not assignment: the Window property is
   accessor-only and the bootstrap is a classic sloppy-mode bundle, so
   the old plain assignment failed silently and left the raw unscoped
@@ -55,7 +55,7 @@ baseURI, which keeps storage scoped and every shim native.
   for the page origin (all non-HttpOnly cookies that domain-match,
   regardless of path, like the real getter).
 
-## document.cookie consistency model (honest limits)
+## document.cookie consistency model (limits)
 
 The real `document.cookie` getter is synchronous; the authoritative
 jar lives in the service worker, a message round-trip away. The page
@@ -113,7 +113,7 @@ engine-origin-wide channel leaks across sites unless it is scoped
   the virtual per-site jar, and its async/change-event semantics
   cannot be built on the jar without faking. It is removed at
   runtime (feature detection falls back to the virtual
-  `document.cookie`) - honest absence, never a fake.
+  `document.cookie`) - absence, never a fake.
 
 ## Persistence
 

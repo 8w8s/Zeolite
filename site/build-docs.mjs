@@ -142,6 +142,12 @@ function renderMarkdown(raw) {
 }
 
 const site = nav.site;
+const logo = fs.readFileSync(path.join(SITE_DIR, "logo.svg"), "utf8");
+const ascii = String.raw` _____              ___ __
+/__  /  ___  ____  / (_) /____
+  / /  / _ \/ __ \/ / / __/ _ \
+ / /__/  __/ /_/ / / / /_/  __/
+/____/\___/\____/_/_/\__/\___/`;
 const href = (slug) => `${BASE}docs/${slug}/`;
 const first = (id) => nav.sections.find((s) => s.id === id).docs[0].slug;
 
@@ -166,16 +172,18 @@ function renderShell({ title, description, body, active = null }) {
   <meta name="color-scheme" content="light dark">
   <title>${escapeHtml(title)} | ${site.title} docs</title>
   <meta name="description" content="${escapeHtml(description)}">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%238A5300' d='M16 1 29 8.5v15L16 31 3 23.500v-15z'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="icon" href="${BASE}favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="${BASE}favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="${BASE}apple-touch-icon.png">
   <link rel="stylesheet" href="${BASE}assets/wiki.css">
   <script type="module" src="${BASE}assets/wiki.js"></script>
 </head>
 <body>
-<m3e-theme id="theme" color="${site.seedColor}" scheme="auto" motion="expressive">
+<m3e-theme id="theme" color="${site.seedColor}" variant="monochrome" scheme="auto" motion="expressive">
   <header class="top">
     <a class="skip" href="#content">Skip to content</a>
     <m3e-icon-button id="nav-toggle" aria-label="Navigation" aria-expanded="false">${icon("menu")}</m3e-icon-button>
-    <a class="brand" href="${BASE}"><m3e-shape name="hexagon" aria-hidden="true"></m3e-shape><span>Zeolite</span><small>${site.version}</small></a>
+    <a class="brand" href="${BASE}">${logo}<span>Zeolite</span><small>${site.version}</small></a>
     <m3e-search-view id="search" mode="auto">
       <input slot="input" id="q" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off">
       <div id="results"></div>
@@ -193,23 +201,20 @@ function renderShell({ title, description, body, active = null }) {
 </html>`;
 }
 
-const stale = `<m3e-callout variant="outlined" class="stale" aria-label="Outdated page warning">
-  <span slot="label">Outdated transport details</span>
-  Written ${site.snapshot}.
-  Zeolite has since become Menura-only and dropped libcurl and WISP mode. Where this page mentions Wisp or libcurl, trust <a href="${site.repoUrl}">the source</a>.
-</m3e-callout>`;
+const stale = `<p class="stale" role="note">Written ${site.snapshot}. Zeolite has since become Menura-only and dropped libcurl and WISP mode, so anything here about Wisp or libcurl is out of date. Check <a href="${site.repoUrl}">the source</a>.</p>`;
 
 // Home. Facts in this block were checked against main; the per-page docs carry the snapshot warning.
 const steps = [
-  ["circle", "Your host asks for a URL", "The embedding app creates a route and configures the engine over a host-owned control channel."],
-  ["4-sided-cookie", "The service worker catches it", "It resolves the real origin from an opaque route token and applies interception and compatibility rules."],
-  ["pentagon", "It leaves through Menura", "A relay connection carries the request. The reference server blocks private and loopback destinations."],
-  ["7-sided-cookie", "State stays per site", "Cookies, storage and postMessage origins are kept apart for each proxied site, in software."],
-  ["12-sided-cookie", "Only what must change is rewritten", "HTML, CSS and JavaScript go through Rust/WASM rewriters where native behaviour falls short. Media streams through untouched."]
+  ["The host creates a route", "The embedding app creates a route and configures the engine over a host-owned control channel."],
+  ["The service worker intercepts the fetch", "It resolves the real origin from an opaque route token and applies interception and compatibility rules."],
+  ["It goes out over Menura", "A relay connection carries the request. The reference server blocks private and loopback destinations."],
+  ["State is separated per site", "Cookies, storage and postMessage origins are kept apart for each proxied site, in software."],
+  ["Responses are rewritten where needed", "HTML, CSS and JavaScript go through Rust/WASM rewriters where native behaviour falls short. Media streams through untouched."]
 ];
 
 const matrix = fs.readFileSync(path.join(DOCS_DIR, "matrix.md"), "utf8");
 const counts = ["supported", "partial", "not supported"].map((s) => [s, (matrix.match(new RegExp(`\\| ${s} \\|`, "gi")) || []).length]);
+const [ok, partly, no] = counts.map(([, c]) => c);
 const total = counts.reduce((n, [, c]) => n + c, 0);
 if (!total) throw new Error("matrix.md: no status rows found");
 
@@ -219,27 +224,24 @@ cd .. && cargo run -p zeolite-server -- \\
 
 const landing = `<main id="content" class="home">
   <section class="intro">
-    <h1>A proxy engine that<br>leaves the web <em>alone.</em></h1>
-    <p>Zeolite runs inside your browser app. It intercepts, isolates and routes each site, and rewrites code only where the browser would otherwise give the proxy away.</p>
+    <pre class="ascii" role="img" aria-label="Zeolite">${ascii}</pre>
+    <h1>Zeolite is a proxy engine you embed in a browser app.</h1>
+    <p>It intercepts, isolates and routes each proxied site, and rewrites HTML, CSS and JavaScript where native browser behaviour is not enough.</p>
     <div class="actions">
-      <m3e-button variant="filled" size="medium" href="${href("integration-guide")}">Embed it</m3e-button>
-      <m3e-button variant="outlined" size="medium" href="${href("limitations")}">What doesn't work</m3e-button>
+      <m3e-button variant="filled" href="${href("integration-guide")}">Integration guide</m3e-button>
+      <m3e-button variant="outlined" href="${href("limitations")}">Known limitations</m3e-button>
     </div>
-    <p class="caveat">Experimental software. APIs and wire formats change without notice.</p>
+    <p class="caveat">Experimental. APIs and wire formats can change.</p>
   </section>
 
   <section class="path" aria-labelledby="path-h">
-    <h2 id="path-h">One request, start to finish</h2>
-    <ol>${steps
-      .map(([shape, t, d], i) => `<li><m3e-shape name="${shape}" aria-hidden="true"><b>${i + 1}</b></m3e-shape><div><h3>${t}</h3><p>${d}</p></div></li>`)
-      .join("")}</ol>
+    <h2 id="path-h">How a request is handled</h2>
+    <ol>${steps.map(([t, d]) => `<li><strong>${t}.</strong> ${d}</li>`).join("")}</ol>
   </section>
 
-  <section class="tally" aria-labelledby="tally-h">
-    <h2 id="tally-h">${total} features, graded honestly</h2>
-    <div class="bar" aria-hidden="true">${counts.map(([s, c]) => `<i class="${s.replace(" ", "-")}" style="flex:${c}"></i>`).join("")}</div>
-    <ul>${counts.map(([s, c]) => `<li class="${s.replace(" ", "-")}"><b>${c}</b> ${s}</li>`).join("")}</ul>
-    <p>Counted from the <a href="${href("matrix")}">support matrix</a> as of ${site.snapshot}.</p>
+  <section aria-labelledby="tally-h">
+    <h2 id="tally-h">What works</h2>
+    <p>The <a href="${href("matrix")}">support matrix</a> lists ${total} features as of ${site.snapshot}: ${ok} supported, ${partly} partial, ${no} not supported.</p>
   </section>
 
   <section class="run" aria-labelledby="run-h">

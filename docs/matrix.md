@@ -4,7 +4,7 @@ Every row states what ships today, verified against the codebase and test suite.
 
 - **supported**: implemented, wired through the service worker or server, and covered by tests.
 - **partial**: implemented with documented limitations.
-- **not supported**: absent by design, not faked.
+- **not supported**: absent by design.
 
 | Feature | Status | Notes and limits |
 | --- | --- | --- |

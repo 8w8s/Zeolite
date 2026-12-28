@@ -101,7 +101,7 @@ SameSite enforcement on. Off by default. Under `"approx"`:
   default modes; the engine is deliberately more permissive so
   proxied logins work, at the cost of browser-parity privacy.
 
-This is an approximation, honestly: every proxied request is
+This is an approximation: every proxied request is
 engine-initiated, the engine only sees the referrer. The
 site-for-cookies computation itself is exact: the registrable domain
 via the public suffix list (tldts, private-section suffixes included),
@@ -181,7 +181,7 @@ timestamps. Malformed records are dropped, never admitted. Import
 keys must be bare origin ids: a key carrying the profile separator is
 refused outright, because it would forge a namespaced record no
 request can reach but `zl:getJars` would show as a phantom profile no
-`zl:clearJar` can remove. The reply carries honest counts:
+`zl:clearJar` can remove. The reply carries counts:
 `{ jars, cookies, conflicts }`.
 
 ## Jar enumeration + scoped clear
@@ -210,7 +210,7 @@ origin inside it:
 { type: "zl:clearJar", origin: "https://a.example" }      // one origin
 ```
 
-The reply carries honest counts (`{ ok, jars, cookies }`). Malformed
+The reply carries counts (`{ ok, jars, cookies }`). Malformed
 input is refused, not coerced: unlike `zl:jarProfile`, a destructive
 clear never falls back to the default profile on garbage. A named
 session profile is resolved only inside the requesting window's root.
@@ -322,7 +322,7 @@ host permission matching the target URL (the webRequest gate). Reads
 use RFC 6265 domain/path/secure/expiry matching and return Firefox-
 shaped Cookie views. Writes go through
 `documentCookieWrite`, so the isolation, domain and SameSite gates
-apply once, centrally; a rejected set resolves `null`. Honest gaps:
+apply once, centrally; a rejected set resolves `null`. Gaps:
 HttpOnly is visible to reads but cannot be minted by `set` (a script
 context cannot create it), jar records whose origin string is
 unknown cannot be permission-checked and stay invisible, and
@@ -361,7 +361,7 @@ is logged as a `CHALLENGE` diag event (stage `REQUEST_INTERCEPTED`).
 Cookies still flow through the ordinary jar admission above; the
 repair only fixes where the challenge redirects.
 
-## Honest limits
+## Limits
 
 - The challenge interstitial itself is not detected: there is no
   body-marker scanning, so a challenge whose solve never reaches the
@@ -447,7 +447,7 @@ older, or failed wasm module can never regress jar behavior: a failed
 init emits one DIAG row (SERVICE_WORKER) and every seam keeps answering
 through the TS body.
 
-Honest divergences while both arms exist:
+Divergences while both arms exist:
 
 - The wasm request-match purges expired cookies only in the active
   namespace; the TS body purges across every namespace it walks.

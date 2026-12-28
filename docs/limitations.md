@@ -1,13 +1,13 @@
 # Known limitations
 
-Honest gaps, written down rather than papered over (README norm). Each
+Gaps, written down rather than papered over (README norm). Each
 entry states what does not work, why, and where the real fix would land.
 
 ## Guest service workers are cache-hit-speed, session-scoped guests
 
 A proxied site's service worker script now executes, but in a
 guest realm (a page-created DedicatedWorker behind a harness prelude),
-not as a real service worker, and the emulation keeps honest bounds:
+not as a real service worker, and the emulation keeps bounds:
 the engine consults a running guest for at most 250 ms per request, so
 only cache-hit-speed answers are served (a guest answer that needs a
 network fetch falls back to the engine path); guest caches are
@@ -24,7 +24,7 @@ the guest realm is running, and a rejection carries the kernel real
 reason. One visible consequence stays: a page-realm caches read (a
 site own CacheStorage probe) sees the engine real, empty per-origin
 cache because guest caches live kernel-side, so such test pages
-honestly report "empty" while the guest serves its warmed cache on
+report "empty" while the guest serves its warmed cache on
 fetch. The real fix for the dispatch budget is a
 longer consultation window with cancellation, and for persistence a
 site-scoped store behind the same quotas; both stay unstarted. Full
@@ -125,8 +125,7 @@ to the direct browser oracle while the page own resources still load;
 the served policy is byte-identical to the upstream one and carries no
 origin, scheme or quoted source, so enforcement can never grant one
 virtual site access to another through the shared engine origin; with
-the flag off the old stripped behavior holds, unmarked. The honest
-divergences are pinned, not hidden: the fetch-seam gate governs
+the flag off the old stripped behavior holds, unmarked. The divergences are pinned, not hidden: the fetch-seam gate governs
 requests only, so a proxied page still runs its INLINE script under a
 `script-src 'self'` policy where the direct oracle blocks it (the
 nonce/strict-dynamic fixture pins the same false allow on the fetch
@@ -160,7 +159,7 @@ names, never upstream source text.
 Degrades are false allows, never false blocks: a directive whose
 list carries nonce/hash/strict-dynamic tokens stays unenforced (an
 element nonce cannot be verified at the fetch seam) and is reported
-in the engine-unsupported marker segment. Honest residuals: the
+in the engine-unsupported marker segment. Residuals: the
 inline/eval classes are not requests through this seam; worker,
 frame, object and manifest classes stay ungated (the browser-enforced
 deny-only subset governs them where it applies); report-only stays
@@ -181,7 +180,7 @@ img-src half stays enforced; with the flag off the old stripped,
 unmarked behavior holds. The composed marker strings are asserted
 byte-exact.
 
-Still open, honestly: nonce/hash/strict-dynamic, report-only
+Still open: nonce/hash/strict-dynamic, report-only
 and violation reporting have no engine-safe translation, and the
 browser-served policy stays deny-only; a shared engine origin is not
 equivalent to a virtual site's `'self'`, so no source list is ever
@@ -216,22 +215,22 @@ realities shape the over-cap behavior:
   spoolUploads false (engine.ts spoolUploads) - upload bytes then never
   reach persistent storage.
 
-Failure behavior, fail-honest on every branch:
+Failure behavior on every branch:
 
 - Spool unavailable before the first byte (storage refused or opted
   out): the request keeps its documented fallback - an announced
   over-cap body streams one-shot and the redirect surfaces with its
   Location mapped to an engine route; an unannounced body keeps the
-  memory replay path and fails with the honest 502 naming the cap when
+  memory replay path and fails with the 502 naming the cap when
   it overflows. Never a truncated body, never a half-followed redirect
   without the mapped Location. A TRANSPORT DIAG event records the
   unavailable spool.
 - Failure after the first byte (write error, per-request cap, live
-  budget): the request fails with the honest 502, the partial spool
+  budget): the request fails with the 502, the partial spool
   file is deleted and the budget returned. The engine never silently
   retries and never re-issues a POST/PATCH after delivery-unknown.
 - A spooled body above the measured 8 MiB transport ceiling fails with
-  the honest 502 naming the bound instead of crashing the renderer
+  the 502 naming the bound instead of crashing the renderer
   (only when the served bundle lacks the streaming upload seam; with
   the seam, the body streams from the spool file through the read
   callback and no full copy exists).
@@ -310,7 +309,7 @@ one key, so no per-seam attribution exists yet; the required
 discriminator is a key split with one seam armed at a time, each
 gated by an operator rerun. The bscframe sentinel scoping
 machinery stays in the code, inert while the key reads "off".
-Honest residual, newly accepted: the bg VM runs inside the marked
+Residual, newly accepted: the bg VM runs inside the marked
 frame realm, and its own syntactically direct evals lose scope
 under the wrapper like any other realm's would.
 Run-28 bisect (3.4.33+): the key is split. `eval-shim-renamer "on"`
@@ -363,7 +362,7 @@ the /_/bscframe sentinel document (transform hard-ANDs
 bscframeDoc), so no page realm ever wraps eval and the pin-230
 page-UI break cannot recur through this lane; non-gated sites and
 the key reading "off" keep eval fully native (fail-closed, covered
-by the evalshim acceptance tests). Honest residuals with the
+by the evalshim acceptance tests). Residuals with the
 Proxy armed: inside the sentinel realm a syntactically direct
 eval under the Proxy runs in global scope (spec-guaranteed
 indirect eval - the VM's string programs are eval'd indirectly
@@ -443,7 +442,7 @@ stand-in is not defined and the eval Proxy keeps the sentinel
 flag off (frame-mode bytes). Scoped by construction to the
 bscframe sentinel mark on a location-origin "virtual" site;
 page realms and non-gated sites keep native top/parent and no
-__zlAnc. Honest residuals: __zlAnc is a page-visible non-
+__zlAnc. Residuals: __zlAnc is a page-visible non-
 enumerable global (getOwnPropertyNames still lists it, the same
 class as every other shim mark); a sentinel document's STATIC
 scripts still rename in top mode (the static pass never gained
@@ -483,7 +482,7 @@ back to plain strings), and the wrapped createPolicy returns a
 policy whose createScript pipes string sources through __zlRG
 before the native mint; every wrapper is a Proxy over the
 native callee (native-code toString) and the factory shadow
-installs as a non-enumerable own property. Honest residuals of
+installs as a non-enumerable own property. Residuals of
 the seam: the rename covers identifier reads AND member reads on
 the six receivers (window, self, globalThis, document, top,
 parent), so the run-19 revision's claim that member access stays
@@ -525,7 +524,7 @@ shadowed), and a build without the own descriptor falls back to
 the Node.prototype trap, narrowed by the instanceof gate; the
 element type gate renames only executable JavaScript types
 (legacy-fixed class: the legacy engine's 79b4e449, the commit that let
-it delete its hardcoded botguard hacks). Honest residuals:
+it delete its hardcoded botguard hacks). Residuals:
 scripts inserted through innerHTML never execute, so that lane
 needs no trap; a payload appended as a child NODE (s.append("..."),
 appendChild(textNode)) bypasses the seam (the legacy engine's passing state
@@ -559,7 +558,7 @@ realm (and same-origin child realms such as /_/bscframe reading
 parent.location.href) cannot read, so the committed token is no longer
 native-readable. The engine
 HOST in bare reads stays native-visible (the split-origin design), the
-remaining honest ceiling. The forgeable document
+remaining ceiling. The forgeable document
 surfaces ARE virtualized: `document.URL` and
 `documentURI` reads rename to the virtual location view
 (`__zl.href`) and `document.baseURI` reads to `__zl.baseURI`
@@ -579,7 +578,7 @@ to never contain the destination host.
 
 ## document.baseURI residuals
 
-The virtual base view is honest about its edges. `HTMLBaseElement`
+The virtual base view is about its edges. `HTMLBaseElement`
 `href` reads and writes stay fully native: the served attribute is
 the opaque engine route (a page read sees the route, a page write
 resolves natively). The `zl:vbase` delivery is a best-effort
@@ -646,7 +645,7 @@ the token-form 404s themselves remain upstream behavior, only
 script-destination misses with a module-shaped tail are bridged, and
 the bridge needs the page to have successfully loaded at least one
 gstatic mss script of the same app first (a cold page before its
-first gstatic load still misses honestly).
+first gstatic load still misses).
 
 ## Compat-probe single-row connect timeouts
 
@@ -658,7 +657,7 @@ including other properties of the same provider, passes through the
 same wisp session. The classifier labels such a row client-defect
 (the direct baseline was not a 3xx/403/429/451 gate), but it is an
 egress condition of the runner network, not an engine defect - the
-honest check is a local rerun with the same binary. Observed:
+check is a local rerun with the same binary. Observed:
 google-consent on CI run 38219174704 failed with 0x43 while
 google-home and google-search passed through the engine on the same
 session; three local probe runs with the same build passed
@@ -672,16 +671,15 @@ that request: a relay rule with a registered relay channel, or a
 Content-Length-announced body the single connect-class retry can
 replay. Unannounced stream bodies without a relay route (chunked
 uploads, request/response duplexing) stream one-shot: the retry is
-honestly unavailable for them and a mid-request failure cannot be
+unavailable for them and a mid-request failure cannot be
 replayed. A Content-Length-announced body over the cap would stream one-shot,
 but Chromium never announces Content-Length to the service worker, so
-the real page traffic class is the unannounced one: it fails honestly
-at the cap unless the OPFS replay spool engages (on by default;
+the real page traffic class is the unannounced one: it fails at the cap unless the OPFS replay spool engages (on by default;
 zl:config spoolUploads false is the opt-out), which captures it to
 disk past the memory cap and materializes one
 bounded transport copy per redirect chain.
 Every cap trip is counted (replayCapTrips in app/src/request.ts) and
-logged, and every script-body mask (the honesty layer) is
+logged, and every script-body mask (the reporting layer) is
 counted and logged with the requested path, referrer and resolved
 route.
 ## CAPTCHA stage tracing observes HTTP stages only
@@ -699,7 +697,7 @@ no-bypass rule stands); site keys, tokens, cookies and answers are
 never recorded, and verify-family records stay URL-less.
 suite/e2e/captcha-stages.mjs compares the direct and the proxied
 real-browser behavior per provider with the public test keys and
-skips honestly when the sandbox has no provider egress.
+skips when the sandbox has no provider egress.
 
 ## Subresource integrity is engine-verified, not browser-native
 
@@ -729,7 +727,7 @@ stylesheet bytes itself.
 
 ## Import maps are recorded, not fully implemented
 
-Import map awareness has two seams with honest limits:
+Import map awareness has two seams with limits:
 
 - The wasm rewriter rewrites import map bodies: mapped values and
   URL-like keys ride engine routes, bare and scope keys stay

@@ -105,7 +105,7 @@ Mount the wisp handler (the reference host mounts it at `/wisp/`).
 Authentication follows the server key config (`ZL_WISP_ED25519_HEX`),
 regardless of which auth extension parsed.
 
-Honest limitation, now conditional: the shipped wasm wisp client itself
+Limitation, now conditional: the shipped wasm wisp client itself
 carries no password or key credentials, but the worker ships a wisp
 auth socket wrapper that upgrades the vendored v1 client to an
 authenticated wisp v2.1 PasswordAuth session when the host arms it with
@@ -253,7 +253,7 @@ trick:
    verdict blocks the navigation outright. Chromium exposes this as
    `webContents will-navigate` (Electron-class hosts) or
    `webNavigation.onBeforeNavigate` (extension-class hosts). A host
-   without one of these has no honest way to close this escape; the
+   without one of these has no way to close this escape; the
    engine will not fake one.
 2. **Shadow roots.** Roots created after the navguard installs are
    observed through the `attachShadow` hook; roots that already existed
@@ -348,7 +348,7 @@ origin) and keep your UI on the first:
   origin cannot decode on another origin worker. Each origin mints its
   own handles.
 
-Honest gaps to document for your users: cookie jars are per-origin
+Gaps to document for your users: cookie jars are per-origin
 (logins do not carry over), there is no in-frame console capture for
 cross-origin frames, extensions do not ride content-origin pages, and
 DevTools document access is limited to the app origin.
@@ -365,7 +365,7 @@ chrome-error frame, the boot page never loads, and the engine looks
 
 Both halves of the content origin must send the header: the origin
 server adds it to every response it serves (the boot page, the
-honest engine-offline notice, static assets), and the worker adds it
+engine-offline notice, static assets), and the worker adds it
 to every response it hands back through `respondWith`
 (`app/src/corp.ts`, wired at the single fetch-listener seam in
 `sw.ts`). With both in place, split-origin frames embed cleanly
@@ -415,7 +415,7 @@ Verification rules:
 - No headless-browser fallback, no login or interstitial bypass, captcha
   is detection only.
 - Do not fake extension APIs: unimplemented namespaces stay absent so
-  feature detection stays honest.
+  feature detection stays accurate.
 - Do not register the worker per view, and do not mint handles from page
   context.
 - Do not let the relay grow into a second engine.
