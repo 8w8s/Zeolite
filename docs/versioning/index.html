@@ -1,235 +1,40 @@
 <!doctype html>
 <html lang="en" data-base="/Zeolite/">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Versioning | Zeolite Wiki</title>
-  <meta name="description" content="Release naming and compatibility policy." />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Roboto+Flex:opsz,wght@8..144,400..800&display=swap" rel="stylesheet" />
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0" rel="stylesheet" />
-  <link rel="stylesheet" href="/Zeolite/assets/wiki.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Versioning | Zeolite docs</title>
+  <meta name="description" content="Release naming and compatibility policy.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%238A5300' d='M16 1 29 8.5v15L16 31 3 23.500v-15z'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/Zeolite/assets/wiki.css">
   <script type="module" src="/Zeolite/assets/wiki.js"></script>
 </head>
 <body>
-  <m3e-theme id="wiki-theme" color="#1F6E72" scheme="auto" contrast="standard" density="0" motion="expressive">
-    <div id="read-progress" class="read-progress" aria-hidden="true"></div>
-    <header class="topbar">
-      <div class="topbar-left">
-        <m3e-icon-button id="mobile-nav-btn" class="mobile-only" aria-label="Toggle navigation menu" aria-expanded="false">
-          <m3e-icon name="menu"></m3e-icon>
-        </m3e-icon-button>
-        <a class="brand" href="/Zeolite/">
-          <span class="brand-mark">Zl</span>
-          <span>Zeolite</span>
-          <span class="brand-version">3.4.2</span>
-        </a>
-      </div>
-      <div class="topbar-right">
-        <button class="search-trigger-btn" type="button" data-open-search aria-label="Search documentation">
-          <m3e-icon name="search"></m3e-icon>
-          <span>Search</span>
-          <span class="search-kbd">/</span>
-        </button>
-        <m3e-icon-button aria-label="Appearance settings">
-          <m3e-icon name="palette"></m3e-icon>
-          <m3e-menu-trigger for="theme-menu"></m3e-menu-trigger>
-        </m3e-icon-button>
-        <m3e-menu id="theme-menu">
-          <m3e-menu-item-group>
-            <m3e-menu-item-radio data-set-color="#1F6E72">Zeolite Teal</m3e-menu-item-radio>
-            <m3e-menu-item-radio data-set-color="#2A7B5F">Malachite Green</m3e-menu-item-radio>
-            <m3e-menu-item-radio data-set-color="#6A4C93">Amethyst Quartz</m3e-menu-item-radio>
-            <m3e-menu-item-radio data-set-color="#465D75">Obsidian Slate</m3e-menu-item-radio>
-          </m3e-menu-item-group>
-          <m3e-divider></m3e-divider>
-          <m3e-menu-item-group>
-            <m3e-menu-item-radio data-set-scheme="auto">System theme</m3e-menu-item-radio>
-            <m3e-menu-item-radio data-set-scheme="light">Light theme</m3e-menu-item-radio>
-            <m3e-menu-item-radio data-set-scheme="dark">Dark theme</m3e-menu-item-radio>
-          </m3e-menu-item-group>
-          <m3e-divider></m3e-divider>
-          <m3e-menu-item-group>
-            <m3e-menu-item-radio data-set-contrast="standard">Standard contrast</m3e-menu-item-radio>
-            <m3e-menu-item-radio data-set-contrast="medium">Medium contrast</m3e-menu-item-radio>
-            <m3e-menu-item-radio data-set-contrast="high">High contrast</m3e-menu-item-radio>
-          </m3e-menu-item-group>
-          <m3e-divider></m3e-divider>
-          <m3e-menu-item-group>
-            <m3e-menu-item-radio data-set-density="0">Default density</m3e-menu-item-radio>
-            <m3e-menu-item-radio data-set-density="-2">Compact density</m3e-menu-item-radio>
-          </m3e-menu-item-group>
-        </m3e-menu>
-        <m3e-button variant="tonal" href="https://github.com/8w8s/Zeolite" target="_blank" rel="noopener noreferrer">
-          GitHub
-        </m3e-button>
-      </div>
-    </header>
-
-    <div id="mobile-backdrop" class="mobile-backdrop"></div>
-    <nav id="mobile-drawer" class="mobile-drawer" aria-label="Mobile documentation navigation">
-      
-      <div class="sidebar-group">
-        <div class="sidebar-group-title">Start Here</div>
-        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
-<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
-<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
-<a class="sidebar-link" href="/Zeolite/docs/matrix/">Support Matrix</a>
-<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
-<a class="sidebar-link active" href="/Zeolite/docs/versioning/">Versioning</a>
-      </div>
-
-      <div class="sidebar-group">
-        <div class="sidebar-group-title">Core Engine</div>
-        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
-<a class="sidebar-link" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
-<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
-<a class="sidebar-link" href="/Zeolite/docs/policy/">Compatibility Policy</a>
-<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
-<a class="sidebar-link" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
-      </div>
-
-      <div class="sidebar-group">
-        <div class="sidebar-group-title">Transport</div>
-        <a class="sidebar-link" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
-<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
-<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
-      </div>
-
-      <div class="sidebar-group">
-        <div class="sidebar-group-title">Privacy &amp; Security</div>
-        <a class="sidebar-link" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
-<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
-<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
-<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
-<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
-<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
-<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
-      </div>
-
-      <div class="sidebar-group">
-        <div class="sidebar-group-title">Extensibility</div>
-        <a class="sidebar-link" href="/Zeolite/docs/plugins/">Plugin API</a>
-<a class="sidebar-link" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
-<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
-<a class="sidebar-link" href="/Zeolite/docs/downloads/">Downloads</a>
-<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
-<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
-      </div>
-
-      <div class="sidebar-group">
-        <div class="sidebar-group-title">Diagnostics</div>
-        <a class="sidebar-link" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
-<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
-<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
-<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
-<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
-      </div>
-    </nav>
-
-    <div class="shell">
-      <div class="rail-wrap">
-    <m3e-nav-rail aria-label="Documentation sections" mode="compact">
-      <m3e-nav-item href="/Zeolite/">
-        <m3e-icon slot="icon" name="home"></m3e-icon>
-        Home
-      </m3e-nav-item>
-      
-        <m3e-nav-item href="/Zeolite/docs/overview/" selected>
-          <m3e-icon slot="icon" name="explore"></m3e-icon>
-          Start
-        </m3e-nav-item>
-
-        <m3e-nav-item href="/Zeolite/docs/interception/">
-          <m3e-icon slot="icon" name="memory"></m3e-icon>
-          Core
-        </m3e-nav-item>
-
-        <m3e-nav-item href="/Zeolite/docs/transport-lifecycle/">
-          <m3e-icon slot="icon" name="hub"></m3e-icon>
-          Transport
-        </m3e-nav-item>
-
-        <m3e-nav-item href="/Zeolite/docs/cookies/">
-          <m3e-icon slot="icon" name="shield"></m3e-icon>
-          Privacy
-        </m3e-nav-item>
-
-        <m3e-nav-item href="/Zeolite/docs/plugins/">
-          <m3e-icon slot="icon" name="extension"></m3e-icon>
-          Extensibility
-        </m3e-nav-item>
-
-        <m3e-nav-item href="/Zeolite/docs/doctor/">
-          <m3e-icon slot="icon" name="troubleshoot"></m3e-icon>
-          Diagnostics
-        </m3e-nav-item>
-    </m3e-nav-rail></div>
-      
-    <aside class="sidebar" aria-label="Documentation navigation">
-      
-      <div class="sidebar-group">
-        <div class="sidebar-group-title">Start Here</div>
-        <a class="sidebar-link" href="/Zeolite/docs/overview/">What is Zeolite?</a>
-<a class="sidebar-link" href="/Zeolite/docs/integration-guide/">Integration Guide</a>
-<a class="sidebar-link" href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>
-<a class="sidebar-link" href="/Zeolite/docs/matrix/">Support Matrix</a>
-<a class="sidebar-link" href="/Zeolite/docs/limitations/">Known Limitations</a>
-<a class="sidebar-link active" href="/Zeolite/docs/versioning/">Versioning</a>
-      </div>
-
-      <div class="sidebar-group">
-        <div class="sidebar-group-title">Core Engine</div>
-        <a class="sidebar-link" href="/Zeolite/docs/interception/">Interception &amp; Rules</a>
-<a class="sidebar-link" href="/Zeolite/docs/hybrid-location-rewrite/">Hybrid Location Rewrite</a>
-<a class="sidebar-link" href="/Zeolite/docs/passthrough/">NativeTransit Pass-Through</a>
-<a class="sidebar-link" href="/Zeolite/docs/policy/">Compatibility Policy</a>
-<a class="sidebar-link" href="/Zeolite/docs/workers/">Workers &amp; Service Workers</a>
-<a class="sidebar-link" href="/Zeolite/docs/websocket/">WebSocket Proxying</a>
-      </div>
-
-      <div class="sidebar-group">
-        <div class="sidebar-group-title">Transport</div>
-        <a class="sidebar-link" href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>
-<a class="sidebar-link" href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>
-<a class="sidebar-link" href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deploy</a>
-      </div>
-
-      <div class="sidebar-group">
-        <div class="sidebar-group-title">Privacy &amp; Security</div>
-        <a class="sidebar-link" href="/Zeolite/docs/cookies/">Virtual Origins &amp; Cookies</a>
-<a class="sidebar-link" href="/Zeolite/docs/storage/">Storage Virtualization</a>
-<a class="sidebar-link" href="/Zeolite/docs/session/">Session Export &amp; Import</a>
-<a class="sidebar-link" href="/Zeolite/docs/security/">Security Review</a>
-<a class="sidebar-link" href="/Zeolite/docs/fingerprint/">Fingerprinting Resistance</a>
-<a class="sidebar-link" href="/Zeolite/docs/fingerprint-surfaces/">Fingerprint Surfaces</a>
-<a class="sidebar-link" href="/Zeolite/docs/filter-compat/">Filter-List Compatibility</a>
-      </div>
-
-      <div class="sidebar-group">
-        <div class="sidebar-group-title">Extensibility</div>
-        <a class="sidebar-link" href="/Zeolite/docs/plugins/">Plugin API</a>
-<a class="sidebar-link" href="/Zeolite/docs/firefox-api-gaps/">Firefox API Gaps</a>
-<a class="sidebar-link" href="/Zeolite/docs/experimental-flags/">Experimental Flags</a>
-<a class="sidebar-link" href="/Zeolite/docs/downloads/">Downloads</a>
-<a class="sidebar-link" href="/Zeolite/docs/error-pages/">Error Pages</a>
-<a class="sidebar-link" href="/Zeolite/docs/recording/">Session Recording</a>
-      </div>
-
-      <div class="sidebar-group">
-        <div class="sidebar-group-title">Diagnostics</div>
-        <a class="sidebar-link" href="/Zeolite/docs/doctor/">Zeolite Doctor</a>
-<a class="sidebar-link" href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>
-<a class="sidebar-link" href="/Zeolite/docs/network-inspector/">Network Inspector</a>
-<a class="sidebar-link" href="/Zeolite/docs/tracing/">Rewrite Tracing</a>
-<a class="sidebar-link" href="/Zeolite/docs/performance/">Performance Profile</a>
-      </div>
-    </aside>
-    <main class="main-area">
-      <article class="article-col">
-        <div class="doc-section-label">Start Here</div>
-        <div class="prose"><h1 id="versioning">Versioning</h1>
+<m3e-theme id="theme" color="#8A5300" scheme="auto" motion="expressive">
+  <header class="top">
+    <a class="skip" href="#content">Skip to content</a>
+    <m3e-icon-button id="nav-toggle" aria-label="Navigation" aria-expanded="false"><svg class="ic" aria-hidden="true" fill="currentColor" xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 -960 960 960"><path d="M150-240q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h660q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H150Zm0-210q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h660q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H150Zm0-210q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h660q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H150Z"/></svg></m3e-icon-button>
+    <a class="brand" href="/Zeolite/"><m3e-shape name="hexagon" aria-hidden="true"></m3e-shape><span>Zeolite</span><small>3.4.17</small></a>
+    <m3e-search-view id="search" mode="auto">
+      <input slot="input" id="q" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off">
+      <div id="results"></div>
+    </m3e-search-view>
+    <m3e-icon-button id="search-open" aria-label="Search"><svg class="ic" aria-hidden="true" fill="currentColor" xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 -960 960 960"><path d="M378-329q-108.16 0-183.08-75Q120-479 120-585t75-181q75-75 181.5-75t181 75Q632-691 632-584.85 632-542 618-502q-14 40-42 75l242 240q9 8.56 9 21.78T818-143q-9 9-22.22 9-13.22 0-21.78-9L533-384q-30 26-69.96 40.5Q423.08-329 378-329Zm-1-60q81.25 0 138.13-57.5Q572-504 572-585t-56.87-138.5Q458.25-781 377-781q-82.08 0-139.54 57.5Q180-666 180-585t57.46 138.5Q294.92-389 377-389Z"/></svg></m3e-icon-button>
+    <m3e-icon-button id="scheme" aria-label="Color theme"><span data-when="auto"><svg class="ic" aria-hidden="true" fill="currentColor" xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 -960 960 960"><path d="M324-111.5Q251-143 197-197t-85.5-127Q80-397 80-480t31.5-156Q143-709 197-763t127-85.5Q397-880 480-880t156 31.5Q709-817 763-763t85.5 127Q880-563 880-480t-31.5 156Q817-251 763-197t-127 85.5Q563-80 480-80t-156-31.5ZM500-140q137-10 228.5-106T820-480q0-138-91.5-234T500-820v680Z"/></svg></span><span data-when="light"><svg class="ic" aria-hidden="true" fill="currentColor" xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 -960 960 960"><path d="M579-380.76q41-40.77 41-99Q620-538 579.24-579q-40.77-41-99-41Q422-620 381-579.24q-41 40.77-41 99Q340-422 380.76-381q40.77 41 99 41Q538-340 579-380.76ZM338.5-338.5Q280-397 280-480t58.5-141.5Q397-680 480-680t141.5 58.5Q680-563 680-480t-58.5 141.5Q563-280 480-280t-141.5-58.5ZM70-450q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32Q57.25-510 70-510h100q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H70Zm720 0q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h100q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H790ZM458.5-768.63Q450-777.25 450-790v-100q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v100q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63Zm0 720Q450-57.25 450-70v-100q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v100q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63ZM240-678l-57-56q-9-9-8.63-21.6.37-12.61 8.53-21.5 8.89-8.9 21.5-8.9 12.6 0 21.6 9l56 57q8 9 8 21t-8 20.5q-8 8.5-20.5 8.5t-21.5-8Zm494 495-56-57q-8-9-8-21.38 0-12.37 8.5-20.62 8.5-9 20.5-9t21 9l57 56q9 9 8.63 21.6-.37 12.61-8.53 21.5-8.89 8.9-21.5 8.9-12.6 0-21.6-9Zm-56-495q-9-9-9-21t9-21l56-57q9-9 21.6-8.63 12.61.37 21.5 8.53 8.9 8.89 8.9 21.5 0 12.6-9 21.6l-57 56q-8 8-20.36 8-12.37 0-21.64-8ZM182.9-182.9q-8.9-8.89-8.9-21.5 0-12.6 9-21.6l57-56q8.8-9 20.9-9 12.1 0 20.71 9 9.39 9 9.39 21t-9 21l-56 57q-9 9-21.6 8.63-12.61-.37-21.5-8.53ZM480-480Z"/></svg></span><span data-when="dark"><svg class="ic" aria-hidden="true" fill="currentColor" xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 -960 960 960"><path d="M480-120q-150 0-255-105T120-480q0-135 79.5-229T408-830q20-5 34-1t22 15q8 10 7.5 25t-8.5 35q-9 23-14 47t-5 49q0 90 63 153t153 63q25 0 48.5-4.5T754-461q22-8 38-7t26 9q10 8 13 23t-2 36q-27 121-121 200.5T480-120Zm0-60q109 0 190-67.5T771-406q-25 11-53.5 16.5T660-384q-115 0-195.5-80.5T384-660q0-24 5-51.5t18-62.5q-98 27-162.5 109.5T180-480q0 125 87.5 212.5T480-180Zm-4-297Z"/></svg></span></m3e-icon-button>
+    <m3e-button class="gh" variant="tonal" href="https://github.com/8w8s/Zeolite">GitHub</m3e-button>
+  </header>
+  <m3e-drawer-container id="drawer">
+    <nav slot="start" class="side" aria-label="Documentation"><m3e-nav-menu><m3e-nav-menu-item-group><span slot="label">Start Here</span><m3e-nav-menu-item href="/Zeolite/docs/overview/"><span slot="label">What is Zeolite?</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/integration-guide/"><span slot="label">Integration Guide</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/engine-adapter/"><span slot="label">Engine Adapter</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/matrix/"><span slot="label">Support Matrix</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/limitations/"><span slot="label">Known Limitations</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/versioning/" selected><span slot="label">Versioning</span></m3e-nav-menu-item></m3e-nav-menu-item-group><m3e-nav-menu-item-group><span slot="label">Core Engine</span><m3e-nav-menu-item href="/Zeolite/docs/interception/"><span slot="label">Interception &amp; Rules</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/hybrid-location-rewrite/"><span slot="label">Hybrid Location Rewrite</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/passthrough/"><span slot="label">NativeTransit Pass-Through</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/policy/"><span slot="label">Compatibility Policy</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/workers/"><span slot="label">Workers &amp; Service Workers</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/websocket/"><span slot="label">WebSocket Proxying</span></m3e-nav-menu-item></m3e-nav-menu-item-group><m3e-nav-menu-item-group><span slot="label">Transport</span><m3e-nav-menu-item href="/Zeolite/docs/transport-lifecycle/"><span slot="label">Transport Lifecycle</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/wisp-auth-client/"><span slot="label">Wisp Auth Client</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/trusted-egress-deploy/"><span slot="label">Trusted Egress Deploy</span></m3e-nav-menu-item></m3e-nav-menu-item-group><m3e-nav-menu-item-group><span slot="label">Privacy &amp; Security</span><m3e-nav-menu-item href="/Zeolite/docs/cookies/"><span slot="label">Virtual Origins &amp; Cookies</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/storage/"><span slot="label">Storage Virtualization</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/session/"><span slot="label">Session Export &amp; Import</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/security/"><span slot="label">Security Review</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/fingerprint/"><span slot="label">Fingerprinting Resistance</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/fingerprint-surfaces/"><span slot="label">Fingerprint Surfaces</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/filter-compat/"><span slot="label">Filter-List Compatibility</span></m3e-nav-menu-item></m3e-nav-menu-item-group><m3e-nav-menu-item-group><span slot="label">Extensibility</span><m3e-nav-menu-item href="/Zeolite/docs/plugins/"><span slot="label">Plugin API</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/firefox-api-gaps/"><span slot="label">Firefox API Gaps</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/experimental-flags/"><span slot="label">Experimental Flags</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/downloads/"><span slot="label">Downloads</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/error-pages/"><span slot="label">Error Pages</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/recording/"><span slot="label">Session Recording</span></m3e-nav-menu-item></m3e-nav-menu-item-group><m3e-nav-menu-item-group><span slot="label">Diagnostics</span><m3e-nav-menu-item href="/Zeolite/docs/doctor/"><span slot="label">Zeolite Doctor</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/compatibility-debugger/"><span slot="label">Compatibility Debugger</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/network-inspector/"><span slot="label">Network Inspector</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/tracing/"><span slot="label">Rewrite Tracing</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/performance/"><span slot="label">Performance Profile</span></m3e-nav-menu-item></m3e-nav-menu-item-group></m3e-nav-menu></nav>
+    <div class="frame"><div class="scroll" id="scroll"><div class="doc">
+    <main id="content">
+      <p class="crumb">Start Here</p>
+      <m3e-callout variant="outlined" class="stale" aria-label="Outdated page warning">
+  <span slot="label">Outdated transport details</span>
+  Written 2026-12-26.
+  Zeolite has since become Menura-only and dropped libcurl and WISP mode. Where this page mentions Wisp or libcurl, trust <a href="https://github.com/8w8s/Zeolite">the source</a>.
+</m3e-callout>
+      <article id="article" class="prose"><h1 id="versioning" m3e-toc-ignore>Versioning</h1>
 <p>Zeolite versions use the format <code>MAJOR.MINOR &quot;Substance&quot;</code>, such as <strong>3.4 Ferrierite</strong> or <strong>3.0 Diamond</strong>.</p>
 <ul>
 <li>The numeric portion follows semver: <code>MAJOR</code> breaks compatibility and <code>MINOR</code> adds capability. In Cargo, the version is <code>MAJOR.MINOR.PATCH</code>, where the patch digit identifies artifact pin bumps without changing the substance name.</li>
@@ -249,28 +54,12 @@
 </ul>
 <h2 id="patch-policy">Patch policy</h2>
 <p>Every host <code>dist</code> pin bump increments the patch digit of the current version. When a release completes a new minor milestone, the minor digit increments and receives the next mineral substance name.</p>
-</div>
-        <nav class="doc-pager" aria-label="Pagination">
-    <a class="pager-card pager-prev" href="/Zeolite/docs/limitations/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Previous</span><span class="pager-title">Known Limitations</span></div></m3e-card></a>
-    <a class="pager-card pager-next" href="/Zeolite/docs/interception/"><m3e-card variant="outlined"><div class="pager-inner"><span class="pager-dir">Next</span><span class="pager-title">Interception &amp; Rules</span></div></m3e-card></a>
-  </nav>
-      </article>
-      <aside class="toc-col" aria-label="On this page">
-        <div class="toc-title">On this page</div>
-        <a class="toc-link depth-2" href="#current-release-line">Current release line</a>
-<a class="toc-link depth-2" href="#patch-policy">Patch policy</a>
-      </aside>
+</article>
+      <nav class="pager" aria-label="Pagination"><a class="prev" href="/Zeolite/docs/limitations/"><small>Previous</small>Known Limitations</a><a class="next" href="/Zeolite/docs/interception/"><small>Next</small>Interception &amp; Rules</a></nav>
     </main>
-    </div>
-
-    <m3e-dialog id="search-dialog" dismissible close-label="Close search">
-      <span slot="header">Search documentation</span>
-      <div class="search-input-wrap">
-        <m3e-icon name="search"></m3e-icon>
-        <input id="search-input" class="search-input" type="search" placeholder="Search pages, APIs, flags, or concepts..." autocomplete="off" />
-      </div>
-      <div id="search-results" class="search-results"></div>
-    </m3e-dialog>
-  </m3e-theme>
+    <aside aria-label="Table of contents"><m3e-toc for="article" max-depth="3"><span slot="title">On this page</span></m3e-toc></aside>
+  </div></div></div>
+  </m3e-drawer-container>
+</m3e-theme>
 </body>
 </html>
