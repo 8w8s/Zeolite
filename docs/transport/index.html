@@ -36,7 +36,7 @@
 <h2 id="handshake">Handshake</h2>
 <p>The client offers the <code>wisp+menura</code> subprotocol first. What happens next depends on the server.</p>
 <p><code>zeolite-server</code> only starts the Wisp version 2 handshake when the client offers a subprotocol spelled exactly <code>wisp</code>. Without it you get version 1: no extension exchange and no authentication.</p>
-<p>The Menura extensions <code>0x48</code> (send data before the first flow-control grant) and <code>0x49</code> (hints) are requested by the client. <code>zeolite-server</code> implements neither, so with the bundled server you get plain Wisp behaviour.</p>
+<p>The Menura extensions <code>0x48</code> (send data before the first flow-control grant) and <code>0x49</code> (hints) are requested by the client. <code>zeolite-server</code> implements neither, so with the bundled server you get plain Wisp behavior.</p>
 <p>Two things differ from the Wisp spec on a version 2 connection to this server. <code>CONNECT</code> carries a length byte before the hostname, and the server waits for the client to grant download credit. A stock Wisp version 2 client will not work with it.</p>
 <h2 id="password-auth-is-broken">Password auth is broken</h2>
 <p>With a username and password set on the server:</p>
@@ -46,7 +46,7 @@
 <li>The auth shim sends a second one.</li>
 <li>The server treats that as a protocol error and closes the connection.</li>
 </ol>
-<p>Wrong or missing credentials are rejected properly. Correct ones fail too. The fix is on the <a href="https://github.com/8w8s/Zeolite/tree/fix/wisp-password-auth" target="_blank" rel="noopener noreferrer"><code>fix/wisp-password-auth</code></a> branch.</p>
+<p>The server rejects wrong or missing credentials, but correct ones fail too. The fix is on the <a href="https://github.com/8w8s/Zeolite/tree/fix/wisp-password-auth" target="_blank" rel="noopener noreferrer"><code>fix/wisp-password-auth</code></a> branch.</p>
 <p>The client refuses to send credentials over plain <code>ws://</code> unless the server is on localhost.</p>
 <h2 id="retries">Retries</h2>
 <p>A failed request is retried at most once, and only when that is safe:</p>

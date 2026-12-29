@@ -37,7 +37,7 @@
 <p>On <code>main</code> you can&#39;t fix that with the server&#39;s password, because the bundled client can&#39;t log in with it (see <a href="/Zeolite/docs/limitations/">limitations</a>). Put authentication in front, at your reverse proxy, or keep it private.</p>
 <p>The server does not do TLS. Terminate it at the proxy so the app gets <code>wss://</code>.</p>
 <h2 id="origin-check">Origin check</h2>
-<p>A WebSocket upgrade with an <code>Origin</code> header must match <code>ZL_ALLOWED_ORIGINS</code>, or the request&#39;s own host when that is empty. Upgrades with no <code>Origin</code> header are accepted, so this stops other websites in a browser and nothing else. A script or command line client walks straight past it.</p>
+<p>A WebSocket upgrade with an <code>Origin</code> header must match <code>ZL_ALLOWED_ORIGINS</code>, or the request&#39;s own host when that is empty. Upgrades with no <code>Origin</code> header are accepted, so the check only stops other websites running in a browser. Scripts and command line clients can leave the header out.</p>
 <h2 id="what-the-relay-refuses-to-connect-to">What the relay refuses to connect to</h2>
 <p>Loopback, private, link-local, carrier-grade NAT, multicast, reserved and documentation ranges, for IPv4 and IPv6, including IPv4 addresses embedded in IPv6. Also names such as <code>localhost</code>, <code>*.local</code>, <code>*.internal</code>, <code>*.home.arpa</code> and cloud metadata hosts.</p>
 <p><code>ZL_TEST_EGRESS=1</code> together with <code>ZL_TEST_ALLOW_PRIVATE_DESTS=1</code> switches this off. Those are for tests. Never set them in production.</p>

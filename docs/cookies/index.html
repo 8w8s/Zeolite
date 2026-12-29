@@ -38,9 +38,9 @@
 <p>SameSite is not enforced by default. <code>zl:sameSite</code> with <code>approx</code> turns on an approximation.</p>
 <h2 id="localstorage-indexeddb-and-cache-api">localStorage, IndexedDB and Cache API</h2>
 <p>All proxied sites share one real origin, so Zeolite adds a per-site prefix to storage keys, database names and cache names. A site sees only its own.</p>
-<p>That is separation, not a sandbox. Code that reaches the real objects can read everything.</p>
+<p>The prefix does not stop code that reaches the real objects from reading every site&#39;s data.</p>
 <h2 id="moving-a-session">Moving a session</h2>
-<p><code>zl:exportSession</code> takes a passphrase of at least 8 characters and returns a blob encrypted with AES-256-GCM, the key derived with PBKDF2-SHA256 at 120,000 iterations. <code>zl:importSession</code> reads it back. A short passphrase is still a short passphrase: treat the blob like a password file.</p>
+<p><code>zl:exportSession</code> takes a passphrase of at least 8 characters and returns a blob encrypted with AES-256-GCM, the key derived with PBKDF2-SHA256 at 120,000 iterations. <code>zl:importSession</code> reads it back. Treat the blob like a password file, especially if the passphrase is short.</p>
 </article>
       <nav class="pager" aria-label="Pagination"><a class="prev" href="/Zeolite/docs/security/"><small>Previous</small>Security</a><span></span></nav>
     </main>

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>Home | Zeolite docs</title>
-  <meta name="description" content="Standalone interception and proxy engine for browser-based hosts">
+  <meta name="description" content="A proxy engine you embed in a browser app">
   <link rel="icon" href="/Zeolite/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/Zeolite/favicon-32.png" sizes="32x32">
   <link rel="apple-touch-icon" href="/Zeolite/apple-touch-icon.png">
@@ -31,17 +31,12 @@
     <div class="frame"><div class="scroll" id="scroll"><main id="content" class="home">
   <section class="intro">
     <h1>Zeolite is a proxy engine you embed in a browser app.</h1>
-    <p>It intercepts, isolates and routes each proxied site, and rewrites HTML, CSS and JavaScript where native browser behaviour is not enough.</p>
+    <p>Proxied sites load in an iframe on your origin, and their traffic goes through a relay you run. <a href="/Zeolite/docs/overview/">How it works</a>.</p>
     <div class="actions">
       <m3e-button variant="filled" href="/Zeolite/docs/integration-guide/">Integration guide</m3e-button>
       <m3e-button variant="outlined" href="/Zeolite/docs/limitations/">Known limitations</m3e-button>
     </div>
     <p class="caveat">Experimental. APIs and wire formats can change.</p>
-  </section>
-
-  <section class="path" aria-labelledby="path-h">
-    <h2 id="path-h">How a request is handled</h2>
-    <ol><li><strong>The host creates a route.</strong> The embedding app creates a route and configures the engine over a host-owned control channel.</li><li><strong>The service worker intercepts the fetch.</strong> It resolves the real origin from an opaque route token and applies interception and compatibility rules.</li><li><strong>It goes out over Menura.</strong> The browser does HTTP and TLS itself and sends the bytes through a relay. The bundled relay refuses private and loopback destinations.</li><li><strong>State is separated per site.</strong> Cookies, storage and postMessage origins are kept apart for each proxied site, in software.</li><li><strong>Responses are rewritten where needed.</strong> HTML, CSS and JavaScript go through Rust/WASM rewriters where native behaviour falls short. Media streams through untouched.</li></ol>
   </section>
 
   <section aria-labelledby="tally-h">
@@ -64,14 +59,6 @@
   <span class="hljs-attr">--port</span> 6002 <span class="hljs-attr">--static</span> app/dist</code></pre>
   </div>
 
-  </section>
-
-  <section class="index" aria-labelledby="index-h">
-    <h2 id="index-h">All 8 pages</h2>
-    <div class="group"><div><h3>Start here</h3><p>What it is and how to run it.</p></div>
-      <ul><li><a href="/Zeolite/docs/overview/"><span>What is Zeolite?</span><small>The parts and how a request travels.</small></a></li><li><a href="/Zeolite/docs/integration-guide/"><span>Integration guide</span><small>Build it, run it, embed it.</small></a></li><li><a href="/Zeolite/docs/matrix/"><span>Support matrix</span><small>What works, what half works.</small></a></li><li><a href="/Zeolite/docs/limitations/"><span>Limitations</span><small>Current bugs and built-in limits.</small></a></li></ul></div><div class="group"><div><h3>How it works</h3><p>Rewriting and the relay connection.</p></div>
-      <ul><li><a href="/Zeolite/docs/rewriting/"><span>Rewriting</span><small>How pages are made to run elsewhere.</small></a></li><li><a href="/Zeolite/docs/transport/"><span>Transport</span><small>Wisp, Menura, auth and retries.</small></a></li></ul></div><div class="group"><div><h3>Security and data</h3><p>Running it safely and where state lives.</p></div>
-      <ul><li><a href="/Zeolite/docs/security/"><span>Security</span><small>Relay settings and what is refused.</small></a></li><li><a href="/Zeolite/docs/cookies/"><span>Cookies and storage</span><small>Jars, profiles and session export.</small></a></li></ul></div>
   </section>
   <footer><a href="https://github.com/8w8s/Zeolite">github.com/8w8s/Zeolite</a><span>AGPL-3.0-only</span></footer>
 </main></div></div>

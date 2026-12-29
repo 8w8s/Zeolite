@@ -32,7 +32,7 @@
     <main id="content">
       <p class="crumb">How it works</p>
       <article id="article" class="prose"><h1 id="rewriting" m3e-toc-ignore>Rewriting</h1>
-<p>A page written for <code>https://example.com</code> has to run from your origin without noticing. Zeolite does that in two places.</p>
+<p>A page written for <code>https://example.com</code> has to run from your origin and still work. Zeolite changes it before it runs and while it runs.</p>
 <h2 id="before-the-page-runs">Before the page runs</h2>
 <p>The service worker rewrites responses using Rust compiled to WASM:</p>
 <ul>
@@ -44,7 +44,7 @@
 <h2 id="while-the-page-runs">While the page runs</h2>
 <p>The bootstrap replaces the APIs that would give away the real origin or skip the engine: history and navigation, <code>document.cookie</code>, storage, <code>postMessage</code>, <code>fetch</code>, <code>WebSocket</code>, workers. Worker scripts get the same treatment through <code>worker-prelude.js</code>.</p>
 <h2 id="per-site-tuning">Per-site tuning</h2>
-<p>Three KDL files in <a href="https://github.com/8w8s/Zeolite/tree/main/app/public" target="_blank" rel="noopener noreferrer"><code>app/public</code></a> change behaviour without a code change:</p>
+<p>Three KDL files in <a href="https://github.com/8w8s/Zeolite/tree/main/app/public" target="_blank" rel="noopener noreferrer"><code>app/public</code></a> change behavior without a code change:</p>
 <div class="table-wrap" tabindex="0" role="region" aria-label="Table 5: File, Controls"><table><thead><tr><th>File</th><th>Controls</th></tr></thead><tbody><tr><td data-label="File"><code>rules.kdl</code></td><td data-label="Controls">Hosts to block or allow</td></tr><tr><td data-label="File"><code>policy.kdl</code></td><td data-label="Controls">Which requests skip rewriting</td></tr><tr><td data-label="File"><code>siteconfig.kdl</code></td><td data-label="Controls">Compatibility switches for individual sites</td></tr></tbody></table></div>
 <p>When a site breaks, <code>siteconfig.kdl</code> is usually where the fix goes. <code>zl:siteRoute</code> turns the engine off for one site, which tells you quickly whether rewriting is the cause.</p>
 </article>
