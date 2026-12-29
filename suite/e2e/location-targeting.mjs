@@ -36,6 +36,7 @@ async function startFixture(port) {
     res.setHeader("content-type", "text/html");
     res.end(spaPage());
   });
+  srv.keepAliveTimeout = 600_000;
   await new Promise((r2) => srv.listen(port, "127.0.0.1", r2));
   return srv;
 }

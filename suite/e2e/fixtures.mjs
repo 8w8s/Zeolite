@@ -89,7 +89,7 @@ const WS_MAGIC = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const CRLF = String.fromCharCode(13, 10);
 function wsEchoUpgrade(server) {
   server.on("upgrade", (req, socket) => {
-    if ((req.url ?? "").split("?")[0] !== "/api/ws-echo") { socket.destroy(); return; }
+    let p = ""; try { p = new URL(req.url ?? "/", "http://127.0.0.1").pathname; } catch {} if (p !== "/api/ws-echo") { socket.destroy(); return; }
     const key = req.headers["sec-websocket-key"];
     const accept = createHash("sha1").update(key + WS_MAGIC).digest("base64");
     socket.write("HTTP/1.1 101 Switching Protocols" + CRLF + "Upgrade: websocket" + CRLF + "Connection: Upgrade" + CRLF + "Sec-WebSocket-Accept: " + accept + CRLF + CRLF);
@@ -137,6 +137,7 @@ export async function startTlsFixture(port) {
     res.end('<!doctype html><html><body><p id="zl-tls">tls-fixture</p></body></html>');
   });
   wsEchoUpgrade(server);
+  server.keepAliveTimeout = 600_000;
   await new Promise((r) => server.listen(port, "::", r));
   return {
     server,
@@ -587,6 +588,7 @@ document.getElementById("zl-spa-go").addEventListener("click", function () {
       }
     });
   });
+  server.keepAliveTimeout = 600_000;
   wsEchoUpgrade(server);
   return new Promise((resolve) => {
     
