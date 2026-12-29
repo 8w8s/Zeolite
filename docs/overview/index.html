@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>What is Zeolite? | Zeolite docs</title>
-  <meta name="description" content="Architecture, layers, request lifecycle, and quick start.">
+  <meta name="description" content="The parts and how a request travels.">
   <link rel="icon" href="/Zeolite/favicon.svg" type="image/svg+xml">
   <link rel="icon" href="/Zeolite/favicon-32.png" sizes="32x32">
   <link rel="apple-touch-icon" href="/Zeolite/apple-touch-icon.png">
@@ -28,82 +28,30 @@
     <m3e-button class="gh" variant="tonal" href="https://github.com/8w8s/Zeolite">GitHub</m3e-button>
   </header>
   <m3e-drawer-container id="drawer">
-    <nav slot="start" class="side" aria-label="Documentation"><m3e-nav-menu><m3e-nav-menu-item-group><span slot="label">Start Here</span><m3e-nav-menu-item href="/Zeolite/docs/overview/" selected><span slot="label">What is Zeolite?</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/integration-guide/"><span slot="label">Integration Guide</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/engine-adapter/"><span slot="label">Engine Adapter</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/matrix/"><span slot="label">Support Matrix</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/limitations/"><span slot="label">Known Limitations</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/versioning/"><span slot="label">Versioning</span></m3e-nav-menu-item></m3e-nav-menu-item-group><m3e-nav-menu-item-group><span slot="label">Core Engine</span><m3e-nav-menu-item href="/Zeolite/docs/interception/"><span slot="label">Interception &amp; Rules</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/hybrid-location-rewrite/"><span slot="label">Hybrid Location Rewrite</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/passthrough/"><span slot="label">NativeTransit Pass-Through</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/policy/"><span slot="label">Compatibility Policy</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/workers/"><span slot="label">Workers &amp; Service Workers</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/websocket/"><span slot="label">WebSocket Proxying</span></m3e-nav-menu-item></m3e-nav-menu-item-group><m3e-nav-menu-item-group><span slot="label">Transport</span><m3e-nav-menu-item href="/Zeolite/docs/transport-lifecycle/"><span slot="label">Transport Lifecycle</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/wisp-auth-client/"><span slot="label">Wisp Auth Client</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/trusted-egress-deploy/"><span slot="label">Trusted Egress Deploy</span></m3e-nav-menu-item></m3e-nav-menu-item-group><m3e-nav-menu-item-group><span slot="label">Privacy &amp; Security</span><m3e-nav-menu-item href="/Zeolite/docs/cookies/"><span slot="label">Virtual Origins &amp; Cookies</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/storage/"><span slot="label">Storage Virtualization</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/session/"><span slot="label">Session Export &amp; Import</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/security/"><span slot="label">Security Review</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/fingerprint/"><span slot="label">Fingerprinting Resistance</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/fingerprint-surfaces/"><span slot="label">Fingerprint Surfaces</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/filter-compat/"><span slot="label">Filter-List Compatibility</span></m3e-nav-menu-item></m3e-nav-menu-item-group><m3e-nav-menu-item-group><span slot="label">Extensibility</span><m3e-nav-menu-item href="/Zeolite/docs/plugins/"><span slot="label">Plugin API</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/firefox-api-gaps/"><span slot="label">Firefox API Gaps</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/experimental-flags/"><span slot="label">Experimental Flags</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/downloads/"><span slot="label">Downloads</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/error-pages/"><span slot="label">Error Pages</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/recording/"><span slot="label">Session Recording</span></m3e-nav-menu-item></m3e-nav-menu-item-group><m3e-nav-menu-item-group><span slot="label">Diagnostics</span><m3e-nav-menu-item href="/Zeolite/docs/doctor/"><span slot="label">Zeolite Doctor</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/compatibility-debugger/"><span slot="label">Compatibility Debugger</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/network-inspector/"><span slot="label">Network Inspector</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/tracing/"><span slot="label">Rewrite Tracing</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/performance/"><span slot="label">Performance Profile</span></m3e-nav-menu-item></m3e-nav-menu-item-group></m3e-nav-menu></nav>
+    <nav slot="start" class="side" aria-label="Documentation"><m3e-nav-menu><m3e-nav-menu-item-group><span slot="label">Start here</span><m3e-nav-menu-item href="/Zeolite/docs/overview/" selected><span slot="label">What is Zeolite?</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/integration-guide/"><span slot="label">Integration guide</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/matrix/"><span slot="label">Support matrix</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/limitations/"><span slot="label">Limitations</span></m3e-nav-menu-item></m3e-nav-menu-item-group><m3e-nav-menu-item-group><span slot="label">How it works</span><m3e-nav-menu-item href="/Zeolite/docs/rewriting/"><span slot="label">Rewriting</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/transport/"><span slot="label">Transport</span></m3e-nav-menu-item></m3e-nav-menu-item-group><m3e-nav-menu-item-group><span slot="label">Security and data</span><m3e-nav-menu-item href="/Zeolite/docs/security/"><span slot="label">Security</span></m3e-nav-menu-item><m3e-nav-menu-item href="/Zeolite/docs/cookies/"><span slot="label">Cookies and storage</span></m3e-nav-menu-item></m3e-nav-menu-item-group></m3e-nav-menu></nav>
     <div class="frame"><div class="scroll" id="scroll"><div class="doc">
     <main id="content">
-      <p class="crumb">Start Here</p>
-      <p class="stale" role="note">Written 2026-12-26. Zeolite has since become Menura-only and dropped libcurl and WISP mode, so anything here about Wisp or libcurl is out of date. Check <a href="https://github.com/8w8s/Zeolite">the source</a>.</p>
+      <p class="crumb">Start here</p>
       <article id="article" class="prose"><h1 id="what-is-zeolite" m3e-toc-ignore>What is Zeolite?</h1>
-<p>Zeolite is a standalone interception and proxy engine for browser-based hosts. You embed it inside a web app, proxy frontend, or kiosk shell to route browser traffic through a Wisp relay, isolate each proxied site&#39;s state, and rewrite only the content that native browser behavior cannot handle on its own.</p>
-<blockquote>
-<p>Experimental software. Not production-ready. APIs can change.</p>
-</blockquote>
-<h2 id="core-design-rule">Core design rule</h2>
-<p>Preserve a site&#39;s native browser behavior wherever possible, and rewrite only when necessary.</p>
-<p>Many browser proxies try to rewrite every script, DOM call, and header indiscriminately. That creates fragile edge cases and breaks modern web apps. Zeolite takes the opposite approach: route traffic cleanly through Wisp, keep native browser framing intact whenever a site allows it, and apply targeted Rust-to-WASM rewriting only on the seams that actually need it.</p>
-<h2 id="how-the-pieces-fit-together">How the pieces fit together</h2>
-<p>Zeolite is split into three main layers:</p>
+<p>Zeolite is a proxy engine you build into a browser app. Your app is the host. It registers Zeolite&#39;s service worker, asks it for a route to some address, and puts that route in an iframe. The proxied site then runs inside your origin, with its requests carried by a relay server.</p>
+<p>It is experimental. APIs and wire formats can change between versions.</p>
+<h2 id="the-parts">The parts</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Table 1: Part, Where it runs, What it does"><table><thead><tr><th>Part</th><th>Where it runs</th><th>What it does</th></tr></thead><tbody><tr><td data-label="Part">Service worker (<code>app/src/sw.ts</code>)</td><td data-label="Where it runs">Browser</td><td data-label="What it does">Catches every request, decides how to handle it, keeps the cookie jar</td></tr><tr><td data-label="Part">Rewriters (<code>crates/rewriter</code>)</td><td data-label="Where it runs">Browser, as WASM</td><td data-label="What it does">Change HTML, CSS and JavaScript so they keep working under a different origin</td></tr><tr><td data-label="Part">Page bootstrap (<code>app/src/bootstrap.ts</code>)</td><td data-label="Where it runs">Inside proxied pages</td><td data-label="What it does">Makes <code>location</code>, storage, cookies, sockets and friends report the virtual site</td></tr><tr><td data-label="Part">Transport (epoxy, WASM)</td><td data-label="Where it runs">Browser</td><td data-label="What it does">Does HTTP and TLS itself, over a WebSocket to the relay</td></tr><tr><td data-label="Part">Relay (<code>crates/zeolite-server</code>)</td><td data-label="Where it runs">Your server</td><td data-label="What it does">Opens TCP and UDP connections and serves the built app</td></tr></tbody></table></div>
+<p>Because TLS ends in the browser, the relay sees the hostname and port of an HTTPS connection but not its contents. Plain HTTP is readable by the relay.</p>
+<h2 id="a-request-start-to-finish">A request, start to finish</h2>
 <ol>
-<li><strong>Browser runtime (<code>app/</code>)</strong>
-A TypeScript and Vite runtime built around a Service Worker (<code>app/src/sw.ts</code>) and host bootstrap scripts. It intercepts page navigations and subresource fetches, manages virtual origins, cookie jars, storage partitioning, workers, WebSockets, and exposes host-only inspection APIs like Zeolite Doctor and the network inspector.</li>
-<li><strong>Rust and WebAssembly crates (<code>crates/</code>)</strong>
-Performance-critical parsing, protocol framing, and isolation logic compiled to <code>wasm32-unknown-unknown</code> or run natively on the server:<ul>
-<li><code>zeolite-server</code>: the HTTP static host and Wisp v2.1 relay server.</li>
-<li><code>rewriter</code>: streaming HTML, CSS, and JavaScript URL/module rewriter.</li>
-<li><code>wisp-core</code>, <code>wisp-wasm</code>, <code>wisp-extensions</code>: Wisp v2.1 protocol implementation and extensions.</li>
-<li><code>cookies</code> and <code>cookies-wasm</code>: RFC 6265 per-origin cookie jar logic.</li>
-<li><code>adblock</code>: network and cosmetic filter-list matching.</li>
-<li><code>csp</code>: Content Security Policy parsing and translation.</li>
-<li><code>seam-wasm</code>: boundary helpers shared between the runtime and WASM.</li>
-<li><code>config</code>: shared configuration parsing and validation.</li>
-</ul>
-</li>
-<li><strong>Compatibility and diagnostics suite (<code>suite/</code>)</strong>
-Capability scoreboards (<code>suite/capabilities.mjs</code>), live site probes (<code>suite/probe.mjs</code>), deterministic session replay (<code>suite/replay.mjs</code>), and real-Chromium end-to-end tests (<code>suite/e2e/</code>).</li>
+<li>The host asks the engine for a route. It gets back a path under <code>/j/</code> that stands for the real address.</li>
+<li>The service worker sees the fetch for that path and works out the real destination.</li>
+<li>Rules and policy decide whether it is blocked, passed through or rewritten.</li>
+<li>The transport sends it to the relay over <code>/menura/</code>.</li>
+<li>The response comes back, gets rewritten if it needs it, and goes to the page. Media is streamed as it is.</li>
 </ol>
-<h2 id="request-lifecycle">Request lifecycle</h2>
-<p>When a user navigates to a proxied URL inside a host embedding Zeolite:</p>
-<ol>
-<li>The host creates or targets a route via the <a href="/Zeolite/docs/engine-adapter/">Engine Adapter</a> and passes configuration through the host-owned control channel.</li>
-<li>The Service Worker intercepts the fetch, resolves the target origin from the route token, and runs the <a href="/Zeolite/docs/policy/">Compatibility Policy</a> and <a href="/Zeolite/docs/interception/">Interception</a> rules.</li>
-<li>The request travels over a Wisp v2.1 WebSocket tunnel (<code>libcurl</code> WASM or <code>epoxy</code> rustls/hyper) to <code>zeolite-server</code>, which enforces SSRF checks and authentication before opening the upstream TCP connection.</li>
-<li>Response headers are normalized: <code>Set-Cookie</code> is captured into the site&#39;s virtual <a href="/Zeolite/docs/cookies/">Cookie Jar</a>, CSP headers are translated, and delivery certainty is tracked by the <a href="/Zeolite/docs/transport-lifecycle/">Transport Lifecycle</a>.</li>
-<li>HTML, CSS, and JavaScript responses pass through the Rust/WASM rewriters where needed, while binary media and downloads stream through byte-exact.</li>
-</ol>
-<h2 id="quick-start">Quick start</h2>
-<p>You need Rust with the <code>wasm32-unknown-unknown</code> target, Node.js and npm, and a Chromium browser if you want to run the end-to-end suite.</p>
-<div class="code-block">
-    <div class="code-block-header">
-      <span>bash</span>
-      <m3e-icon-button class="code-copy-btn" aria-label="Copy code">
-        <svg class="ic" aria-hidden="true" fill="currentColor" xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 -960 960 960"><path d="M300-200q-24 0-42-18t-18-42v-560q0-24 18-42t42-18h440q24 0 42 18t18 42v560q0 24-18 42t-42 18H300Zm0-60h440v-560H300v560ZM180-80q-24 0-42-18t-18-42v-590q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v590h470q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32Q662.75-80 650-80H180Zm120-180v-560 560Z"/></svg>
-      </m3e-icon-button>
-    </div>
-    <pre tabindex="0"><code class="hljs">cargo check <span class="hljs-attr">-p</span> zeolite-rewriter <span class="hljs-attr">-p</span> zeolite-wisp <span class="hljs-attr">--target</span> wasm32-unknown-unknown
-<span class="hljs-built_in">cd</span> app &amp;&amp; npm install &amp;&amp; npm run check &amp;&amp; npm <span class="hljs-built_in">test</span> &amp;&amp; npm run build
-<span class="hljs-built_in">cd</span> .. &amp;&amp; cargo run <span class="hljs-attr">-p</span> zeolite-server <span class="hljs-attr">--</span> <span class="hljs-attr">--port</span> 6002 <span class="hljs-attr">--static</span> app/dist</code></pre>
-  </div>
-<p>The server binds to loopback (<code>127.0.0.1</code>) by default and accepts <code>--port</code>, <code>--static</code>, <code>--bind</code>, and <code>--config</code>. Never expose <code>zeolite-server</code> to a public network without authentication and allowed origins configured. See the <a href="/Zeolite/docs/security/">Security Review</a> and <a href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deployment</a> guides before deploying.</p>
-<p>To verify your local build against the fixture suite:</p>
-<div class="code-block">
-    <div class="code-block-header">
-      <span>bash</span>
-      <m3e-icon-button class="code-copy-btn" aria-label="Copy code">
-        <svg class="ic" aria-hidden="true" fill="currentColor" xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 -960 960 960"><path d="M300-200q-24 0-42-18t-18-42v-560q0-24 18-42t42-18h440q24 0 42 18t18 42v560q0 24-18 42t-42 18H300Zm0-60h440v-560H300v560ZM180-80q-24 0-42-18t-18-42v-590q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v590h470q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32Q662.75-80 650-80H180Zm120-180v-560 560Z"/></svg>
-      </m3e-icon-button>
-    </div>
-    <pre tabindex="0"><code class="hljs">node suite/capabilities.mjs <span class="hljs-attr">--base</span> http://localhost:6002
-node suite/probe.mjs <span class="hljs-attr">--base</span> http://localhost:6002</code></pre>
-  </div>
-<h2 id="where-to-go-next">Where to go next</h2>
-<ul>
-<li>Embedding Zeolite in your own frontend: read the <a href="/Zeolite/docs/integration-guide/">Integration Guide</a> and <a href="/Zeolite/docs/engine-adapter/">Engine Adapter</a>.</li>
-<li>Deploying a Wisp relay safely: read <a href="/Zeolite/docs/trusted-egress-deploy/">Trusted Egress Deployment</a> and <a href="/Zeolite/docs/wisp-auth-client/">Wisp Auth Client</a>.</li>
-<li>Checking what works and what does not: read the <a href="/Zeolite/docs/matrix/">Support Matrix</a> and <a href="/Zeolite/docs/limitations/">Known Limitations</a>.</li>
-<li>Debugging a broken site: start with <a href="/Zeolite/docs/doctor/">Zeolite Doctor</a>, the <a href="/Zeolite/docs/compatibility-debugger/">Compatibility Debugger</a>, and the <a href="/Zeolite/docs/network-inspector/">Network Inspector</a>.</li>
-</ul>
+<h2 id="what-it-isn-39-t">What it isn&#39;t</h2>
+<p>It is not a browser and not a security sandbox on the level of one. Every proxied site shares your origin, and the separation between them is done in JavaScript. Read <a href="/Zeolite/docs/limitations/">limitations</a> and <a href="/Zeolite/docs/security/">security</a> before you point it at anything you care about.</p>
+<h2 id="versions">Versions</h2>
+<p>The workspace is at 3.4.17. The rewriter crate carries its own <code>VERSION</code> string that says 3.4.2, so don&#39;t use that one to identify a build.</p>
 </article>
-      <nav class="pager" aria-label="Pagination"><span></span><a class="next" href="/Zeolite/docs/integration-guide/"><small>Next</small>Integration Guide</a></nav>
+      <nav class="pager" aria-label="Pagination"><span></span><a class="next" href="/Zeolite/docs/integration-guide/"><small>Next</small>Integration guide</a></nav>
     </main>
     <aside aria-label="Table of contents"><m3e-toc for="article" max-depth="3"><span slot="title">On this page</span></m3e-toc></aside>
   </div></div></div>
