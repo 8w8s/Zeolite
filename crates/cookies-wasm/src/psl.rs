@@ -1,96 +1,83 @@
-use std::collections::HashSet;
-use std::sync::OnceLock;
-
 use crate::psl_data::{PSL_ICANN, PSL_ICANN_EXC, PSL_PRIVATE, PSL_PRIVATE_EXC};
 
-struct PslTables {
-    icann_rules: HashSet<String>,
-    priv_rules: HashSet<String>,
-    icann_exc: HashSet<String>,
-    priv_exc: HashSet<String>,
-}
-
-static TABLES: OnceLock<PslTables> = OnceLock::new();
-
-fn build_domain(rev_labels: &[&str]) -> String {
-    if rev_labels.len() == 1 {
-        return rev_labels[0].to_string();
-    }
-    let mut out = String::new();
-    for (idx, lbl) in rev_labels.iter().rev().enumerate() {
-        if idx > 0 {
-            out.push('.');
-        }
-        out.push_str(lbl);
-    }
-    out
-}
-
-fn decode_tree(src: &str, out: &mut HashSet<String>) {
-    if src.is_empty() {
-        return;
+fn tree_contains(src: &str, labels: &[&str], wildcard_leaf: bool) -> bool {
+    let total = labels.len() + usize::from(wildcard_leaf);
+    if src.is_empty() || total == 0 {
+        return false;
     }
     let bytes = src.as_bytes();
     let n = bytes.len();
-    let mut stack: Vec<&str> = Vec::new();
     let mut i = 0;
+    let mut depth = 0;
+
     while i < n {
+        let target = if depth < labels.len() {
+            labels[labels.len() - 1 - depth]
+        } else {
+            "*"
+        };
         let start = i;
         while i < n && !matches!(bytes[i], b',' | b'(' | b')' | b'+') {
             i += 1;
         }
         let label = &src[start..i];
         let ch = if i < n { bytes[i] } else { 0 };
+
+        let mut is_terminal = false;
+        let mut has_children = false;
         if ch == b'+' {
-            stack.push(label);
-            out.insert(build_domain(&stack));
+            is_terminal = true;
             i += 1;
             if i < n && bytes[i] == b'(' {
+                has_children = true;
                 i += 1;
-            } else {
-                stack.pop();
             }
         } else if ch == b'(' {
-            stack.push(label);
+            has_children = true;
             i += 1;
-        } else {
-            if !label.is_empty() {
-                stack.push(label);
-                out.insert(build_domain(&stack));
-                stack.pop();
+        } else if !label.is_empty() {
+            is_terminal = true;
+        }
+
+        if label == target {
+            if depth + 1 == total {
+                if is_terminal {
+                    return true;
+                }
+                if has_children {
+                    let mut parens = 1usize;
+                    while i < n && parens > 0 {
+                        if bytes[i] == b'(' {
+                            parens += 1;
+                        } else if bytes[i] == b')' {
+                            parens -= 1;
+                        }
+                        i += 1;
+                    }
+                }
+            } else if has_children {
+                depth += 1;
+                continue;
             }
-            if ch == b',' {
+        } else if has_children {
+            let mut parens = 1usize;
+            while i < n && parens > 0 {
+                if bytes[i] == b'(' {
+                    parens += 1;
+                } else if bytes[i] == b')' {
+                    parens -= 1;
+                }
                 i += 1;
-            } else if ch == b')' {
-                while i < n && bytes[i] == b')' {
-                    stack.pop();
-                    i += 1;
-                }
-                if i < n && bytes[i] == b',' {
-                    i += 1;
-                }
             }
+        }
+
+        if i < n && bytes[i] == b',' {
+            i += 1;
+        } else if i < n && bytes[i] == b')' {
+            return false;
         }
     }
-}
-
-fn tables() -> &'static PslTables {
-    TABLES.get_or_init(|| {
-        let mut icann_rules = HashSet::with_capacity(8192);
-        let mut priv_rules = HashSet::with_capacity(4096);
-        let mut icann_exc = HashSet::with_capacity(64);
-        let mut priv_exc = HashSet::with_capacity(64);
-        decode_tree(PSL_ICANN, &mut icann_rules);
-        decode_tree(PSL_PRIVATE, &mut priv_rules);
-        decode_tree(PSL_ICANN_EXC, &mut icann_exc);
-        decode_tree(PSL_PRIVATE_EXC, &mut priv_exc);
-        PslTables {
-            icann_rules,
-            priv_rules,
-            icann_exc,
-            priv_exc,
-        }
-    })
+    false
 }
 
 fn is_ip_literal(h: &str) -> bool {
@@ -162,33 +149,34 @@ fn normalize_host(input: &str) -> Option<String> {
 }
 
 fn lookup_suffix(host: &str, allow_private: bool) -> Option<String> {
-    let t = tables();
     let labels: Vec<&str> = host.split('.').collect();
     let n = labels.len();
     let mut best_labels = 0usize;
     let mut is_exc = false;
 
     for i in 0..n {
-        let cand = if i == 0 {
-            host.to_string()
-        } else {
-            labels[i..].join(".")
-        };
-        let count = n - i;
-        if t.icann_exc.contains(&cand) || (allow_private && t.priv_exc.contains(&cand)) {
+        let slice = &labels[i..];
+        let count = slice.len();
+        if tree_contains(PSL_ICANN_EXC, slice, false)
+            || (allow_private && tree_contains(PSL_PRIVATE_EXC, slice, false))
+        {
             best_labels = count - 1;
             is_exc = true;
             break;
         }
-        if t.icann_rules.contains(&cand) || (allow_private && t.priv_rules.contains(&cand)) {
+        if tree_contains(PSL_ICANN, slice, false)
+            || (allow_private && tree_contains(PSL_PRIVATE, slice, false))
+        {
             if count > best_labels {
                 best_labels = count;
             }
             break;
         }
         if count > 1 {
-            let wild = format!("*.{}", labels[i + 1..].join("."));
-            if t.icann_rules.contains(&wild) || (allow_private && t.priv_rules.contains(&wild)) {
+            let tail = &labels[i + 1..];
+            if tree_contains(PSL_ICANN, tail, true)
+                || (allow_private && tree_contains(PSL_PRIVATE, tail, true))
+            {
                 if count > best_labels {
                     best_labels = count;
                 }
@@ -238,6 +226,54 @@ pub fn is_public_suffix(domain: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashSet;
+
+    fn decode_all(src: &str) -> HashSet<String> {
+        let mut out = HashSet::new();
+        let bytes = src.as_bytes();
+        let n = bytes.len();
+        let mut stack: Vec<&str> = Vec::new();
+        let mut i = 0;
+        while i < n {
+            let start = i;
+            while i < n && !matches!(bytes[i], b',' | b'(' | b')' | b'+') {
+                i += 1;
+            }
+            let label = &src[start..i];
+            let ch = if i < n { bytes[i] } else { 0 };
+            if ch == b'+' {
+                stack.push(label);
+                out.insert(stack.iter().rev().copied().collect::<Vec<_>>().join("."));
+                i += 1;
+                if i < n && bytes[i] == b'(' {
+                    i += 1;
+                } else {
+                    stack.pop();
+                }
+            } else if ch == b'(' {
+                stack.push(label);
+                i += 1;
+            } else {
+                if !label.is_empty() {
+                    stack.push(label);
+                    out.insert(stack.iter().rev().copied().collect::<Vec<_>>().join("."));
+                    stack.pop();
+                }
+                if ch == b',' {
+                    i += 1;
+                } else if ch == b')' {
+                    while i < n && bytes[i] == b')' {
+                        stack.pop();
+                        i += 1;
+                    }
+                    if i < n && bytes[i] == b',' {
+                        i += 1;
+                    }
+                }
+            }
+        }
+        out
+    }
 
     #[test]
     fn icann_and_private_suffixes() {
@@ -281,5 +317,27 @@ mod tests {
             get_domain("https://Sub.Example.Co.UK:8443/path?a=1", false).as_deref(),
             Some("example.co.uk")
         );
+    }
+
+    #[test]
+    fn zero_alloc_matcher_matches_full_psl_trees() {
+        for tree in [PSL_ICANN, PSL_PRIVATE, PSL_ICANN_EXC, PSL_PRIVATE_EXC] {
+            let expected = decode_all(tree);
+            for rule in &expected {
+                let labels: Vec<&str> = rule.split('.').collect();
+                assert!(tree_contains(tree, &labels, false), "missing {rule}");
+                if labels[0] == "*" && labels.len() > 1 {
+                    assert!(
+                        tree_contains(tree, &labels[1..], true),
+                        "missing wild {rule}"
+                    );
+                }
+            }
+            assert!(!tree_contains(
+                tree,
+                &["nonexistent", "example", "com"],
+                false
+            ));
+        }
     }
 }
