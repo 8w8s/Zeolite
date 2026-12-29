@@ -35,7 +35,7 @@
 <p>This gets a relay running and a site loading in an iframe.</p>
 <h2 id="build">Build</h2>
 <p>You need Rust with the <code>wasm32-unknown-unknown</code> target, <code>wasm-pack</code>, Node.js and npm.</p>
-<p><code>npm run build</code> alone is not enough. The app imports four WASM packages and a transport binary that are not checked into the repository, so build and fetch those first:</p>
+<p><code>npm run build</code> alone is not enough. The app imports three WASM packages and a transport binary that are not checked into the repository, so build and fetch those first:</p>
 <div class="code-block">
     <div class="code-block-header">
       <span>bash</span>
@@ -43,7 +43,7 @@
         <svg class="ic" aria-hidden="true" fill="currentColor" xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 -960 960 960"><path d="M300-200q-24 0-42-18t-18-42v-560q0-24 18-42t42-18h440q24 0 42 18t18 42v560q0 24-18 42t-42 18H300Zm0-60h440v-560H300v560ZM180-80q-24 0-42-18t-18-42v-590q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v590h470q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32Q662.75-80 650-80H180Zm120-180v-560 560Z"/></svg>
       </m3e-icon-button>
     </div>
-    <pre tabindex="0"><code class="hljs"><span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> rewriter:rewriter_wasm seam-wasm:seam_wasm adblock:adblock_wasm cookies-wasm:cookies_wasm; <span class="hljs-keyword">do</span>
+    <pre tabindex="0"><code class="hljs"><span class="hljs-keyword">for</span> c <span class="hljs-keyword">in</span> rewriter:rewriter_wasm adblock:adblock_wasm cookies-wasm:cookies_wasm; <span class="hljs-keyword">do</span>
   <span class="hljs-built_in">dir</span>=<span class="hljs-variable">${c%:*}</span>; name=<span class="hljs-variable">${c#*:}</span>
   wasm-pack build crates/<span class="hljs-variable">$dir</span> <span class="hljs-attr">--target</span> web <span class="hljs-attr">--release</span> <span class="hljs-attr">--out-name</span> <span class="hljs-variable">$name</span>
   <span class="hljs-built_in">mkdir</span> <span class="hljs-attr">-p</span> app/src/<span class="hljs-variable">$name</span> &amp;&amp; <span class="hljs-built_in">cp</span> crates/<span class="hljs-variable">$dir</span>/pkg/<span class="hljs-variable">$name</span>* app/src/<span class="hljs-variable">$name</span>/
