@@ -268,10 +268,6 @@ export function ghosteryListFetcher(): typeof fetch {
   return fetchLists;
 }
 
-export function ghosteryEngine(): null {
-  return null;
-}
-
 export function ghosteryLoadInProgress(): Promise<void> | null {
   return loading;
 }
