@@ -286,11 +286,13 @@ const RENAME_TOKENS =
   /\b(?:location|window|self|globalThis|document|top|parent|URL|documentURI|baseURI)\b/;
 
 const rewrittenTT = new WeakSet<object>();
+const CSP_EVAL_ERR = "Evaluating a string as JavaScript violates this document's Content Security Policy.";
 
 export function installIEval(
   w: Record<string, unknown>,
   frame: boolean,
   rgOf: () => unknown = () => w.__zlRG,
+  noEval = false,
 ): ((...a: unknown[]) => unknown) | null {
   const nat = w.eval as ((...a: unknown[]) => unknown) | undefined;
   if (typeof nat !== "function") return null;
@@ -324,6 +326,11 @@ export function installIEval(
     apply(target: typeof nat, _thisArg: unknown, args: unknown[]) {
       const rg = rgOf() as ((js: string, frame?: boolean, sentinel?: boolean) => string) | undefined;
       const s = args[0];
+      if (noEval) {
+        const tt = (w as { trustedTypes?: { isScript?: (v: unknown) => boolean } }).trustedTypes;
+        if (typeof s === "string" || tt?.isScript?.(s)) throw new EvalError(CSP_EVAL_ERR);
+        return Reflect.apply(target, w, args);
+      }
       if (typeof s !== "string") {
         if (s && typeof s === "object" && rewrittenTT.has(s as object)) return Reflect.apply(target, w, args);
         try {
@@ -368,6 +375,7 @@ export function installRuntimeEvalHooks(
   w: Record<string, unknown>,
   frame: boolean,
   rgOf: () => unknown = () => w.__zlRG,
+  noEval = false,
 ): void {
   try {
     const tt = (w as { trustedTypes?: Record<string, unknown> }).trustedTypes;
@@ -450,6 +458,7 @@ export function installRuntimeEvalHooks(
       const mn = evalBridge(w)?.markNative ?? markNative;
       const wrappedF = mn(new Proxy(natF, {
         apply(target: typeof natF, _thisArg: unknown, args: unknown[]) {
+          if (noEval) throw new EvalError(CSP_EVAL_ERR);
           const ra = renameFArgs(args);
           if (ra === args) return Reflect.apply(target, w, args);
           try {
@@ -460,6 +469,7 @@ export function installRuntimeEvalHooks(
           }
         },
         construct(target: typeof natF, args: unknown[]) {
+          if (noEval) throw new EvalError(CSP_EVAL_ERR);
           const ra = renameFArgs(args);
           if (ra === args) return Reflect.construct(target, args);
           try {
@@ -504,6 +514,7 @@ export function applyEvalShim(
   evalSentinel?: "on" | "off",
 
   ancPath?: string,
+  noEval?: "on" | "off",
 ): void {
 
   if (originMode !== "virtual") return;
@@ -514,8 +525,10 @@ export function applyEvalShim(
   } catch {
   }
   const pageShim = evalShim === "on";
+  const blockEval = noEval === "on";
+  const needRenamer = pageShim || evalShimRenamer === "on" || evalRewrite === "on";
 
-  if (!pageShim && evalShimRenamer !== "on" && evalRewrite !== "on") return;
+  if (!needRenamer && !blockEval) return;
   if (w.__zlEvalShim) return;
 
 
@@ -588,7 +601,7 @@ export function applyEvalShim(
     }
   }
 
-  if (!inherited) {
+  if (!inherited && needRenamer) {
     try {
       const doc = w.document as
         | {
@@ -623,21 +636,21 @@ export function applyEvalShim(
     }
   }
 
-  const wrapRuntime = pageShim || evalProxy === "on" || evalRewrite === "on";
-  if (wrapRuntime) installRuntimeEvalHooks(w, frame);
+  const wrapRuntime = pageShim || evalProxy === "on" || evalRewrite === "on" || blockEval;
+  if (wrapRuntime) installRuntimeEvalHooks(w, frame, () => w.__zlRG, blockEval);
 
   if (evalProxy === "on" || evalSentinel === "on") installAncestorStandIn(w, ancPath);
   if (evalSentinel === "on") {
     installSentinelLocation(w);
     installSentinelNative(w);
   }
-  const wrapped = installIEval(w, frame);
+  const wrapped = installIEval(w, frame, () => w.__zlRG, blockEval);
+  if (!wrapped || (evalProxy !== "on" && evalRewrite !== "on" && !blockEval)) return;
   try {
     Object.defineProperty(w, "__zlEvalShim", { value: true, configurable: true });
   } catch {
     return;
   }
-  if (!wrapped || evalProxy !== "on") return;
   try {
     w.eval = wrapped;
   } catch {

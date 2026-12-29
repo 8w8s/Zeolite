@@ -5,7 +5,7 @@ import { isProxiedClientId, markProxiedClient, senderIsHostPage } from "./cpgate
 
 import { decodeBody, mapLocationHeader, mapRefreshHeader, stripHostile, utf8ContentType } from "./headers";
 import { parseKdl } from "./kdl";
-import { applyExperimentalCsp } from "./csp-translation";
+import { applyExperimentalCsp, cspBlocksEval } from "./csp-translation";
 import { cspClearClient, cspGate, cspSetClient, engineCspMarker, newCspRegistry, planEngineCsp } from "./csp-enforce";
 import { experimentalEnabled } from "./experimental-flags";
 import { loadRouteHistory, saveRouteKey } from "./routekey";
@@ -3473,7 +3473,11 @@ export function handleFetch(e: FetchEvent): void {
 
                 bscframeDoc(target) ? await sentinelAncPath(e) : undefined,
 
-                (items) => prefetchSinkFor(e, initiator).push(items)),
+                (items) => prefetchSinkFor(e, initiator).push(items),
+                false,
+                false,
+                cspBlocksEval(hit.headers.get("content-security-policy"))),
+
                 { status: hit.status, headers: hitHeaders },
               );
             }
@@ -4786,6 +4790,7 @@ export function handleFetch(e: FetchEvent): void {
 
                   docFrame,
                   isChallengeMitigated(resp.headers),
+                  cspBlocksEval(resp.headers.get("content-security-policy")),
                 ),
                 {
                   status: resp.status,
@@ -4812,6 +4817,7 @@ export function handleFetch(e: FetchEvent): void {
 
                   docFrame,
                   isChallengeMitigated(resp.headers),
+                  cspBlocksEval(resp.headers.get("content-security-policy")),
                 ),
                 {
                   status: resp.status,

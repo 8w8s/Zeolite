@@ -258,6 +258,7 @@ export function rewriteStream(
 
   frame = false,
   skipLiterals = false,
+  noEval = false,
 ): ReadableStream<Uint8Array> {
   const encoder = SHARED_ENCODER;
   const modP = rewriter();
@@ -282,7 +283,7 @@ export function rewriteStream(
 
         const locOrigin = rule.locationOrigin ?? "virtual";
         const ancestorStrings = ancestorStringsEnabled(rule, base, frame, locOrigin, rule.evalRewrite === "on" && bscframeDoc(base));
-        const init = injectInit ? initScript(base, deps!.fpScript() ?? (await deps!.siteScript(base)), locOrigin, rule.evalShim, rule.evalShimProxy === "on" || ((rule.evalShim === "on" || rule.evalRewrite === "on") && bscframeDoc(base)) ? "on" : "off", queryRoutesEnabled(), rule.evalShimRenamer, rule.evalRewrite, rule.evalRewrite === "on" && bscframeDoc(base) ? "on" : "off", rule.perfStack ?? "off", ancPath, rule.rawFrame, topArg()) + cosmeticStyle : "";
+        const init = injectInit ? initScript(base, deps!.fpScript() ?? (await deps!.siteScript(base)), locOrigin, rule.evalShim, rule.evalShimProxy === "on" || ((rule.evalShim === "on" || rule.evalRewrite === "on") && bscframeDoc(base)) ? "on" : "off", queryRoutesEnabled(), rule.evalShimRenamer, rule.evalRewrite, rule.evalRewrite === "on" && bscframeDoc(base) ? "on" : "off", rule.perfStack ?? "off", ancPath, rule.rawFrame, topArg(), noEval ? "on" : "off") + cosmeticStyle : "";
 
         if (injectInit && traceId) {
           const globalFp = getFpProfile();
@@ -366,7 +367,7 @@ export function rewriteStream(
         rw.add_injection("/bootstrap-postmsg.js");
         if (
           locOrigin === "virtual" &&
-          (rule.evalShim === "on" || rule.evalShimRenamer === "on" || rule.evalRewrite === "on" || rule.perfStack === "on")
+          (rule.evalShim === "on" || rule.evalShimRenamer === "on" || rule.evalRewrite === "on" || rule.perfStack === "on" || noEval)
         ) {
           rw.add_injection("/bootstrap-eval.js");
         }
