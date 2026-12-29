@@ -90,7 +90,7 @@ fn sentinel_native_and_page_modes_ignore_the_ancestor_flag() {
 #[test]
 fn ancestor_reads_keep_the_configured_size_cap() {
     let source = "top.document.title";
-    let (out, reason) = rewrite_with_reason_ancestor(source, 4);
+    let (out, reason) = rewrite_with_reason_ancestor(source, 4, false, false);
     assert_eq!(out, source);
     assert_eq!(reason, "size-cap");
 }
