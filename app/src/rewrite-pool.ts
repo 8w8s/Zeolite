@@ -60,6 +60,7 @@ interface PoolJobFlags {
   locationMode: string;
   locationMaxBytes: number;
   frameGlobals: boolean;
+  ancestorStrings?: boolean;
   originPinningSkip: boolean;
   literalUnescape: boolean;
   evalRewrite: boolean;

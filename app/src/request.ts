@@ -38,7 +38,7 @@ import { adoptResponse } from "./downloads";
 
 import { flatRed, NETLOG_RESP_BODY_CAP, netLogAnnotateRespBody, netLogAnnotateRewrite, netLogPush, netlogRawEnabled, type NetDetail } from "./netlog";
 import { traceDecision } from "./tracing";
-import { bscframeDoc, siteToken, vPath as hostlessPath } from "./pageload";
+import { ancestorStringsEnabled, bscframeDoc, siteToken, vPath as hostlessPath } from "./pageload";
 import { GUEST_FETCH_BODY_MAX, guestDispatchFetchForUrl, guestWireClients, guestWireFetch } from "./kernel/guests/executor";
 
 import { altConfigured, altEndpoint, altRegister, altWispFetch, canReplayAfterFailure, wispTransport } from "./transport";
@@ -3309,8 +3309,26 @@ export function handleFetch(e: FetchEvent): void {
 
         const bypassArmed = e.request.mode === "navigate" && reloadBypassArmed();
         if (bypassArmed) setReloadBypass(false);
+        const rules = await siteRules();
+        const rule = ruleFor(rules, target);
+        const requestDestKey = dest.toLowerCase() === "empty" ? "" : dest.toLowerCase();
+        const requestSubframe =
+          !!ctx?.subframe ||
+          rawClientUrl === "about:srcdoc" ||
+          rawClientUrl === "about:blank" ||
+          (!ctx && rawClientFrameType === "nested");
+        const ancestorPageRule = ruleFor(rules, initiator ?? "");
+        const ancestorSentinel = ancestorPageRule.evalRewrite === "on" && !!initiator && bscframeDoc(initiator);
+        const ancestorMode = ancestorStringsEnabled(
+          ancestorPageRule,
+          initiator,
+          requestSubframe,
+          ancestorPageRule.locationOrigin ?? "virtual",
+          ancestorSentinel,
+        );
+        const scriptMode = `${requestSubframe ? 1 : 0}|${ancestorMode ? 1 : 0}`;
         if (e.request.method === "GET" && !bypassArmed) {
-          const repeat = memoMatch(e.request, cookieClientId);
+          const repeat = memoMatch(e.request, cookieClientId, requestDestKey === "script" ? scriptMode : "");
           if (repeat) {
             netLogPush({
               method: e.request.method,
@@ -3333,7 +3351,37 @@ export function handleFetch(e: FetchEvent): void {
           !bypassArmed &&
           !requestHasCredentials(e.request, target, cookieClientId)
         ) {
-          const hit = await raceBoot(pageCacheMatch(e.request, (p) => { try { e.waitUntil(p); } catch {} }, { clientId: cookieClientId, initiator: initiator ?? undefined, navigation: e.request.mode === "navigate" }), "page cache match", PRE_DEADLINE_BOUND_MS);
+          let hit = await raceBoot(pageCacheMatch(e.request, (p) => { try { e.waitUntil(p); } catch {} }, { clientId: cookieClientId, initiator: initiator ?? undefined, navigation: e.request.mode === "navigate" }), "page cache match", PRE_DEADLINE_BOUND_MS);
+
+          if (
+            hit &&
+            hit.status === 200 &&
+            hit.body &&
+            (requestDestKey === "script" || requestDestKey === "") &&
+            isJs(hit, requestDestKey) &&
+            hit.headers.has(ZL_PRETRANSFORMED)
+          ) {
+            const expectedTag = pretransformedKey(
+              "js",
+              cacheRewriteBase(hit, target),
+              `${rule.literalRewrite ?? ""}|${scriptMode}`,
+            );
+            if (hit.headers.get(ZL_PRETRANSFORMED) !== expectedTag) {
+              try {
+                const guarded = hit.clone();
+                const guardedBody = decodeBody(
+                  await guarded.arrayBuffer(),
+                  hit.headers.get("content-type") ?? "",
+                );
+                if (
+                  guardedBody.includes("__zlAncStr(") ||
+                  (ancestorMode && guardedBody.includes("__zlAncLoc("))
+                ) hit = null;
+              } catch {
+                hit = null;
+              }
+            }
+          }
 
           if (hit && !(experimentalEnabled("cspTranslation") && DOC_DESTS.has(dest.toLowerCase()))) {
 
@@ -3344,7 +3392,7 @@ export function handleFetch(e: FetchEvent): void {
             const hitAdaptiveNative = adaptiveTransitEnabled() && isNativeCandidateHost(target);
             const plan = planResponseTransit(decision, hit.headers.get("content-type") ?? "", dest, target, policyRule, hit.headers, hitRwChal, { verbatimChallenge: hitVerbatim, adaptiveNative: hitAdaptiveNative });
             const dec = plan.decision;
-            const hitDestKey = dest.toLowerCase() === "empty" ? "" : dest.toLowerCase();
+            const hitDestKey = requestDestKey;
             if (experimentalEnabled("adaptiveTransit"))
               traceDecision({ subsystem: "transport", rule: "adaptive-shadow",
                 original: decision.mode, result: plan.strategy + ":" + plan.evidence,
@@ -3476,12 +3524,6 @@ export function handleFetch(e: FetchEvent): void {
               !hitVerbatim
             ) {
               const jsCt = hit.headers.get("content-type") ?? "";
-              const hitSubframe =
-                !!contextOf(VCTX, e.clientId)?.subframe ||
-                rawClientUrl === "about:srcdoc" ||
-                rawClientUrl === "about:blank" ||
-                (!contextOf(VCTX, e.clientId) && rawClientFrameType === "nested");
-
               const jsExp =
                 e.request.destination === "script"
                   ? sriExpectation(SRI, e.clientId, target)
@@ -3491,7 +3533,7 @@ export function handleFetch(e: FetchEvent): void {
                 const fastTag = pretransformedKey(
                   "js",
                   cacheRewriteBase(hit, target),
-                  `${hitRuleFast.literalRewrite ?? ""}|${hitSubframe ? 1 : 0}`,
+                  `${hitRuleFast.literalRewrite ?? ""}|${scriptMode}`,
                 );
                 if (matchesPretransformed(hit.headers, fastTag)) {
                   hitHeaders.set("content-type", utf8ContentType(jsCt));
@@ -3560,7 +3602,7 @@ export function handleFetch(e: FetchEvent): void {
               } else {
                 try {
 
-                  const hitBase = cacheRewriteBase(hit, target); if (jsMayNeedRewrite(src, hitBase)) src = await rewriteJsBody(src, hitBase, initiator, false, hitSubframe);
+                  const hitBase = cacheRewriteBase(hit, target); if (jsMayNeedRewrite(src, hitBase)) src = await rewriteJsBody(src, hitBase, initiator, false, requestSubframe);
                   literalOut = src;
                 } catch (err) {
 
@@ -3579,20 +3621,22 @@ export function handleFetch(e: FetchEvent): void {
               hitHeaders.set("content-type", utf8ContentType(jsCt));
               const out = new Response(src, { status: hit.status, headers: hitHeaders });
               if (src !== raw0) {
-                const chJsHeaders = new Headers(hitHeaders);
-                chJsHeaders.set(
-                  ZL_PRETRANSFORMED,
-                  pretransformedKey("js", cacheRewriteBase(hit, target), `${hitRule.literalRewrite ?? ""}|${hitSubframe ? 1 : 0}`),
-                );
-                void pageCacheStore(e.request, new Response(src, { status: hit.status, headers: chJsHeaders }), false, undefined, cookieClientId);
+                if (ancestorMode && src.includes("__zlAncStr(")) {
+                  memoRemember(e.request, out.clone(), cookieClientId, undefined, scriptMode);
+                } else {
+                  const chJsHeaders = new Headers(hitHeaders);
+                  chJsHeaders.set(
+                    ZL_PRETRANSFORMED,
+                    pretransformedKey("js", cacheRewriteBase(hit, target), `${hitRule.literalRewrite ?? ""}|${scriptMode}`),
+                  );
+                  void pageCacheStore(e.request, new Response(src, { status: hit.status, headers: chJsHeaders }), false, undefined, cookieClientId, scriptMode);
+                }
               }
               return out;
             }
             return new Response(hit.body, { status: hit.status, headers: hitHeaders });
           }
         }
-        const rules = await siteRules();
-        const rule = ruleFor(rules, target);
         const hookPath = injectHookPath(rule, target, e.request);
         if (hookPath !== null) {
           const body = await hookAssetBody(hookPath);
@@ -4867,11 +4911,6 @@ export function handleFetch(e: FetchEvent): void {
             return out;
           }
 
-          const scriptSubframe =
-            !!ctx?.subframe ||
-            rawClientUrl === "about:srcdoc" ||
-            rawClientUrl === "about:blank" ||
-            (!ctx && rawClientFrameType === "nested");
           if (dec.mode === "RewriteFallback" && JS_TRANSFORM_DESTS.has(liveDestKey) && isJs(resp, liveDestKey) && resp.body && !cdnCgiNative && !verbatimChallengeJs) {
             curStage = "REWRITE_STARTED";
 
@@ -4930,7 +4969,7 @@ export function handleFetch(e: FetchEvent): void {
             } else {
               try {
 
-                if (jsMayNeedRewrite(src, target)) src = await rewriteJsBody(src, target, initiator, false, scriptSubframe);
+                if (jsMayNeedRewrite(src, target)) src = await rewriteJsBody(src, target, initiator, false, requestSubframe);
                 literalOut = src;
               } catch (err) {
                 literalOut = null;
@@ -4953,19 +4992,24 @@ export function handleFetch(e: FetchEvent): void {
             outHeaders.set("content-type", utf8ContentType(respCt));
             const out = new Response(src, { status: resp.status, headers: outHeaders });
             if (e.request.method === "GET") {
-              const jsCacheHeaders = new Headers(resp.headers);
-              jsCacheHeaders.set("content-type", utf8ContentType(respCt));
-              jsCacheHeaders.set(
-                ZL_PRETRANSFORMED,
-                pretransformedKey("js", finalDest ?? target, `${effectiveRule.literalRewrite ?? ""}|${scriptSubframe ? 1 : 0}`),
-              );
-              void pageCacheStore(
-                e.request,
-                new Response(src, { status: resp.status, headers: jsCacheHeaders }),
-                false,
-                finalDest,
-                cookieClientId,
-              );
+              if (ancestorMode && src.includes("__zlAncStr(")) {
+                memoRemember(e.request, out.clone(), cookieClientId, finalDest, scriptMode);
+              } else {
+                const jsCacheHeaders = new Headers(resp.headers);
+                jsCacheHeaders.set("content-type", utf8ContentType(respCt));
+                jsCacheHeaders.set(
+                  ZL_PRETRANSFORMED,
+                  pretransformedKey("js", finalDest ?? target, `${effectiveRule.literalRewrite ?? ""}|${scriptMode}`),
+                );
+                void pageCacheStore(
+                  e.request,
+                  new Response(src, { status: resp.status, headers: jsCacheHeaders }),
+                  false,
+                  finalDest,
+                  cookieClientId,
+                  scriptMode,
+                );
+              }
             }
             return out;
           }

@@ -1,4 +1,4 @@
-import { applyPostMessage, applySenderShim, hookSubcontext, pendingProxiedFrame, recordShadowRoot } from "./bootstrap/postmsg";
+import { applyAncestorStrings, applyPostMessage, applySenderShim, hookSubcontext, pendingProxiedFrame, recordShadowRoot } from "./bootstrap/postmsg";
 import { applyVirtualOrigin } from "./bootstrap/vorigin";
 import { runShim } from "./bootstrap/apply";
 
@@ -13,6 +13,7 @@ try {
   });
 } catch {}
 runShim("postmsg", applyPostMessage, w, ZL.rawFrame === "on");
+runShim("ancstr", applyAncestorStrings, w);
 runShim("vorigin", applyVirtualOrigin, w);
 
 const bridge = w.__zlPostBridge as { presentSurface?: (win: Record<string, unknown>) => void } | undefined;

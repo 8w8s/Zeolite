@@ -11,11 +11,16 @@ const VO_QUEUE_MESSAGE_CAP = 32;
 const VO_QUEUE_TARGET_CAP = 64;
 
 type VOStatus = "pending" | "ready" | "failed";
+type AncStrKind = "topOrigin" | "topTitle";
+type AncStrReader = (kind: AncStrKind, verifiedOrigin: string) => string;
 type VOSnapshot = Readonly<{ status: VOStatus; origin: string | null; nonce: object }>;
 type VOListener = (state: VOSnapshot) => void;
 type VOWatch = Readonly<{
   read: () => VOSnapshot;
   subscribe: (listener: VOListener) => () => void;
+}>;
+type AncStrWatch = VOWatch & Readonly<{
+  readAncStr?: (kind: AncStrKind, caller: AnyRecord) => string;
 }>;
 type VOGeneration = {
   nonce: object;
@@ -23,10 +28,35 @@ type VOGeneration = {
   route: string;
   status: VOStatus;
   origin: string | null;
+  ancHelper: AncStrReader | null;
 };
 type VOHolder = { current: VOGeneration; listeners: Set<VOListener> };
 
 const voHolders = new WeakMap<object, VOHolder>();
+const ancReaders = new WeakMap<object, AncStrReader>();
+
+function ancSecurityError(): Error {
+  try {
+    return new DOMException("Blocked ancestor string read", "SecurityError");
+  } catch {
+    const error = new Error("Blocked ancestor string read");
+    error.name = "SecurityError";
+    return error;
+  }
+}
+
+function ancNativeGetter(value: unknown, key: string): ((this: unknown) => unknown) | null {
+  if (!value || (typeof value !== "object" && typeof value !== "function")) return null;
+  try {
+    let proto = Object.getPrototypeOf(value) as object | null;
+    while (proto) {
+      const descriptor = Object.getOwnPropertyDescriptor(proto, key);
+      if (descriptor) return typeof descriptor.get === "function" ? descriptor.get as (this: unknown) => unknown : null;
+      proto = Object.getPrototypeOf(proto) as object | null;
+    }
+  } catch {}
+  return null;
+}
 
 function voRoute(w: AnyRecord): string {
   try {
@@ -38,7 +68,7 @@ function voRoute(w: AnyRecord): string {
 }
 
 function voGeneration(w: AnyRecord): VOGeneration {
-  return { nonce: {}, document: w.document, route: voRoute(w), status: "pending", origin: null };
+  return { nonce: {}, document: w.document, route: voRoute(w), status: "pending", origin: null, ancHelper: ancReaders.get(w) ?? null };
 }
 
 function voSnapshot(g: VOGeneration): VOSnapshot {
@@ -82,13 +112,38 @@ export function beginVirtualOriginVerification(w: AnyRecord): object | null {
   }
 
   const holder: VOHolder = { current: voGeneration(w), listeners: new Set() };
-  const api: VOWatch = Object.freeze({
+  const api: AncStrWatch = Object.freeze({
     read: () => voSnapshot(holder.current),
     subscribe: (listener: VOListener): (() => void) => {
       if (typeof listener !== "function") return () => {};
       holder.listeners.add(listener);
       try { listener(voSnapshot(holder.current)); } catch {}
       return () => { holder.listeners.delete(listener); };
+    },
+    readAncStr: (kind: AncStrKind, caller: AnyRecord): string => {
+      const current = holder.current;
+      if ((kind !== "topOrigin" && kind !== "topTitle") || current.status !== "ready" || typeof current.origin !== "string" || !current.ancHelper || !voCurrent(w, current)) {
+        throw ancSecurityError();
+      }
+      const callerHolder = voHolders.get(caller);
+      if (!callerHolder) throw ancSecurityError();
+      const callerCurrent = callerHolder.current;
+      if (callerCurrent.status !== "ready" || typeof callerCurrent.origin !== "string" || callerCurrent.origin !== current.origin || !voCurrent(caller, callerCurrent)) {
+        throw ancSecurityError();
+      }
+      try {
+        if (caller.top !== w) throw ancSecurityError();
+      } catch {
+        throw ancSecurityError();
+      }
+      try {
+        const value = current.ancHelper(kind, current.origin);
+        if (typeof value !== "string") throw ancSecurityError();
+        return value;
+      } catch (error) {
+        if (error && typeof error === "object" && (error as { name?: unknown }).name === "SecurityError") throw error;
+        throw ancSecurityError();
+      }
     },
   });
   try {
@@ -137,6 +192,62 @@ export function verifiedOriginOf(target: AnyRecord): string | null | undefined {
   } catch {
     return null;
   }
+}
+
+
+export function applyAncestorStrings(w: AnyRecord): void {
+  if (Object.hasOwn(w, "__zlAncStr")) return;
+  let location: Location | undefined;
+  let document: Document | undefined;
+  let originGetter: ((this: unknown) => unknown) | null = null;
+  let titleGetter: ((this: unknown) => unknown) | null = null;
+  try {
+    location = w.location as Location | undefined;
+    document = w.document as Document | undefined;
+    originGetter = ancNativeGetter(location, "origin");
+    titleGetter = ancNativeGetter(document, "title");
+  } catch {
+    return;
+  }
+  const reader: AncStrReader = (kind, verifiedOrigin): string => {
+    if (kind === "topOrigin") {
+      if (!location || !originGetter) throw ancSecurityError();
+      const nativeOrigin = Reflect.apply(originGetter, location, []) as unknown;
+      if (typeof nativeOrigin !== "string" || !nativeOrigin) throw ancSecurityError();
+      return verifiedOrigin;
+    }
+    if (!document || !titleGetter) throw ancSecurityError();
+    const title = Reflect.apply(titleGetter, document, []) as unknown;
+    if (typeof title !== "string") throw ancSecurityError();
+    return title;
+  };
+  const read = (kind: unknown): string => {
+    if (kind !== "topOrigin" && kind !== "topTitle") throw ancSecurityError();
+    let top: unknown;
+    try { top = w.top; } catch { throw ancSecurityError(); }
+    if (!top || (typeof top !== "object" && typeof top !== "function")) throw ancSecurityError();
+    const api = voWatchOf(top as AnyRecord) as AncStrWatch | null | undefined;
+    if (!api || typeof api.readAncStr !== "function") throw ancSecurityError();
+    try {
+      return api.readAncStr(kind, w);
+    } catch (error) {
+      if (error && typeof error === "object" && (error as { name?: unknown }).name === "SecurityError") throw error;
+      throw ancSecurityError();
+    }
+  };
+  try {
+    Object.defineProperty(w, "__zlAncStr", {
+      value: nativeMethod(read, "__zlAncStr", 1, w),
+      configurable: false,
+      enumerable: false,
+      writable: false,
+    });
+  } catch {
+    return;
+  }
+  ancReaders.set(w, reader);
+  const holder = voHolders.get(w);
+  if (holder) holder.current.ancHelper = reader;
 }
 
 type VOQueueEntry = { deliver: (origin?: string) => void; origin?: string };

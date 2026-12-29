@@ -580,6 +580,7 @@ export async function pageCacheStore(
   keepView = false,
   finalUrl?: string,
   clientId?: string,
+  memoMode = "",
 ): Promise<Response | null> {
   const bk = cacheBucketFor(req);
   let reqUrlParsed: URL | null = null;
@@ -591,7 +592,7 @@ export async function pageCacheStore(
   } catch {}
   const decodedTarget = finalUrl || (resolvedRouteHref !== req.url ? resolvedRouteHref : undefined);
   // Fires before every eligibility gate below: memory-only and client-scoped.
-  memoRemember(req, resp, clientId, decodedTarget);
+  memoRemember(req, resp, clientId, decodedTarget, memoMode);
 
   if (pageCacheDisabled) {
     cacheReason("store:disabled");
