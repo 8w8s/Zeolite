@@ -48,7 +48,7 @@ init().then(
     } catch {
     }
   },
-  () => {
-
+  (err: unknown) => {
+    try { (globalThis as Record<string, unknown>).__zlRGErr = String(err); } catch {}
   },
 );

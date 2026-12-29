@@ -31,10 +31,12 @@ const EMPTY_ANCESTOR_ORIGINS = ((): { length: number; item(i: number): string | 
   const def = (k: string | symbol, v: unknown): void => {
     Object.defineProperty(o, k, { value: v, enumerable: false, configurable: false, writable: false });
   };
-  def("length", 0);
-  def("item", (_index: number): string | null => null);
-  def("contains", (_s: string): boolean => false);
-  def(Symbol.iterator, (): Iterator<string> => ({ next: () => ({ done: true as const, value: undefined }) }));
+  const lg = nativeGetter("length", () => 0);
+  if (lg) Object.defineProperty(o, "length", { get: lg, enumerable: false, configurable: false });
+  else def("length", 0);
+  def("item", nativeFn(function item(_index: number): string | null { return null; }, "item", 1));
+  def("contains", nativeFn(function contains(_s: string): boolean { return false; }, "contains", 1));
+  def(Symbol.iterator, nativeFn(function values(): Iterator<string> { return { next: () => ({ done: true as const, value: undefined }) }; }, "values", 0));
   return Object.freeze(o) as never;
 })();
 
@@ -627,17 +629,25 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
   };
 
   if (hist) {
+    const HP = (w as { History?: { prototype?: Record<string, unknown> } }).History?.prototype;
     for (const m of ["pushState", "replaceState"] as const) {
-      const O = hist[m];
+      const holder = HP && Object.prototype.hasOwnProperty.call(HP, m) && typeof HP[m] === "function"
+        ? HP
+        : (hist as unknown as Record<string, unknown>);
+      const O = holder[m] as ((s: unknown, t: string, u?: string | null) => void) | undefined;
       if (typeof O !== "function") continue;
-      hist[m] = nativeFn(function (st: unknown, t: string, u?: string | null) {
-        if (u == null || u === "") return O.call(hist, st, t, u);
+      const desc = Object.getOwnPropertyDescriptor(holder, m);
+      const wrapped = nativeFn(function (this: unknown, st: unknown, t: string, u?: string | null) {
+        if (this !== hist) return O.call(this, st, t, u);
+        if (u == null || u === "") return O.call(this, st, t, u);
         const virt = toVirtual(String(u));
-        if (virt === null) return O.call(hist, st, t, u);
+        if (virt === null) return O.call(this, st, t, u);
         cur = virt;
         moved(virt);
-        return O.call(hist, st, t, anchor(virt));
+        return O.call(this, st, t, anchor(virt));
       }, m, 2);
+      if (desc?.configurable) Object.defineProperty(holder, m, { ...desc, value: wrapped });
+      else holder[m] = wrapped;
     }
   }
 

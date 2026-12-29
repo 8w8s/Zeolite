@@ -59,9 +59,13 @@ export function primePhysicalFullVersion(): Promise<string | null> {
       if (typeof build === "string" && PLATFORM_BUILD.test(build)) platformBuild = build;
       return fullVersion;
     } catch {
+      pending = null;
       return null;
     }
   })();
+  pending.then((v) => {
+    if (v === null) pending = null;
+  });
   return pending;
 }
 

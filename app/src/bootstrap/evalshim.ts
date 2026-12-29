@@ -518,12 +518,7 @@ export function applyEvalShim(
   if (!pageShim && evalShimRenamer !== "on" && evalRewrite !== "on") return;
   if (w.__zlEvalShim) return;
 
-  try {
-    const NP = (w as { Navigator?: { prototype?: Record<string, unknown> } }).Navigator
-      ?.prototype as Record<string, unknown> | undefined;
-    if (NP && "bluetooth" in NP) delete NP.bluetooth;
-  } catch {
-  }
+
   const nat = w.eval;
   if (typeof nat !== "function") return;
 

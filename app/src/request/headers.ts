@@ -113,10 +113,11 @@ export function stripCrossOriginHopHeaders(
   injectedKeys: Iterable<string>,
   nextUrl: string,
   policy?: string,
+  initiator?: string,
 ): void {
   const ref = sendHeaders.get("referer");
   if (ref) {
-    const kept = refererForPolicy(policy, ref, nextUrl, ref);
+    const kept = refererForPolicy(policy, initiator ?? ref, nextUrl, ref);
     if (kept) sendHeaders.set("referer", kept);
     else sendHeaders.delete("referer");
   }
@@ -237,8 +238,9 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
       }
       else {
         const homeRefererValue = homeReferer(paneHome, target, self.location.origin);
-        if (homeRefererValue) {
-          out.set("referer", homeRefererValue);
+        const appliedHomeReferer = homeRefererValue ? refererForPolicy(req.referrerPolicy, initiator, target, homeRefererValue) : null;
+        if (appliedHomeReferer) {
+          out.set("referer", appliedHomeReferer);
           DIAG.emit({
             category: "TRANSPORT",
             severity: "info",

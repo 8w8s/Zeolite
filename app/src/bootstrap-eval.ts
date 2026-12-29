@@ -28,7 +28,7 @@ runShim(
   ZL.evalSentinel,
   ZL.ancPath,
 );
-runShim("sctext", applySCTextShim, w, ZL.locationOrigin, ZL.evalShim);
+runShim("sctext", applySCTextShim, w, ZL.locationOrigin, ZL.evalShim, ZL.evalRewrite);
 try {
   Object.defineProperty(w, EVAL_SUB, {
     value: { installIEval, installRuntimeEvalHooks, applyPerfStackShim },
