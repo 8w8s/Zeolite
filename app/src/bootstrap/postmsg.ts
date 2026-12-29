@@ -1089,8 +1089,8 @@ function installAncestorPm(w: AnyRecord, real: string): void {
 
 const realOrigins = new WeakMap<object, string>();
 
-export function applySenderShim(w: AnyRecord, rawIdentity = false): void {
-  let real = realOrigins.get(w) ?? "";
+export function applySenderShim(w: AnyRecord, rawIdentity = false, realOverride?: string): void {
+  let real = realOverride ?? realOrigins.get(w) ?? "";
   if (!real) {
     try {
       real = (w.location as Location | undefined)?.origin ?? "";
@@ -1188,5 +1188,5 @@ export function applyPostMessage(w: AnyRecord, rawIdentity = false, realOverride
   } catch {
   }
 
-  applySenderShim(w, rawIdentity);
+  applySenderShim(w, rawIdentity, real);
 }

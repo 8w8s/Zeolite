@@ -80,3 +80,28 @@ describe("patchRawChildPm honours the frame virtual origin", () => {
   });
 });
 
+
+it("passes recovered parent origin to applySenderShim when location.origin is null", () => {
+  const parentSent: unknown[][] = [];
+  const parent: Record<string, unknown> = {
+    location: { origin: "https://engine.example" },
+    __zlVO: "https://accounts.google.com",
+    __zlNativePM: (...a: unknown[]) => parentSent.push(a),
+  };
+  const child: Record<string, unknown> = {
+    location: { origin: "null" },
+    parent,
+    postMessage: () => {},
+    __zlVO: "https://accounts.youtube.com",
+  };
+  child.window = child;
+  child.self = child;
+  child.top = parent;
+  applyPostMessage(child, false);
+  const p = child.parent as { postMessage?: (...a: unknown[]) => void };
+  expect(typeof p.postMessage).toBe("function");
+  p.postMessage!("youtube:ok:1", "https://accounts.google.com");
+  expect(parentSent.length).toBe(1);
+  expect(parentSent[0][0]).toBe("youtube:ok:1");
+  expect(parentSent[0][1]).toBe("https://engine.example");
+});
