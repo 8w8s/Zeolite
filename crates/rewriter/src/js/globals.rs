@@ -956,10 +956,9 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
             }
             AstKind::StaticMemberExpression(m) if m.property.name.as_str() == "location" => {
                 if let Expression::Identifier(obj) = &m.object {
-                    if ((RECEIVERS.contains(&obj.name.as_str())
+                    if RECEIVERS.contains(&obj.name.as_str())
                         && self.receiver_renames(&obj.name)
-                        && self.unshadowed_global(obj))
-                        || self.is_window_alias(obj))
+                        && self.unshadowed_global(obj)
                         && !self.native_exact(m.span)
                     {
                         self.push_edit(
@@ -984,7 +983,8 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                             m.span.end as usize,
                             Cow::Borrowed(")"),
                         );
-                    } else if !RECEIVERS.contains(&obj.name.as_str())
+                    } else if (!RECEIVERS.contains(&obj.name.as_str())
+                        || self.is_window_alias(obj))
                         && !m.optional
                         && !self.native_exact(m.span)
                     {
