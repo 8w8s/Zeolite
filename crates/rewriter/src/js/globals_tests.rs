@@ -1114,3 +1114,15 @@ fn frame_mode_post_message_preserves_native_edge_cases() {
         "self.postMessage(data, origin);"
     );
 }
+
+#[test]
+fn closure_var_window_equals_this_rewrites_location_and_origin() {
+    let out = rw("(function(_){var window=this;return [window.location.href,window.location.origin,window.origin];}).call(this);");
+    assert!(
+        out.contains("window[Symbol.for(\"__zlLocation\")].href"),
+        "got: {out}"
+    );
+    assert!(out.contains("__zl.origin"), "got: {out}");
+    assert!(!out.contains("window.location"), "got: {out}");
+    assert!(!out.contains("window.origin"), "got: {out}");
+}
