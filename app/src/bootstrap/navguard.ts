@@ -1064,7 +1064,18 @@ export function applyNavGuard(
         // Avoid reading addedNodes from parent realm: touching a freshly parsed
         // child DOM node (e.g. <body>) from parent realm binds its V8 wrapper to
         // parent.HTMLElement.prototype, breaking child instanceof checks.
-        obs = new MO(() => scanRoot(D as unknown as AnyRecord));
+        let scanQueued = false;
+        const scheduleScan = (): void => {
+          if (scanQueued) return;
+          scanQueued = true;
+          const run = () => {
+            scanQueued = false;
+            scanRoot(D as unknown as AnyRecord);
+          };
+          if (typeof queueMicrotask === "function") queueMicrotask(run);
+          else run();
+        };
+        obs = new MO(scheduleScan);
         obs.observe(D as unknown as AnyRecord, { childList: true, subtree: true });
       } else {
         obs = new MO((muts) => {
