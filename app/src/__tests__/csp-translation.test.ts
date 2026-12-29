@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planCspTranslation, planCspHeaders, applyExperimentalCsp } from "../csp-translation";
+import { planCspTranslation, planCspHeaders, applyExperimentalCsp, cspBlocksEval } from "../csp-translation";
 import { stripHostile } from "../headers";
 
 describe("CSP deny-only translation safety subset", () => {
@@ -208,5 +208,23 @@ describe("visible translation decisions", () => {
     const flat = JSON.stringify([...out.entries()]);
     expect(flat).not.toContain("secret.example");
     expect(flat).not.toContain("hidden");
+  });
+});
+
+describe("cspBlocksEval multi-policy intersection", () => {
+  it("blocks eval on Google /v3/signin/identifier 3-policy CSP", () => {
+    const raw = "script-src 'report-sample' 'nonce-abc' 'unsafe-inline';object-src 'none';base-uri 'self', script-src 'unsafe-inline' 'unsafe-eval' https://apis.google.com, require-trusted-types-for 'script'";
+    expect(cspBlocksEval(raw)).toBe(true);
+  });
+
+  it("allows eval on Google /_/bscframe CSP with unsafe-eval", () => {
+    expect(cspBlocksEval("script-src 'unsafe-eval';require-trusted-types-for 'script';object-src 'none'")).toBe(false);
+  });
+
+  it("blocks eval on default-src fallback without unsafe-eval and allows null or TT-only", () => {
+    expect(cspBlocksEval("default-src 'self'")).toBe(true);
+    expect(cspBlocksEval("default-src 'none'; script-src 'self' 'unsafe-eval'")).toBe(false);
+    expect(cspBlocksEval("require-trusted-types-for 'script'")).toBe(false);
+    expect(cspBlocksEval(null)).toBe(false);
   });
 });

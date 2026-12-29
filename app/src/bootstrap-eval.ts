@@ -13,6 +13,7 @@ const ZL = (w.__ZL as {
   evalRewrite?: "on";
   evalSentinel?: "on";
   ancPath?: string;
+  noEval?: "on";
 } | undefined) ?? {};
 
 runShim(
@@ -27,6 +28,7 @@ runShim(
   ZL.evalRewrite,
   ZL.evalSentinel,
   ZL.ancPath,
+  ZL.noEval,
 );
 runShim("sctext", applySCTextShim, w, ZL.locationOrigin, ZL.evalShim, ZL.evalRewrite);
 try {

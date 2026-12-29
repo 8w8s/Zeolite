@@ -48,3 +48,21 @@ export function applyExperimentalCsp(
   downstream.delete("content-security-policy-report-only");
   return true;
 }
+
+// Multi-policy CSP3 intersection for unsafe-eval.
+export function cspBlocksEval(raw: string | null): boolean {
+  if (!raw) return false;
+  for (const policy of raw.split(",")) {
+    let scriptTokens: string[] | null = null;
+    let defaultTokens: string[] | null = null;
+    for (const part of policy.split(";")) {
+      const tokens = part.trim().split(/\s+/);
+      const name = tokens[0]?.toLowerCase();
+      if (name === "script-src" && scriptTokens === null) scriptTokens = tokens.slice(1);
+      else if (name === "default-src" && defaultTokens === null) defaultTokens = tokens.slice(1);
+    }
+    const eff = scriptTokens ?? defaultTokens;
+    if (eff && !eff.some((t) => t.toLowerCase() === "'unsafe-eval'")) return true;
+  }
+  return false;
+}

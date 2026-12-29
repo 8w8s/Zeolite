@@ -121,7 +121,7 @@ export function ancestorStringsEnabled(
   }
 }
 
-export function initScript(dest: string, fpScript: string | null, locationOrigin: "native" | "virtual" = "native", evalShim: "on" | "off" = "off", evalProxy: "on" | "off" = "off", queryRoutesOn = false, evalShimRenamer: "on" | "off" = "off", evalRewrite: "on" | "off" = "off", evalSentinel: "on" | "off" = "off", perfStack: "on" | "off" = "off", ancPath = "", rawFrame: "on" | "off" = "off", top: { js: string; url: string; origin: string } | null = null): string {
+export function initScript(dest: string, fpScript: string | null, locationOrigin: "native" | "virtual" = "native", evalShim: "on" | "off" = "off", evalProxy: "on" | "off" = "off", queryRoutesOn = false, evalShimRenamer: "on" | "off" = "off", evalRewrite: "on" | "off" = "off", evalSentinel: "on" | "off" = "off", perfStack: "on" | "off" = "off", ancPath = "", rawFrame: "on" | "off" = "off", top: { js: string; url: string; origin: string } | null = null, noEval: "on" | "off" = "off"): string {
   const virtualPath = vPath(dest);
   let hash = "";
   try {
@@ -139,7 +139,7 @@ export function initScript(dest: string, fpScript: string | null, locationOrigin
     ? `<script>(function(h){try{if(location.hash!==h){history.replaceState(history.state,"",location.pathname+location.search+h);var scroll=function(){var id=h.slice(1);try{id=decodeURIComponent(id)}catch(e){}var target=document.getElementById(id);if(!target){var named=document.getElementsByName(id);target=named&&named[0]}if(target&&typeof target.scrollIntoView==="function")target.scrollIntoView()};if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",scroll,{once:true});else scroll()}}catch(e){}})(${JSON.stringify(hash)});</script>`
     : "";
 
-  const init: { site: string; vpath: string; voSeed?: string; locationOrigin?: "virtual"; evalShim?: "on"; evalProxy?: "on"; queryRoutes?: "on"; evalShimRenamer?: "on"; evalRewrite?: "on"; evalSentinel?: "on"; perfStack?: "on"; ancPath?: string; rawFrame?: "on"; turn?: TurnRelayConfig } = {
+  const init: { site: string; vpath: string; voSeed?: string; locationOrigin?: "virtual"; evalShim?: "on"; evalProxy?: "on"; queryRoutes?: "on"; evalShimRenamer?: "on"; evalRewrite?: "on"; evalSentinel?: "on"; perfStack?: "on"; ancPath?: string; rawFrame?: "on"; noEval?: "on"; turn?: TurnRelayConfig } = {
     site: siteToken(dest),
     vpath: virtualPath,
   };
@@ -168,6 +168,7 @@ export function initScript(dest: string, fpScript: string | null, locationOrigin
   if (perfStack === "on") init.perfStack = "on";
 
   if (rawFrame === "on") init.rawFrame = "on";
+  if (noEval === "on") init.noEval = "on";
 
   if ((evalProxy === "on" || evalSentinel === "on") && ancPath.startsWith("/")) {
     try {

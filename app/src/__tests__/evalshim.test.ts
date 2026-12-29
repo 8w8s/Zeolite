@@ -796,7 +796,7 @@ describe("applyEvalShim eval-rewrite lane", () => {
     expect(rg(obj)).toBe(obj);
     expect(rg("location.origin")).toBe("location.origin");
 
-    expect(w.eval).toBe(native);
+    expect(w.eval).not.toBe(native);
     expect(load).toHaveBeenCalledWith("https://engine.host/zlsw/evalrw.js");
   });
 
@@ -817,7 +817,30 @@ describe("applyEvalShim eval-rewrite lane", () => {
     const { w, native } = makeBscWin();
     applyEvalShim(w, "virtual", "off", "off", vi.fn(() => Promise.resolve()), "off", "on", "on");
     expect(w.__zlAnc).toBeDefined();
-    expect(w.eval).toBe(native);
+    expect(w.eval).not.toBe(native);
+  });
+
+  it("rewrites indirect window.eval under evalRewrite without creating __zlAnc", () => {
+    const { w, calls } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    applyEvalShim(w, "virtual", "off", "off", vi.fn(() => Promise.resolve()), "off", "on");
+    setRG(w, (js: string) => js.replace(/\blocation\b/g, "__zl"));
+    (w.eval as (s: string) => unknown)("location.origin");
+    expect(calls).toEqual([["__zl.origin"]]);
+    expect(w.__zlAnc).toBeUndefined();
+  });
+
+  it("enforces CSP noEval with EvalError on eval and Function without loading evalrw", () => {
+    const { w, calls } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    w.Function = Function;
+    const load = vi.fn(() => Promise.resolve());
+    applyEvalShim(w, "virtual", "off", "off", load, "off", "off", "off", undefined, "on");
+    expect(load).not.toHaveBeenCalled();
+    expect(() => (w.eval as (s: string) => unknown)("location.origin")).toThrow(EvalError);
+    expect((w.eval as (n: number) => unknown)(42)).toBe("native-result");
+    const F = w.Function as new (...a: string[]) => unknown;
+    expect(() => new F("return 1")).toThrow(EvalError);
+    expect(() => (w.Function as (...a: string[]) => unknown)("return 1")).toThrow(EvalError);
+    expect(calls).toEqual([[42]]);
   });
 
   it("inherits parent's live __zlRG synchronously in child frames without reloading evalrw.js", () => {
