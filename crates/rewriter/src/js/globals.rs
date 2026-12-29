@@ -983,8 +983,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                             m.span.end as usize,
                             Cow::Borrowed(")"),
                         );
-                    } else if (!RECEIVERS.contains(&obj.name.as_str())
-                        || self.is_window_alias(obj))
+                    } else if (!RECEIVERS.contains(&obj.name.as_str()) || self.is_window_alias(obj))
                         && !m.optional
                         && !self.native_exact(m.span)
                     {
