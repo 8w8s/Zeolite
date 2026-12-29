@@ -34,7 +34,7 @@
       <article id="article" class="prose"><h1 id="security" m3e-toc-ignore>Security</h1>
 <h2 id="run-the-relay-safely">Run the relay safely</h2>
 <p>Out of the box <code>zeolite-server</code> listens on <code>127.0.0.1</code> with no authentication. If you expose it without protection, strangers can use it to reach public addresses as you.</p>
-<p>On <code>main</code> you can&#39;t fix that with the server&#39;s password, because the bundled client can&#39;t log in with it (see <a href="/Zeolite/docs/limitations/">limitations</a>). Put authentication in front, at your reverse proxy, or keep it private.</p>
+<p>Set <code>ZL_WISP_USER</code> and <code>ZL_WISP_PASSWORD</code>, put authentication in front at your reverse proxy, or keep the relay private.</p>
 <p>The server does not do TLS. Terminate it at the proxy so the app gets <code>wss://</code>.</p>
 <h2 id="origin-check">Origin check</h2>
 <p>A WebSocket upgrade with an <code>Origin</code> header must match <code>ZL_ALLOWED_ORIGINS</code>, or the request&#39;s own host when that is empty. Upgrades with no <code>Origin</code> header are accepted, so the check only stops other websites running in a browser. Scripts and command line clients can leave the header out.</p>
