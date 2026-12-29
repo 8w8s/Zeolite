@@ -16,7 +16,7 @@ A proxy engine you embed in a browser app. A service worker intercepts each requ
 
 ## Know this first
 
-- Password auth between the bundled client and `zeolite-server` is broken on `main`. Keep the relay private or put auth in front of it.
+- The relay has no authentication by default. Set `ZL_WISP_USER` and `ZL_WISP_PASSWORD` before exposing it.
 - Proxied sites share your origin. They are separated in software, not sandboxed.
 
 ## Quick start
