@@ -1,14 +1,8 @@
-# Zeolite Security & Limitations
+# Security
 
-## Isolation Model
-- Zeolite rewrites HTML, CSS, JS, and HTTP headers so proxied sites execute inside the host origin's Service Worker sandbox.
-- All proxied sites share the host origin's browser storage partition; Zeolite enforces logical per-virtual-origin isolation for cookies, storage, and `postMessage` origins in software.
-- Deploy the content/proxy origin on a separate origin from any privileged shell UI (`ZL_CONTENT_ORIGIN` / `ZL_SPLIT_SHELL_ORIGIN`) so proxied scripts cannot reach shell cookies or APIs.
+Full notes: https://8w8s.github.io/Zeolite/docs/security/
 
-## Trusted Egress
-- `crates/zeolite-server` validates resolved TCP/UDP destinations against private/loopback/link-local CIDR blocks to prevent SSRF (`connect_validated`, `udp_dest_validated`).
-- Sensitive paths are denied at the router layer (`deny_sensitive`).
-
-## Known Limitations
-- Same-origin browser isolation cannot match native multi-process site isolation for arbitrary untrusted scripts.
-- Sites relying on hardware-bound WebAuthn/passkeys, strict `Cross-Origin-Opener-Policy` popups, or native browser extensions outside the implemented WebExtension subset may have partial compatibility.
+- Proxied sites run on the origin that serves the engine. Separation of cookies, storage and `postMessage` is done in software. Don't serve anything sensitive from that origin.
+- The relay refuses loopback, private and link-local destinations. The `ZL_TEST_*` variables turn that off and are for tests only.
+- The relay has no TLS. Terminate it at a reverse proxy.
+- On `main`, the bundled client cannot log in with the server's password auth. Restrict access some other way.
