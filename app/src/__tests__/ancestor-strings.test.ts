@@ -147,7 +147,7 @@ describe("verified ancestor string reads", () => {
   it("rejects an unverified cross-realm caller", () => {
     const top = verified();
     const outsider = makeRealm();
-    const watch = top.w[Symbol.for("__zlVOVerified")];
+    const watch = (top.w as Record<PropertyKey, unknown>)[Symbol.for("__zlVOVerified")];
     if (!watch || typeof watch !== "object") throw new Error("watcher missing");
     const readAncStr = (watch as { readAncStr?: unknown }).readAncStr;
     if (typeof readAncStr !== "function") throw new Error("reader missing");

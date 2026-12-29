@@ -88,41 +88,42 @@ const responseFrom = async (armed: Promise<Response>[]): Promise<Response> => {
   return pending;
 };
 
+const puts: Response[] = [];
+
+const stubCache = (body: string, extraHeaders: Record<string, string> = {}) =>
+  vi.stubGlobal("caches", {
+    open: async (name: string) => ({
+      match: async () => name === "zeolite-jar-profile-v1" ? undefined :
+        new Response(body, {
+          headers: {
+            "content-type": "application/javascript",
+            "cache-control": "max-age=600",
+            "x-zl-cached-at": String(Date.now()),
+            ...extraHeaders,
+          },
+        }),
+      put: async (_req: Request, resp: Response) => void puts.push(resp),
+      delete: async () => true,
+      keys: async () => [] as Request[],
+    }),
+  });
+
+beforeEach(() => {
+  memoClear();
+  cookiesResetForTests();
+  transportMock.calls = 0;
+  transportMock.handler = async (): Promise<Response> => {
+    throw new Error("the cache hit must serve without an upstream fetch");
+  };
+  VCTX.clear();
+  puts.length = 0;
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 describe("cache-hit JS transform parity", () => {
-  const puts: Response[] = [];
-
-  const stubCache = (body: string, extraHeaders: Record<string, string> = {}) =>
-    vi.stubGlobal("caches", {
-      open: async (name: string) => ({
-        match: async () => name === "zeolite-jar-profile-v1" ? undefined :
-          new Response(body, {
-            headers: {
-              "content-type": "application/javascript",
-              "cache-control": "max-age=600",
-              "x-zl-cached-at": String(Date.now()),
-              ...extraHeaders,
-            },
-          }),
-        put: async (_req: Request, resp: Response) => void puts.push(resp),
-        delete: async () => true,
-        keys: async () => [] as Request[],
-      }),
-    });
-
-  beforeEach(() => {
-    memoClear();
-    cookiesResetForTests();
-    transportMock.calls = 0;
-    transportMock.handler = async (): Promise<Response> => {
-      throw new Error("the cache hit must serve without an upstream fetch");
-    };
-    VCTX.clear();
-    puts.length = 0;
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
 
   it("repairs a stale raw JS entry at serve: the dynamic import routes against the module URL", async () => {
     stubSelf();
