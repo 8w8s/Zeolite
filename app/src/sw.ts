@@ -110,28 +110,46 @@ const initReady = (async () => {
 
   DL.setResumeFetch((url, init) => wispTransport.fetch(url, { method: "GET", headers: init.headers }));
 
+  let extWired = false;
+  const wireExtRuntime = () => {
+    if (extWired) return;
+    extWired = true;
+    void DOWNLOADS.load();
+    wireDispatchers({ tabs: TABS, scripting: SCRIPTING, downloads: DOWNLOADS, notify: NOTIFY, action: ACTION, devtools: DEVTOOLS });
+    PERMS.setBackend(async (id, op, perms) => {
+      const rec =
+        op === "grant"
+          ? await extensions.grantOptional(id, perms)
+          : await extensions.revokeOptional(id, perms);
+      return rec ? { permissions: [...rec.permissions], origins: [...rec.hostPermissions] } : null;
+    });
+  };
+
   await Promise.allSettled([
     cookiesWasmReady.then(() => jarLoad()),
     navHydrate(),
     DL.load(),
-    DOWNLOADS.load(),
     bootExtensionSubsystem({
       startup: () => extensions.startup(),
-      boot: () => bootEnabled(),
+      hasExtensions: () => extensions.list().length > 0,
+      boot: async () => {
+        wireExtRuntime();
+        await bootEnabled();
+      },
       wireAlarm: () => ALARMS.setWake(wakeExtension),
       wireMgmt: () => MGMT.wire(extensions),
     }),
   ]);
 
-  wireDispatchers({ tabs: TABS, scripting: SCRIPTING, downloads: DOWNLOADS, notify: NOTIFY, action: ACTION, devtools: DEVTOOLS });
-
-  PERMS.setBackend(async (id, op, perms) => {
-    const rec =
-      op === "grant"
-        ? await extensions.grantOptional(id, perms)
-        : await extensions.revokeOptional(id, perms);
-    return rec ? { permissions: [...rec.permissions], origins: [...rec.hostPermissions] } : null;
-  });
+  if (!extWired) {
+    // Boot extension runtime on first user install.
+    const stop = extensions.onLifecycle(() => {
+      stop();
+      wireExtRuntime();
+      ALARMS.setWake(wakeExtension);
+      MGMT.wire(extensions);
+    });
+  }
 })();
 
 initEngine(initReady);
