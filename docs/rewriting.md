@@ -1,6 +1,6 @@
 # Rewriting
 
-A page written for `https://example.com` has to run from your origin without noticing. Zeolite does that in two places.
+A page written for `https://example.com` has to run from your origin and still work. Zeolite changes it before it runs and while it runs.
 
 ## Before the page runs
 
@@ -18,7 +18,7 @@ The bootstrap replaces the APIs that would give away the real origin or skip the
 
 ## Per-site tuning
 
-Three KDL files in [`app/public`](https://github.com/8w8s/Zeolite/tree/main/app/public) change behaviour without a code change:
+Three KDL files in [`app/public`](https://github.com/8w8s/Zeolite/tree/main/app/public) change behavior without a code change:
 
 | File | Controls |
 |---|---|

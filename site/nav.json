@@ -1,7 +1,7 @@
 {
   "site": {
     "title": "Zeolite",
-    "tagline": "Standalone interception and proxy engine for browser-based hosts",
+    "tagline": "A proxy engine you embed in a browser app",
     "seedColor": "#8A5300",
     "version": "3.4.17",
     "snapshot": "2026-12-29",
@@ -27,7 +27,7 @@
         {
           "slug": "matrix",
           "title": "Support matrix",
-          "summary": "What works, what half works."
+          "summary": "Status of each feature."
         },
         {
           "slug": "limitations",

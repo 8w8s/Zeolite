@@ -35,23 +35,10 @@ h1, h2, h3, h4 { line-height: 1.12; text-wrap: balance; }
 .home h2 { font-size: clamp(1.6rem, 3.5vw, 2.25rem); font-weight: 750; font-stretch: 115%; margin: 0 0 28px; }
 .intro { container-type: inline-size; padding-top: clamp(32px, 8vh, 88px); }
 .intro h1 { max-width: 22ch; margin: 0 0 16px; font-size: clamp(1.75rem, 4vw, 2.75rem); font-weight: 750; letter-spacing: -.015em; }
-.intro p, .home section > p, .path ol { max-width: 62ch; line-height: 1.65; }
+.intro p, .home section > p { max-width: 62ch; line-height: 1.65; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 28px 0 12px; }
 .intro .caveat { font-size: .875rem; color: var(--md-sys-color-on-surface-variant); }
-.path ol { padding-left: 1.4em; }
-.path li { margin-bottom: 12px; }
 
-.group { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 32px; padding: 32px 0; border-top: 1px solid var(--md-sys-color-outline-variant); }
-.group h3 { margin: 0 0 8px; }
-.group p { margin: 0; font-size: .875rem; color: var(--md-sys-color-on-surface-variant); }
-.group ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.group li a { display: block; padding: 14px 20px; border-radius: 4px; background: var(--md-sys-color-surface-container-low); color: var(--md-sys-color-on-surface); text-decoration: none;
-  transition: border-radius .35s cubic-bezier(.27, 1.06, .18, 1), background-color .2s cubic-bezier(.2, 0, 0, 1); }
-.group li:first-child a { border-radius: 16px 16px 4px 4px; }
-.group li:last-child a { border-radius: 4px 4px 16px 16px; }
-.group li a:hover, .group li a:focus-visible { border-radius: 28px; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
-.group li span { display: block; font-weight: 650; }
-.group li small { font-size: .85rem; }
 footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; font-size: .875rem; }
 
 /* Doc pages */
@@ -99,7 +86,6 @@ td { background: var(--md-sys-color-surface-container-low); }
   #search:not(.shown) { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
   #search-open { display: inline-block; margin-left: auto; }
   .gh, .brand small { display: none; }
-  .group { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   table, tbody, tr, td { display: block; }
   thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   tr { margin-bottom: 12px; border-radius: 16px; overflow: hidden; }

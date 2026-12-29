@@ -12,8 +12,8 @@ SameSite is not enforced by default. `zl:sameSite` with `approx` turns on an app
 
 All proxied sites share one real origin, so Zeolite adds a per-site prefix to storage keys, database names and cache names. A site sees only its own.
 
-That is separation, not a sandbox. Code that reaches the real objects can read everything.
+The prefix does not stop code that reaches the real objects from reading every site's data.
 
 ## Moving a session
 
-`zl:exportSession` takes a passphrase of at least 8 characters and returns a blob encrypted with AES-256-GCM, the key derived with PBKDF2-SHA256 at 120,000 iterations. `zl:importSession` reads it back. A short passphrase is still a short passphrase: treat the blob like a password file.
+`zl:exportSession` takes a passphrase of at least 8 characters and returns a blob encrypted with AES-256-GCM, the key derived with PBKDF2-SHA256 at 120,000 iterations. `zl:importSession` reads it back. Treat the blob like a password file, especially if the passphrase is short.

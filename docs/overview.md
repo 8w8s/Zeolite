@@ -10,7 +10,7 @@ It is experimental. APIs and wire formats can change between versions.
 |---|---|---|
 | Service worker (`app/src/sw.ts`) | Browser | Catches every request, decides how to handle it, keeps the cookie jar |
 | Rewriters (`crates/rewriter`) | Browser, as WASM | Change HTML, CSS and JavaScript so they keep working under a different origin |
-| Page bootstrap (`app/src/bootstrap.ts`) | Inside proxied pages | Makes `location`, storage, cookies, sockets and friends report the virtual site |
+| Page bootstrap (`app/src/bootstrap.ts`) | Inside proxied pages | Makes `location`, storage, cookies and sockets report the proxied site's values |
 | Transport (epoxy, WASM) | Browser | Does HTTP and TLS itself, over a WebSocket to the relay |
 | Relay (`crates/zeolite-server`) | Your server | Opens TCP and UDP connections and serves the built app |
 
@@ -24,9 +24,9 @@ Because TLS ends in the browser, the relay sees the hostname and port of an HTTP
 4. The transport sends it to the relay over `/menura/`.
 5. The response comes back, gets rewritten if it needs it, and goes to the page. Media is streamed as it is.
 
-## What it isn't
+## Security model
 
-It is not a browser and not a security sandbox on the level of one. Every proxied site shares your origin, and the separation between them is done in JavaScript. Read [limitations](limitations.md) and [security](security.md) before you point it at anything you care about.
+Zeolite does not isolate sites the way a browser does. Every proxied site shares your origin, and the separation between them is done in JavaScript. Read [limitations](limitations.md) and [security](security.md) before you point it at anything you care about.
 
 ## Versions
 

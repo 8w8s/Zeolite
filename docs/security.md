@@ -10,7 +10,7 @@ The server does not do TLS. Terminate it at the proxy so the app gets `wss://`.
 
 ## Origin check
 
-A WebSocket upgrade with an `Origin` header must match `ZL_ALLOWED_ORIGINS`, or the request's own host when that is empty. Upgrades with no `Origin` header are accepted, so this stops other websites in a browser and nothing else. A script or command line client walks straight past it.
+A WebSocket upgrade with an `Origin` header must match `ZL_ALLOWED_ORIGINS`, or the request's own host when that is empty. Upgrades with no `Origin` header are accepted, so the check only stops other websites running in a browser. Scripts and command line clients can leave the header out.
 
 ## What the relay refuses to connect to
 

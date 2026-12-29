@@ -198,13 +198,6 @@ function renderShell({ title, description, body, active = null }) {
 
 
 // Home. Facts in this block were checked against main; the per-page docs carry the snapshot warning.
-const steps = [
-  ["The host creates a route", "The embedding app creates a route and configures the engine over a host-owned control channel."],
-  ["The service worker intercepts the fetch", "It resolves the real origin from an opaque route token and applies interception and compatibility rules."],
-  ["It goes out over Menura", "The browser does HTTP and TLS itself and sends the bytes through a relay. The bundled relay refuses private and loopback destinations."],
-  ["State is separated per site", "Cookies, storage and postMessage origins are kept apart for each proxied site, in software."],
-  ["Responses are rewritten where needed", "HTML, CSS and JavaScript go through Rust/WASM rewriters where native behaviour falls short. Media streams through untouched."]
-];
 
 const matrix = fs.readFileSync(path.join(DOCS_DIR, "matrix.md"), "utf8");
 const counts = ["supported", "partial", "not supported"].map((s) => [s, (matrix.match(new RegExp(`\\| ${s} \\|`, "gi")) || []).length]);
@@ -220,17 +213,12 @@ cd .. && cargo run --release -p zeolite-server -- \\
 const landing = `<main id="content" class="home">
   <section class="intro">
     <h1>Zeolite is a proxy engine you embed in a browser app.</h1>
-    <p>It intercepts, isolates and routes each proxied site, and rewrites HTML, CSS and JavaScript where native browser behaviour is not enough.</p>
+    <p>Proxied sites load in an iframe on your origin, and their traffic goes through a relay you run. <a href="${href("overview")}">How it works</a>.</p>
     <div class="actions">
       <m3e-button variant="filled" href="${href("integration-guide")}">Integration guide</m3e-button>
       <m3e-button variant="outlined" href="${href("limitations")}">Known limitations</m3e-button>
     </div>
     <p class="caveat">Experimental. APIs and wire formats can change.</p>
-  </section>
-
-  <section class="path" aria-labelledby="path-h">
-    <h2 id="path-h">How a request is handled</h2>
-    <ol>${steps.map(([t, d]) => `<li><strong>${t}.</strong> ${d}</li>`).join("")}</ol>
   </section>
 
   <section aria-labelledby="tally-h">
@@ -241,16 +229,6 @@ const landing = `<main id="content" class="home">
   <section class="run" aria-labelledby="run-h">
     <h2 id="run-h">Run it locally</h2>
     ${renderCodeBlock(quickStart, "bash")}
-  </section>
-
-  <section class="index" aria-labelledby="index-h">
-    <h2 id="index-h">All ${flatDocs.length} pages</h2>
-    ${nav.sections
-      .map(
-        (sec) => `<div class="group"><div><h3>${escapeHtml(sec.label)}</h3><p>${escapeHtml(sec.description)}</p></div>
-      <ul>${sec.docs.map((d) => `<li><a href="${href(d.slug)}"><span>${escapeHtml(d.title)}</span><small>${escapeHtml(d.summary)}</small></a></li>`).join("")}</ul></div>`
-      )
-      .join("")}
   </section>
   <footer><a href="${site.repoUrl}">github.com/8w8s/Zeolite</a><span>AGPL-3.0-only</span></footer>
 </main>`;
