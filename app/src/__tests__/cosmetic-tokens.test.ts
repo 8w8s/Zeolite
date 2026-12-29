@@ -136,18 +136,18 @@ describe("handleCosmeticTokens", () => {
   });
 
   it("oversized token arrays truncate to the caps before the engine sees them", async () => {
-    const hidden_css = vi.fn(() => "");
+    const hidden_css = vi.fn((_u: string, _c: string, _i: string) => "");
     h.wasmEngine = { hidden_css };
     const big = [];
     for (let i = 0; i < 6000; i++) big.push("c" + i);
     const { ev } = fakeEvent({ classes: big, ids: big });
     await handleCosmeticTokens(ev);
-    expect(JSON.parse(hidden_css.mock.calls[0]![1] as string).length).toBeLessThanOrEqual(512);
-    expect(JSON.parse(hidden_css.mock.calls[0]![2] as string).length).toBeLessThanOrEqual(128);
+    expect(JSON.parse(hidden_css.mock.calls[0]![1]).length).toBeLessThanOrEqual(512);
+    expect(JSON.parse(hidden_css.mock.calls[0]![2]).length).toBeLessThanOrEqual(128);
   });
 
   it("the query budget refuses after 24 queries with one DIAG row", async () => {
-    const hidden_css = vi.fn(() => "");
+    const hidden_css = vi.fn((_u: string, _c: string, _i: string) => "");
     h.wasmEngine = { hidden_css };
     const first = fakeEvent({ classes: [], ids: [] }, "/r/page", "cid-budget");
     for (let i = 0; i < 24; i++) await handleCosmeticTokens(first.ev);
@@ -161,7 +161,7 @@ describe("handleCosmeticTokens", () => {
   });
 
   it("a done report ignores token fields (no engine query on the final report)", async () => {
-    const hidden_css = vi.fn(() => "");
+    const hidden_css = vi.fn((_u: string, _c: string, _i: string) => "");
     h.wasmEngine = { hidden_css };
     const { ev } = fakeEvent({ classes: ["sneaky"], ids: ["x"], done: true });
     await handleCosmeticTokens(ev);
