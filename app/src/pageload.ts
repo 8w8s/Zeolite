@@ -147,13 +147,11 @@ export function initScript(dest: string, fpScript: string | null, locationOrigin
   if (queryRoutesOn) init.queryRoutes = "on";
   if (locationOrigin === "virtual") {
     init.locationOrigin = "virtual";
-  }
-  try {
-    const u = new URL(dest);
-    if ((u.protocol === "http:" || u.protocol === "https:") && u.origin && u.origin !== "null") {
-      init.voSeed = encodeDest(u.origin);
+    try {
+      const o = new URL(dest).origin;
+      if (o && o !== "null") init.voSeed = encodeDest(o);
+    } catch {
     }
-  } catch {
   }
 
   if (evalShim === "on") init.evalShim = "on";
