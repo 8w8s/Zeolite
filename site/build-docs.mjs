@@ -89,6 +89,7 @@ function renderCodeBlock(text, lang) {
   </div>\n`;
 }
 
+let tableCount = 0;
 function renderMarkdown(raw) {
   const headings = [];
   const usedIds = new Map();
@@ -132,7 +133,7 @@ function renderMarkdown(raw) {
           return `<tr>${tds.join("")}</tr>`;
         })
         .join("");
-      return `<div class="table-wrap" tabindex="0" role="region" aria-label="Table: ${labels.join(", ")}"><table><thead><tr>${header.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>\n`;
+      return `<div class="table-wrap" tabindex="0" role="region" aria-label="Table ${++tableCount}: ${labels.join(", ")}"><table><thead><tr>${header.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>\n`;
     }
   };
 
@@ -201,13 +202,12 @@ function renderShell({ title, description, body, active = null }) {
 </html>`;
 }
 
-const stale = `<p class="stale" role="note">Written ${site.snapshot}. Zeolite has since become Menura-only and dropped libcurl and WISP mode, so anything here about Wisp or libcurl is out of date. Check <a href="${site.repoUrl}">the source</a>.</p>`;
 
 // Home. Facts in this block were checked against main; the per-page docs carry the snapshot warning.
 const steps = [
   ["The host creates a route", "The embedding app creates a route and configures the engine over a host-owned control channel."],
   ["The service worker intercepts the fetch", "It resolves the real origin from an opaque route token and applies interception and compatibility rules."],
-  ["It goes out over Menura", "A relay connection carries the request. The reference server blocks private and loopback destinations."],
+  ["It goes out over Menura", "The browser does HTTP and TLS itself and sends the bytes through a relay. The bundled relay refuses private and loopback destinations."],
   ["State is separated per site", "Cookies, storage and postMessage origins are kept apart for each proxied site, in software."],
   ["Responses are rewritten where needed", "HTML, CSS and JavaScript go through Rust/WASM rewriters where native behaviour falls short. Media streams through untouched."]
 ];
@@ -218,8 +218,9 @@ const [ok, partly, no] = counts.map(([, c]) => c);
 const total = counts.reduce((n, [, c]) => n + c, 0);
 if (!total) throw new Error("matrix.md: no status rows found");
 
-const quickStart = `cd app && npm install && npm run build
-cd .. && cargo run -p zeolite-server -- \\
+const quickStart = `# after building the WASM and epoxy files (see the integration guide)
+cd app && npm install && npm run build
+cd .. && cargo run --release -p zeolite-server -- \\
   --port 6002 --static app/dist`;
 
 const landing = `<main id="content" class="home">
@@ -283,7 +284,6 @@ flatDocs.forEach((doc, i) => {
   const body = `<div class="doc">
     <main id="content">
       <p class="crumb">${escapeHtml(doc.sectionLabel)}</p>
-      ${stale}
       <article id="article" class="prose">${html}</article>
       <nav class="pager" aria-label="Pagination">${page(prev, "prev")}${page(next, "next")}</nav>
     </main>

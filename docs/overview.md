@@ -1,66 +1,33 @@
 # What is Zeolite?
 
-Zeolite is a standalone interception and proxy engine for browser-based hosts. You embed it inside a web app, proxy frontend, or kiosk shell to route browser traffic through a Wisp relay, isolate each proxied site's state, and rewrite only the content that native browser behavior cannot handle on its own.
+Zeolite is a proxy engine you build into a browser app. Your app is the host. It registers Zeolite's service worker, asks it for a route to some address, and puts that route in an iframe. The proxied site then runs inside your origin, with its requests carried by a relay server.
 
-> Experimental software. Not production-ready. APIs can change.
+It is experimental. APIs and wire formats can change between versions.
 
-## Core design rule
+## The parts
 
-Preserve a site's native browser behavior wherever possible, and rewrite only when necessary.
+| Part | Where it runs | What it does |
+|---|---|---|
+| Service worker (`app/src/sw.ts`) | Browser | Catches every request, decides how to handle it, keeps the cookie jar |
+| Rewriters (`crates/rewriter`) | Browser, as WASM | Change HTML, CSS and JavaScript so they keep working under a different origin |
+| Page bootstrap (`app/src/bootstrap.ts`) | Inside proxied pages | Makes `location`, storage, cookies, sockets and friends report the virtual site |
+| Transport (epoxy, WASM) | Browser | Does HTTP and TLS itself, over a WebSocket to the relay |
+| Relay (`crates/zeolite-server`) | Your server | Opens TCP and UDP connections and serves the built app |
 
-Many browser proxies try to rewrite every script, DOM call, and header indiscriminately. That creates fragile edge cases and breaks modern web apps. Zeolite takes the opposite approach: route traffic cleanly through Wisp, keep native browser framing intact whenever a site allows it, and apply targeted Rust-to-WASM rewriting only on the seams that actually need it.
+Because TLS ends in the browser, the relay sees the hostname and port of an HTTPS connection but not its contents. Plain HTTP is readable by the relay.
 
-## How the pieces fit together
+## A request, start to finish
 
-Zeolite is split into three main layers:
+1. The host asks the engine for a route. It gets back a path under `/j/` that stands for the real address.
+2. The service worker sees the fetch for that path and works out the real destination.
+3. Rules and policy decide whether it is blocked, passed through or rewritten.
+4. The transport sends it to the relay over `/menura/`.
+5. The response comes back, gets rewritten if it needs it, and goes to the page. Media is streamed as it is.
 
-1. **Browser runtime (`app/`)**
-   A TypeScript and Vite runtime built around a Service Worker (`app/src/sw.ts`) and host bootstrap scripts. It intercepts page navigations and subresource fetches, manages virtual origins, cookie jars, storage partitioning, workers, WebSockets, and exposes host-only inspection APIs like Zeolite Doctor and the network inspector.
-2. **Rust and WebAssembly crates (`crates/`)**
-   Performance-critical parsing, protocol framing, and isolation logic compiled to `wasm32-unknown-unknown` or run natively on the server:
-   - `zeolite-server`: the HTTP static host and Wisp v2.1 relay server.
-   - `rewriter`: streaming HTML, CSS, and JavaScript URL/module rewriter.
-   - `wisp-core`, `wisp-wasm`, `wisp-extensions`: Wisp v2.1 protocol implementation and extensions.
-   - `cookies` and `cookies-wasm`: RFC 6265 per-origin cookie jar logic.
-   - `adblock`: network and cosmetic filter-list matching.
-   - `csp`: Content Security Policy parsing and translation.
-   - `seam-wasm`: boundary helpers shared between the runtime and WASM.
-   - `config`: shared configuration parsing and validation.
-3. **Compatibility and diagnostics suite (`suite/`)**
-   Capability scoreboards (`suite/capabilities.mjs`), live site probes (`suite/probe.mjs`), deterministic session replay (`suite/replay.mjs`), and real-Chromium end-to-end tests (`suite/e2e/`).
+## What it isn't
 
-## Request lifecycle
+It is not a browser and not a security sandbox on the level of one. Every proxied site shares your origin, and the separation between them is done in JavaScript. Read [limitations](limitations.md) and [security](security.md) before you point it at anything you care about.
 
-When a user navigates to a proxied URL inside a host embedding Zeolite:
+## Versions
 
-1. The host creates or targets a route via the [Engine Adapter](engine-adapter.md) and passes configuration through the host-owned control channel.
-2. The Service Worker intercepts the fetch, resolves the target origin from the route token, and runs the [Compatibility Policy](policy.md) and [Interception](interception.md) rules.
-3. The request travels over a Wisp v2.1 WebSocket tunnel (`libcurl` WASM or `epoxy` rustls/hyper) to `zeolite-server`, which enforces SSRF checks and authentication before opening the upstream TCP connection.
-4. Response headers are normalized: `Set-Cookie` is captured into the site's virtual [Cookie Jar](cookies.md), CSP headers are translated, and delivery certainty is tracked by the [Transport Lifecycle](transport-lifecycle.md).
-5. HTML, CSS, and JavaScript responses pass through the Rust/WASM rewriters where needed, while binary media and downloads stream through byte-exact.
-
-## Quick start
-
-You need Rust with the `wasm32-unknown-unknown` target, Node.js and npm, and a Chromium browser if you want to run the end-to-end suite.
-
-```bash
-cargo check -p zeolite-rewriter -p zeolite-wisp --target wasm32-unknown-unknown
-cd app && npm install && npm run check && npm test && npm run build
-cd .. && cargo run -p zeolite-server -- --port 6002 --static app/dist
-```
-
-The server binds to loopback (`127.0.0.1`) by default and accepts `--port`, `--static`, `--bind`, and `--config`. Never expose `zeolite-server` to a public network without authentication and allowed origins configured. See the [Security Review](security.md) and [Trusted Egress Deployment](trusted-egress-deploy.md) guides before deploying.
-
-To verify your local build against the fixture suite:
-
-```bash
-node suite/capabilities.mjs --base http://localhost:6002
-node suite/probe.mjs --base http://localhost:6002
-```
-
-## Where to go next
-
-- Embedding Zeolite in your own frontend: read the [Integration Guide](integration-guide.md) and [Engine Adapter](engine-adapter.md).
-- Deploying a Wisp relay safely: read [Trusted Egress Deployment](trusted-egress-deploy.md) and [Wisp Auth Client](wisp-auth-client.md).
-- Checking what works and what does not: read the [Support Matrix](matrix.md) and [Known Limitations](limitations.md).
-- Debugging a broken site: start with [Zeolite Doctor](doctor.md), the [Compatibility Debugger](compatibility-debugger.md), and the [Network Inspector](network-inspector.md).
+The workspace is at 3.4.17. The rewriter crate carries its own `VERSION` string that says 3.4.2, so don't use that one to identify a build.
