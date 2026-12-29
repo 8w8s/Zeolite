@@ -20,6 +20,7 @@ const loc = w.location as Location;
 const ZL = (w.__ZL as { site?: string; vpath?: string; locationOrigin?: "virtual"; evalShim?: "on"; evalProxy?: "on"; queryRoutes?: "on"; evalShimRenamer?: "on"; evalRewrite?: "on"; evalSentinel?: "on"; perfStack?: "on"; ancPath?: string; rawFrame?: "on" } | undefined) ?? {};
 
 hideInitMark(w);
+if (ZL.locationOrigin === "virtual" && w.__zlVO === "null") { try { delete w.__zlVO; } catch {} }
 snapshotSurface(w as Record<string, any>);
 const site = ZL.site || fnv1a(pageOrigin(document.baseURI) || "unknown");
 
