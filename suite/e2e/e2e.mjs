@@ -33,10 +33,6 @@ async function check(name, fn) {
   } catch (err) {
     results.push({ name, ok: false, error: String(err?.message ?? err) });
     console.log("[FAIL] " + name + " | " + String(err?.message ?? err));
-  } finally {
-    if (context) {
-      for (const p of context.pages()) await p.close().catch(() => {});
-    }
   }
 }
 
