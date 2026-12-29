@@ -4,7 +4,7 @@
 
 Out of the box `zeolite-server` listens on `127.0.0.1` with no authentication. If you expose it without protection, strangers can use it to reach public addresses as you.
 
-On `main` you can't fix that with the server's password, because the bundled client can't log in with it (see [limitations](limitations.md)). Put authentication in front, at your reverse proxy, or keep it private.
+Set `ZL_WISP_USER` and `ZL_WISP_PASSWORD`, put authentication in front at your reverse proxy, or keep the relay private.
 
 The server does not do TLS. Terminate it at the proxy so the app gets `wss://`.
 

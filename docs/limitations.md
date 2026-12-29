@@ -1,9 +1,5 @@
 # Limitations
 
-## Bugs you will hit on main
-
-**Password auth does not work.** Set `ZL_WISP_USER` and `ZL_WISP_PASSWORD`, give the client the right credentials, and every request still fails. A fix is on the [`fix/wisp-password-auth`](https://github.com/8w8s/Zeolite/tree/fix/wisp-password-auth) branch and is not merged yet. Details in [transport](transport.md).
-
 ## Built into the design
 
 - **One origin for everything.** Sites are separated in software. A script that gets out of the shim can reach your app's storage, including the cookie jar.

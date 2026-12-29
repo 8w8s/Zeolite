@@ -12,16 +12,9 @@ The Menura extensions `0x48` (send data before the first flow-control grant) and
 
 Two things differ from the Wisp spec on a version 2 connection to this server. `CONNECT` carries a length byte before the hostname, and the server waits for the client to grant download credit. A stock Wisp version 2 client will not work with it.
 
-## Password auth is broken
+## Password auth
 
-With a username and password set on the server:
-
-1. The client adds `wisp` to its subprotocols, so the server starts version 2.
-2. epoxy sends its own handshake message.
-3. The auth shim sends a second one.
-4. The server treats that as a protocol error and closes the connection.
-
-The server rejects wrong or missing credentials, but correct ones fail too. The fix is on the [`fix/wisp-password-auth`](https://github.com/8w8s/Zeolite/tree/fix/wisp-password-auth) branch.
+With a username and password set on the server, the client offers `wisp`, and the auth shim adds the credentials to the handshake message epoxy already sends. The server rejects wrong or missing credentials.
 
 The client refuses to send credentials over plain `ws://` unless the server is on localhost.
 
