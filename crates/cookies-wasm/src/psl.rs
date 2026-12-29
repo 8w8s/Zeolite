@@ -327,10 +327,17 @@ mod tests {
                 let labels: Vec<&str> = rule.split('.').collect();
                 assert!(tree_contains(tree, &labels, false), "missing {rule}");
                 if labels[0] == "*" && labels.len() > 1 {
-                    assert!(tree_contains(tree, &labels[1..], true), "missing wild {rule}");
+                    assert!(
+                        tree_contains(tree, &labels[1..], true),
+                        "missing wild {rule}"
+                    );
                 }
             }
-            assert!(!tree_contains(tree, &["nonexistent", "example", "com"], false));
+            assert!(!tree_contains(
+                tree,
+                &["nonexistent", "example", "com"],
+                false
+            ));
         }
     }
 }
