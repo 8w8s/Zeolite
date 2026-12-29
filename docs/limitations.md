@@ -10,7 +10,6 @@
 - **`window.location` can't be overridden.** Browsers forbid it. Zeolite rewrites scripts to read a virtual one, so a read it did not rewrite sees your origin.
 - **Sites can tell.** Some check their environment closely enough to notice.
 - **Server IP ranges get blocked.** A relay in a datacenter will be refused by sites that reject datacenter addresses.
-- **No general bot-check bypass.** Some challenges pass, others don't. This is not a CAPTCHA solver.
 
 ## Partial features
 

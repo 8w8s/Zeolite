@@ -6,10 +6,10 @@ This gets a relay running and a site loading in an iframe.
 
 You need Rust with the `wasm32-unknown-unknown` target, `wasm-pack`, Node.js and npm.
 
-`npm run build` alone is not enough. The app imports four WASM packages and a transport binary that are not checked into the repository, so build and fetch those first:
+`npm run build` alone is not enough. The app imports three WASM packages and a transport binary that are not checked into the repository, so build and fetch those first:
 
 ```bash
-for c in rewriter:rewriter_wasm seam-wasm:seam_wasm adblock:adblock_wasm cookies-wasm:cookies_wasm; do
+for c in rewriter:rewriter_wasm adblock:adblock_wasm cookies-wasm:cookies_wasm; do
   dir=${c%:*}; name=${c#*:}
   wasm-pack build crates/$dir --target web --release --out-name $name
   mkdir -p app/src/$name && cp crates/$dir/pkg/$name* app/src/$name/
