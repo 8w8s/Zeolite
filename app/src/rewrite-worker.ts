@@ -7,6 +7,7 @@ interface JobFlags {
   locationMode: string;
   locationMaxBytes: number;
   frameGlobals: boolean;
+  ancestorStrings?: boolean;
   originPinningSkip: boolean;
   literalUnescape: boolean;
   evalRewrite: boolean;
@@ -71,6 +72,7 @@ async function run(job: Job, post: PostFn): Promise<void> {
       if (hasPolicy) {
         rw.set_location_policy(f.locationMode, f.locationMaxBytes);
         if (f.frameGlobals) rw.set_frame_globals?.(true);
+        if (f.ancestorStrings) rw.set_ancestor_strings?.(true);
         if (f.originPinningSkip) rw.set_origin_pinning_skip?.(false);
         if (f.literalUnescape) rw.set_literal_unescape?.(true);
         if (f.evalRewrite) rw.set_eval_rewrite?.(true);

@@ -1,16 +1,32 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SiteRules } from "../siteconfig";
-const state = vi.hoisted(() => ({ rules: {} as SiteRules, seen: [] as Array<[string, string, number]>, freed: 0, pinSkip: [] as Array<[string, boolean]> }));
+const state = vi.hoisted(() => ({
+  rules: {} as SiteRules,
+  seen: [] as Array<[string, string, number]>,
+  freed: 0,
+  pinSkip: [] as Array<[string, boolean]>,
+  ancestor: [] as Array<[string, boolean]>,
+  frames: [] as Array<[string, boolean]>,
+  metaDest: [] as Array<string | null>,
+  injections: [] as string[],
+}));
 vi.mock("../siteconfig", async importOriginal => ({
   ...await importOriginal<typeof import("../siteconfig")>(),
   siteRules: async () => state.rules,
 }));
 vi.mock("../rewriter_wasm/rewriter_wasm.js", () => ({
   default: async () => {},
+  setImportMetaDest(dest: string | null) { state.metaDest.push(dest); },
+  rewriteGlobalsSentinel(source: string) { return source; },
   JsRewriter: class {
     constructor(_origin: string, private base: string) {}
     set_location_policy(mode: string, cap: number) { state.seen.push([this.base, mode, cap]); }
     set_origin_pinning_skip(on: boolean) { state.pinSkip.push([this.base, on]); }
+    set_frame_globals(on: boolean) { state.frames.push([this.base, on]); }
+    set_ancestor_strings(on: boolean) { state.ancestor.push([this.base, on]); }
+    add_injection(path: string) { state.injections.push(path); }
+    set_blocked_hosts(_hosts: string[]): void {}
+    set_lazy_images(): void {}
     rewrite_script(source: string) { return source; }
     process(source: string) { return source; }
     finish() { return ""; }
@@ -19,11 +35,13 @@ vi.mock("../rewriter_wasm/rewriter_wasm.js", () => ({
   },
 }));
 import { initTransform, rewriteJsBody, rewriteStream } from "../transform";
+import { ancestorStringsEnabled } from "../pageload";
 import { resetExperimentalForTests, selectExperimental } from "../experimental-flags";
 
 beforeEach(() => {
   state.rules = { "page.example": { locationRewrite: { mode: "hybrid", maxBytes: 65536 } } };
   state.seen = []; state.freed = 0; state.pinSkip = [];
+  state.ancestor = []; state.frames = []; state.metaDest = []; state.injections = [];
   vi.stubGlobal("self", { location: { origin: "https://engine.example", href: "https://engine.example/sw.js" } });
   initTransform({ routeReady: async () => {}, routeKey: () => null, fpScript: () => null,
     siteScript: async () => null, setDegraded: () => {}, lazyImages: () => false });
@@ -78,5 +96,41 @@ describe("reCAPTCHA release-script literal-pass relief wiring", () => {
   it("keeps the skip without the flag (the gapi class)", async () => {
     await rewriteJsBody("var va=/^https?:/;", "https://apis.google.com/js/client.js", "https://www.google.com/");
     expect(state.pinSkip).toEqual([]);
+  });
+});
+
+
+describe("ancestor string arming", () => {
+  it("arms approved virtual frame script rewrites", async () => {
+    await rewriteJsBody("top.document.title", "https://cdn.example/frame.js", "https://page.example/frame", false, true);
+    expect(state.ancestor).toEqual([["https://cdn.example/frame.js", true]]);
+    expect(state.frames).toEqual([["https://cdn.example/frame.js", true]]);
+  });
+
+  it("stays disarmed for top-level, native-origin, and sentinel pages", async () => {
+    await rewriteJsBody("top.document.title", "https://cdn.example/top.js", "https://page.example/");
+    state.rules = { "page.example": { locationOrigin: "native" } };
+    await rewriteJsBody("top.document.title", "https://cdn.example/native.js", "https://page.example/frame", false, true);
+    state.rules = { "accounts.google.com": { evalRewrite: "on" } };
+    await rewriteJsBody("top.document.title", "https://cdn.example/sentinel.js", "https://accounts.google.com/_/bscframe", false, true);
+    expect(state.ancestor).toEqual([]);
+  });
+
+  it("arms streamed frame documents", async () => {
+    const body = new Response("<script>top.document.title</script>").body!;
+    const rule = state.rules["page.example"];
+    await new Response(rewriteStream(body, "https://page.example/frame", rule, [], "text/html", undefined, false, undefined, undefined, undefined, undefined, "", undefined, undefined, true, false)).text();
+    expect(state.ancestor).toEqual([["https://page.example/frame", true]]);
+    expect(state.injections).toContain("/bootstrap-postmsg.js");
+  });
+
+  it("rejects invalid, non-http, and disarmed predicate inputs", () => {
+    const rule = state.rules["page.example"];
+    expect(ancestorStringsEnabled(rule, "not a url", true, "virtual", false)).toBe(false);
+    expect(ancestorStringsEnabled(rule, "file:///tmp/frame", true, "virtual", false)).toBe(false);
+    expect(ancestorStringsEnabled(rule, "https://page.example/frame", false, "virtual", false)).toBe(false);
+    expect(ancestorStringsEnabled(rule, "https://page.example/frame", true, "native", false)).toBe(false);
+    expect(ancestorStringsEnabled(rule, "https://page.example/frame", true, "virtual", true)).toBe(false);
+    expect(ancestorStringsEnabled(rule, "https://page.example/frame", true, "virtual", false)).toBe(true);
   });
 });

@@ -113,3 +113,22 @@ describe("rewriteJsBody pool routing", () => {
     expect(poolState.calls[1].flags.frameGlobals).toBe(false);
   });
 });
+
+
+describe("rewriteJsBody ancestor pool routing", () => {
+  it("carries armed and disarmed ancestor modes into pool jobs", async () => {
+    poolState.result = { out: "P", events: "", globalsFailed: -1 };
+    const src = "x".repeat(200 * 1024);
+    await rewriteJsBody(src, "https://cdn.example/armed.js", "https://page.example/p", false, true);
+    await rewriteJsBody(src, "https://cdn.example/plain.js", "https://page.example/p", false, false);
+    expect(poolState.calls[0].flags.ancestorStrings).toBe(true);
+    expect(poolState.calls[1].flags.ancestorStrings).toBe(false);
+  });
+
+  it("keeps native-origin pages disarmed in pool jobs", async () => {
+    cfg.rules = { "page.example": { locationOrigin: "native" } };
+    poolState.result = { out: "P", events: "", globalsFailed: -1 };
+    await rewriteJsBody("x".repeat(200 * 1024), "https://cdn.example/native.js", "https://page.example/p", false, true);
+    expect(poolState.calls[0].flags.ancestorStrings).toBe(false);
+  });
+});

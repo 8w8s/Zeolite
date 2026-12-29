@@ -2891,3 +2891,86 @@ fn prefetch_dedups_ignores_non_routes_and_stays_off_by_default() {
     r2.finish();
     assert_eq!(r2.take_prefetch_urls(), "[]");
 }
+
+#[test]
+fn ancestor_strings_cover_body_stream_and_event_paths() {
+    let source = "top.location.origin;top.document.title";
+    let mut off = Rewriter::new(cfg());
+    off.set_frame_globals(true);
+    off.set_base("https://example.com/");
+    assert!(!off.rewrite_js_body(source).contains("__zlAncStr("));
+
+    let mut on = Rewriter::new(cfg());
+    on.set_frame_globals(true);
+    on.set_ancestor_strings(true);
+    on.set_base("https://example.com/");
+    let body = on.rewrite_js_body(source);
+    assert!(body.contains("__zlAncStr(\"topOrigin\")"), "{body}");
+    assert!(body.contains("__zlAncStr(\"topTitle\")"), "{body}");
+
+    let mut streaming = Rewriter::new(cfg());
+    streaming.set_frame_globals(true);
+    streaming.set_ancestor_strings(true);
+    streaming.set_base("https://example.com/");
+    let mut out = streaming.process("<script>top.document.title</script>");
+    out.push_str(&streaming.finish());
+    assert!(out.contains("__zlAncStr(\"topTitle\")"), "{out}");
+
+    let mut event = Rewriter::new(cfg());
+    event.set_frame_globals(true);
+    event.set_ancestor_strings(true);
+    event.set_base("https://example.com/");
+    let out = event.process("<button onclick=\"top.location.origin\">x</button>");
+    assert!(out.contains("__zlAncStr("), "{out}");
+    assert!(out.contains("topOrigin"), "{out}");
+}
+
+#[test]
+fn ancestor_strings_stay_default_off_and_respect_generic_gates() {
+    assert!(!cfg().ancestor_strings);
+    let source = "top.document.title";
+    let mut generic_off = Rewriter::new(cfg());
+    generic_off.set_frame_globals(true);
+    generic_off.set_ancestor_strings(true);
+    generic_off.cfg.rewrite_globals = false;
+    assert!(!generic_off.rewrite_js_body(source).contains("__zlAncStr("));
+
+    let mut page_mode = Rewriter::new(cfg());
+    page_mode.set_ancestor_strings(true);
+    assert!(!page_mode.rewrite_js_body(source).contains("__zlAncStr("));
+}
+
+#[test]
+fn ancestor_mode_preserves_unapproved_legacy_event_behavior() {
+    let source = "<button onclick=\"parent.location.href='https://example.com/x'\">x</button>";
+    let mut off = Rewriter::new(cfg());
+    off.set_frame_globals(true);
+    off.set_base("https://example.com/");
+    let expected = off.process(source);
+    let mut on = Rewriter::new(cfg());
+    on.set_frame_globals(true);
+    on.set_ancestor_strings(true);
+    on.set_base("https://example.com/");
+    assert_eq!(on.process(source), expected);
+}
+
+#[test]
+fn ancestor_title_only_paths_do_not_enable_dynamic_or_eval_passes() {
+    let mut body = Rewriter::new(cfg());
+    body.set_frame_globals(true);
+    body.set_ancestor_strings(true);
+    body.set_base("https://example.com/");
+    let out = body.rewrite_js_body("eval(top.document.title)");
+    assert!(out.contains("__zlAncStr(\"topTitle\")"), "{out}");
+    assert!(!out.contains("__zlRG("), "{out}");
+    assert!(!out.contains("__zlP(("), "{out}");
+
+    let mut event = Rewriter::new(cfg());
+    event.set_frame_globals(true);
+    event.set_ancestor_strings(true);
+    event.set_base("https://example.com/");
+    let out = event.process("<button onclick=\"top.document.title\">x</button>");
+    assert!(out.contains("__zlAncStr("), "{out}");
+    assert!(out.contains("topTitle"), "{out}");
+    assert!(!out.contains("__zlRG("), "{out}");
+}

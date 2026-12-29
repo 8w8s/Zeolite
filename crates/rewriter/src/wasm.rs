@@ -47,6 +47,11 @@ impl JsRewriter {
         self.inner.set_frame_globals(on);
     }
 
+    #[wasm_bindgen(js_name = "set_ancestor_strings")]
+    pub fn set_ancestor_strings(&mut self, on: bool) {
+        self.inner.set_ancestor_strings(on);
+    }
+
     pub fn set_origin_pinning_skip(&mut self, on: bool) {
         self.inner.set_origin_pinning_skip(on);
     }
@@ -191,6 +196,11 @@ pub fn rewrite_globals_export(js: String) -> String {
 #[wasm_bindgen(js_name = "rewriteGlobalsFrame")]
 pub fn rewrite_globals_frame_export(js: String) -> String {
     crate::js::globals::rewrite_globals_frame(&js)
+}
+
+#[wasm_bindgen(js_name = "rewriteGlobalsAncestor")]
+pub fn rewrite_globals_ancestor_export(js: String) -> String {
+    crate::js::globals::rewrite_globals_ancestor(&js)
 }
 
 #[wasm_bindgen(js_name = "rewriteGlobalsSentinel")]

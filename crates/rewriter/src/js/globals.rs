@@ -34,6 +34,8 @@ const ZLP_OPEN: &str = "__zlP((";
 const ZLP_CLOSE: &str = "))";
 const ANC_LOC_OPEN: &str = "__zlAncLoc(";
 const ANC_PM_OPEN: &str = "__zlAncPm(";
+const ANC_STR_ORIGIN: &str = "__zlAncStr(\"topOrigin\")";
+const ANC_STR_TITLE: &str = "__zlAncStr(\"topTitle\")";
 
 const ANTFRAME_SINK: &str = "self.zl_antiframe";
 
@@ -78,7 +80,20 @@ pub fn rewrite_globals_sentinel(js: &str) -> String {
 }
 
 pub fn rewrite_globals_dynamic(js: &str, frame: bool, sentinel: bool) -> String {
-    rewrite_with_reason_full(js, MAX_BYTES, frame, sentinel, true, true).0
+    rewrite_with_reason_full(js, MAX_BYTES, frame, sentinel, true, true, false).0
+}
+
+pub fn rewrite_globals_ancestor(js: &str) -> String {
+    rewrite_with_reason_ancestor(js, MAX_BYTES, true, true).0
+}
+
+pub(crate) fn rewrite_with_reason_ancestor(
+    js: &str,
+    cap: usize,
+    dynamic: bool,
+    run_eval: bool,
+) -> (String, &'static str) {
+    rewrite_with_reason_full(js, cap, true, false, dynamic, run_eval, true)
 }
 
 fn is_ident_byte(b: u8) -> bool {
@@ -299,7 +314,7 @@ pub(crate) fn rewrite_with_reason_inner(
     sentinel: bool,
     dynamic: bool,
 ) -> (String, &'static str) {
-    rewrite_with_reason_full(js, cap, frame, sentinel, dynamic, false)
+    rewrite_with_reason_full(js, cap, frame, sentinel, dynamic, false, false)
 }
 
 pub(crate) fn rewrite_with_reason_full(
@@ -309,6 +324,7 @@ pub(crate) fn rewrite_with_reason_full(
     sentinel: bool,
     dynamic: bool,
     run_eval: bool,
+    ancestor_strings: bool,
 ) -> (String, &'static str) {
     // (document.URL) and the bracket form (document["URL"]);
 
@@ -318,10 +334,21 @@ pub(crate) fn rewrite_with_reason_full(
     let has_static_candidate = has_globals_candidate(js, frame, sentinel);
     let has_dynamic_candidate = dynamic && js.contains('[');
     let has_eval_candidate = run_eval && has_ident_word(js, "eval");
-    if !(has_static_candidate || has_dynamic_candidate || has_eval_candidate) {
+    let has_ancestor_candidate =
+        ancestor_strings && frame && !sentinel && has_ident_word(js, "top");
+    let has_legacy_candidate = has_static_candidate || has_dynamic_candidate || has_eval_candidate;
+    if !(has_legacy_candidate || has_ancestor_candidate) {
         return (js.to_string(), "no-candidate");
     }
-    let Some(edits) = collect(js, frame, sentinel, dynamic, has_eval_candidate) else {
+    let Some(edits) = collect(
+        js,
+        frame,
+        sentinel,
+        dynamic,
+        has_eval_candidate,
+        ancestor_strings,
+        has_legacy_candidate,
+    ) else {
         FAILED.fetch_add(1, Ordering::Relaxed);
         return (js.to_string(), "parse-failure");
     };
@@ -345,15 +372,201 @@ pub(crate) fn rewrite_with_reason_full(
     (out, "rewritten")
 }
 
+#[derive(Clone, Copy)]
+enum AncestorStringKind {
+    Origin,
+    Title,
+}
+
+struct AncestorStringCollector<'a, 's> {
+    sem: &'s Semantic<'a>,
+    edits: &'s mut Vec<(usize, usize, Cow<'static, str>)>,
+    native_stack: Vec<Span>,
+    delete_stack: Vec<Span>,
+    member_stack: Vec<Span>,
+}
+
+impl<'a, 's> AncestorStringCollector<'a, 's> {
+    fn unshadowed_global(&self, id: &IdentifierReference<'_>) -> bool {
+        id.reference_id
+            .get()
+            .is_some_and(|rid| self.sem.scoping().get_reference(rid).symbol_id().is_none())
+    }
+
+    fn covered(stack: &[Span], span: Span) -> bool {
+        stack
+            .iter()
+            .any(|target| target.start <= span.start && span.end <= target.end)
+    }
+
+    fn suppressed(&self, span: Span) -> bool {
+        Self::covered(&self.native_stack, span)
+            || self.delete_stack.contains(&span)
+            || Self::covered(&self.member_stack, span)
+    }
+
+    fn top_root(&self, expression: &Expression<'_>) -> bool {
+        match expression {
+            Expression::Identifier(id) => id.name.as_str() == "top" && self.unshadowed_global(id),
+            Expression::StaticMemberExpression(member) => {
+                if member.optional || member.property.name.as_str() != "top" {
+                    return false;
+                }
+                match &member.object {
+                    Expression::Identifier(id) => {
+                        WINDOW_CLASS.contains(&id.name.as_str()) && self.unshadowed_global(id)
+                    }
+                    _ => false,
+                }
+            }
+            Expression::ComputedMemberExpression(member) => {
+                if member.optional
+                    || fold_computed_key(&member.expression).as_deref() != Some("top")
+                {
+                    return false;
+                }
+                match &member.object {
+                    Expression::Identifier(id) => {
+                        WINDOW_CLASS.contains(&id.name.as_str()) && self.unshadowed_global(id)
+                    }
+                    _ => false,
+                }
+            }
+            Expression::ParenthesizedExpression(paren) => self.top_root(&paren.expression),
+            _ => false,
+        }
+    }
+
+    fn location_root(&self, expression: &Expression<'_>) -> bool {
+        match expression {
+            Expression::StaticMemberExpression(member) => {
+                !member.optional
+                    && member.property.name.as_str() == "location"
+                    && self.top_root(&member.object)
+            }
+            Expression::ComputedMemberExpression(member) => {
+                !member.optional
+                    && fold_computed_key(&member.expression).as_deref() == Some("location")
+                    && self.top_root(&member.object)
+            }
+            Expression::ParenthesizedExpression(paren) => self.location_root(&paren.expression),
+            _ => false,
+        }
+    }
+
+    fn document_root(&self, expression: &Expression<'_>) -> bool {
+        match expression {
+            Expression::StaticMemberExpression(member) => {
+                !member.optional
+                    && member.property.name.as_str() == "document"
+                    && self.top_root(&member.object)
+            }
+            Expression::ComputedMemberExpression(member) => {
+                !member.optional
+                    && fold_computed_key(&member.expression).as_deref() == Some("document")
+                    && self.top_root(&member.object)
+            }
+            Expression::ParenthesizedExpression(paren) => self.document_root(&paren.expression),
+            _ => false,
+        }
+    }
+
+    fn collect_member(
+        &mut self,
+        span: Span,
+        object: &Expression<'_>,
+        property: &str,
+        optional: bool,
+    ) {
+        if optional || self.suppressed(span) {
+            return;
+        }
+        let kind = match property {
+            "origin" if self.location_root(object) => AncestorStringKind::Origin,
+            "title" if self.document_root(object) => AncestorStringKind::Title,
+            _ => return,
+        };
+        let replacement = match kind {
+            AncestorStringKind::Origin => ANC_STR_ORIGIN,
+            AncestorStringKind::Title => ANC_STR_TITLE,
+        };
+        self.edits.push((
+            span.start as usize,
+            span.end as usize,
+            Cow::Borrowed(replacement),
+        ));
+    }
+}
+
+impl<'a, 's> Visit<'a> for AncestorStringCollector<'a, 's> {
+    fn visit_simple_assignment_target(&mut self, it: &SimpleAssignmentTarget<'a>) {
+        self.native_stack.push(it.span());
+        walk::walk_simple_assignment_target(self, it);
+        self.native_stack.pop();
+    }
+
+    fn visit_unary_expression(&mut self, it: &UnaryExpression<'a>) {
+        if it.operator.as_str() == "delete" {
+            let span = it.argument.get_inner_expression().span();
+            self.native_stack.push(span);
+            self.delete_stack.push(span);
+            walk::walk_unary_expression(self, it);
+            self.delete_stack.pop();
+            self.native_stack.pop();
+            return;
+        }
+        walk::walk_unary_expression(self, it);
+    }
+
+    fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
+        self.native_stack.push(it.callee.span());
+        walk::walk_call_expression(self, it);
+        self.native_stack.pop();
+    }
+
+    fn visit_new_expression(&mut self, it: &oxc_ast::ast::NewExpression<'a>) {
+        self.native_stack.push(it.callee.span());
+        walk::walk_new_expression(self, it);
+        self.native_stack.pop();
+    }
+
+    fn visit_static_member_expression(&mut self, it: &oxc_ast::ast::StaticMemberExpression<'a>) {
+        self.collect_member(
+            it.span(),
+            &it.object,
+            it.property.name.as_str(),
+            it.optional,
+        );
+        self.member_stack.push(it.span());
+        walk::walk_static_member_expression(self, it);
+        self.member_stack.pop();
+    }
+
+    fn visit_computed_member_expression(
+        &mut self,
+        it: &oxc_ast::ast::ComputedMemberExpression<'a>,
+    ) {
+        if let Some(key) = fold_computed_key(&it.expression) {
+            self.collect_member(it.span(), &it.object, &key, it.optional);
+        }
+        self.member_stack.push(it.span());
+        walk::walk_computed_member_expression(self, it);
+        self.member_stack.pop();
+    }
+}
+
 fn collect(
     js: &str,
     frame: bool,
     sentinel: bool,
     dynamic: bool,
     run_eval: bool,
+    ancestor_strings: bool,
+    legacy_candidate: bool,
 ) -> Option<Vec<(usize, usize, Cow<'static, str>)>> {
     let allocator = Allocator::default();
     let program = crate::js::parse_module_or_script(&allocator, js)?;
+    let ancestor_candidate = ancestor_strings && frame && !sentinel && has_ident_word(js, "top");
     if !dynamic {
         let mut cc = CandidateCheck {
             frame,
@@ -362,12 +575,31 @@ fn collect(
             found: false,
         };
         cc.visit_program(&program);
-        if !cc.found {
+        if !cc.found && !ancestor_candidate {
             return Some(Vec::new());
         }
     }
     let built = SemanticBuilder::new().build(&program);
     let semantic = built.semantic;
+
+    let mut edits: Vec<(usize, usize, Cow<'static, str>)> = Vec::new();
+    if ancestor_strings && frame && !sentinel {
+        let mut collector = AncestorStringCollector {
+            sem: &semantic,
+            edits: &mut edits,
+            native_stack: Vec::new(),
+            delete_stack: Vec::new(),
+            member_stack: Vec::new(),
+        };
+        collector.visit_program(&program);
+    }
+    if !legacy_candidate {
+        edits.sort_by_key(|(start, end, _)| (*start, *end));
+        return Some(edits);
+    }
+    let ancestor_cover: Vec<(usize, usize)> =
+        edits.iter().map(|(start, end, _)| (*start, *end)).collect();
+    let edit_cover = ancestor_cover.clone();
 
     let mut aliases: HashSet<SymbolId> = HashSet::new();
     let mut ac = AliasCollector {
@@ -384,8 +616,9 @@ fn collect(
         native_stack: Vec::new(),
         delete_stack: Vec::new(),
         shorthand_stack: Vec::new(),
-        edit_cover: Vec::new(),
-        edits: Vec::new(),
+        ancestor_cover,
+        edit_cover,
+        edits,
     };
     w.visit_program(&program);
     if run_eval {
@@ -424,6 +657,15 @@ impl Walker<'_, '_> {
     }
 
     fn push_edit(&mut self, s: usize, e: usize, repl: Cow<'static, str>) {
+        if self.ancestor_cover.iter().any(|&(a, b)| {
+            if s == e {
+                s >= a && s <= b
+            } else {
+                s < b && e > a
+            }
+        }) {
+            return;
+        }
         if s < e {
             self.edit_cover.retain(|&(_, b)| b >= s);
             self.edit_cover.push((s, e));
@@ -615,6 +857,7 @@ struct Walker<'a, 's> {
     native_stack: Vec<Span>,
     delete_stack: Vec<Span>,
     shorthand_stack: Vec<Span>,
+    ancestor_cover: Vec<(usize, usize)>,
     edit_cover: Vec<(usize, usize)>,
     edits: Vec<(usize, usize, Cow<'static, str>)>,
 }
@@ -1104,3 +1347,7 @@ fn fold_computed_key(e: &Expression) -> Option<String> {
 #[cfg(test)]
 #[path = "globals_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ancestor_strings_tests.rs"]
+mod ancestor_strings_tests;

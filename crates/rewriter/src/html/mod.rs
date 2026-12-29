@@ -123,6 +123,10 @@ impl Rewriter {
         self.cfg.frame_globals = on;
     }
 
+    pub fn set_ancestor_strings(&mut self, on: bool) {
+        self.cfg.ancestor_strings = on;
+    }
+
     pub fn set_origin_pinning_skip(&mut self, on: bool) {
         self.origin_pinning_skip = on;
     }
@@ -293,13 +297,22 @@ impl Rewriter {
 
     fn location_body(&self, js: &str) -> String {
         let (out, reason) = if self.cfg.rewrite_globals {
-            crate::js::globals::rewrite_with_reason_inner(
-                js,
-                self.cfg.location_max_bytes,
-                self.cfg.frame_globals,
-                false,
-                self.eval_rewrite,
-            )
+            if self.cfg.frame_globals && self.cfg.ancestor_strings {
+                crate::js::globals::rewrite_with_reason_ancestor(
+                    js,
+                    self.cfg.location_max_bytes,
+                    self.eval_rewrite,
+                    false,
+                )
+            } else {
+                crate::js::globals::rewrite_with_reason_inner(
+                    js,
+                    self.cfg.location_max_bytes,
+                    self.cfg.frame_globals,
+                    false,
+                    self.eval_rewrite,
+                )
+            }
         } else {
             (js.to_owned(), "disabled")
         };
@@ -1451,7 +1464,15 @@ impl Rewriter {
                         };
                         Some(
                             if self.cfg.rewrite_globals && self.cfg.location_event_attributes {
-                                if self.cfg.frame_globals {
+                                if self.cfg.frame_globals && self.cfg.ancestor_strings {
+                                    crate::js::globals::rewrite_with_reason_ancestor(
+                                        &neutral,
+                                        self.cfg.location_max_bytes,
+                                        false,
+                                        false,
+                                    )
+                                    .0
+                                } else if self.cfg.frame_globals {
                                     crate::js::globals::rewrite_with_reason_frame(
                                         &neutral,
                                         self.cfg.location_max_bytes,

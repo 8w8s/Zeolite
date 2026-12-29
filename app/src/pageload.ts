@@ -1,6 +1,7 @@
 import { encodeDest, keyedSiteToken } from "./codec";
 import { turnRelayConfig, type TurnRelayConfig } from "./config";
 import { fnv1a, pageOrigin } from "./bootstrap/siteid";
+import type { SiteRule } from "./siteconfig";
 
 export function siteToken(dest: string): string {
   const origin = pageOrigin(dest) || "unknown";
@@ -96,6 +97,23 @@ export const ENV_PROBE_JS =
 export function bscframeDoc(dest: string): boolean {
   try {
     return new URL(dest).pathname === "/_/bscframe";
+  } catch {
+    return false;
+  }
+}
+
+export function ancestorStringsEnabled(
+  rule: SiteRule,
+  pageBase: string | undefined | null,
+  frame: boolean,
+  locOrigin: "native" | "virtual",
+  evalSentinel: boolean,
+): boolean {
+  if (!frame || locOrigin !== "virtual" || evalSentinel || !pageBase) return false;
+  try {
+    const url = new URL(pageBase);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+    return !(rule.evalRewrite === "on" && bscframeDoc(pageBase));
   } catch {
     return false;
   }

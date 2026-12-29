@@ -16,6 +16,8 @@ pub struct RewriteConfig {
 
     pub frame_globals: bool,
 
+    pub ancestor_strings: bool,
+
     pub location_max_bytes: usize,
     pub location_event_attributes: bool,
 }
@@ -36,6 +38,7 @@ impl Default for RewriteConfig {
             lazy_images: false,
             rewrite_globals: true,
             frame_globals: false,
+            ancestor_strings: false,
             location_max_bytes: crate::js::globals::MAX_BYTES,
             location_event_attributes: true,
         }

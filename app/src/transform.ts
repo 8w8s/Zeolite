@@ -8,7 +8,7 @@ import { streamAlive, streamDone } from "./streams-alive";
 import { charsetFromHeader, makeDecoder, resolveCharset } from "./headers";
 import { docKind, scriptBody } from "./transit";
 import { traceDecision, tracingEnabled } from "./tracing";
-import { bscframeDoc, initScript, initSplicePoint, vPath } from "./pageload";
+import { ancestorStringsEnabled, bscframeDoc, initScript, initSplicePoint, vPath } from "./pageload";
 import { buildQueryHandleUrl, cleanCommitTail, currentPrefix, NAVH_TTL_MS } from "./codec";
 import * as rewriterWasm from "./rewriter_wasm/rewriter_wasm.js";
 import { sriScanner } from "./sri";
@@ -81,6 +81,8 @@ interface JsRewriter {
   set_eval_rewrite?(on: boolean): void;
 
   set_frame_globals?(on: boolean): void;
+
+  set_ancestor_strings?(on: boolean): void;
 
   set_literal_split?(on: boolean): void;
 
@@ -279,6 +281,7 @@ export function rewriteStream(
         await deps!.routeReady();
 
         const locOrigin = rule.locationOrigin ?? "virtual";
+        const ancestorStrings = ancestorStringsEnabled(rule, base, frame, locOrigin, rule.evalRewrite === "on" && bscframeDoc(base));
         const init = injectInit ? initScript(base, deps!.fpScript() ?? (await deps!.siteScript(base)), locOrigin, rule.evalShim, rule.evalShimProxy === "on" || (rule.evalShim === "on" && bscframeDoc(base)) ? "on" : "off", queryRoutesEnabled(), rule.evalShimRenamer, rule.evalRewrite, rule.evalRewrite === "on" && bscframeDoc(base) ? "on" : "off", rule.perfStack ?? "off", ancPath, rule.rawFrame, topArg()) + cosmeticStyle : "";
 
         if (injectInit && traceId) {
@@ -320,7 +323,7 @@ export function rewriteStream(
 
         const mod = await modP;
         rw = new mod.JsRewriter(self.location.origin, base, currentPrefix(), "b64u", deps!.routeKey() ?? undefined); // scheme fixed since (mirror removed)
-        configureLocation(rw, resolveLocationPolicy(base, rule), frame);
+        configureLocation(rw, resolveLocationPolicy(base, rule), frame, ancestorStrings);
 
         const metaDest = rule.importMetaOrigin === "virtual" ? destOriginOf(base) : null;
 
@@ -632,13 +635,14 @@ function reportGlobals(mod: RewriterMod): void {
   }
 }
 
-function configureLocation(rw: JsRewriter, policy: LocationPolicy, frame = false): boolean {
+function configureLocation(rw: JsRewriter, policy: LocationPolicy, frame = false, ancestorStrings = false): boolean {
   if (!rw.set_location_policy) {
     if (policy.mode !== "legacy") DIAG.emit({ category: "REWRITE", severity: "warning", message: "location policy unsupported by loaded rewriter" });
     return false;
   }
   rw.set_location_policy(policy.mode, policy.maxBytes);
   if (frame && rw.set_frame_globals) rw.set_frame_globals(true);
+  if (ancestorStrings) rw.set_ancestor_strings?.(true);
   return true;
 }
 
@@ -727,6 +731,7 @@ export async function rewriteJsBody(js: string, base: string, pageBase?: string,
   const policy = resolveLocationPolicy(pageBase, ownerRule);
 
   const sentinel = ownerRule.evalRewrite === "on" && !!pageBase && bscframeDoc(pageBase);
+  const ancestorStrings = ancestorStringsEnabled(ownerRule, pageBase, frame, ownerRule.locationOrigin ?? "virtual", sentinel);
   const dynamic = dynamicGlobalsScript(base);
 
   const metaDest = ownerRule.importMetaOrigin === "virtual" ? destOriginOf(pageBase ?? base) : null;
@@ -747,6 +752,7 @@ export async function rewriteJsBody(js: string, base: string, pageBase?: string,
         locationMode: policy.mode,
         locationMaxBytes: policy.maxBytes,
         frameGlobals: frame,
+        ancestorStrings,
         originPinningSkip: originPinningRelaxed(pageBase) || relaxPinnedLiteral,
         literalUnescape: ownerRule.literalUnescape === "on",
         evalRewrite: ownerRule.evalRewrite === "on",
@@ -791,7 +797,7 @@ export async function rewriteJsBody(js: string, base: string, pageBase?: string,
   try {
     const rs = rw.rewrite_script;
     let out: string;
-    if (configureLocation(rw, policy, frame) && rs) {
+    if (configureLocation(rw, policy, frame, ancestorStrings) && rs) {
       out = withMetaDest(() => rs.call(rw, js));
       reportLocation(rw, pageBase);
     } else if (policy.mode !== "legacy") {

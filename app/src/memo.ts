@@ -25,12 +25,12 @@ type MemoEntry = { exp: number; body: Uint8Array; headers: Headers };
 const memoTable = new Map<string, MemoEntry>();
 let memoTotal = 0;
 
-function memoKey(req: Request, clientId?: string): string | null {
+function memoKey(req: Request, clientId?: string, mode = ""): string | null {
   if (!clientId) return null;
   if (req.method !== "GET" || req.mode === "navigate") return null;
   if (!MEMO_DESTS.has(req.destination)) return null;
   if (req.headers.has("range") || req.headers.has("authorization")) return null;
-  return clientId + " " + req.url;
+  return clientId + " " + req.url + (mode ? "|" + mode : "");
 }
 
 // Same rule as cacheTtl() in request.ts, but local so this module stays a leaf:
@@ -69,13 +69,13 @@ export function memoClear(): void {
   memoTotal = 0;
 }
 
-export function memoMatch(req: Request, clientId?: string): Response | null {
-  const key = memoKey(req, clientId);
+export function memoMatch(req: Request, clientId?: string, mode = ""): Response | null {
+  const key = memoKey(req, clientId, mode);
   if (!key) return null;
   let hitKey = key;
   let entry = memoTable.get(key);
   if (!entry) {
-    const sharedKey = "imm " + req.url;
+    const sharedKey = "imm " + req.url + (mode ? "|" + mode : "");
     entry = memoTable.get(sharedKey);
     if (entry) hitKey = sharedKey;
   }
@@ -121,8 +121,8 @@ async function readMemoBody(resp: Response, cap: number): Promise<Uint8Array | n
   return out;
 }
 
-export function memoRemember(req: Request, resp: Response, clientId?: string, targetUrl?: string): void {
-  const key = memoKey(req, clientId);
+export function memoRemember(req: Request, resp: Response, clientId?: string, targetUrl?: string, mode = ""): void {
+  const key = memoKey(req, clientId, mode);
   if (!key || resp.status !== 200 || !resp.body) return;
   const cc = (resp.headers.get("cache-control") ?? "").toLowerCase();
   if (/\bno-store\b|\bno-cache\b|\bprivate\b/.test(cc)) return;
@@ -130,7 +130,7 @@ export function memoRemember(req: Request, resp: Response, clientId?: string, ta
   const immTtl = memoImmutableTtl(req, resp.headers, targetUrl);
   const ttl = immTtl || memoMaxAge(resp.headers);
   if (ttl < 5_000) return;
-  const storeKey = immTtl > 0 ? "imm " + req.url : key;
+  const storeKey = immTtl > 0 ? "imm " + req.url + (mode ? "|" + mode : "") : key;
   const declared = Number(resp.headers.get("content-length") ?? "");
   if (Number.isFinite(declared) && declared > MEMO_ENTRY_MAX) return;
   const clone = resp.clone();
