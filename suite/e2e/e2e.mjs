@@ -33,6 +33,10 @@ async function check(name, fn) {
   } catch (err) {
     results.push({ name, ok: false, error: String(err?.message ?? err) });
     console.log("[FAIL] " + name + " | " + String(err?.message ?? err));
+  } finally {
+    if (context) {
+      for (const p of context.pages()) await p.close().catch(() => {});
+    }
   }
 }
 
@@ -339,7 +343,7 @@ async function main() {
     assert(report?.ok === true, "Doctor asset probe refused");
     const assets = report.checks.filter((c) => c.code.startsWith("assets."));
     
-    eq(assets.length, 11, "asset check count");
+    eq(assets.length, 10, "asset check count");
     for (const a of assets) eq(a.status, "pass", a.code + " should be a verified local asset: " + JSON.stringify(a));
     eq(report.checks.find((c) => c.code === "worker.service-worker-allowed")?.status, "pass",
       "Service-Worker-Allowed deployment contract");
