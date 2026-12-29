@@ -127,7 +127,7 @@ async function openProxied(target, marker = "#zl-marker", ctx = context, prefix 
       .evaluate(() => ({
         ctrl: navigator.serviceWorker?.controller?.state ?? null,
         ifr: document.querySelector("iframe")?.getAttribute("src") ?? null,
-        ifrCount: document.querySelectorAll("iframe").length,
+        ifrCount: document.querySelectorAll("iframe").length, frameUrls: Array.from(document.querySelectorAll("iframe")).map((f) => (f.contentWindow?.location?.href ?? f.getAttribute("src") ?? "").slice(-40)),
         statusStyle: document.getElementById("zl-status")?.style?.display ?? null,
       }))
       .catch(() => null);
@@ -306,7 +306,7 @@ async function main() {
     const { page } = await openProxied(ORIGIN_A + "/dir/page.html");
     const logs = await hostControl(page, { type: "zl:getNetLog", since: 0 });
     assert(Array.isArray(logs?.entries), "netlog unavailable");
-    const row = logs.entries.find((e) => typeof e.clientId === "string" && e.clientId.length > 0);
+    const row = [...logs.entries].reverse().find((e) => typeof e.clientId === "string" && e.clientId.length > 0);
     assert(row, "no worker-attributed proxied client in netlog");
     const live = await hostControl(page, { type: "zl:doctor", clientId: row.clientId });
     eq(live?.checks?.find((c) => c.code === "worker.client-control")?.status, "pass", "live selected client");
@@ -2001,7 +2001,7 @@ async function main() {
   await check("ws: plaintext ws:// echo rides the bridge and matches the direct reply", async () => {
     const { page, frame } = await openProxied(ORIGIN_A + "/dir/landing.html", "#zl-landing");
     const proxied = await evalIn(frame, "proxied plaintext ws echo", wsEchoProbeJs("ws://127.0.0.1:7101/api/ws-echo", "zl544-plain", 30000), 35000);
-    assert(proxied.echo === "zl544-plain", "proxied plaintext ws echo failed: " + JSON.stringify(proxied));
+    assert(proxied.echo === "zl544-plain", "proxied plaintext ws echo failed: " + JSON.stringify(proxied) + " | srv: " + engineErr.join("").split("\n").slice(-8).join(" ; "));
     const dctx = await browser.newContext();
     const dp = await dctx.newPage();
     await dp.goto(ORIGIN_A + "/dir/landing.html");
