@@ -127,13 +127,17 @@ async function openProxied(target, marker = "#zl-marker", ctx = context, prefix 
       .evaluate(() => ({
         ctrl: navigator.serviceWorker?.controller?.state ?? null,
         ifr: document.querySelector("iframe")?.getAttribute("src") ?? null,
-        ifrCount: document.querySelectorAll("iframe").length, frameUrls: Array.from(document.querySelectorAll("iframe")).map((f) => (f.contentWindow?.location?.href ?? f.getAttribute("src") ?? "").slice(-40)),
+        ifrCount: document.querySelectorAll("iframe").length,
+        frameUrls: Array.from(document.querySelectorAll("iframe")).map((f) => (f.contentWindow?.location?.href ?? f.getAttribute("src") ?? "").slice(-40)),
+        ifrHtml: (document.querySelector("iframe")?.contentDocument?.documentElement?.outerHTML ?? "(no doc)").slice(0, 200),
         statusStyle: document.getElementById("zl-status")?.style?.display ?? null,
       }))
       .catch(() => null);
     const tail = rec.requests.slice(-5).map((r) => `${r.fromSW ? "sw" : "net"}:${r.status}:${r.failed ? "FAIL" : "ok"}:${r.url.slice(-40)}`);
+    const swDiag = await hostControl(pg, { type: "zl:getDiag" }).catch(() => null);
+    const swTail = Array.isArray(swDiag?.entries) ? swDiag.entries.slice(-5).map((d) => `${d.stage ?? ""}:${d.message ?? ""}`) : swDiag;
     throw new Error(
-      e.message + "; embedder status: " + status + "; diag: " + JSON.stringify(diag) + "; reqs: " + JSON.stringify(tail) + "; registration probe: " + JSON.stringify(probe) + "; url: " + pg.url(),
+      e.message + "; embedder status: " + status + "; diag: " + JSON.stringify(diag) + "; reqs: " + JSON.stringify(tail) + "; sw: " + JSON.stringify(swTail) + "; url: " + pg.url(),
     );
   }
   return { page: pg, frame, rec };
@@ -1998,7 +2002,9 @@ async function main() {
   await check("ws: plaintext ws:// echo rides the bridge and matches the direct reply", async () => {
     const { page, frame } = await openProxied(ORIGIN_A + "/dir/landing.html", "#zl-landing");
     const proxied = await evalIn(frame, "proxied plaintext ws echo", wsEchoProbeJs("ws://127.0.0.1:7101/api/ws-echo", "zl544-plain", 30000), 35000);
-    assert(proxied.echo === "zl544-plain", "proxied plaintext ws echo failed: " + JSON.stringify(proxied) + " | srv: " + engineErr.join("").split("\n").slice(-8).join(" ; "));
+    const wsLog = await hostControl(page, { type: "zl:getNetLog", since: 0 }).catch(() => null);
+    const wsRows = Array.isArray(wsLog?.entries) ? wsLog.entries.filter((r) => r.method === "WS").slice(-3) : [];
+    assert(proxied.echo === "zl544-plain", "proxied plaintext ws echo failed: " + JSON.stringify(proxied) + " | ws: " + JSON.stringify(wsRows) + " | srv: " + engineErr.join("").split("\n").slice(-6).join(" ; "));
     const dctx = await browser.newContext();
     const dp = await dctx.newPage();
     await dp.goto(ORIGIN_A + "/dir/landing.html");
