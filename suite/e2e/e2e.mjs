@@ -303,12 +303,9 @@ async function main() {
   });
 
   await check("doctor: verifies live proxied client and rejects fake identity", async () => {
-    const { page } = await openProxied(ORIGIN_A + "/dir/page.html");
-    const logs = await hostControl(page, { type: "zl:getNetLog", since: 0 });
-    assert(Array.isArray(logs?.entries), "netlog unavailable");
-    const row = [...logs.entries].reverse().find((e) => typeof e.clientId === "string" && e.clientId.length > 0);
-    assert(row, "no worker-attributed proxied client in netlog");
-    const live = await hostControl(page, { type: "zl:doctor", clientId: row.clientId });
+    const { page, frame } = await openProxied(ORIGIN_A + "/dir/page.html");
+    const cid = await probeClientId(page, frame);
+    const live = await hostControl(page, { type: "zl:doctor", clientId: cid });
     eq(live?.checks?.find((c) => c.code === "worker.client-control")?.status, "pass", "live selected client");
     const fake = await hostControl(page, { type: "zl:doctor", clientId: "not-a-real-client" });
     eq(fake?.checks?.find((c) => c.code === "worker.client-control")?.status, "fail", "fake selected client");
