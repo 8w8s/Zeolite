@@ -1,5 +1,4 @@
-import * as seamWasm from "./seam_wasm/seam_wasm.js";
-import { fetchWithPrecache } from "./engine-precache";
+import { initCookiesWasmGlue } from "./cookieswasm";
 
 export interface SeamWasm {
   planTranslation(raw: string, reportOnly: boolean): string;
@@ -23,8 +22,7 @@ export function attachSeamWasmForTests(core: Seam | null): void {
 export function initSeamWasm(): Promise<void> {
   if (!seamInit) {
     seamInit = (async () => {
-      const mod = seamWasm as unknown as SeamWasm;
-      await mod.default({ module_or_path: await fetchWithPrecache(new URL("seam_wasm_bg.wasm", self.location.href)) });
+      const mod = (await initCookiesWasmGlue()) as unknown as Seam;
       seam = mod;
     })();
   }

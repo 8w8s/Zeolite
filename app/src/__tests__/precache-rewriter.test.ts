@@ -6,9 +6,6 @@ const record = (input: unknown): void => { state.inputs.push(input); };
 vi.mock("../rewriter_wasm/rewriter_wasm.js", () => ({
   default: async (input: unknown) => { record(input); },
 }));
-vi.mock("../seam_wasm/seam_wasm.js", () => ({
-  default: async (input: unknown) => { record(input); },
-}));
 vi.mock("../adblock_wasm/adblock_wasm.js", () => ({
   default: async (input: unknown) => { record(input); },
 }));
@@ -17,7 +14,6 @@ vi.mock("../cookies_wasm/cookies_wasm.js", () => ({
 }));
 
 import { initTransform, rewriter } from "../transform";
-import { initSeamWasm } from "../seam";
 import { initAdblockWasm } from "../adblockwasm";
 import { initCookiesWasmGlue } from "../cookieswasm";
 import { fetchWithPrecache, precacheCacheName } from "../engine-precache";
@@ -29,7 +25,6 @@ const VENDOR = "d".repeat(64);
 const CACHE = precacheCacheName(SCRIPT, ZEOLITE_VERSION, VENDOR);
 const ASSETS = [
   ["rewriter_wasm_bg.wasm", "cached:rewriter"],
-  ["seam_wasm_bg.wasm", "cached:seam"],
   ["adblock_wasm_bg.wasm", "cached:adblock"],
   ["cookies_wasm_bg.wasm", "cached:cookies"],
 ] as const;
@@ -87,7 +82,6 @@ describe("worker-internal WASM precache", () => {
 
   it("passes cached Responses to every worker WASM initializer without asset fetches", async () => {
     await rewriter();
-    await initSeamWasm();
     await initAdblockWasm();
     await initCookiesWasmGlue();
     expect(state.inputs).toHaveLength(ASSETS.length);
