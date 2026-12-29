@@ -3744,6 +3744,7 @@ export function handleFetch(e: FetchEvent): void {
           const credsEligible = (destUrl: string): boolean => {
             if (creds === "include") return true;
             if (creds === "omit") return false;
+            if (e.request.mode === "navigate" || dest === "document") return true;
             if (!reqCtx.initiator) return true;
             try {
               return new URL(destUrl).origin === new URL(reqCtx.initiator).origin;
@@ -3934,7 +3935,9 @@ export function handleFetch(e: FetchEvent): void {
 
             if (new URL(next).origin !== new URL(hopUrl).origin) {
               sendHeaders.delete("authorization");
-              stripCrossOriginHopHeaders(sendHeaders, injectedKeys, next, e.request.referrerPolicy);
+              stripCrossOriginHopHeaders(sendHeaders, injectedKeys, next, e.request.referrerPolicy, reqCtx.initiator);
+              await applyAcceptedChUa(sendHeaders, next, wireUa, nativeIdentity);
+              applyGlifFlowHeader(sendHeaders, next);
             }
             const stillStream = hopBody != null && typeof (hopBody as ReadableStream).getReader === "function";
             if (resp.status === 307 || resp.status === 308) {

@@ -66,7 +66,7 @@ function stripCall(s: string, prefix: string, open: number): string {
 
 export function unrewriteSource(s: string): string {
   if (s.indexOf("__zl") < 0) return s;
-  return stripCall(
+  const base = stripCall(
     stripCall(s, "__zlP((", 2).replace(
       /\[Symbol\.for\("__zl(Location|Top|Parent|Eval)"\)\]/g,
       (_, k: string) => "." + k.toLowerCase(),
@@ -74,6 +74,9 @@ export function unrewriteSource(s: string): string {
     "__zlRG(",
     1,
   );
+  return stripCall(stripCall(base, "__zlAncPm(", 1), "__zlAncLoc(", 1)
+    .replace(/__zlAncStr\("topOrigin"\)/g, "top.location.origin")
+    .replace(/__zlAncStr\("topTitle"\)/g, "top.document.title");
 }
 
 export function installToString(w: Record<string, any>): void {

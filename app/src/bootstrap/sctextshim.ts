@@ -22,9 +22,10 @@ export function applySCTextShim(
   w: AnyRecord,
   originMode?: "virtual" | "native",
   evalShim?: "on" | "off",
+  evalRewrite?: "on" | "off",
 ): void {
 
-  if (originMode !== "virtual" || evalShim !== "on") return;
+  if (originMode !== "virtual" || (evalShim !== "on" && evalRewrite !== "on")) return;
   if (w.__zlSCTShim) return;
   const SE = w.HTMLScriptElement as (new () => object) | undefined;
   const NP = w.Node as { prototype?: object } | undefined;
@@ -107,8 +108,10 @@ export function applySCTextShim(
 
   const ownTC = trap(sep, "textContent");
   const alias = trap(sep, "text");
+  const htmlProto = (w.HTMLElement as { prototype?: object } | undefined)?.prototype;
+  const ownIT = trap(sep, "innerText") || (htmlProto ? trap(htmlProto, "innerText") : false);
   const nodeTC = ownTC ? false : trap(npp, "textContent");
-  const installed = ownTC || alias || nodeTC;
+  const installed = ownTC || alias || ownIT || nodeTC;
   try {
     Object.defineProperty(w, "__zlSCTShim", { value: installed, configurable: true });
   } catch {

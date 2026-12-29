@@ -767,14 +767,13 @@ describe("applyEvalShim bluetooth lane", () => {
     };
   }
 
-  it("deletes navigator.bluetooth in the armed gated realm (reference del parity: meta[7]=0 shape)", () => {
-    const { w, navigator } = makeNavRealm();
+  it("preserves navigator.bluetooth in the armed gated realm (no prototype tampering)", () => {
+    const { w, navigator, Navigator } = makeNavRealm();
     const load = vi.fn(() => Promise.resolve());
     applyEvalShim(w, "virtual", "off", "on", load, "on");
-    expect(Object.getOwnPropertyDescriptor((w.Navigator as { prototype: object }).prototype, "bluetooth")).toBeUndefined();
-    expect("bluetooth" in navigator).toBe(false);
-    expect(navigator.bluetooth).toBeUndefined();
-    expect(typeof navigator.bluetooth).toBe("undefined");
+    expect(Object.getOwnPropertyDescriptor((w.Navigator as { prototype: object }).prototype, "bluetooth")).toBeDefined();
+    expect("bluetooth" in navigator).toBe(true);
+    expect(typeof Navigator.prototype.bluetooth?.getAvailability).toBe("function");
   });
 
   it("keeps the API in a realm that never armed (ungated sites byte-identical)", () => {
@@ -782,12 +781,6 @@ describe("applyEvalShim bluetooth lane", () => {
     applyEvalShim(w, "virtual", "off", "off", vi.fn(() => Promise.resolve()), "off");
     expect("bluetooth" in (w.navigator as object)).toBe(true);
     expect(typeof Navigator.prototype.bluetooth?.getAvailability).toBe("function");
-  });
-
-  it("does not stub getAvailability - no invented fingerprint signal", () => {
-    const { w, Navigator } = makeNavRealm();
-    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on");
-    expect(Navigator.prototype.bluetooth).toBeUndefined();
   });
 });
 

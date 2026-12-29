@@ -13,7 +13,7 @@ import { anchorVirtual, applyAnchorShim, applyUrlShim, NativeURL } from "./boots
 import { runShim } from "./bootstrap/apply";
 import { applyLazy } from "./bootstrap/lazy";
 import { snapshotSurface, presentSurface } from "./bootstrap/present";
-import { EVAL_BRIDGE, markNative, nativeFn, nativeGetter } from "./bootstrap/native";
+import { EVAL_BRIDGE, installToString, markNative, nativeFn, nativeGetter } from "./bootstrap/native";
 
 const w = window as unknown as Record<string, unknown>;
 const loc = w.location as Location;
@@ -22,6 +22,7 @@ const ZL = (w.__ZL as { site?: string; vpath?: string; locationOrigin?: "virtual
 hideInitMark(w);
 if (ZL.locationOrigin === "virtual" && w.__zlVO === "null") { try { delete w.__zlVO; } catch {} }
 snapshotSurface(w as Record<string, any>);
+installToString(w as Record<string, any>);
 const site = ZL.site || fnv1a(pageOrigin(document.baseURI) || "unknown");
 
 const P = "zl:" + site + ":";
@@ -47,29 +48,7 @@ runShim("vloc", applyVloc, w, ZL.vpath, ZL.locationOrigin, ZL.queryRoutes === "o
 runShim("docview", applyDocView, w);
 runShim("ancloc", applyAncLoc, w);
 
-runShim("chrome", () => {
-  if (ZL.locationOrigin === "virtual" && ZL.rawFrame === "on") {
-  const ch = (w as { chrome?: Record<string, unknown> }).chrome;
-  if (ch && typeof ch === "object") {
-    for (const k of [
-      "setSyncEncryptionKeys",
-      "setClientEncryptionKeys",
-      "addTrustedSyncEncryptionRecoveryMethod",
-    ]) {
-      if (typeof ch[k] === "function") continue;
-      try {
-        Object.defineProperty(ch, k, {
-          configurable: true,
-          enumerable: true,
-          writable: true,
-          value: nativeFn(function (): void {}, k, 0),
-        });
-      } catch {
-      }
-    }
-  }
-  }
-});
+
 
 runShim("locmap", applyLocMap, w);
 

@@ -59,9 +59,9 @@ jobs:
       - name: Vendor transports
         run: |
           mkdir -p app/public/epoxy
-          curl -fsSL -o app/public/epoxy/epoxy.js https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.js
-          curl -fsSL -o app/public/epoxy/epoxy.wasm https://github.com/8w8s/epoxy-tls/releases/download/zeolite/epoxy.wasm
-          curl -fsSL -o app/public/epoxy/SHA256SUMS https://github.com/8w8s/epoxy-tls/releases/download/zeolite/SHA256SUMS
+          curl -fsSL -o app/public/epoxy/epoxy.js https://github.com/8w8s/epoxy-tls/releases/download/zeolite-aws/epoxy.js
+          curl -fsSL -o app/public/epoxy/epoxy.wasm https://github.com/8w8s/epoxy-tls/releases/download/zeolite-aws/epoxy.wasm
+          curl -fsSL -o app/public/epoxy/SHA256SUMS https://github.com/8w8s/epoxy-tls/releases/download/zeolite-aws/SHA256SUMS
           (cd app/public/epoxy && sha256sum -c SHA256SUMS)
       - uses: actions/setup-node@v7
         with:

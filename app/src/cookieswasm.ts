@@ -38,7 +38,10 @@ export function initCookiesWasmGlue(): Promise<CookiesWasmCore> {
       const mod = cookiesWasm as unknown as CookiesWasmCore;
       await mod.default({ module_or_path: await fetchWithPrecache(new URL("cookies_wasm_bg.wasm", self.location.href)) });
       return mod;
-    })();
+    })().catch((err) => {
+      glueInit = null;
+      throw err;
+    });
   }
   return glueInit;
 }
