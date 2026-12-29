@@ -33,15 +33,15 @@ export function applyLazy(w: Record<string, unknown>): void {
     Object.defineProperty(w, "__zlLazyAsk", { value: ask, configurable: true, enumerable: false });
   } catch {
   }
-  const reg = (): Record<string, (replay?: unknown[]) => void> | undefined =>
-    (w as Record<string, unknown>).__zlLazyShims as Record<string, (replay?: unknown[]) => void> | undefined;
+  const reg = (): Record<string, (replay?: unknown[], rawEval?: (s: string) => unknown) => void> | undefined =>
+    (w as Record<string, unknown>).__zlLazyShims as Record<string, (replay?: unknown[], rawEval?: (s: string) => unknown) => void> | undefined;
   const install = (name: string): void => {
     if (done.has(name)) return;
     done.add(name);
     const f = reg()?.[name];
     if (typeof f === "function") {
       try {
-        f(stash[name]);
+        f(stash[name], nativeEval);
       } catch {
       }
     }
@@ -72,7 +72,7 @@ export function applyLazy(w: Record<string, unknown>): void {
         return;
       }
       const route = (name: string) => {
-        if (done.has(name)) try { reg()?.[name]?.([ev]); } catch {}
+        if (done.has(name)) try { reg()?.[name]?.([ev], nativeEval); } catch {}
         else { push(name, ev, 4); ask(name); }
       };
       if (m.type === "zl:engineUpdate") route("update");

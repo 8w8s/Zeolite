@@ -1,4 +1,4 @@
-export function findLoadHandler(w: Record<string, unknown>, sw: { controller?: unknown }): (ev: MessageEvent) => void {
+export function findLoadHandler(w: Record<string, unknown>, sw: { controller?: unknown }, rawEval?: (s: string) => unknown): (ev: MessageEvent) => void {
   return (ev: MessageEvent) => {
     // resolve the live controller: a swap must not mute the listener
     const active =
@@ -13,7 +13,7 @@ export function findLoadHandler(w: Record<string, unknown>, sw: { controller?: u
     let fresh = false;
     try {
       if (typeof w[g] !== "function") {
-        (w.eval as (s: string) => unknown)(m.code ?? "");
+        (rawEval ?? (w.eval as (s: string) => unknown))(m.code ?? "");
         fresh = true;
       }
     } catch {  }

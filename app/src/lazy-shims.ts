@@ -45,9 +45,9 @@ w.__zlLazyShims = Object.assign((w.__zlLazyShims as Record<string, unknown> | un
       }
     }
   },
-  findload: (replay?: unknown[]): void => {
+  findload: (replay?: unknown[], rawEval?: (s: string) => unknown): void => {
     const sw = (w.navigator as { serviceWorker?: { controller?: unknown } } | undefined)?.serviceWorker ?? {};
-    const h = (findH ??= findLoadHandler(w, sw));
+    const h = (findH ??= findLoadHandler(w, sw, rawEval));
     for (const ev of replay ?? []) {
       try { h(ev as MessageEvent); } catch {}
     }
