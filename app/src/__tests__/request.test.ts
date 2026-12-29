@@ -1,4 +1,5 @@
 import "fake-indexeddb/auto";
+import { acceptLanguageValue } from "../origin";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { navLoopResetForTests } from "../navloop";
 import { acceptEncodingValue } from "../transport-body";
@@ -1154,7 +1155,7 @@ describe("forwardedHeaders wave-4 wire parity", () => {
 
   it("invents the default accept-language because no real browser omits it", () => {
     const out = forwardedHeaders(req("navigate"), "https://accounts.google.com/", undefined);
-    expect(out.get("accept-language")).toBe("en-US,en;q=0.9");
+    expect(out.get("accept-language")).toBe(acceptLanguageValue(navigator.languages));
   });
 
   it("still forwards a physical accept-language and a profile's languages", () => {
@@ -1337,7 +1338,7 @@ describe("outgoing Accept-Language", () => {
     const served = await armed[0]!;
     expect(served.status).toBe(200);
     const h = transportMock.inits[0]!.headers!;
-    expect(h.get("accept-language")).toBe("en-US,en;q=0.9");
+    expect(h.get("accept-language")).toBe(acceptLanguageValue(navigator.languages));
   });
 
   it("keeps a page-set Accept-Language on the wire", async () => {

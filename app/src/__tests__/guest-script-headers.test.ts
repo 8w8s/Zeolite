@@ -11,6 +11,7 @@ vi.mock("../request", async (importOriginal) => {
   };
 });
 
+import { acceptLanguageValue } from "../origin";
 import { guestScriptFetchHeaders, handleControlEvent } from "../control";
 import { establishContext } from "../vctx";
 import { setFingerprint, VCTX } from "../swstate";
@@ -107,6 +108,6 @@ describe("guest script fetch carries browser-shaped headers", () => {
   it("without a persona the physical worker user-agent is the wire truth", () => {
     const h = guestScriptFetchHeaders();
     expect(h.get("user-agent")).toBe(navigator.userAgent);
-    expect(h.get("accept-language")).toBe("en-US,en;q=0.9");
+    expect(h.get("accept-language")).toBe(acceptLanguageValue(navigator.languages));
   });
 });

@@ -254,11 +254,13 @@ try {
  const b0 = zlVbaseOf(w, pageUrl);
  if (ctl0 && typeof ctl0.scriptURL === "string" && b0) {
   const o0 = new NativeURL(ctl0.scriptURL).origin;
-  void zlBwPreludeWarm(zlBwUrl(o0, site, b0));
+  /* b0 === pageUrl may mean __zlVO is not set yet: wait a tick before warming */
+  const early = b0 !== pageUrl;
+  if (early) void zlBwPreludeWarm(zlBwUrl(o0, site, b0));
   queueMicrotask(() => {
    try {
     const b1 = zlVbaseOf(w, pageUrl);
-    if (b1 && b1 !== b0) void zlBwPreludeWarm(zlBwUrl(o0, site, b1));
+    if (b1 && (!early || b1 !== b0)) void zlBwPreludeWarm(zlBwUrl(o0, site, b1));
    } catch {  }
   });
  }

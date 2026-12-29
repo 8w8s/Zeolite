@@ -47,7 +47,7 @@ import { configureTransportNegotiation } from "./wisp-auth";
 import { raceBoot } from "./lifecycle";
 import { enginePrecache } from "./engine-precache";
 
-import {DEFAULT_LANGUAGES, PROXY_INJECTED_HEADERS, acceptLanguageValue, applyAcceptedChUa, applyChUa, applyGlifFlowHeader, navigationAccept, noteUpstreamAcceptCh, refererForPolicy, refererValue, secFetchHeaders, virtualOriginHeaders, virtualRefererFallback} from "./origin";
+import {PROXY_INJECTED_HEADERS, acceptLanguageValue, nativeLanguages, applyAcceptedChUa, applyChUa, applyGlifFlowHeader, navigationAccept, noteUpstreamAcceptCh, refererForPolicy, refererValue, secFetchHeaders, virtualOriginHeaders, virtualRefererFallback} from "./origin";
 import { acceptEncodingValue } from "./transport-body";
 import { primePhysicalFullVersion } from "./chentropy";
 import {
@@ -3668,7 +3668,7 @@ export function handleFetch(e: FetchEvent): void {
           }
           // Real browsers always send Accept-Language; libcurl sends only ours.
           if (!sendHeaders.has("accept-language")) {
-            sendHeaders.set("accept-language", acceptLanguageValue(DEFAULT_LANGUAGES));
+            sendHeaders.set("accept-language", acceptLanguageValue(nativeLanguages()));
           }
 
           const wireUa = sendHeaders.get("user-agent") ?? "";

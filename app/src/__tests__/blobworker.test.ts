@@ -350,6 +350,24 @@ describe("applyRelay blob worker wrapping", () => {
     });
   });
 
+  it("defers the /zl-bw/ warmup until __zlVO resolves instead of warming the page URL", async () => {
+    await withFakes(async () => {
+      zlBwPreludeClearForTests();
+      const fetchUrls: string[] = [];
+      G.fetch = ((u: string) => {
+        fetchUrls.push(String(u));
+        return Promise.resolve(new Response("self.__zlPreludeInit=1;", { status: 200 }));
+      }) as unknown as typeof fetch;
+      const w: Record<string, unknown> = { Worker: FakeWorkerCtor, SharedWorker: FakeSharedWorkerCtor };
+      applyRelay(w, "tok", "https://engine.host/j/page");
+      w.__zlVO = "https://v.example";
+      w.__ZL = { vpath: "/dir/page" };
+      await new Promise((res) => setTimeout(res, 25));
+      const bases = fetchUrls.map((u) => JSON.parse(decodeURIComponent(u.split("?c=")[1])).b);
+      expect(bases).toEqual(["https://v.example/dir/page"]);
+    });
+  });
+
   it("wraps a module blob worker with the inlined prelude + self-revoke (pin 289)", () => {
     withFakes((log) => {
       zlBwPreludeClearForTests();

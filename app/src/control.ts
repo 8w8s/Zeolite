@@ -66,7 +66,7 @@ import { senderVirtualOrigin } from "./origin";
 import type { RecordingState } from "./recording";
 import { beginRecording, finishRecording } from "./recording";
 import { ghosteryListFetch, mergeRouteSearch, pageCacheClear, rehydrateClientContext, virtualHcaptchaFrameFragment } from "./request";
-import { acceptLanguageValue } from "./origin";
+import { acceptLanguageValue, nativeLanguages } from "./origin";
 import { setRulesEnabled, setSiteOverrides } from "./rules";
 import { decryptSession, encryptSession } from "./session";
 import { VCTX, ZEOLITE_VERSION, adaptiveTransitEnabled, awaitVctxPending, embedderRestoreDone, ensureSplitConfigSeededDeep, getEngineDegraded, getFpProfile, isHttpsUpgrade, isImageLazy, locationTargetingEnabled, navHandlesEnabled, queryRoutesEnabled, realmOriginFor, registerDocCookiePort, setAdaptiveTransit, setEmbedderOrigin, getEmbedderOrigin, setFingerprint, setHttpsUpgrade, setImageLazy, setLocationTargeting, setNavHandles, setQueryRoutes, setBodyCapture, bodyCaptureEnabled, setCoi, setReloadBypass, setSiteEnabled, setReplayCapMb, replayCapMbValue, setSpoolUploads, spoolUploadsEnabled, setStrictOpacity, strictOpacityEnabled, getTopSite, setTopSite, getTopChrome, setTopChrome } from "./swstate";
@@ -384,7 +384,7 @@ export function guestScriptFetchHeaders(): Headers {
     profile && profile.matchUserAgent !== false ? profile.userAgent : navigator.userAgent,
   );
   h.set("accept", "*/*");
-  h.set("accept-language", profile ? acceptLanguageValue(profile.languages) : "en-US,en;q=0.9");
+  h.set("accept-language", acceptLanguageValue(profile ? profile.languages : nativeLanguages()));
   h.set("sec-fetch-dest", "script");
   h.set("sec-fetch-mode", "same-origin");
   h.set("sec-fetch-site", "same-origin");

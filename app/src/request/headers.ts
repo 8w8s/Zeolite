@@ -20,7 +20,7 @@ import { enginePrecache } from "../engine-precache";
 import { navHitSync } from "../navstore";
 import { DIAG } from "../diag";
 import {
-  DEFAULT_LANGUAGES,
+  nativeLanguages,
   PROXY_INJECTED_HEADERS,
   acceptLanguageValue,
   applyAcceptedChUa,
@@ -280,7 +280,7 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
   const profile = getFpProfile();
   if (profile) out.set("accept-language", acceptLanguageValue(profile.languages));
   else if (!out.has("accept-language"))
-    out.set("accept-language", acceptLanguageValue(DEFAULT_LANGUAGES));
+    out.set("accept-language", acceptLanguageValue(nativeLanguages()));
   if (profile && profile.matchUserAgent !== false) {
     out.set("user-agent", profile.userAgent);
 

@@ -494,6 +494,14 @@ export function navigationAccept(userAgent: string): string | null {
 
 export const DEFAULT_LANGUAGES = ["en-US", "en"];
 
+/* native identity (no profile): the wire must agree with what page JS reads */
+export function nativeLanguages(): readonly string[] {
+  const langs = typeof navigator !== "undefined" ? navigator.languages : undefined;
+  if (langs && langs.length > 0) return langs;
+  const lang = typeof navigator !== "undefined" ? navigator.language : "";
+  return lang ? [lang] : DEFAULT_LANGUAGES;
+}
+
 export function acceptLanguageValue(languages: readonly string[]): string {
   // Never substitute host navigator.languages into upstream Accept-Language.
   return languages
