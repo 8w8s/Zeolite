@@ -1,4 +1,4 @@
-import { encodeDest, keyedSiteToken } from "./codec";
+import { b64uEncode, keyedSiteToken } from "./codec";
 import { turnRelayConfig, type TurnRelayConfig } from "./config";
 import { fnv1a, pageOrigin } from "./bootstrap/siteid";
 import type { SiteRule } from "./siteconfig";
@@ -149,7 +149,7 @@ export function initScript(dest: string, fpScript: string | null, locationOrigin
     init.locationOrigin = "virtual";
     try {
       const o = new URL(dest).origin;
-      if (o && o !== "null") init.voSeed = encodeDest(o);
+      if (o && o !== "null") init.voSeed = "/j/" + b64uEncode(new TextEncoder().encode(o));
     } catch {
     }
   }

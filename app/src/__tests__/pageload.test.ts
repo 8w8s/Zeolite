@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { bscframeDoc, initScript, siteToken, initSplicePoint, SPA404_WATCHER, BLOCKED_NOTICE_WATCHER, ANCHOR_DL_WATCHER, ENV_PROBE_JS } from "../pageload";
-import { b64uEncode, setRouteKey } from "../codec";
+import { b64uEncode, decodePath, setRouteKey, setScheme } from "../codec";
 
 const DEST = "https://real.site/deep/page?q=1";
 const DEST2 = "https://other.site/";
@@ -196,6 +196,22 @@ describe("initScript location-origin flag", () => {
     const plain = initScript(DEST, null);
     expect(plain).not.toContain("locationOrigin");
     expect(initScript(DEST, null, "native")).not.toContain("locationOrigin");
+  });
+
+  it("emits a page-decodable voSeed even under custom scheme and keyed routes", () => {
+    const KEY = b64uEncode(new Uint8Array(16).fill(0x5a));
+    setScheme("/zl/");
+    setRouteKey(KEY);
+    let s = "";
+    try {
+      s = initScript(DEST, null, "virtual");
+    } finally {
+      setScheme("/j/");
+      setRouteKey(null);
+    }
+    const m = s.match(/"voSeed":"([^"]+)"/);
+    expect(m).not.toBeNull();
+    expect(decodePath(m![1])).toBe("https://real.site");
   });
 
   it("rides the eval-shim arm key only on explicit opt-in (run 18)", () => {
