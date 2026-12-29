@@ -1,3 +1,5 @@
+import { nativeFn, nativeGetter, nativeSetter } from "./native";
+
 export interface ScopedStorages {
   scopedLocal?: Storage;
   scopedSession?: Storage;
@@ -13,8 +15,8 @@ export function applyStorage(
 
 function asAccessor(w: Record<string, unknown>, name: string, value: unknown): void {
   Object.defineProperty(w, name, {
-    get: () => value,
-    set: () => {},
+    get: nativeGetter(name, () => value) ?? (() => value),
+    set: nativeSetter(name, () => {}) ?? (() => {}),
     configurable: true,
     enumerable: true,
   });
@@ -46,29 +48,30 @@ function pageKeys(store: Storage): string[] {
 }
 
 {
+ const SP = (w as { Storage?: { prototype?: object } }).Storage?.prototype;
  for (const name of ["localStorage", "sessionStorage"] as const) {
  const LS = w[name] as Storage | undefined;
  if (!LS) { st.installed = false; continue; }
- const base = {
- getItem: (k: string) => (HIDE.has(String(k)) ? null : LS.getItem(pre(k))),
- setItem: (k: string, v: string) => {
-  if (!HIDE.has(String(k))) LS.setItem(pre(k), v);
- },
- removeItem: (k: string) => {
-  if (!HIDE.has(String(k))) LS.removeItem(pre(k));
- },
- clear: () => {
-  // engine guards and window.name survive a page clear()
+ const base: Record<string, unknown> = SP ? Object.create(SP) : {};
+ base.getItem = nativeFn(function getItem(k: string) { return LS.getItem(pre(k)); }, "getItem", 1);
+ base.setItem = nativeFn(function setItem(k: string, v: string) {
+  LS.setItem(pre(k), v);
+ }, "setItem", 2);
+ base.removeItem = nativeFn(function removeItem(k: string) {
+  LS.removeItem(pre(k));
+ }, "removeItem", 1);
+ base.clear = nativeFn(function clear() {
   pageKeys(LS).forEach((k) => LS.removeItem(k));
- },
- key: (i: number) => {
- const k = pageKeys(LS)[i];
- return k ? k.slice(P.length) : null;
- },
- get length() {
- return pageKeys(LS).length;
- },
- };
+ }, "clear", 0);
+ base.key = nativeFn(function key(i: number) {
+  const k = pageKeys(LS)[i];
+  return k ? k.slice(P.length) : null;
+ }, "key", 1);
+ Object.defineProperty(base, "length", {
+  get: nativeGetter("length", () => pageKeys(LS).length) ?? (() => pageKeys(LS).length),
+  enumerable: true,
+  configurable: true,
+ });
 
  const scoped = new Proxy(base, {
  get: (t, p) =>
@@ -103,7 +106,7 @@ function pageKeys(store: Storage): string[] {
       writable: true,
       value: LS.getItem(pre(p)),
      },
- }) as Storage;
+ }) as unknown as Storage;
  try {
  asAccessor(w, name, scoped);
  } catch {
@@ -125,30 +128,28 @@ function pageKeys(store: Storage): string[] {
  if (IDB) {
  const OPEN = IDB.open.bind(IDB);
  const DEL = IDB.deleteDatabase.bind(IDB);
-
- const shim: Record<string, unknown> = {
- open: (n: string, v?: number) => (v === undefined ? OPEN(pre(n)) : OPEN(pre(n), v)),
- deleteDatabase: (n: string) => DEL(pre(n)),
- };
+ const IP = (w as { IDBFactory?: { prototype?: object } }).IDBFactory?.prototype;
+ const shim: Record<string, unknown> = IP ? Object.create(IP) : {};
+ shim.open = nativeFn(function open(n: string, v?: number) { return v === undefined ? OPEN(pre(n)) : OPEN(pre(n), v); }, "open", 1);
+ shim.deleteDatabase = nativeFn(function deleteDatabase(n: string) { return DEL(pre(n)); }, "deleteDatabase", 1);
  const DBS = (IDB as unknown as {
    databases?: () => Promise<Array<{ name?: string; version?: number }>>;
  }).databases;
  if (typeof DBS === "function") {
    const call = DBS.bind(IDB);
-   shim.databases = async () =>
-     (await call())
+   shim.databases = nativeFn(async function databases() {
+     return (await call())
        .filter((d) => typeof d.name === "string" && d.name.startsWith(P))
        .map((d) => ({ name: (d.name as string).slice(P.length), version: d.version }));
+   }, "databases", 0);
  }
  if (typeof IDB.cmp === "function") {
- const CMP = IDB.cmp.bind(IDB);
-
- shim.cmp = (a: unknown, b: unknown) => CMP(a, b);
+   const CMP = IDB.cmp.bind(IDB);
+   shim.cmp = nativeFn(function cmp(a: unknown, b: unknown) { return CMP(a, b); }, "cmp", 2);
  }
  try {
  asAccessor(w, "indexedDB", shim);
  } catch {
-
  st.installed = false;
  }
  }
@@ -162,13 +163,13 @@ function pageKeys(store: Storage): string[] {
  const HAS = CA.has.bind(CA);
  const KEYS = CA.keys.bind(CA);
  const own = (n: string) => n.startsWith(P);
- const shim: Record<string, unknown> = {
- open: (n: string) => OPEN(pre(n)),
- delete: (n: string) => DEL(pre(n)),
- has: (n: string) => HAS(pre(n)),
- keys: () => KEYS().then((ks) => ks.filter(own).map((n) => n.slice(P.length))),
- match: async (rq: Request | string, o?: CacheQueryOptions & { cacheName?: string }) => {
-
+ const CP = (w as { CacheStorage?: { prototype?: object } }).CacheStorage?.prototype;
+ const shim: Record<string, unknown> = CP ? Object.create(CP) : {};
+ shim.open = nativeFn(function open(n: string) { return OPEN(pre(n)); }, "open", 1);
+ shim.delete = nativeFn(function _delete(n: string) { return DEL(pre(n)); }, "delete", 1);
+ shim.has = nativeFn(function has(n: string) { return HAS(pre(n)); }, "has", 1);
+ shim.keys = nativeFn(function keys() { return KEYS().then((ks) => ks.filter(own).map((n) => n.slice(P.length))); }, "keys", 0);
+ shim.match = nativeFn(async function match(rq: Request | string, o?: CacheQueryOptions & { cacheName?: string }) {
  if (o && typeof o.cacheName === "string") {
  const n = pre(o.cacheName);
  if (!(await HAS(n))) return undefined;
@@ -180,8 +181,7 @@ function pageKeys(store: Storage): string[] {
  if (hit) return hit;
  }
  return undefined;
- },
- };
+ }, "match", 1);
  try {
  asAccessor(w, "caches", shim);
  } catch {
