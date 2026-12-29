@@ -181,16 +181,19 @@ export const CHALLENGE_FIREWALL_SCRIPT = [
   "})();",
 ].join("");
 
-function openTagEnd(html: string, name: string): number {
-  const m = new RegExp("<" + name + "(?=[\\s/>])", "i").exec(html);
+const HEAD_OPEN_RE = /<head(?=[\s/>])/i;
+const HTML_OPEN_RE = /<html(?=[\s/>])/i;
+
+function openTagEnd(html: string, re: RegExp): number {
+  const m = re.exec(html);
   if (!m) return -1;
   const gt = html.indexOf(">", m.index);
   return gt < 0 ? -1 : gt + 1;
 }
 
 function spliceTag(html: string, tag: string): string {
-  for (const name of ["head", "html"]) {
-    const end = openTagEnd(html, name);
+  for (const re of [HEAD_OPEN_RE, HTML_OPEN_RE]) {
+    const end = openTagEnd(html, re);
     if (end >= 0) return html.slice(0, end) + tag + html.slice(end);
   }
   const dt = html.match(/^\s*<!doctype[^>]*>/i);
