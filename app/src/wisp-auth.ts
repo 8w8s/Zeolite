@@ -313,6 +313,7 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
   class ZlWispAuthWebSocket extends Orig {
     private armed = false;
     private nativeV2 = false;
+    private ownHandshake = false;
     private hs: HsState = "wait-info";
     private rewrote = false;
     private held: Uint8Array<ArrayBuffer>[] = [];
@@ -357,6 +358,8 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
         return;
       }
       this.nativeV2 = native;
+      // epoxy signals v2 with a random subprotocol and sends its own INFO; a second one from us kills the session.
+      this.ownHandshake = !native && list.length > 0;
       this.timer = setTimeout(() => {
         if (this.hs !== "done") this.failClosed("auth-unsupported");
       }, HANDSHAKE_TIMEOUT_MS);
@@ -374,7 +377,7 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
         if (this.hs !== "done") this.failClosed();
         return;
       }
-      if (this.nativeV2 || this.hs === "done") {
+      if (this.nativeV2 || this.ownHandshake || this.hs === "done") {
         this.maybeGrant(bytes);
         return;
       }
@@ -425,9 +428,12 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
         super.send(data as string | Blob | BufferSource);
         return;
       }
-      if (this.nativeV2) {
+      if (this.nativeV2 || this.ownHandshake) {
         if (this.rewrote) {
-          super.send(data as string | Blob | BufferSource);
+          // zeolite-server's v2 CONNECT is length-prefixed; epoxy sends it bare.
+          const frame = this.ownHandshake ? toBytes(data) : null;
+          const up = frame?.[0] === PKT_CONNECT ? upgradeConnectFrame(frame) : null;
+          super.send(up ?? (data as string | Blob | BufferSource));
           return;
         }
         this.rewrote = true;
