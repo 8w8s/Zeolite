@@ -2338,7 +2338,7 @@ export function handleFetch(e: FetchEvent): void {
                 if (!directHome && !getTopSite() && e.clientId) {
                   try {
                     const c = await self.clients.get(e.clientId);
-                    if (c && c.type === "window" && (c as WindowClient).frameType === "nested") {
+                    if (!c || c.type === "window") {
                       nestedHome = unambiguousWindowContext(VCTX, true)?.currentUrl;
                     }
                   } catch {
@@ -3670,7 +3670,7 @@ export function handleFetch(e: FetchEvent): void {
             target,
             initiator,
             mainSurfaceNav,
-            contextOf(VCTX, e.clientId)?.currentUrl ?? getTopSite() ?? null,
+            contextOf(VCTX, e.clientId)?.currentUrl ?? getTopSite() ?? unambiguousWindowContext(VCTX, true)?.currentUrl ?? null,
           );
 
           if (e.request.mode === "navigate" && bscframeDoc(target)) {
