@@ -15,7 +15,6 @@ h1, h2, h3, h4 { line-height: 1.12; text-wrap: balance; }
 
 .top { display: flex; align-items: center; gap: 8px; height: 72px; padding: 0 12px; min-width: 0; }
 .brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; font-weight: 800; font-stretch: 130%; font-size: 1.25rem; }
-.brand svg { height: 26px; width: auto; }
 .brand small { font: 500 .75rem var(--mono); color: var(--md-sys-color-on-surface-variant); }
 #search { margin-inline: auto; width: min(420px, 40vw); min-width: 0; }
 #search-open { display: none; }
@@ -35,7 +34,6 @@ h1, h2, h3, h4 { line-height: 1.12; text-wrap: balance; }
 .home section { margin-bottom: clamp(64px, 10vw, 128px); }
 .home h2 { font-size: clamp(1.6rem, 3.5vw, 2.25rem); font-weight: 750; font-stretch: 115%; margin: 0 0 28px; }
 .intro { container-type: inline-size; padding-top: clamp(32px, 8vh, 88px); }
-.ascii { margin: 0 0 32px; font: 700 min(2rem, 5cqw)/1.2 var(--mono); font-variant-ligatures: none; }
 .intro h1 { max-width: 22ch; margin: 0 0 16px; font-size: clamp(1.75rem, 4vw, 2.75rem); font-weight: 750; letter-spacing: -.015em; }
 .intro p, .home section > p, .path ol { max-width: 62ch; line-height: 1.65; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 28px 0 12px; }

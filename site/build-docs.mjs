@@ -143,12 +143,6 @@ function renderMarkdown(raw) {
 }
 
 const site = nav.site;
-const logo = fs.readFileSync(path.join(SITE_DIR, "logo.svg"), "utf8");
-const ascii = String.raw` _____              ___ __
-/__  /  ___  ____  / (_) /____
-  / /  / _ \/ __ \/ / / __/ _ \
- / /__/  __/ /_/ / / / /_/  __/
-/____/\___/\____/_/_/\__/\___/`;
 const href = (slug) => `${BASE}docs/${slug}/`;
 const first = (id) => nav.sections.find((s) => s.id === id).docs[0].slug;
 
@@ -184,7 +178,7 @@ function renderShell({ title, description, body, active = null }) {
   <header class="top">
     <a class="skip" href="#content">Skip to content</a>
     <m3e-icon-button id="nav-toggle" aria-label="Navigation" aria-expanded="false">${icon("menu")}</m3e-icon-button>
-    <a class="brand" href="${BASE}">${logo}<span>Zeolite</span><small>${site.version}</small></a>
+    <a class="brand" href="${BASE}"><span>Zeolite</span><small>${site.version}</small></a>
     <m3e-search-view id="search" mode="auto">
       <input slot="input" id="q" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off">
       <div id="results"></div>
@@ -225,7 +219,6 @@ cd .. && cargo run --release -p zeolite-server -- \\
 
 const landing = `<main id="content" class="home">
   <section class="intro">
-    <pre class="ascii" role="img" aria-label="Zeolite">${ascii}</pre>
     <h1>Zeolite is a proxy engine you embed in a browser app.</h1>
     <p>It intercepts, isolates and routes each proxied site, and rewrites HTML, CSS and JavaScript where native browser behaviour is not enough.</p>
     <div class="actions">
