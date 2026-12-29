@@ -18,7 +18,6 @@ A proxy engine you embed in a browser app. A service worker intercepts each requ
 
 - Password auth between the bundled client and `zeolite-server` is broken on `main`. Keep the relay private or put auth in front of it.
 - Proxied sites share your origin. They are separated in software, not sandboxed.
-- This is not a CAPTCHA solver or a general bot-check bypass.
 
 ## Quick start
 
