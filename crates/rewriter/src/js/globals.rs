@@ -1034,9 +1034,8 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                     && !self.native_exact(m.span) =>
             {
                 if let Expression::Identifier(obj) = &m.object {
-                    if ((matches!(obj.name.as_str(), "window" | "self" | "globalThis")
-                        && self.unshadowed_global(obj))
-                        || self.is_window_alias(obj))
+                    if matches!(obj.name.as_str(), "window" | "self" | "globalThis")
+                        && self.unshadowed_global(obj)
                         && !self.native_span_contains(m.span)
                     {
                         self.push_edit(
@@ -1057,9 +1056,7 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                     && !self.edit_covered(m.span) =>
             {
                 if let Expression::Identifier(obj) = &m.object {
-                    if (WINDOW_CLASS.contains(&obj.name.as_str()) && self.unshadowed_global(obj))
-                        || self.is_window_alias(obj)
-                    {
+                    if WINDOW_CLASS.contains(&obj.name.as_str()) && self.unshadowed_global(obj) {
                         self.push_edit(
                             m.span.start as usize,
                             m.span.end as usize,
@@ -1113,9 +1110,8 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                 if m.property.name.as_str() == "origin" && !self.native_exact(m.span) =>
             {
                 if let Expression::Identifier(obj) = &m.object {
-                    if (matches!(obj.name.as_str(), "window" | "self" | "globalThis")
-                        && self.unshadowed_global(obj))
-                        || self.is_window_alias(obj)
+                    if matches!(obj.name.as_str(), "window" | "self" | "globalThis")
+                        && (self.unshadowed_global(obj) || self.is_window_alias(obj))
                     {
                         self.push_edit(
                             m.span.start as usize,
