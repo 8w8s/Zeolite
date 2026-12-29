@@ -666,25 +666,18 @@ function logSetCookie(url: string, header: string, r: SetCookieResult, via: stri
 }
 
 export function applySetCookie(responseUrl: string, headers: Headers, clientId?: string, traceId?: string): SetCookieResult[] {
-
   const rawSetCookies = (headers as Headers & { rawSetCookies?: string[] }).rawSetCookies;
   const getSetCookie = (headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
   const raw = rawSetCookies ?? (typeof getSetCookie === "function" ? getSetCookie.call(headers) : []);
   const list = raw.length > 0 ? raw : headers.has("set-cookie") ? [headers.get("set-cookie")!] : [];
-
-  if (namespaceForClient(clientId) === UNBOUND_GLOBAL_NAMESPACE) return [];
-
-  const originKey = (() => {
-    try {
-      return new URL(responseUrl).origin;
-    } catch {
-      return responseUrl;
-    }
-  })();
   if (list.length === 0) return [];
+
+  const ns = namespaceForClient(clientId);
+  if (ns === UNBOUND_GLOBAL_NAMESPACE) return [];
+
+  const u = parseUrl(responseUrl);
+  const originKey = u ? u.origin : responseUrl;
   return onJarChain(originKey, () => {
-    const ns = namespaceForClient(clientId);
-    const u = parseUrl(responseUrl);
     let out: SetCookieResult[];
     if (!u) {
       out = list.map(() => ({ name: "", stored: false, deleted: false, rejected: "malformed" }));
