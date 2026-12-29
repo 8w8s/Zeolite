@@ -357,6 +357,22 @@ describe("wisp auth socket wrapper", () => {
     ).toHaveLength(0);
   });
 
+  it("own handshake (epoxy): one INFO with auth, CONNECT upgraded, credits granted", () => {
+    const { g, sent } = fakeGlobal();
+    configureWispAuth("ws://127.0.0.1:6002/wisp/", "ada", "pw");
+    const sock = new g.WebSocket("ws://127.0.0.1:6002/wisp/", ["3f2b-random"]) as unknown as FakeSock;
+    expect(sock.protocols).toEqual(["3f2b-random", "wisp"]);
+    sock.dispatch(infoFrame([]));
+    expect(sent).toHaveLength(0);
+    sock.send(infoFrame([]));
+    sock.send(v1Connect());
+    sock.dispatch(continueFrame(1));
+    const frames = sent as Uint8Array[];
+    expect(frames.map((f) => f[0])).toEqual([0x05, 0x01, 0x03]);
+    expect(frames[0][7]).toBe(0x02);
+    expect(frames[1]).toEqual(upgradeConnectFrame(v1Connect()));
+  });
+
   it("stress: many streams, random chunk arrival, no lost grants or stalls", () => {
     const { g, sent } = fakeGlobal();
     configureWispAuth("ws://127.0.0.1:6002/wisp/", "ada", "pw");
