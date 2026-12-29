@@ -656,7 +656,8 @@ pub fn build_app(shared: Arc<Shared>) -> Router {
             axum::http::HeaderValue::from_str(&format!("frame-ancestors {fa}")).ok()
         });
     Router::new()
-        .route("/menura", get(wisp_handler)).route("/menura/", get(wisp_handler))
+        .route("/menura", get(wisp_handler))
+        .route("/menura/", get(wisp_handler))
         .route("/j/{*rest}", get(engine_bypass_notice))
         .route("/__zl_nav__/{*rest}", get(engine_bypass_notice))
         .route("/__zl_prel__/{*rest}", get(engine_bypass_notice))
