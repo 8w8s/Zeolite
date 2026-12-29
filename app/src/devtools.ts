@@ -936,4 +936,9 @@ domStorageBtn.addEventListener("click", () => {
 });
 
 tick();
-setInterval(tick, 1000);
+setInterval(() => {
+  if (!document.hidden) tick();
+}, 1000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) tick();
+});
