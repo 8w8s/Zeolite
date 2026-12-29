@@ -1172,4 +1172,30 @@ describe("site-absolute URLs", () => {
     expect(ao.length).toBe(0);
     expect([...ao]).toEqual([]);
   });
+
+  it("does not throw SecurityError when wrapping a cross-origin Location whose [[GetOwnProperty]] throws", () => {
+    const view = {
+      href: "https://accounts.google.com/v3/signin/identifier",
+      origin: "https://accounts.google.com",
+      hostname: "accounts.google.com",
+      pathname: "/v3/signin/identifier",
+      toString() { return this.href; },
+    };
+    const xoLoc = new Proxy({}, {
+      get(_t, k) {
+        if (k === "replace") return () => {};
+        throw new DOMException("Blocked a frame from accessing a cross-origin frame.", "SecurityError");
+      },
+      getOwnPropertyDescriptor() {
+        throw new DOMException("Blocked a frame from accessing a cross-origin frame.", "SecurityError");
+      },
+    });
+    const w: Record<string, unknown> = { __zl: view };
+    applyAncLoc(w);
+    const ancLoc = w.__zlAncLoc as (win: unknown) => Record<string, unknown>;
+    const topLoc = ancLoc({ location: xoLoc });
+    expect(topLoc.href).toBe("https://accounts.google.com/v3/signin/identifier");
+    expect(topLoc.origin).toBe("https://accounts.google.com");
+    expect(String(topLoc)).toBe("https://accounts.google.com/v3/signin/identifier");
+  });
 });

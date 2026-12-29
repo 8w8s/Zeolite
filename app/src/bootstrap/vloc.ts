@@ -916,27 +916,33 @@ export function applyAncLoc(w: Record<string, unknown>): void {
     }
     const vo = ancestorOrigin(win);
     if (same && !vo) return real;
-    return new Proxy(real as Record<string | symbol, unknown>, {
-      get(t, k): unknown {
+    // Never pass a cross-origin Location as the Proxy target: V8 runs
+    // [[GetOwnProperty]] on the target for Proxy invariant checks after the
+    // get trap returns, which throws SecurityError on cross-origin Location.
+    const realObj = real as Record<string | symbol, unknown>;
+    const proxyTarget: Record<string | symbol, unknown> = same ? realObj : {};
+    return new Proxy(proxyTarget, {
+      get(_t, k): unknown {
         if (k === "origin" && vo) return vo;
         if (!same && (k === "assign" || k === "replace" || k === "reload")) {
-          const f = (t as Record<string, (...a: unknown[]) => unknown>)[k];
-          return (...a: unknown[]): unknown => f.apply(t, a);
+          const f = realObj[k] as (...a: unknown[]) => unknown;
+          return (...a: unknown[]): unknown => f.apply(realObj, a);
         }
         if (!same && k in (view as object)) {
-          return (view as Record<string | symbol, unknown>)[k];
+          const vv = (view as Record<string | symbol, unknown>)[k];
+          return typeof vv === "function" ? (vv as (...a: unknown[]) => unknown).bind(view) : vv;
         }
         try {
-          const nv = (t as Record<string | symbol, unknown>)[k];
+          const nv = realObj[k];
           return typeof nv === "function"
-            ? (nv as (...a: unknown[]) => unknown).bind(t)
+            ? (nv as (...a: unknown[]) => unknown).bind(realObj)
             : nv;
         } catch {
           return undefined;
         }
       },
-      set(t, k, v): boolean {
-        (t as Record<string | symbol, unknown>)[k] = v;
+      set(_t, k, v): boolean {
+        realObj[k] = v;
         return true;
       },
     });
