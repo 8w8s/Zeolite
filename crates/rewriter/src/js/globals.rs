@@ -830,16 +830,20 @@ struct AliasCollector<'a, 's> {
 impl<'a, 's> Visit<'a> for AliasCollector<'a, 's> {
     fn enter_node(&mut self, kind: AstKind<'a>) {
         if let AstKind::VariableDeclarator(d) = kind {
-            if let Some(Expression::Identifier(init)) = &d.init {
-                if WINDOW_CLASS.contains(&init.name.as_str())
-                    && init.reference_id.get().is_some_and(|rid| {
-                        self.sem.scoping().get_reference(rid).symbol_id().is_none()
-                    })
-                {
-                    if let BindingPattern::BindingIdentifier(bi) = &d.id {
-                        if let Some(sid) = bi.symbol_id.get() {
-                            self.aliases.insert(sid);
-                        }
+            if let BindingPattern::BindingIdentifier(bi) = &d.id {
+                let is_win_alias = match &d.init {
+                    Some(Expression::Identifier(init)) => {
+                        WINDOW_CLASS.contains(&init.name.as_str())
+                            && init.reference_id.get().is_some_and(|rid| {
+                                self.sem.scoping().get_reference(rid).symbol_id().is_none()
+                            })
+                    }
+                    Some(Expression::ThisExpression(_)) => WINDOW_CLASS.contains(&bi.name.as_str()),
+                    _ => false,
+                };
+                if is_win_alias {
+                    if let Some(sid) = bi.symbol_id.get() {
+                        self.aliases.insert(sid);
                     }
                 }
             }
@@ -952,9 +956,10 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
             }
             AstKind::StaticMemberExpression(m) if m.property.name.as_str() == "location" => {
                 if let Expression::Identifier(obj) = &m.object {
-                    if RECEIVERS.contains(&obj.name.as_str())
+                    if ((RECEIVERS.contains(&obj.name.as_str())
                         && self.receiver_renames(&obj.name)
-                        && self.unshadowed_global(obj)
+                        && self.unshadowed_global(obj))
+                        || self.is_window_alias(obj))
                         && !self.native_exact(m.span)
                     {
                         self.push_edit(
@@ -1030,8 +1035,9 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                     && !self.native_exact(m.span) =>
             {
                 if let Expression::Identifier(obj) = &m.object {
-                    if matches!(obj.name.as_str(), "window" | "self" | "globalThis")
-                        && self.unshadowed_global(obj)
+                    if ((matches!(obj.name.as_str(), "window" | "self" | "globalThis")
+                        && self.unshadowed_global(obj))
+                        || self.is_window_alias(obj))
                         && !self.native_span_contains(m.span)
                     {
                         self.push_edit(
@@ -1052,7 +1058,9 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                     && !self.edit_covered(m.span) =>
             {
                 if let Expression::Identifier(obj) = &m.object {
-                    if WINDOW_CLASS.contains(&obj.name.as_str()) && self.unshadowed_global(obj) {
+                    if (WINDOW_CLASS.contains(&obj.name.as_str()) && self.unshadowed_global(obj))
+                        || self.is_window_alias(obj)
+                    {
                         self.push_edit(
                             m.span.start as usize,
                             m.span.end as usize,
@@ -1106,8 +1114,9 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                 if m.property.name.as_str() == "origin" && !self.native_exact(m.span) =>
             {
                 if let Expression::Identifier(obj) = &m.object {
-                    if matches!(obj.name.as_str(), "window" | "self" | "globalThis")
-                        && self.unshadowed_global(obj)
+                    if (matches!(obj.name.as_str(), "window" | "self" | "globalThis")
+                        && self.unshadowed_global(obj))
+                        || self.is_window_alias(obj)
                     {
                         self.push_edit(
                             m.span.start as usize,

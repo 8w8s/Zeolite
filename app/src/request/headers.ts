@@ -237,7 +237,9 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
         if (referer) out.set("referer", referer);
       }
       else {
-        const homeRefererValue = homeReferer(paneHome, target, self.location.origin);
+        const homeRefererValue = (req.mode === "navigate" && req.destination === "document" && !initiator)
+          ? null
+          : homeReferer(paneHome, target, self.location.origin);
         const appliedHomeReferer = homeRefererValue ? refererForPolicy(req.referrerPolicy, initiator, target, homeRefererValue) : null;
         if (appliedHomeReferer) {
           out.set("referer", appliedHomeReferer);

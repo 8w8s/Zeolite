@@ -65,7 +65,10 @@ export function homeReferer(
   } catch {
     t = null;
   }
-  if (t && t.origin === h.origin) return h.origin + h.pathname + h.search;
+  if (t && t.origin === h.origin) {
+    if (t.pathname === h.pathname && t.search === h.search) return null;
+    return h.origin + h.pathname + h.search;
+  }
   return h.origin + "/";
 }
 

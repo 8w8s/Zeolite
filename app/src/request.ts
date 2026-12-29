@@ -1317,7 +1317,7 @@ export function handleFetch(e: FetchEvent): void {
 
   const foreign = url.origin !== self.location.origin;
   if (!foreign) {
-    if (url.pathname.startsWith("/menura/") || url.pathname.startsWith("/wisp/")) return; // transport endpoint: passthrough
+    if (url.pathname === "/menura" || url.pathname.startsWith("/menura/") || url.pathname === "/wisp" || url.pathname.startsWith("/wisp/")) return; // transport endpoint: passthrough
 
     if (url.pathname === "/zl-bw/") {
       const tok = zlBwTokenParse(url.search);
