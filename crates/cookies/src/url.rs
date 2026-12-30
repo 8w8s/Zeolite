@@ -13,7 +13,7 @@ pub fn parse_http_url(u: &str) -> Option<Origin> {
     } else {
         return None;
     };
-    let end = rest.find(['/', '\', '?', '#']).unwrap_or(rest.len());
+    let end = rest.find(['/', '\\', '?', '#']).unwrap_or(rest.len());
     let authority = &rest[..end];
     let host = authority_host(authority)?;
     let raw_path = &rest[end..];

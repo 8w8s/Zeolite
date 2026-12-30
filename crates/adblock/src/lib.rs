@@ -51,7 +51,6 @@ fn css_rules(mut selectors: Vec<String>) -> String {
 pub struct AdblockEngine {
     engine: Engine,
     input_rules: usize,
-    scriptlet_rules: usize,
 }
 
 impl AdblockEngine {
@@ -63,13 +62,9 @@ impl AdblockEngine {
             joined.push(nl);
         }
         let mut input_rules = 0usize;
-        let mut scriptlet_rules = 0usize;
         for l in joined.lines() {
             if is_rule_line(l) {
                 input_rules += 1;
-                if l.contains("##+js(") || l.contains("#@#+js(") {
-                    scriptlet_rules += 1;
-                }
             }
         }
         let mut set = FilterSet::new(false);
@@ -79,7 +74,6 @@ impl AdblockEngine {
         Ok(Self {
             engine,
             input_rules,
-            scriptlet_rules,
         })
     }
 
