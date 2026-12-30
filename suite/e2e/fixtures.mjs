@@ -92,7 +92,7 @@ function wsEchoUpgrade(server) {
     let p = ""; try { p = new URL(req.url ?? "/", "http://127.0.0.1").pathname; } catch {} if (p !== "/api/ws-echo") { socket.destroy(); return; }
     const key = req.headers["sec-websocket-key"];
     const accept = createHash("sha1").update(key + WS_MAGIC).digest("base64");
-    console.log("[ws-fx] upgrade " + req.url); socket.write("HTTP/1.1 101 Switching Protocols" + CRLF + "Upgrade: websocket" + CRLF + "Connection: Upgrade" + CRLF + "Sec-WebSocket-Accept: " + accept + CRLF + CRLF);
+    socket.write("HTTP/1.1 101 Switching Protocols" + CRLF + "Upgrade: websocket" + CRLF + "Connection: Upgrade" + CRLF + "Sec-WebSocket-Accept: " + accept + CRLF + CRLF);
     let buf = Buffer.alloc(0);
     socket.on("data", (chunk) => {
       buf = Buffer.concat([buf, chunk]);
@@ -119,7 +119,7 @@ function wsEchoUpgrade(server) {
         if (len < 126) head = Buffer.from([first, len]);
         else if (len < 65536) { head = Buffer.alloc(4); head[0] = first; head[1] = 126; head.writeUInt16BE(len, 2); }
         else { head = Buffer.alloc(10); head[0] = first; head[1] = 127; head.writeBigUInt64BE(BigInt(len), 2); }
-        console.log("[ws-fx] echo op=" + opcode + " len=" + len); socket.write(Buffer.concat([head, payload]));
+        socket.write(Buffer.concat([head, payload]));
       }
     });
     socket.on("error", () => {});

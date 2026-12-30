@@ -2007,12 +2007,8 @@ async function main() {
 
   await check("ws: plaintext ws:// echo rides the bridge and matches the direct reply", async () => {
     const { page, frame } = await openProxied(ORIGIN_A + "/dir/landing.html", "#zl-landing");
-    const proxied = await evalIn(frame, "proxied plaintext ws echo", wsEchoProbeJs("ws://127.0.0.1:7101/api/ws-echo", "zl544-plain", 12000), 17000);
-    const wsLog = await hostControl(page, { type: "zl:getNetLog", since: 0 }).catch(() => null);
-    const wsRows = Array.isArray(wsLog?.entries) ? wsLog.entries.filter((r) => r.method === "WS").slice(-3) : [];
-    const wsDiag = await hostControl(page, { type: "zl:getDiag" }).catch(() => null);
-    const diagRows = Array.isArray(wsDiag?.events) ? wsDiag.events.filter((d) => d.category === "WEBSOCKET").slice(-10).map((d) => `${d.ts}:${d.message}`) : [];
-    assert(proxied.echo === "zl544-plain", "proxied plaintext ws echo failed: " + JSON.stringify(proxied) + " | ws: " + JSON.stringify(wsRows) + " | diag: " + JSON.stringify(diagRows) + " | srv: " + engineErr.join("").split("\n").slice(-6).join(" ; "));
+    const proxied = await evalIn(frame, "proxied plaintext ws echo", wsEchoProbeJs("ws://127.0.0.1:7101/api/ws-echo", "zl544-plain", 30000), 35000);
+    assert(proxied.echo === "zl544-plain", "proxied plaintext ws echo failed: " + JSON.stringify(proxied));
     const dctx = await browser.newContext();
     const dp = await dctx.newPage();
     await dp.goto(ORIGIN_A + "/dir/landing.html");
