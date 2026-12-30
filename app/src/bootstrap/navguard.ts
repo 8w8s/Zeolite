@@ -230,6 +230,37 @@ export function applyNavGuard(
       }
     });
   };
+  let ttPol: { createScriptURL?: (s: string) => unknown; createHTML?: (s: string) => unknown } | null | undefined;
+  const wrapTT = (orig: unknown, out: string): unknown => {
+    if (typeof orig === "string") return out;
+    try {
+      const tt = w.trustedTypes as {
+        isScriptURL?: (v: unknown) => boolean;
+        isHTML?: (v: unknown) => boolean;
+        createPolicy?: (n: string, r: Record<string, (s: string) => string>) => {
+          createScriptURL?: (s: string) => unknown;
+          createHTML?: (s: string) => unknown;
+        };
+      } | undefined;
+      if (!tt) return out;
+      const isSU = tt.isScriptURL?.(orig) === true;
+      const isH = !isSU && tt.isHTML?.(orig) === true;
+      if (!isSU && !isH) return out;
+      if (ttPol === undefined) {
+        try {
+          ttPol = typeof tt.createPolicy === "function"
+            ? tt.createPolicy("__zl_nav", { createScriptURL: (x: string) => x, createHTML: (x: string) => x })
+            : null;
+        } catch {
+          ttPol = null;
+        }
+      }
+      if (!ttPol) return out;
+      return isSU ? ttPol.createScriptURL!(out) : ttPol.createHTML!(out);
+    } catch {
+      return out;
+    }
+  };
   const guardProp = (
     proto: AnyRecord,
     prop: string,
@@ -270,19 +301,20 @@ export function applyNavGuard(
         if (m) m[prop] = s;
         else raw.set(this, { [prop]: s });
         if (xf) {
-          d.set!.call(this, xf(this, s));
+          d.set!.call(this, wrapTT(v, xf(this, s)));
           return;
         }
         const dest = destAbs(s);
         if (dest === null) {
-          d.set!.call(this, nav ? navRel(s) ?? s : s);
+          const out = nav ? navRel(s) ?? s : s;
+          d.set!.call(this, out === s ? v : wrapTT(v, out));
           return;
         }
         const isDeferFrame = mode === "defer" && prop === "src";
         if (isDeferFrame) deferFrame(this);
         if (mode === "defer") d.set!.call(this, "");
-        else d.set!.call(this, navEncode(dest));
-        if (mode !== "sync") mintUp(this, prop, s, dest, (r) => d.set!.call(this, r), isDeferFrame);
+        else d.set!.call(this, wrapTT(v, navEncode(dest)));
+        if (mode !== "sync") mintUp(this, prop, s, dest, (r) => d.set!.call(this, wrapTT(v, r)), isDeferFrame);
       },
     });
   };
@@ -303,14 +335,17 @@ export function applyNavGuard(
       const m = raw.get(this);
       if (m) m[attr] = s;
       else raw.set(this, { [attr]: s });
-      if (xf) return O.call(this, n, xf(this, s));
+      if (xf) return O.call(this, n, wrapTT(v, xf(this, s)));
       const dest = destAbs(s);
-      if (dest === null) return O.call(this, n, nav ? navRel(s) ?? s : s);
+      if (dest === null) {
+        const out = nav ? navRel(s) ?? s : s;
+        return O.call(this, n, out === s ? v : wrapTT(v, out));
+      }
       const isDeferFrame = mode === "defer" && attr === "src";
       if (isDeferFrame) deferFrame(this);
       if (mode === "defer") O.call(this, n, "");
-      else O.call(this, n, navEncode(dest));
-      if (mode !== "sync") mintUp(this, attr, s, dest, (r) => O.call(this, n, r), isDeferFrame);
+      else O.call(this, n, wrapTT(v, navEncode(dest)));
+      if (mode !== "sync") mintUp(this, attr, s, dest, (r) => O.call(this, n, wrapTT(v, r)), isDeferFrame);
     };
   };
 
