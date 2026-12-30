@@ -309,8 +309,12 @@ export function startFixture(port) {
         const code = Number(path.slice("/api/redirbody/".length));
         if ([301, 302, 303, 307, 308].includes(code)) {
           const to = new URL(req.url ?? "/", origin).searchParams.get("to");
-          res.writeHead(code, { location: (to ?? origin) + "/api/echohash" });
-          res.end();
+          const sendRedir = () => {
+            res.writeHead(code, { location: (to ?? origin) + "/api/echohash" });
+            res.end();
+          };
+          req.resume();
+          req.on("end", sendRedir);
         } else {
           res.writeHead(400, { "content-type": "text/plain" });
           res.end("bad redirect code");
