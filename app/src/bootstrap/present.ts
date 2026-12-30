@@ -36,7 +36,7 @@ function rows(w: Obj): Row[] {
   add(w, "parent origin cookieStore localStorage sessionStorage indexedDB caches frameElement name onmessage onstorage", "postMessage fetch open eval addEventListener removeEventListener", "BroadcastChannel WebSocket EventSource Function URL Worker SharedWorker");
   add(w.navigator, "", "sendBeacon");
   add(P("Window"), "", "addEventListener removeEventListener");
-  add(P("Node"), "baseURI");
+  add(P("Node"), "baseURI textContent");
   add(P("Element"), "", "getAttribute attachShadow");
   add(P("HTMLAnchorElement"), anc + " href", "toString setAttribute");
   add(P("HTMLAreaElement"), anc, "toString");
@@ -44,7 +44,7 @@ function rows(w: Obj): Row[] {
   add(P("HTMLIFrameElement"), "src srcdoc sandbox contentWindow contentDocument", "setAttribute");
   add(P("DOMTokenList"), "", "add");
   add(P("HTMLMetaElement"), "content");
-  add(P("HTMLScriptElement"), "src integrity", "setAttribute");
+  add(P("HTMLScriptElement"), "src integrity textContent text innerText", "setAttribute");
   add(P("HTMLLinkElement"), "href integrity", "setAttribute");
   add(P("HTMLImageElement"), "src");
   add(P("StyleSheet"), "href");

@@ -1,3 +1,5 @@
+import { markNative } from "./native";
+
 type AnyRecord = Record<string, unknown>;
 type Callable = (...a: unknown[]) => unknown;
 
@@ -47,7 +49,7 @@ export function applySCTextShim(
     }
     const natGet = desc.get as Callable;
     const natSet = desc.set as Callable;
-    const setP = new Proxy(natSet, {
+    const setP = markNative(new Proxy(natSet, {
       apply(_t, thisArg, args) {
         try {
           const el = thisArg as { nodeName?: string };
@@ -81,8 +83,8 @@ export function applySCTextShim(
         }
         return Reflect.apply(natSet, thisArg, args);
       },
-    });
-    const getP = new Proxy(natGet, {
+    }), "set " + key);
+    const getP = markNative(new Proxy(natGet, {
       apply(_t, thisArg, _args) {
         try {
           if (originals.has(thisArg as object)) {
@@ -92,7 +94,7 @@ export function applySCTextShim(
         }
         return Reflect.apply(natGet, thisArg, []);
       },
-    });
+    }), "get " + key);
     try {
       Object.defineProperty(target, key, {
         get: getP,
