@@ -38,7 +38,11 @@ pub(crate) fn decode_tail(codec: &Codec, rest: &str) -> Option<String> {
         };
     }
     let s = String::from_utf8(bytes).ok()?;
-    if s.starts_with("http://") || s.starts_with("https://") { Some(s) } else { None }
+    if s.starts_with("http://") || s.starts_with("https://") {
+        Some(s)
+    } else {
+        None
+    }
 }
 
 pub(crate) fn utf8_len(b: u8) -> usize {

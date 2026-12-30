@@ -428,7 +428,11 @@ fn comment_end(bytes: &[u8], i: usize) -> Option<usize> {
                 if bytes[k] == b'\n' || bytes[k] == b'\r' {
                     return Some(k);
                 }
-                if bytes[k] == 0xE2 && k + 2 < bytes.len() && bytes[k + 1] == 0x80 && (bytes[k + 2] == 0xA8 || bytes[k + 2] == 0xA9) {
+                if bytes[k] == 0xE2
+                    && k + 2 < bytes.len()
+                    && bytes[k + 1] == 0x80
+                    && (bytes[k + 2] == 0xA8 || bytes[k + 2] == 0xA9)
+                {
                     return Some(k);
                 }
                 k += 1;

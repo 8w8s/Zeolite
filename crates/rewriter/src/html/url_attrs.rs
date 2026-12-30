@@ -55,7 +55,10 @@ pub fn is_challenge_script_src(url: &str) -> bool {
         .or_else(|| trimmed.strip_prefix("//"))
         .unwrap_or(trimmed);
     let raw_auth = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
-    let authority = raw_auth.rsplit_once('@').map(|(_, h)| h).unwrap_or(raw_auth);
+    let authority = raw_auth
+        .rsplit_once('@')
+        .map(|(_, h)| h)
+        .unwrap_or(raw_auth);
     let host = authority
         .split_once(':')
         .map(|(h, _)| h)
