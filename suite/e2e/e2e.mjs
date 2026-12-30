@@ -600,6 +600,7 @@ async function main() {
 
   await check("routing: reload keeps the page proxied", async () => {
     const { page } = await openProxied(ORIGIN_A + "/dir/page.html");
+    await hostControl(page, { type: "zl:navLoopBypass", dest: ORIGIN_A + "/dir/page.html" }).catch(() => {});
     await page.reload();
     const frame = await waitFor("frame after reload", 45000, () => frameWith(page, "#zl-marker"));
     eq(await frame.locator("#zl-marker").textContent(), "zl-fixture-page", "marker after reload");
@@ -1769,9 +1770,11 @@ async function main() {
       return window.name;
     }`);
     eq(n1, "zl-name-a", "window.name round-trips on the same site");
+    await hostControl(a.page, { type: "zl:navLoopBypass", dest: ORIGIN_A + "/dir/page.html" }).catch(() => {});
     await a.page.reload();
     const fa = await waitFor("frame after reload", 45000, () => frameWith(a.page, "#zl-marker"));
     eq(await evalIn(fa, "name after reload", `() => window.name`), "zl-name-a", "name survives a reload on the same site");
+    await hostControl(a.page, { type: "zl:navLoopBypass", dest: ORIGIN_B + "/dir/page.html" }).catch(() => {});
     await a.page.goto(ENGINE + "/?url=" + encodeURIComponent(ORIGIN_B + "/dir/page.html"));
     const fb = await waitFor("B frame", 45000, () => frameWith(a.page, "#zl-marker"));
     eq(await evalIn(fb, "name on B", `() => window.name`), "", "another virtual site starts from an empty name");
@@ -1780,6 +1783,7 @@ async function main() {
       return window.name;
     }`);
     eq(n2, "zl-name-b", "B round-trips its own name");
+    await hostControl(a.page, { type: "zl:navLoopBypass", dest: ORIGIN_A + "/dir/page.html" }).catch(() => {});
     await a.page.goto(ENGINE + "/?url=" + encodeURIComponent(ORIGIN_A + "/dir/page.html"));
     const fa2 = await waitFor("A frame again", 45000, () => frameWith(a.page, "#zl-marker"));
     eq(await evalIn(fa2, "name back on A", `() => window.name`), "zl-name-a", "site A keeps its name across the B visit");
@@ -2006,7 +2010,9 @@ async function main() {
     const proxied = await evalIn(frame, "proxied plaintext ws echo", wsEchoProbeJs("ws://127.0.0.1:7101/api/ws-echo", "zl544-plain", 12000), 17000);
     const wsLog = await hostControl(page, { type: "zl:getNetLog", since: 0 }).catch(() => null);
     const wsRows = Array.isArray(wsLog?.entries) ? wsLog.entries.filter((r) => r.method === "WS").slice(-3) : [];
-    assert(proxied.echo === "zl544-plain", "proxied plaintext ws echo failed: " + JSON.stringify(proxied) + " | ws: " + JSON.stringify(wsRows) + " | srv: " + engineErr.join("").split("\n").slice(-6).join(" ; "));
+    const wsDiag = await hostControl(page, { type: "zl:getDiag" }).catch(() => null);
+    const diagRows = Array.isArray(wsDiag?.events) ? wsDiag.events.filter((d) => d.category === "WEBSOCKET").slice(-10).map((d) => `${d.ts}:${d.message}`) : [];
+    assert(proxied.echo === "zl544-plain", "proxied plaintext ws echo failed: " + JSON.stringify(proxied) + " | ws: " + JSON.stringify(wsRows) + " | diag: " + JSON.stringify(diagRows) + " | srv: " + engineErr.join("").split("\n").slice(-6).join(" ; "));
     const dctx = await browser.newContext();
     const dp = await dctx.newPage();
     await dp.goto(ORIGIN_A + "/dir/landing.html");

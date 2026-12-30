@@ -146,43 +146,53 @@ export function epoxyWsHandle(
   let sock: EpoxySocketLike | null = null;
   const pending: Array<string | ArrayBuffer> = [];
   const headers: Record<string, string> = Object.fromEntries(requestHeaders) as Record<string, string>;
+  const wsTrace = (msg: string) => DIAG.emit({ category: "WEBSOCKET", severity: "info", message: "ep:" + msg, url });
   const constructed = new handlersCtor(
-    () => h.onopen(""),
-    () => h.onclose(errored ? 1006 : 1000, ""),
+    () => { wsTrace("onopen"); h.onopen(""); },
+    () => { wsTrace("onclose"); h.onclose(errored ? 1006 : 1000, ""); },
     (err) => {
       errored = true;
+      wsTrace("onerror:" + String(err));
       h.onerror(String(err));
     },
-    (data) => h.onmessage(data instanceof Uint8Array ? (data.slice().buffer as ArrayBuffer) : data),
+    (data) => { wsTrace("onmsg:" + (typeof data === "string" ? data.length : (data as Uint8Array).byteLength)); h.onmessage(data instanceof Uint8Array ? (data.slice().buffer as ArrayBuffer) : data); },
   );
   connect(constructed, url, protocols, headers)
     .then((s) => {
       sock = s;
+      wsTrace("connected pending=" + pending.length + " closed=" + closed);
       if (closed) {
         void s.close(1000, "").catch(() => undefined);
         return;
       }
       for (const d of pending.splice(0)) {
-        void s.send(d).catch((err) => {
+        wsTrace("flush-send:" + (typeof d === "string" ? "s" + d.length : "b" + d.byteLength));
+        void s.send(d).then(() => wsTrace("flush-done")).catch((err) => {
           errored = true;
+          wsTrace("flush-err:" + String(err));
           h.onerror(String(err));
         });
       }
     })
     .catch((err) => {
       errored = true;
+      wsTrace("conn-err:" + String(err));
       h.onerror(String(err));
     });
   return {
     send(data) {
+      wsTrace("send-call sock=" + Boolean(sock) + " closed=" + closed);
       void epoxyPayload(data)
         .then((p) => {
           if (sock) {
-            void sock.send(p).catch((err) => {
+            wsTrace("sock-send:" + (typeof p === "string" ? "s" + p.length : "b" + p.byteLength));
+            void sock.send(p).then(() => wsTrace("sock-send-done")).catch((err) => {
               errored = true;
+              wsTrace("sock-send-err:" + String(err));
               h.onerror(String(err));
             });
           } else if (!closed) {
+            wsTrace("queued");
             pending.push(p);
           }
         })
@@ -193,6 +203,7 @@ export function epoxyWsHandle(
     },
     close(code, reason) {
       closed = true;
+      wsTrace("close sock=" + Boolean(sock));
       if (sock) void sock.close(code, reason ?? "").catch(() => undefined);
     },
   };
