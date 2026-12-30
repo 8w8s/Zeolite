@@ -112,32 +112,43 @@ export const relayWsFactory: WsFactory = {
       throw new Error("relay channel unavailable");
     }
     return {
-      send: (data) => {
-        const c = conns.get(rid);
-
-        if (!c || c.closing) return;
-        if (typeof data === "string") {
-          relaySendWs({ type: "zl:wsSend", rid, data, bin: false });
-          return;
-        }
-        const u8 = toU8(data);
-        if (u8) {
-          relaySendWs({ type: "zl:wsSend", rid, data: u8, bin: true });
-          return;
-        }
-        if (data instanceof Blob) {
-
-          void data
-            .arrayBuffer()
-            .then((ab) => {
+      send: (() => {
+        let chain: Promise<void> | null = null;
+        const dispatch = (data: string | ArrayBuffer | ArrayBufferView | Blob) => {
+          const c = conns.get(rid);
+          if (!c || c.closing) return;
+          if (typeof data === "string") {
+            relaySendWs({ type: "zl:wsSend", rid, data, bin: false });
+            return;
+          }
+          const u8 = toU8(data);
+          if (u8) {
+            relaySendWs({ type: "zl:wsSend", rid, data: u8, bin: true });
+          }
+        };
+        return (data: string | ArrayBuffer | ArrayBufferView | Blob) => {
+          const c = conns.get(rid);
+          if (!c || c.closing) return;
+          if (data instanceof Blob) {
+            const p = data.arrayBuffer();
+            const prev = chain ?? Promise.resolve();
+            const next = prev.then(() => p).then((ab) => {
               const cu = conns.get(rid);
               if (cu && !cu.closing) {
-                relaySendWs({ type: "zl:wsSend", rid, data: new Uint8Array(ab), bin: true });
+                relaySendWs({ type: "zl:wsSend", rid, data: new Uint8Array(ab), bin: true }, [ab]);
               }
-            })
-            .catch(() => {});
-        }
-      },
+            }).catch(() => {});
+            chain = next.finally(() => { if (chain === next) chain = null; });
+            return;
+          }
+          if (chain) {
+            const next = chain.then(() => dispatch(data));
+            chain = next.finally(() => { if (chain === next) chain = null; });
+            return;
+          }
+          dispatch(data);
+        };
+      })(),
       close: (code, reason) => {
         const c = conns.get(rid);
         if (!c || c.closing) return;
@@ -152,7 +163,7 @@ export const relayWsFactory: WsFactory = {
         c.closeTimer = setTimeout(() => {
           if (conns.get(rid) !== c) return;
           conns.delete(rid);
-          c.onclose(code, reason ?? "");
+          c.onclose(code, reason ?? "", false);
         }, CLOSE_FALLBACK_MS);
       },
     };

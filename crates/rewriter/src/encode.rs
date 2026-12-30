@@ -37,7 +37,8 @@ pub(crate) fn decode_tail(codec: &Codec, rest: &str) -> Option<String> {
             _ => None,
         };
     }
-    String::from_utf8(bytes).ok()
+    let s = String::from_utf8(bytes).ok()?;
+    if s.starts_with("http://") || s.starts_with("https://") { Some(s) } else { None }
 }
 
 pub(crate) fn utf8_len(b: u8) -> usize {
@@ -155,7 +156,19 @@ fn siphash24(key: &[u8; 16], msg: &[u8]) -> u64 {
     v[0] ^ v[1] ^ v[2] ^ v[3]
 }
 
+#[inline]
+fn is_b64u(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'-' || b == b'_'
+}
+
 fn keystream_block(key: &[u8; 16], iv: &[u8], block: u32) -> [u8; 8] {
+    if iv.len() == 16 {
+        let mut msg = [0u8; 21];
+        msg[..16].copy_from_slice(iv);
+        msg[16..20].copy_from_slice(&block.to_le_bytes());
+        msg[20] = 3;
+        return siphash24(key, &msg).to_le_bytes();
+    }
     let mut msg = Vec::with_capacity(iv.len() + 5);
     msg.extend_from_slice(iv);
     msg.extend_from_slice(&block.to_le_bytes());
@@ -178,8 +191,12 @@ pub(crate) fn keyed_token(key: &[u8; 16], dest: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(dest.len() + 17);
     out.push(1);
     out.extend_from_slice(&iv);
+    let mut ks = [0u8; 8];
     for (j, b) in dest.iter().enumerate() {
-        out.push(b ^ keystream_block(key, &iv, (j / 8) as u32)[j % 8]);
+        if j & 7 == 0 {
+            ks = keystream_block(key, &iv, (j >> 3) as u32);
+        }
+        out.push(b ^ ks[j & 7]);
     }
     out
 }
@@ -187,7 +204,7 @@ pub(crate) fn keyed_token(key: &[u8; 16], dest: &[u8]) -> Vec<u8> {
 pub(crate) fn b64u_decode_lenient(s: &str) -> Option<Vec<u8>> {
     let mut end = s.len();
     for (i, c) in s.char_indices() {
-        if !B64URL.contains(&(c as u8)) {
+        if !c.is_ascii() || !is_b64u(c as u8) {
             end = i;
             break;
         }
@@ -199,7 +216,8 @@ fn recover_tail(key: &[u8; 16], rest: &str) -> Option<String> {
     let end = rest.find(['?', '#']).unwrap_or(rest.len());
     let tail = &rest[..end];
     let mut max_l = 0;
-    while max_l < tail.len() && B64URL.contains(&tail.as_bytes()[max_l]) {
+    let cap = tail.len().min(2048);
+    while max_l < cap && is_b64u(tail.as_bytes()[max_l]) {
         max_l += 1;
     }
     if max_l < 23 {
@@ -251,8 +269,12 @@ fn keyed_decode(key: &[u8; 16], token: &[u8]) -> Option<String> {
     }
     let (iv, ct) = (&token[1..17], &token[17..]);
     let mut dest = Vec::with_capacity(ct.len());
+    let mut ks = [0u8; 8];
     for (j, b) in ct.iter().enumerate() {
-        dest.push(b ^ keystream_block(key, iv, (j / 8) as u32)[j % 8]);
+        if j & 7 == 0 {
+            ks = keystream_block(key, iv, (j >> 3) as u32);
+        }
+        dest.push(b ^ ks[j & 7]);
     }
     let s = String::from_utf8(dest).ok()?;
     if iv[..8] != dest_mac(key, s.as_bytes(), 1) || iv[8..] != dest_mac(key, s.as_bytes(), 2) {

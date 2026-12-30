@@ -101,9 +101,8 @@ impl AdblockEngine {
 
     pub fn cosmetic(&self, url: &str) -> CosmeticDecision {
         let found = self.engine.url_cosmetic_resources(url);
-        let style = css_rules(found.hide_selectors.iter().cloned().collect());
+        let style = css_rules(found.hide_selectors.into_iter().collect());
         let unsupported = found.procedural_actions.len()
-            + self.scriptlet_rules
             + usize::from(!found.injected_script.is_empty());
         CosmeticDecision {
             active: !style.is_empty() || unsupported > 0,

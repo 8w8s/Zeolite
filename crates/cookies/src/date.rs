@@ -110,7 +110,6 @@ pub fn parse_cookie_date(s: &str) -> Option<i64> {
     let (mut day, mut month, mut year) = (-1i64, -1i64, -1i64);
     let (mut found_time, mut found_day, mut found_month, mut found_year) =
         (false, false, false, false);
-    let mut overflow_day: i64 = 0;
     for tok in s.split(is_delim) {
         if tok.is_empty() {
             continue;
@@ -131,10 +130,6 @@ pub fn parse_cookie_date(s: &str) -> Option<i64> {
                     found_day = true;
                     continue;
                 }
-                if overflow_day == 0 && (60..=99).contains(&d) {
-                    overflow_day = d;
-                    continue;
-                }
             }
         }
         if !found_month {
@@ -153,12 +148,6 @@ pub fn parse_cookie_date(s: &str) -> Option<i64> {
         }
     }
 
-    if overflow_day > 0 && day == -1 {
-        day = overflow_day - 1;
-        if (1..=31).contains(&day) {
-            found_day = true;
-        }
-    }
     if !found_time || !found_day || !found_month || !found_year {
         return None;
     }

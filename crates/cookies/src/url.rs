@@ -6,12 +6,14 @@ pub struct Origin {
 }
 
 pub fn parse_http_url(u: &str) -> Option<Origin> {
-    let (secure, rest) = if let Some(r) = u.strip_prefix("https://") {
-        (true, r)
+    let (secure, rest) = if u.len() >= 8 && u[..8].eq_ignore_ascii_case("https://") {
+        (true, &u[8..])
+    } else if u.len() >= 7 && u[..7].eq_ignore_ascii_case("http://") {
+        (false, &u[7..])
     } else {
-        (false, u.strip_prefix("http://")?)
+        return None;
     };
-    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let end = rest.find(['/', '\', '?', '#']).unwrap_or(rest.len());
     let authority = &rest[..end];
     let host = authority_host(authority)?;
     let raw_path = &rest[end..];

@@ -226,9 +226,11 @@ function installSentinelLocation(w: Record<string, unknown>): void {
     ];
     for (const k of keys) {
       let nat: ((...a: unknown[]) => unknown) | undefined;
+      let natSet: ((v: unknown) => void) | undefined;
       try {
         const d = Object.getOwnPropertyDescriptor(LP, k);
         if (d && typeof d.get === "function") nat = d.get as (...a: unknown[]) => unknown;
+        if (d && typeof d.set === "function") natSet = d.set as (v: unknown) => void;
       } catch {
       }
       try {
@@ -239,17 +241,19 @@ function installSentinelLocation(w: Record<string, unknown>): void {
             if (o) return ancList(o);
             return nat ? nat.call(this) : undefined;
           }
-          if (z && Object.prototype.hasOwnProperty.call(z, k)) {
+          if ((this === w.location || (this && Object.getPrototypeOf(this) === LP)) && z && Object.prototype.hasOwnProperty.call(z, k)) {
             const v = z[k];
             if (v !== undefined) return v;
           }
           return nat ? nat.call(this) : undefined;
         };
-        Object.defineProperty(LP, k, {
+        const nd: PropertyDescriptor = {
           configurable: true,
           enumerable: true,
           get: (evalBridge(w)?.nativeGetter ?? nativeGetter)(k, impl) ?? impl,
-        });
+        };
+        if (natSet) nd.set = natSet;
+        Object.defineProperty(LP, k, nd);
       } catch {
       }
     }
@@ -318,6 +322,7 @@ export function installIEval(
     }
   };
   const tryEval = (target: typeof nat, args: unknown[], first: unknown, src: string): unknown => {
+    if (first === args[0]) return Reflect.apply(target, w, args);
     if (!compiles(src)) return Reflect.apply(target, w, args);
     return Reflect.apply(target, w, [first, ...args.slice(1)]);
   };
@@ -456,30 +461,32 @@ export function installRuntimeEvalHooks(
         return args.slice(0, -1).concat(renamed);
       };
       const mn = evalBridge(w)?.markNative ?? markNative;
-      const wrappedF = mn(new Proxy(natF, {
-        apply(target: typeof natF, _thisArg: unknown, args: unknown[]) {
+      const wrapCtor = (ctor: (...a: unknown[]) => unknown, cname: string) => mn(new Proxy(ctor, {
+        apply(target: (...a: unknown[]) => unknown, thisArg: unknown, args: unknown[]) {
           if (noEval) throw new EvalError(CSP_EVAL_ERR);
           const ra = renameFArgs(args);
-          if (ra === args) return Reflect.apply(target, w, args);
+          if (ra === args) return Reflect.apply(target, thisArg, args);
           try {
-            return Reflect.apply(target, w, ra);
+            return Reflect.apply(target, thisArg, ra);
           } catch (e) {
-            if (e instanceof SyntaxError) return Reflect.apply(target, w, args);
+            if (e instanceof SyntaxError) return Reflect.apply(target, thisArg, args);
             throw e;
           }
         },
-        construct(target: typeof natF, args: unknown[]) {
+        construct(target: (...a: unknown[]) => unknown, args: unknown[], newTarget: unknown) {
           if (noEval) throw new EvalError(CSP_EVAL_ERR);
           const ra = renameFArgs(args);
-          if (ra === args) return Reflect.construct(target, args);
+          const nt = newTarget as (...a: unknown[]) => unknown;
+          if (ra === args) return Reflect.construct(target, args, nt);
           try {
-            return Reflect.construct(target, ra);
+            return Reflect.construct(target, ra, nt);
           } catch (e) {
-            if (e instanceof SyntaxError) return Reflect.construct(target, args);
+            if (e instanceof SyntaxError) return Reflect.construct(target, args, nt);
             throw e;
           }
         },
-      }), "Function");
+      }), cname);
+      const wrappedF = wrapCtor(natF, "Function");
       const natDesc = Object.getOwnPropertyDescriptor(w, "Function");
       Object.defineProperty(w, "Function", {
         value: wrappedF,
@@ -495,6 +502,22 @@ export function installRuntimeEvalHooks(
             configurable: true,
             enumerable: false,
           });
+        }
+        const subCtors: Array<[object, string]> = [
+          [Object.getPrototypeOf(async function () {}), "AsyncFunction"],
+          [Object.getPrototypeOf(function* () {}), "GeneratorFunction"],
+          [Object.getPrototypeOf(async function* () {}), "AsyncGeneratorFunction"],
+        ];
+        for (const [proto, cname] of subCtors) {
+          const c = (proto as { constructor?: (...a: unknown[]) => unknown })?.constructor;
+          if (typeof c === "function" && c !== natF) {
+            Object.defineProperty(proto, "constructor", {
+              value: wrapCtor(c, cname),
+              writable: true,
+              configurable: true,
+              enumerable: false,
+            });
+          }
         }
       } catch {
       }
@@ -542,11 +565,11 @@ export function applyEvalShim(
   } catch {
     return;
   }
-  if (!src) return;
+  if (!src && !blockEval) return;
   try {
     const lo = (w.location as { origin?: string } | undefined)?.origin;
     if (lo && /^https?:\/\//.test(lo)) {
-      const u = new URL(src);
+      const u = new NativeURL(src);
       if (u.origin !== lo) src = lo + u.pathname + u.search;
     }
   } catch {
@@ -601,7 +624,7 @@ export function applyEvalShim(
     }
   }
 
-  if (!inherited && needRenamer) {
+  if (!inherited && needRenamer && src) {
     try {
       const doc = w.document as
         | {
@@ -623,14 +646,14 @@ export function applyEvalShim(
           link.setAttribute("rel", "preload");
           link.setAttribute("as", "fetch");
           link.setAttribute("crossorigin", "anonymous");
-          link.setAttribute("href", new URL("rewriter_wasm_bg.wasm", src).href);
+          link.setAttribute("href", new NativeURL("rewriter_wasm_bg.wasm", src).href);
           head.appendChild(link);
         }
       }
     } catch {
     }
     try {
-      load(new URL("evalrw.js", src).href).catch(() => {});
+      load(new NativeURL("evalrw.js", src).href).catch(() => {});
     } catch {
       return;
     }

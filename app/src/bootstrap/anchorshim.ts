@@ -19,7 +19,10 @@ const HARVEST_RE = /(?:https?:\/\/|\/zl\/)[^\s"'`<>{}\\]+/g;
 
 const harvested = new WeakSet<AnyRecord>();
 
+const wrappedUrls = new WeakSet<object>();
+
 function routeShaped(v: string): boolean {
+  if (!v.includes("/") && !v.includes("zlNavh=")) return false;
   try {
     const u = new NativeURL(v, "http://z/");
     return u.pathname.startsWith("/__zl_") || /[?&]zlNavh=[A-Za-z0-9_-]{12,}/.test(u.search) ||
@@ -431,15 +434,15 @@ export function applyUrlShim(w: Record<string, unknown>): void {
     | (new (input: string | URL, base?: string | URL) => URL)
     | undefined;
   if (!NU || typeof NU !== "function") return;
-  if ((NU as unknown as AnyRecord).__zlUrlWrap) return;
+  if (wrappedUrls.has(NU as object)) return;
   const Wrapped = function (input: string | URL, base?: string | URL): URL {
     if (!new.target) throw new TypeError("Failed to construct 'URL': Please use the 'new' operator");
     const s = typeof input === "string" ? input : String(input ?? "");
     const d = urlVirtual(s);
     if (d !== undefined) return new NativeURL(d);
-    return Reflect.construct(NU, [input, base]);
+    return Reflect.construct(NU, [input, base], new.target);
   } as AnyRecord;
-  Wrapped.__zlUrlWrap = true;
+  wrappedUrls.add(Wrapped);
   const rec = NU as unknown as AnyRecord;
 
   for (const k of Object.getOwnPropertyNames(rec)) {

@@ -298,28 +298,30 @@ impl Rewriter {
     fn location_body(&self, js: &str) -> String {
         let (out, reason) = if self.cfg.rewrite_globals {
             if self.cfg.frame_globals && self.cfg.ancestor_strings {
-                crate::js::globals::rewrite_with_reason_ancestor(
+                crate::js::globals::rewrite_with_reason_full(
                     js,
                     self.cfg.location_max_bytes,
-                    self.eval_rewrite,
+                    true,
                     false,
+                    self.eval_rewrite,
+                    self.eval_rewrite,
+                    true,
                 )
             } else {
-                crate::js::globals::rewrite_with_reason_inner(
+                crate::js::globals::rewrite_with_reason_full(
                     js,
                     self.cfg.location_max_bytes,
                     self.cfg.frame_globals,
                     false,
                     self.eval_rewrite,
+                    self.eval_rewrite,
+                    false,
                 )
             }
+        } else if self.eval_rewrite && crate::js::globals::has_ident_word(js, "eval") {
+            (crate::js::globals::rewrite_eval_calls(js), "disabled")
         } else {
             (js.to_owned(), "disabled")
-        };
-        let out = if self.eval_rewrite && crate::js::globals::has_ident_word(&out, "eval") {
-            crate::js::globals::rewrite_eval_calls(&out)
-        } else {
-            out
         };
         let mut events = self.location_events.borrow_mut();
         if events.len() < 32 {

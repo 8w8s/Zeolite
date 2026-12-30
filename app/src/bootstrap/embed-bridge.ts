@@ -47,7 +47,11 @@ export function embedBridge(): EmbedBridgeState {
 
 function targetOriginOf(t: unknown): string {
   if (typeof t !== "string") return "*";
-  if (t === "*" || t === "/") return "*";
+  if (t === "*") return "*";
+  if (t === "/") {
+    const vo = (globalThis as { __zlVO?: unknown }).__zlVO;
+    return typeof vo === "string" && vo && vo !== "null" ? vo : "*";
+  }
   let origin: string | null;
   try {
     origin = new NativeURL(t).origin;
@@ -85,9 +89,13 @@ export function popupFacade(w: object): object | null {
       },
       close() {
         b.shut.add(f as object);
-        const p = b.pendingByPid.get(b.pidOf.get(f as object) ?? pid);
+        const cur = b.pidOf.get(f as object) ?? pid;
+        const p = b.pendingByPid.get(cur);
         if (p) p.dead = true;
         else send("popupClose");
+        b.byPid.delete(cur);
+        b.pendingByPid.delete(cur);
+        if (n && b.namedFacades.get(n) === f) b.namedFacades.delete(n);
       },
       postMessage(msg: unknown, targetOrigin?: unknown) {
         send("popupMessage", { msg, targetOrigin: targetOriginOf(targetOrigin) });
@@ -97,6 +105,7 @@ export function popupFacade(w: object): object | null {
     b.byPid.set(pid, f);
     if (n) b.namedFacades.set(n, f);
   } else {
+    b.shut.delete(f);
     const old = b.pidOf.get(f);
     if (old !== undefined) {
       const q = b.pendingByPid.get(old);

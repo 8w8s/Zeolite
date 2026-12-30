@@ -50,19 +50,19 @@ export function applySCTextShim(
     const setP = new Proxy(natSet, {
       apply(_t, thisArg, args) {
         try {
-          const el = thisArg as object;
+          const el = thisArg as { nodeName?: string };
           const value = args[0];
-          const rg = w.__zlRG;
           if (
-            el instanceof SE &&
+            el &&
+            (el.nodeName === "SCRIPT" || el instanceof SE) &&
             typeof value === "string" &&
             value !== "" &&
-            typeof rg === "function" &&
+            typeof w.__zlRG === "function" &&
             isScriptType(Reflect.get(el, "type"))
           ) {
             let renamed: unknown;
             try {
-              renamed = (rg as Callable)(value, frame);
+              renamed = (w.__zlRG as Callable)(value, frame, w.__zlAnc !== undefined);
             } catch {
               return Reflect.apply(natSet, thisArg, args);
             }

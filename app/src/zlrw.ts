@@ -67,8 +67,11 @@ export function zlRwArm(e: FetchEvent, boot: Promise<void> | null): boolean {
         const mod = await rewriter();
         if (typeof mod.rewriteGlobalsSentinel === "function") out = mod.rewriteGlobalsSentinel(text);
         out = prependKeyInstall(out);
-      } catch {  }
-      return new Response(out, { status: 200, headers: { "content-type": utf8ContentType("text/javascript"), "cache-control": "no-store" } });
+      } catch (err) {
+        rowFail(e, url, "sentinel rewrite", 502, err);
+        return new Response("zeolite: sentinel rewrite failed", { status: 502, headers: { "content-type": "text/plain", "cache-control": "no-store", "cross-origin-resource-policy": "cross-origin" } });
+      }
+      return new Response(out, { status: 200, headers: { "content-type": utf8ContentType("text/javascript"), "cache-control": "no-store", "cross-origin-resource-policy": "cross-origin" } });
     })().catch((err: unknown) => {
       rowFail(e, url, "sentinel rewrite", 502, err);
       return new Response("zeolite: sentinel rewrite failed: " + String(err), { status: 502, headers: { "content-type": "text/plain" } });

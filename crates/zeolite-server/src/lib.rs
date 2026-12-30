@@ -515,8 +515,17 @@ fn trusted_forwarded_ip(headers: &HeaderMap, hops: usize) -> Option<std::net::Ip
     if hops == 0 {
         return None;
     }
-    let xff = headers.get("x-forwarded-for")?.to_str().ok()?;
-    xff.rsplit(',').nth(hops - 1)?.trim().parse().ok()
+    let mut remaining = hops;
+    for val in headers.get_all("x-forwarded-for").iter().rev() {
+        let s = val.to_str().ok()?;
+        for part in s.rsplit(',') {
+            remaining -= 1;
+            if remaining == 0 {
+                return part.trim().parse().ok();
+            }
+        }
+    }
+    None
 }
 
 fn percent_decode(path: &str) -> std::borrow::Cow<'_, str> {
@@ -950,7 +959,22 @@ async fn wisp_session(
     // stops reading, relay tasks park here instead of buffering.
     tokio::spawn(async move {
         while let Some(msg) = ws_rx.recv().await {
-            if ws_sink.send(msg).await.is_err() {
+            if ws_sink.feed(msg).await.is_err() {
+                break;
+            }
+            let mut n = 1usize;
+            while n < 32 {
+                match ws_rx.try_recv() {
+                    Ok(more) => {
+                        if ws_sink.feed(more).await.is_err() {
+                            return;
+                        }
+                        n += 1;
+                    }
+                    Err(_) => break,
+                }
+            }
+            if ws_sink.flush().await.is_err() {
                 break;
             }
         }

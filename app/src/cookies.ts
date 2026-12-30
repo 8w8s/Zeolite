@@ -669,7 +669,8 @@ export function applySetCookie(responseUrl: string, headers: Headers, clientId?:
   const rawSetCookies = (headers as Headers & { rawSetCookies?: string[] }).rawSetCookies;
   const getSetCookie = (headers as Headers & { getSetCookie?: () => string[] }).getSetCookie;
   const raw = rawSetCookies ?? (typeof getSetCookie === "function" ? getSetCookie.call(headers) : []);
-  const list = raw.length > 0 ? raw : headers.has("set-cookie") ? [headers.get("set-cookie")!] : [];
+  const joined = raw.length === 0 && headers.has("set-cookie") ? headers.get("set-cookie")! : "";
+  const list = raw.length > 0 ? raw : joined ? joined.split(/,(?=\s*[!#$%&'*+.^_`|~0-9A-Za-z-]+\s*=)/) : [];
   if (list.length === 0) return [];
 
   const ns = namespaceForClient(clientId);
@@ -757,13 +758,19 @@ export function cookieStoreOp(
       const value = String(init.value ?? "");
       if (!isValidCookieName(name)) throw new TypeError("cookieStore.set: invalid cookie name");
       if (!isValidCookieValue(value)) throw new TypeError("cookieStore.set: invalid cookie value");
-      if (typeof init.path === "string" && init.path.startsWith("/") && !isValidFacadePath(init.path)) {
+      if (typeof init.path === "string" && init.path !== "" && (!init.path.startsWith("/") || !isValidFacadePath(init.path))) {
         throw new TypeError("cookieStore.set: invalid cookie path");
       }
       const parts: string[] = [name + "=" + value];
-      if (typeof init.domain === "string" && init.domain.trim()) parts.push("Domain=" + init.domain.trim());
+      if (typeof init.domain === "string" && init.domain.trim()) {
+        const d = init.domain.trim();
+        if (/[\x00-\x20\x7f;]/.test(d)) throw new TypeError("cookieStore.set: invalid cookie domain");
+        parts.push("Domain=" + d);
+      }
       if (typeof init.path === "string" && init.path.startsWith("/")) parts.push("Path=" + init.path);
-      if (typeof init.expires === "number" && init.expires > 0) parts.push("Expires=" + new Date(init.expires).toUTCString());
+      if (typeof init.expires === "number" && Number.isFinite(init.expires)) {
+        parts.push(init.expires > 0 ? "Expires=" + new Date(init.expires).toUTCString() : "Max-Age=0");
+      }
       const ss = init.sameSite;
       if (ss === "strict" || ss === "lax" || ss === "none") parts.push("SameSite=" + ss);
       if (init.secure === true) parts.push("Secure");
@@ -771,12 +778,17 @@ export function cookieStoreOp(
     } else if (op === "delete") {
       const name = String(init.name ?? "");
       if (!isValidCookieName(name)) throw new TypeError("cookieStore.delete: invalid cookie name");
-      if (typeof init.path === "string" && init.path.startsWith("/") && !isValidFacadePath(init.path)) {
+      if (typeof init.path === "string" && init.path !== "" && (!init.path.startsWith("/") || !isValidFacadePath(init.path))) {
         throw new TypeError("cookieStore.delete: invalid cookie path");
       }
       const parts: string[] = [name + "="];
-      if (typeof init.domain === "string" && init.domain.trim()) parts.push("Domain=" + init.domain.trim());
+      if (typeof init.domain === "string" && init.domain.trim()) {
+        const d = init.domain.trim();
+        if (/[\x00-\x20\x7f;]/.test(d)) throw new TypeError("cookieStore.delete: invalid cookie domain");
+        parts.push("Domain=" + d);
+      }
       if (typeof init.path === "string" && init.path.startsWith("/")) parts.push("Path=" + init.path);
+      if (pageUrl.startsWith("https:") || name.startsWith("__Secure-") || name.startsWith("__Host-")) parts.push("Secure");
       parts.push("Max-Age=0");
       documentCookieWrite(pageUrl, parts.join("; "), clientId);
     }
@@ -841,7 +853,7 @@ export function jarRemoveIdentities(
   clientId?: string,
 ): number {
   const removed = requireWasm().removeIdentities(
-    clientId ? namespaceForClient(clientId) : PROFILE_DEFAULT,
+    namespaceForClient(clientId),
     JSON.stringify(ids),
   );
   if (removed > 0) {
@@ -999,7 +1011,7 @@ export async function flushJarPersist(): Promise<void> {
   }
 }
 
-function schedulePersist(): void {
+export function schedulePersist(): void {
   if (saveTimer !== null) return;
   saveTimer = setTimeout(() => {
     saveTimer = null;

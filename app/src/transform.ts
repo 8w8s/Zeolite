@@ -52,8 +52,7 @@ function makePumpYield(): () => Promise<void> {
   let last = performance.now();
   return async () => {
     chunks++;
-    const now = performance.now();
-    if (chunks >= PUMP_YIELD_CHUNKS || now - last >= PUMP_YIELD_MS) {
+    if (chunks >= PUMP_YIELD_CHUNKS || ((chunks & 15) === 0 && performance.now() - last >= PUMP_YIELD_MS)) {
       chunks = 0;
       await yieldToEventLoop();
       last = performance.now();
@@ -187,6 +186,7 @@ export function isJs(resp: Response, dest = ""): boolean {
 }
 
 function cat(chunks: Uint8Array[]): Uint8Array {
+  if (chunks.length === 1) return chunks[0]!;
   const out = new Uint8Array(chunks.reduce((a, c) => a + c.length, 0));
   let o = 0;
   for (const c of chunks) {
@@ -206,13 +206,12 @@ export function rawFrom(
   return new ReadableStream<Uint8Array>({
     async start(c) {
       streamAlive(base);
-      let rw: JsRewriter | null = null;
       try {
-        if (head) c.enqueue(head);
+        if (head && head.byteLength > 0) c.enqueue(head);
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
-          if (value) c.enqueue(value);
+          if (value && value.byteLength > 0) c.enqueue(value);
         }
         c.close();
       } catch (e) {
@@ -339,11 +338,11 @@ export function rewriteStream(
         };
         if (onPrefetch) rw.set_prefetch_collect?.(true);
         const proc = (s: string): string => {
-          const armed = callSetImportMetaDest(mod, metaDest);
+          const armed = metaDest !== null && callSetImportMetaDest(mod, metaDest);
           try { const out = rw!.process(s); drainPrefetch(); return out; } finally { if (armed) callSetImportMetaDest(mod, null); }
         };
         const fin = (): string => {
-          const armed = callSetImportMetaDest(mod, metaDest);
+          const armed = metaDest !== null && callSetImportMetaDest(mod, metaDest);
           try { const out = rw!.finish(); drainPrefetch(); return out; } finally { if (armed) callSetImportMetaDest(mod, null); }
         };
 
@@ -470,6 +469,7 @@ export function rewriteStream(
             return;
           }
 
+          if (!value || value.byteLength === 0) continue;
           await pumpYield();
           if (injected) {
             const t = decoder!.decode(value, { stream: true });
@@ -493,7 +493,7 @@ export function rewriteStream(
           }
           const at = initSplicePoint(head);
           if (at !== null) splice(at);
-          else if (head.length > 2048) splice(0);
+          else if (head.length > 2048 && (!/^\s*<!--/.test(head) || head.length > 16384)) splice(0);
         }
       } catch (e) {
 
@@ -571,6 +571,7 @@ export function cssRewriteStream(
             onDone?.();
             return;
           }
+          if (!value || value.byteLength === 0) continue;
           await pumpYield();
           if (decoder !== null) {
             emit(rw.process(decoder.decode(value, { stream: true })));
@@ -849,7 +850,6 @@ export async function boundedBody(body: ReadableStream<Uint8Array> | null): Prom
       parts.push(value);
       total += value.byteLength;
     }
-    await pumpYield();
     if (total > JS_BODY_CAP) {
       const rest = new ReadableStream<Uint8Array>({
         async pull(c) {
@@ -857,12 +857,11 @@ export async function boundedBody(body: ReadableStream<Uint8Array> | null): Prom
           if (r.done) c.close();
           else c.enqueue(r.value);
         },
-        cancel: (reason) => {
-          void reader.cancel(reason);
-        },
+        cancel: (reason) => reader.cancel(reason),
       });
       return { over: true, head: parts, rest };
     }
+    await pumpYield();
   }
 }
 

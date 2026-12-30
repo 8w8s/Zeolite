@@ -386,9 +386,9 @@ async function fetchWithDeadlineRaw(
 ): Promise<Response> {
   const ms = WISP_TTFB_DEADLINE_MS;
   const ctl = new AbortController();
-  const forward = () => ctl.abort();
-  init?.signal?.addEventListener("abort", forward, { once: true });
-  if (init?.signal?.aborted) ctl.abort();
+  const forward = () => ctl.abort(init?.signal?.reason);
+  if (init?.signal?.aborted) ctl.abort(init.signal.reason);
+  else init?.signal?.addEventListener("abort", forward, { once: true });
   let timer: ReturnType<typeof setTimeout> | undefined;
   let resolved = false;
   try {
@@ -470,9 +470,9 @@ async function cooldownRelayFetch(
   const bodyDeadline = relayHeaderDeadlineMs({ headers: relayHeaders, body: init?.body });
   const relayDeadline = bodyDeadline > 60_000 ? bodyDeadline : WISP_TTFB_DEADLINE_MS;
   const relayTimer = setTimeout(() => ctl.abort(), relayDeadline);
-  const forward = () => ctl.abort();
-  init?.signal?.addEventListener("abort", forward, { once: true });
-  if (init?.signal?.aborted) ctl.abort();
+  const forward = () => ctl.abort(init?.signal?.reason);
+  if (init?.signal?.aborted) ctl.abort(init.signal.reason);
+  else init?.signal?.addEventListener("abort", forward, { once: true });
   const relayInit = {
     method: init?.method ?? "GET",
     headers: relayHeaders,
@@ -527,9 +527,7 @@ async function wispFetch(dest: string, init?: RequestInit, traceId?: string, opt
     }
     await prepareDelivery("wisp", ensureCurl, traceId);
 
-    if (!(false)) {
-      await materializeBlobBody(init ?? {});
-    }
+    await materializeBlobBody(init ?? {});
     const curlGen = curlGeneration;
 
     const ticket = await acquireDispatchSlot(dest, traceId, opts?.priority ?? "normal");
@@ -729,9 +727,7 @@ export async function altWispFetch(dest: string, init?: RequestInit, traceId?: s
   const altGen = altGeneration;
   try {
 
-    if (!(false)) {
-      await materializeBlobBody(init ?? {});
-    }
+    await materializeBlobBody(init ?? {});
     try {
       return await fetchWithDeadline(zlAltFetch, dest, init, "wisp-route", traceId);
     } catch (err) {

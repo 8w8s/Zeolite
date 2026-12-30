@@ -53,12 +53,14 @@ function pageKeys(store: Storage): string[] {
  const LS = w[name] as Storage | undefined;
  if (!LS) { st.installed = false; continue; }
  const base: Record<string, unknown> = SP ? Object.create(SP) : {};
- base.getItem = nativeFn(function getItem(k: string) { return LS.getItem(pre(k)); }, "getItem", 1);
+ base.getItem = nativeFn(function getItem(k: string) { const s = String(k); return HIDE.has(s) ? null : LS.getItem(pre(s)); }, "getItem", 1);
  base.setItem = nativeFn(function setItem(k: string, v: string) {
-  LS.setItem(pre(k), v);
+  const s = String(k);
+  if (!HIDE.has(s)) LS.setItem(pre(s), v);
  }, "setItem", 2);
  base.removeItem = nativeFn(function removeItem(k: string) {
-  LS.removeItem(pre(k));
+  const s = String(k);
+  if (!HIDE.has(s)) LS.removeItem(pre(s));
  }, "removeItem", 1);
  base.clear = nativeFn(function clear() {
   pageKeys(LS).forEach((k) => LS.removeItem(k));

@@ -267,7 +267,8 @@ function post(msg: unknown, onReply: (data: any) => void): boolean {
   const ctl = navigator.serviceWorker?.controller;
   if (!ctl) return false;
   const ch = new MessageChannel();
-  ch.port1.onmessage = (ev) => onReply(ev.data);
+  const timer = setTimeout(() => { ch.port1.onmessage = null; ch.port1.close(); }, 10_000);
+  ch.port1.onmessage = (ev) => { clearTimeout(timer); ch.port1.onmessage = null; ch.port1.close(); onReply(ev.data); };
   ctl.postMessage(msg, [ch.port2]);
   return true;
 }

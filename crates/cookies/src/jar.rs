@@ -58,7 +58,11 @@ fn looks_like_ip(host: &str) -> bool {
 }
 
 pub fn domain_match(host: &str, domain: &str) -> bool {
-    host == domain || (host.ends_with(&format!(".{}", domain)) && !looks_like_ip(host))
+    host == domain
+        || (host.len() > domain.len()
+            && host.ends_with(domain)
+            && host.as_bytes()[host.len() - domain.len() - 1] == b'.'
+            && !looks_like_ip(host))
 }
 
 fn is_loopback_host(host: &str) -> bool {
@@ -238,7 +242,7 @@ impl Jar {
                     && c.name == fresh.name
                     && (domain_match(&c.domain, &fresh.domain)
                         || domain_match(&fresh.domain, &c.domain))
-                    && path_match(&fresh.path, &c.path)
+                    && (path_match(&fresh.path, &c.path) || path_match(&c.path, &fresh.path))
             })
         {
             return StoreOutcome::Rejected(Reject::SecureShadow);

@@ -24,7 +24,7 @@ impl Url {
             });
         }
         let after = rest.strip_prefix("//")?;
-        let auth_end = after.find(['/', '?', '#']).unwrap_or(after.len());
+        let auth_end = after.find(['/', '\', '?', '#']).unwrap_or(after.len());
         let authority = &after[..auth_end];
         let tail = &after[auth_end..];
         let hostport = match authority.rfind('@') {

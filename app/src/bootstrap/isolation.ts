@@ -88,6 +88,7 @@ export function applyIsolation(
       try {
         Object.defineProperty(w, "addEventListener", {
           value: wrappedAdd,
+          writable: true,
           configurable: true,
         });
       } catch {
@@ -96,6 +97,7 @@ export function applyIsolation(
       try {
         Object.defineProperty(w, "removeEventListener", {
           value: wrappedRem,
+          writable: true,
           configurable: true,
         });
       } catch {
@@ -115,7 +117,7 @@ export function applyIsolation(
       }
       if (interceptOk) {
 
-        add("storage", (ev: Event) => {          const e = ev as StorageEvent;
+        add.call(w, "storage", (ev: Event) => {          const e = ev as StorageEvent;
           if (
             typeof e.key !== "string" ||
             !e.key.startsWith(P)

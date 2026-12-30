@@ -59,7 +59,6 @@ const EXTRA_ASSETS: readonly PrecacheAsset[] = [
   { path: "index.html", resolve: "sibling" },
   { path: "lazy-shims.js", resolve: "sibling" },
   { path: "main.js", resolve: "sibling" },
-  { path: "modulepreload-polyfill.js", resolve: "sibling" },
   { path: "policy.kdl", resolve: "sibling" },
   { path: "rewrite-worker.js", resolve: "sibling" },
   { path: "rewriter_wasm.js", resolve: "sibling" },

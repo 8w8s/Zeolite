@@ -64,7 +64,10 @@ function memoHeaders(h: Headers): Headers {
   return out;
 }
 
+let memoEpoch = 0;
+
 export function memoClear(): void {
+  memoEpoch++;
   memoTable.clear();
   memoTotal = 0;
 }
@@ -133,10 +136,11 @@ export function memoRemember(req: Request, resp: Response, clientId?: string, ta
   const storeKey = immTtl > 0 ? "imm " + req.url + (mode ? "|" + mode : "") : key;
   const declared = Number(resp.headers.get("content-length") ?? "");
   if (Number.isFinite(declared) && declared > MEMO_ENTRY_MAX) return;
+  const epoch = memoEpoch;
   const clone = resp.clone();
   void (async () => {
     const body = await readMemoBody(clone, MEMO_ENTRY_MAX);
-    if (!body) return;
+    if (!body || epoch !== memoEpoch) return;
     const headers = memoHeaders(clone.headers);
     const previous = memoTable.get(storeKey);
     if (previous) memoTotal -= previous.body.byteLength;
