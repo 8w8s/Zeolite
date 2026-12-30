@@ -115,7 +115,7 @@ const initReady = (async () => {
   };
 
   await Promise.allSettled([
-    cookiesWasmReady.then(() => jarLoad()),
+    jarLoad(cookiesWasmReady),
     navHydrate(),
     DL.load(),
     bootExtensionSubsystem({
@@ -128,6 +128,7 @@ const initReady = (async () => {
       wireAlarm: () => ALARMS.setWake(wakeExtension),
     }),
   ]);
+  void prewarmRewriter().catch(() => {});
 
   if (!extWired) {
     // Boot extension runtime on first user install.

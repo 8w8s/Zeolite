@@ -1,4 +1,66 @@
 use crate::psl_data::{PSL_ICANN, PSL_ICANN_EXC, PSL_PRIVATE, PSL_PRIVATE_EXC};
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+type TldIndex = HashMap<&'static str, &'static str>;
+
+fn build_tld_index(src: &'static str) -> TldIndex {
+    let mut map = HashMap::new();
+    let bytes = src.as_bytes();
+    let n = bytes.len();
+    let mut i = 0;
+    while i < n {
+        let entry_start = i;
+        while i < n && !matches!(bytes[i], b',' | b'(' | b')' | b'+') {
+            i += 1;
+        }
+        let label = &src[entry_start..i];
+        if i < n && bytes[i] == b'+' {
+            i += 1;
+        }
+        if i < n && bytes[i] == b'(' {
+            let mut parens = 1usize;
+            i += 1;
+            while i < n && parens > 0 {
+                if bytes[i] == b'(' {
+                    parens += 1;
+                } else if bytes[i] == b')' {
+                    parens -= 1;
+                }
+                i += 1;
+            }
+        }
+        let entry_end = i;
+        if !label.is_empty() {
+            map.insert(label, &src[entry_start..entry_end]);
+        }
+        if i < n && bytes[i] == b',' {
+            i += 1;
+        }
+    }
+    map
+}
+
+fn indexed_tree_contains(
+    cache: &OnceLock<TldIndex>,
+    src: &'static str,
+    labels: &[&str],
+    wildcard_leaf: bool,
+) -> bool {
+    let Some(&tld) = labels.last() else {
+        return false;
+    };
+    let index = cache.get_or_init(|| build_tld_index(src));
+    let Some(&slice) = index.get(tld) else {
+        return false;
+    };
+    tree_contains(slice, labels, wildcard_leaf)
+}
+
+static IDX_ICANN: OnceLock<TldIndex> = OnceLock::new();
+static IDX_PRIVATE: OnceLock<TldIndex> = OnceLock::new();
+static IDX_ICANN_EXC: OnceLock<TldIndex> = OnceLock::new();
+static IDX_PRIVATE_EXC: OnceLock<TldIndex> = OnceLock::new();
 
 fn tree_contains(src: &str, labels: &[&str], wildcard_leaf: bool) -> bool {
     let total = labels.len() + usize::from(wildcard_leaf);
@@ -148,8 +210,7 @@ fn normalize_host(input: &str) -> Option<String> {
     Some(lower)
 }
 
-fn lookup_suffix(host: &str, allow_private: bool) -> Option<String> {
-    let labels: Vec<&str> = host.split('.').collect();
+fn lookup_suffix_label_count(labels: &[&str], allow_private: bool) -> usize {
     let n = labels.len();
     let mut best_labels = 0usize;
     let mut is_exc = false;
@@ -157,15 +218,16 @@ fn lookup_suffix(host: &str, allow_private: bool) -> Option<String> {
     for i in 0..n {
         let slice = &labels[i..];
         let count = slice.len();
-        if tree_contains(PSL_ICANN_EXC, slice, false)
-            || (allow_private && tree_contains(PSL_PRIVATE_EXC, slice, false))
+        if indexed_tree_contains(&IDX_ICANN_EXC, PSL_ICANN_EXC, slice, false)
+            || (allow_private
+                && indexed_tree_contains(&IDX_PRIVATE_EXC, PSL_PRIVATE_EXC, slice, false))
         {
             best_labels = count - 1;
             is_exc = true;
             break;
         }
-        if tree_contains(PSL_ICANN, slice, false)
-            || (allow_private && tree_contains(PSL_PRIVATE, slice, false))
+        if indexed_tree_contains(&IDX_ICANN, PSL_ICANN, slice, false)
+            || (allow_private && indexed_tree_contains(&IDX_PRIVATE, PSL_PRIVATE, slice, false))
         {
             if count > best_labels {
                 best_labels = count;
@@ -174,8 +236,8 @@ fn lookup_suffix(host: &str, allow_private: bool) -> Option<String> {
         }
         if count > 1 {
             let tail = &labels[i + 1..];
-            if tree_contains(PSL_ICANN, tail, true)
-                || (allow_private && tree_contains(PSL_PRIVATE, tail, true))
+            if indexed_tree_contains(&IDX_ICANN, PSL_ICANN, tail, true)
+                || (allow_private && indexed_tree_contains(&IDX_PRIVATE, PSL_PRIVATE, tail, true))
             {
                 if count > best_labels {
                     best_labels = count;
@@ -188,10 +250,16 @@ fn lookup_suffix(host: &str, allow_private: bool) -> Option<String> {
     if !is_exc && best_labels == 0 {
         best_labels = 1;
     }
+    best_labels
+}
+
+fn lookup_suffix(host: &str, allow_private: bool) -> Option<String> {
+    let labels: Vec<&str> = host.split('.').collect();
+    let best_labels = lookup_suffix_label_count(&labels, allow_private);
     if best_labels == 0 {
         return None;
     }
-    Some(labels[n - best_labels..].join("."))
+    Some(labels[labels.len() - best_labels..].join("."))
 }
 
 pub fn get_public_suffix(input: &str, allow_private: bool) -> Option<String> {
@@ -239,13 +307,16 @@ pub fn host_domain_span(host: &str) -> (usize, usize) {
         return (0, host.len());
     }
     let lower = trimmed.to_ascii_lowercase();
-    let Some(suffix) = lookup_suffix(&lower, true) else {
-        return (0, host.len());
-    };
-    if lower == suffix {
+    let labels: Vec<&str> = lower.split('.').collect();
+    let best_labels = lookup_suffix_label_count(&labels, true);
+    if best_labels == 0 || best_labels >= labels.len() {
         return (0, trimmed.len());
     }
-    let suffix_len = suffix.len();
+    let suffix_len: usize = labels[labels.len() - best_labels..]
+        .iter()
+        .map(|s| s.len())
+        .sum::<usize>()
+        + (best_labels - 1);
     if trimmed.len() <= suffix_len + 1 {
         return (0, trimmed.len());
     }

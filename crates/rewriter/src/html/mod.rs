@@ -52,6 +52,7 @@ pub struct Rewriter {
     doc_base: String,
     st: St,
     buf: String,
+    buf_pos: usize,
     cur_tag: String,
     cur_script_js: bool,
     cur_script_importmap: bool,
@@ -85,6 +86,7 @@ impl Rewriter {
             doc_base: String::new(),
             st: St::Text,
             buf: String::new(),
+            buf_pos: 0,
             cur_tag: String::new(),
             cur_script_js: false,
             cur_script_importmap: false,
@@ -489,16 +491,32 @@ impl Rewriter {
     /// *_bases variants keep origin-only URL literals verbatim, so a
     /// collapsing onto the engine origin (x.com jetfuel base). Split
     /// mode keeps the behavior unchanged.
-    fn antiframe_apply(&self, js: &str) -> String {
+    #[inline]
+    fn compact_buf(&mut self) {
+        if self.buf_pos > 0 {
+            if self.buf_pos >= self.buf.len() {
+                self.buf.clear();
+            } else {
+                self.buf.drain(..self.buf_pos);
+            }
+            self.buf_pos = 0;
+        }
+    }
+
+    fn antiframe_apply<'a>(&self, js: &'a str) -> std::borrow::Cow<'a, str> {
         let input = if self.antiframe_computed {
             crate::js::antiframe::antiframe_computed_cow(js)
         } else {
             std::borrow::Cow::Borrowed(js)
         };
-        if self.cfg.frame_globals {
-            crate::js::antiframe_frame(&input)
-        } else {
-            crate::js::antiframe(&input)
+        match input {
+            std::borrow::Cow::Borrowed(s) => crate::js::antiframe_cow(s, self.cfg.frame_globals),
+            std::borrow::Cow::Owned(s) => {
+                match crate::js::antiframe_cow(&s, self.cfg.frame_globals) {
+                    std::borrow::Cow::Borrowed(_) => std::borrow::Cow::Owned(s),
+                    std::borrow::Cow::Owned(out) => std::borrow::Cow::Owned(out),
+                }
+            }
         }
     }
 
@@ -948,7 +966,7 @@ impl Rewriter {
         }
         paths.extend(self.cfg.injections.iter().cloned());
         let origin = self.cfg.origin.clone();
-        let mut rest = self.buf.trim_start();
+        let mut rest = self.buf[self.buf_pos..].trim_start();
         let mut out = String::new();
         for path in &paths {
             let tag_abs = format!("<script src=\"{}{}\"></script>", origin, path);
@@ -984,21 +1002,24 @@ impl Rewriter {
 
     fn process_slice(&mut self, chunk: &str) -> String {
         self.buf.push_str(chunk);
-        let mut out = String::with_capacity(self.buf.len());
+        let mut out = String::with_capacity(self.buf.len().saturating_sub(self.buf_pos));
         loop {
             match self.st {
                 St::Text => {
-                    match self.buf.find('<') {
+                    let rem = &self.buf[self.buf_pos..];
+                    match rem.find('<') {
                         None => {
                             // Pure text: emit everything now (streaming).
-                            out.push_str(&self.buf);
+                            out.push_str(rem);
                             self.buf.clear();
+                            self.buf_pos = 0;
                             break;
                         }
                         Some(lt) => {
-                            out.push_str(&self.buf[..lt]);
-                            self.buf.drain(..lt);
-                            match classify_open(&self.buf) {
+                            out.push_str(&rem[..lt]);
+                            self.buf_pos += lt;
+                            let rem = &self.buf[self.buf_pos..];
+                            match classify_open(rem) {
                                 Some((st, name)) => {
                                     self.st = st;
                                     if st == St::Tag {
@@ -1006,24 +1027,26 @@ impl Rewriter {
                                     }
                                 }
                                 None => {
-                                    let n = literal_lt_run(&self.buf);
+                                    let n = literal_lt_run(rem);
                                     if n == 0 {
                                         break; // '<' near the end: wait for more input
                                     }
-                                    out.push_str(&self.buf[..n]);
-                                    self.buf.drain(..n);
+                                    out.push_str(&rem[..n]);
+                                    self.buf_pos += n;
                                 }
                             }
                         }
                     }
                 }
                 St::Comment => {
+                    self.compact_buf();
                     if !eat_comment(&mut self.buf, &mut out) {
                         break;
                     }
                     self.st = St::Text;
                 }
                 St::Doctype => {
+                    self.compact_buf();
                     if !eat_marker(&mut self.buf, &mut out, ">") {
                         break;
                     }
@@ -1033,18 +1056,19 @@ impl Rewriter {
                     // Need the full tag before rewriting attributes.
 
                     let mut buf = std::mem::take(&mut self.buf);
-                    let matched = self.try_rewrite_tag(&buf);
+                    let pos = self.buf_pos;
+                    let matched = self.try_rewrite_tag(&buf[pos..]);
                     match matched {
                         Some((end, rewritten)) => {
-                            let open = !buf.starts_with("</");
-                            let name = elem_name(&buf[..end]);
+                            let tag = &buf[pos..pos + end];
+                            let open = !tag.starts_with("</");
+                            let name = elem_name(tag);
                             let is_foreign = matches!(name.as_str(), "svg" | "math");
-                            let self_closed = open && tag_self_closed(&buf[..end]);
+                            let self_closed = open && tag_self_closed(tag);
                             if open {
                                 if name == "script" {
-                                    self.cur_script_js = script_type_is_js(&buf[..end]);
-                                    self.cur_script_importmap =
-                                        script_type_is_importmap(&buf[..end]);
+                                    self.cur_script_js = script_type_is_js(tag);
+                                    self.cur_script_importmap = script_type_is_importmap(tag);
                                 } else {
                                     self.cur_script_js = false;
                                     self.cur_script_importmap = false;
@@ -1062,7 +1086,7 @@ impl Rewriter {
                             }
                             let foreign_self_closed = open && self.foreign_depth > 0 && self_closed;
                             out.push_str(&rewritten);
-                            buf.drain(..end);
+                            self.buf_pos = pos + end;
                             self.buf = buf;
                             let raw = open && is_raw_tag(&self.cur_tag) && !foreign_self_closed;
                             if self.cur_tag == "head" || self.cur_tag == "html" {
@@ -1077,9 +1101,10 @@ impl Rewriter {
                             }
                         }
                         None => {
-                            if buf.len() > TAG_HOLD_CAP {
-                                out.push_str(&buf);
+                            if buf.len() - pos > TAG_HOLD_CAP {
+                                out.push_str(&buf[pos..]);
                                 buf.clear();
+                                self.buf_pos = 0;
                                 self.st = St::Text;
                                 self.cur_tag.clear();
                                 self.trace_rec("tag-hold", "over-cap-text");
@@ -1090,6 +1115,7 @@ impl Rewriter {
                     }
                 }
                 St::Raw => {
+                    self.compact_buf();
                     if self.raw_pass {
                         if !self.raw_pass_scan(&mut out) {
                             break;
@@ -1234,10 +1260,12 @@ impl Rewriter {
                 }
             }
         }
+        self.compact_buf();
         out
     }
 
     pub fn finish(&mut self) -> String {
+        self.compact_buf();
         let mut out = std::mem::take(&mut self.buf);
         out.push_str(&self.emit_injections());
         self.st = St::Text;
@@ -1372,8 +1400,36 @@ impl Rewriter {
             }
             match attr_value {
                 Some(v) => {
+                    let is_url = url_attrs::is_url_attr(&name, &lower);
+                    let needs_inspect = is_url
+                        || lower == "srcset"
+                        || lower == "imagesrcset"
+                        || (lower == "srcdoc" && name == "iframe")
+                        || (name == "meta" && lower == "content" && is_refresh)
+                        || (lower == "ping" && (name == "a" || name == "area"))
+                        || url_attrs::is_svg_paint_attr(&name, &lower)
+                        || (lower == "style" && self.cfg.rewrite_css)
+                        || (is_event_attr(&lower) && self.cfg.rewrite_js_literals);
+                    if !needs_inspect {
+                        if let Some(q) = quote {
+                            if !v
+                                .as_bytes()
+                                .iter()
+                                .any(|&b| matches!(b, b'&' | b'<' | b'>') || b == q as u8)
+                            {
+                                out.push_str(&lead_ws);
+                                out.push_str(attr_name.trim_end());
+                                out.push('=');
+                                out.push(q);
+                                out.push_str(&v);
+                                out.push(q);
+                                rest = &rest[consumed..];
+                                continue;
+                            }
+                        }
+                    }
                     let v = decode_entities(&v);
-                    if url_attrs::is_url_attr(&name, &lower) && first_url.is_none() {
+                    if is_url && first_url.is_none() {
                         // Remember the first URL for the block decision.
                         first_url = Some(resolve(&v, &self.base));
                     }

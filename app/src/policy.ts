@@ -18,6 +18,8 @@ interface PolicyRule {
 
 export interface CompiledPolicy {
   rules: PolicyRule[];
+  behaviors?: PolicyRule[];
+  transports?: PolicyRule[];
 }
 
 const KNOWN_TYPES: ReadonlySet<string> = new Set([
@@ -122,12 +124,15 @@ export function compilePolicy(source: string): CompiledPolicy {
       route: rv,
     });
   }
-  return { rules };
+  const behaviors = rules.filter((r) => r.route === "native" || r.route === "rewrite");
+  const transports = rules.filter((r) => r.route === "relay");
+  return { rules, behaviors, transports };
 }
 
 
 
 export function policyMatch(p: CompiledPolicy, url: string, rtype: ResourceType): PolicyRule | null {
+  if (p.rules.length === 0) return null;
   let host: string;
   let path: string;
   try {
@@ -151,12 +156,12 @@ export function policyMatch(p: CompiledPolicy, url: string, rtype: ResourceType)
 }
 
 export function behaviorMatch(p: CompiledPolicy, url: string, rtype: ResourceType): PolicyRule | null {
-  const behaviors = p.rules.filter((r) => r.route === "native" || r.route === "rewrite");
+  const behaviors = p.behaviors ?? p.rules.filter((r) => r.route === "native" || r.route === "rewrite");
   return behaviors.length === 0 ? null : policyMatch({ rules: behaviors }, url, rtype);
 }
 
 export function transportMatch(p: CompiledPolicy, url: string, rtype: ResourceType): PolicyRule | null {
-  const transports = p.rules.filter((r) => r.route === "relay");
+  const transports = p.transports ?? p.rules.filter((r) => r.route === "relay");
   return transports.length === 0 ? null : policyMatch({ rules: transports }, url, rtype);
 }
 

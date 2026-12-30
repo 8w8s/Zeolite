@@ -118,7 +118,10 @@ pub(super) async fn tcp_relay_loop(
     client_flow: bool,
     la: &AtomicU64,
 ) {
-    let mut buf = vec![0u8; 64 * 1024];
+    const CHUNK: usize = 64 * 1024;
+    let mut slab = BytesMut::with_capacity(5 + CHUNK);
+    let sid_le = stream_id.to_le_bytes();
+    let hdr = [0x02, sid_le[0], sid_le[1], sid_le[2], sid_le[3]];
     // EOF (upstream Ok(0)) closes Voluntary; every upstream
 
     // from a normal end.
@@ -149,16 +152,21 @@ pub(super) async fn tcp_relay_loop(
                 .await;
             }
         }
+        if slab.capacity() < 5 + 4096 {
+            slab = BytesMut::with_capacity(5 + CHUNK);
+        }
+        slab.clear();
+        slab.extend_from_slice(&hdr);
         tokio::select! {
-            r = rd.read(&mut buf) => match r {
+            r = rd.read_buf(&mut slab) => match r {
                 Ok(0) => break,
                 Err(_) => {
                     // upstream read error, not EOF.
                     clean = false;
                     break;
                 }
-                Ok(n) => {
-                    if send_data_frame(ws_tx, stream_id, &buf[..n]).await.is_err() {
+                Ok(_) => {
+                    if ws_tx.send(Message::Binary(slab.split().freeze())).await.is_err() {
                         break;
                     }
                     if client_flow {
@@ -191,7 +199,7 @@ pub(super) async fn tcp_relay_loop(
         },
     )
     .await;
-    tracing::info!(stream_id, clean, "tcp relay ended");
+    tracing::debug!(stream_id, clean, "tcp relay ended");
 }
 
 pub(super) async fn spawn_tcp_relay(
@@ -206,7 +214,9 @@ pub(super) async fn spawn_tcp_relay(
     let window = Arc::new(Window::default());
     let budget = Arc::new(StreamBudget::new(shared.server_queued.clone()));
     let last_active = Arc::new(AtomicU64::new(now_ms()));
-    let (input_tx, input_rx) = mpsc::channel::<bytes::Bytes>(64);
+    let (input_tx, input_rx) = mpsc::channel::<bytes::Bytes>(
+        (wisp_core::handshake::INITIAL_BUFFER_SIZE as usize).max(128),
+    );
 
     let w = window.clone();
     let task_budget = budget.clone();
@@ -250,7 +260,7 @@ pub(super) async fn spawn_tcp_relay(
                 {
                     return;
                 }
-                tracing::info!(stream_id, host, port, "tcp stream opened");
+                tracing::debug!(stream_id, host, port, "tcp stream opened");
                 let (rd, mut wr) = sock.into_split();
                 // Flush what arrived during the connect, in order.
                 let mut flush_failed = false;
@@ -385,7 +395,7 @@ pub(super) async fn spawn_udp_relay(
     let last_active = Arc::new(AtomicU64::new(now_ms()));
     let udp_bytes = Arc::new(AtomicU64::new(0));
     let udp_packets = Arc::new(AtomicU64::new(0));
-    let (input_tx, input_rx) = mpsc::channel::<bytes::Bytes>(64);
+    let (input_tx, input_rx) = mpsc::channel::<bytes::Bytes>(128);
     let budget = Arc::new(StreamBudget::new(shared.server_queued.clone()));
 
     let cfg = shared.cfg.clone();
@@ -448,7 +458,7 @@ pub(super) async fn spawn_udp_relay(
             .await;
             return;
         }
-        tracing::info!(stream_id, host, port, "udp stream opened");
+        tracing::debug!(stream_id, host, port, "udp stream opened");
         let reason = udp_relay_loop(
             sock,
             ws_tx.clone(),
@@ -464,7 +474,7 @@ pub(super) async fn spawn_udp_relay(
         )
         .await;
         let _ = send_packet(&ws_tx, &Packet::Close { stream_id, reason }).await;
-        tracing::info!(stream_id, "udp relay ended");
+        tracing::debug!(stream_id, "udp relay ended");
     });
 
     sess.streams.insert(

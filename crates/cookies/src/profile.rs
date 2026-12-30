@@ -22,9 +22,20 @@ pub struct CookieIdentity {
     pub path: String,
 }
 
-#[derive(Default, Debug)]
+#[derive(Debug)]
 pub struct Profile {
     buckets: BTreeMap<String, Vec<Cookie>>,
+    /// Minimum non-zero `expires` across stored cookies (`i64::MAX` = none, `0` = unknown).
+    next_expiry: i64,
+}
+
+impl Default for Profile {
+    fn default() -> Self {
+        Self {
+            buckets: BTreeMap::new(),
+            next_expiry: i64::MAX,
+        }
+    }
 }
 
 impl Profile {
@@ -163,6 +174,9 @@ impl Profile {
             }
         }
         self.drop_empty();
+        if self.next_expiry != 0 && stored.expires > 0 && stored.expires < self.next_expiry {
+            self.next_expiry = stored.expires;
+        }
         StoreOutcome::Stored {
             cookie: stored,
             replaced,
@@ -174,9 +188,13 @@ impl Profile {
         let protected = |c: &Cookie| protect.is_some_and(|p| same_identity(p, c));
         let live = |c: &Cookie| c.expires == 0 || c.expires > now;
         let mut removed: Vec<Cookie> = Vec::new();
+        let mut min_exp = i64::MAX;
         for list in self.buckets.values_mut() {
             list.retain(|c| {
                 if live(c) {
+                    if c.expires > 0 && c.expires < min_exp {
+                        min_exp = c.expires;
+                    }
                     true
                 } else {
                     removed.push(c.clone());
@@ -184,48 +202,52 @@ impl Profile {
                 }
             });
         }
+        self.next_expiry = min_exp;
         self.drop_empty();
 
-        // Pass 1: enforce COOKIE_MAX_PER_DOMAIN without cloning every cookie.
-        type SweepEntry<'a> = (&'a str, usize, (i64, i64));
-        let mut by_domain: BTreeMap<&str, Vec<SweepEntry<'_>>> = BTreeMap::new();
-        for (key, list) in &self.buckets {
-            for (idx, c) in list.iter().enumerate() {
-                if !protected(c) {
-                    by_domain.entry(c.domain.as_str()).or_default().push((
-                        key.as_str(),
-                        idx,
-                        order_key(c),
-                    ));
-                }
-            }
-        }
-        let mut domain_counts: BTreeMap<&str, usize> = BTreeMap::new();
-        for list in self.buckets.values() {
-            for c in list {
-                *domain_counts.entry(c.domain.as_str()).or_insert(0) += 1;
-            }
-        }
-        let mut to_drop: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-        for (dom, total) in domain_counts {
-            if total > COOKIE_MAX_PER_DOMAIN {
-                if let Some(cands) = by_domain.get_mut(dom) {
-                    cands.sort_by_key(|e| e.2);
-                    for &(k, idx, _) in cands.iter().take(total - COOKIE_MAX_PER_DOMAIN) {
-                        to_drop.entry(k.to_string()).or_default().push(idx);
+        let total_before_p1: usize = self.buckets.values().map(Vec::len).sum();
+        if total_before_p1 > COOKIE_MAX_PER_DOMAIN {
+            // Pass 1: enforce COOKIE_MAX_PER_DOMAIN without cloning every cookie.
+            type SweepEntry<'a> = (&'a str, usize, (i64, i64));
+            let mut by_domain: BTreeMap<&str, Vec<SweepEntry<'_>>> = BTreeMap::new();
+            for (key, list) in &self.buckets {
+                for (idx, c) in list.iter().enumerate() {
+                    if !protected(c) {
+                        by_domain.entry(c.domain.as_str()).or_default().push((
+                            key.as_str(),
+                            idx,
+                            order_key(c),
+                        ));
                     }
                 }
             }
-        }
-        for (k, mut idxs) in to_drop {
-            idxs.sort_unstable_by(|a, b| b.cmp(a));
-            if let Some(list) = self.buckets.get_mut(&k) {
-                for idx in idxs {
-                    removed.push(list.remove(idx));
+            let mut domain_counts: BTreeMap<&str, usize> = BTreeMap::new();
+            for list in self.buckets.values() {
+                for c in list {
+                    *domain_counts.entry(c.domain.as_str()).or_insert(0) += 1;
                 }
             }
+            let mut to_drop: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+            for (dom, total) in domain_counts {
+                if total > COOKIE_MAX_PER_DOMAIN {
+                    if let Some(cands) = by_domain.get_mut(dom) {
+                        cands.sort_by_key(|e| e.2);
+                        for &(k, idx, _) in cands.iter().take(total - COOKIE_MAX_PER_DOMAIN) {
+                            to_drop.entry(k.to_string()).or_default().push(idx);
+                        }
+                    }
+                }
+            }
+            for (k, mut idxs) in to_drop {
+                idxs.sort_unstable_by(|a, b| b.cmp(a));
+                if let Some(list) = self.buckets.get_mut(&k) {
+                    for idx in idxs {
+                        removed.push(list.remove(idx));
+                    }
+                }
+            }
+            self.drop_empty();
         }
-        self.drop_empty();
 
         // Pass 2: enforce COOKIE_MAX_TOTAL without cloning every cookie.
         let total: usize = self.buckets.values().map(Vec::len).sum();
@@ -258,18 +280,120 @@ impl Profile {
 
     pub fn match_request(&mut self, request: &Origin, now: i64) -> (Vec<Cookie>, Vec<Cookie>) {
         let mut purged: Vec<Cookie> = Vec::new();
-        for list in self.buckets.values_mut() {
-            list.retain(|c| {
-                if c.expires == 0 || c.expires > now {
-                    true
-                } else {
-                    purged.push(c.clone());
-                    false
-                }
-            });
+        if self.next_expiry == 0 || now >= self.next_expiry {
+            let mut min_exp = i64::MAX;
+            for list in self.buckets.values_mut() {
+                list.retain(|c| {
+                    if c.expires == 0 || c.expires > now {
+                        if c.expires > 0 && c.expires < min_exp {
+                            min_exp = c.expires;
+                        }
+                        true
+                    } else {
+                        purged.push(c.clone());
+                        false
+                    }
+                });
+            }
+            self.next_expiry = min_exp;
+            if !purged.is_empty() {
+                self.drop_empty();
+            }
         }
-        self.drop_empty();
         (self.match_live(request, now, false), purged)
+    }
+
+    pub fn match_request_header_into(
+        &mut self,
+        request: &Origin,
+        now: i64,
+        same_site_mode: u8,
+        out: &mut String,
+    ) -> bool {
+        let mut purged_any = false;
+        if self.next_expiry == 0 || now >= self.next_expiry {
+            let mut min_exp = i64::MAX;
+            for list in self.buckets.values_mut() {
+                let before = list.len();
+                list.retain(|c| {
+                    if c.expires == 0 || c.expires > now {
+                        if c.expires > 0 && c.expires < min_exp {
+                            min_exp = c.expires;
+                        }
+                        true
+                    } else {
+                        false
+                    }
+                });
+                if list.len() != before {
+                    purged_any = true;
+                }
+            }
+            self.next_expiry = min_exp;
+            if purged_any {
+                self.drop_empty();
+            }
+        }
+        self.format_live_into(request, now, false, same_site_mode, out);
+        purged_any
+    }
+
+    pub fn match_document_header_into(&self, page: &Origin, now: i64, out: &mut String) {
+        self.format_live_into(page, now, true, 0, out);
+    }
+
+    fn format_live_into(
+        &self,
+        page: &Origin,
+        now: i64,
+        document: bool,
+        same_site_mode: u8,
+        out: &mut String,
+    ) {
+        let mut matched: Vec<&Cookie> = Vec::new();
+        for list in self.buckets.values() {
+            for c in list {
+                if document && c.http_only {
+                    continue;
+                }
+                if c.expires != 0 && c.expires <= now {
+                    continue;
+                }
+                let allowed = match same_site_mode {
+                    0 => true,
+                    1 => !matches!(c.same_site, Some(crate::SameSite::Strict)),
+                    _ => matches!(c.same_site, Some(crate::SameSite::None)),
+                };
+                if !allowed {
+                    continue;
+                }
+                let domain_ok = if c.host_only {
+                    c.domain == page.host
+                } else {
+                    domain_match(&page.host, &c.domain)
+                };
+                if domain_ok && (!c.secure || page.secure) && path_match(&page.path, &c.path) {
+                    matched.push(c);
+                }
+            }
+        }
+        if matched.is_empty() {
+            return;
+        }
+        matched.sort_by(|a, b| {
+            b.path
+                .len()
+                .cmp(&a.path.len())
+                .then(a.created.cmp(&b.created))
+        });
+        for (i, c) in matched.iter().enumerate() {
+            if i > 0 {
+                out.push_str("; ");
+            }
+            out.push_str(&c.name);
+            out.push('=');
+            out.push_str(&c.value);
+        }
     }
 
     pub fn match_document(&self, page: &Origin, now: i64) -> Vec<Cookie> {
@@ -326,6 +450,7 @@ impl Profile {
     }
 
     pub fn set_bucket(&mut self, id: &str, cookies: Vec<Cookie>) {
+        self.next_expiry = 0;
         if cookies.is_empty() {
             self.buckets.remove(id);
         } else {
@@ -366,6 +491,7 @@ impl Profile {
         let jars = self.buckets.len();
         let cookies: usize = self.buckets.values().map(|v| v.len()).sum();
         self.buckets.clear();
+        self.next_expiry = i64::MAX;
         (jars, cookies)
     }
 
@@ -374,6 +500,7 @@ impl Profile {
         entries: &[(String, Vec<Cookie>)],
         rule: MergeRule,
     ) -> (usize, usize, usize) {
+        self.next_expiry = 0;
         let mut cookies = 0usize;
         let mut conflicts = 0usize;
         let mut touched: Vec<String> = Vec::new();

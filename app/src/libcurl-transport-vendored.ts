@@ -109,7 +109,7 @@ export function epoxyRawHeadersToPairs(raw: unknown): RawHeaders {
 export function epoxyFetchOptions(init?: RequestInit): Record<string, unknown> {
   const headers: Record<string, string> = {};
   if (init?.headers) {
-    const h = new Headers(init.headers as HeadersInit);
+    const h = init.headers instanceof Headers ? init.headers : new Headers(init.headers as HeadersInit);
     h.forEach((value, key) => {
       headers[key] = value;
     });
@@ -269,34 +269,50 @@ export function setEpoxyUserAgent(ua: unknown): void {
   altEpoxyInitPromise = null;
 }
 
+let epoxyModPromise: Promise<EpoxyModule> | null = null;
+
 async function loadEpoxyModule(): Promise<EpoxyModule> {
   if (typeof self === "undefined" && typeof (globalThis as Record<string, unknown>).__ZL_EPOXY_URL__ !== "string") {
     throw new Error(EPOXY_MISSING);
   }
-  const res = await fetchWithPrecache(epoxyModuleUrl(), { cache: "no-store" });
+  const [res, wasmRes] = await Promise.all([
+    fetchWithPrecache(epoxyModuleUrl()),
+    fetchWithPrecache(epoxyWasmUrl()),
+  ]);
   if (!res.ok) throw new Error(EPOXY_MISSING);
   const src = stripEsmExports(inlineDataImports(await res.text()), epoxyWasmUrl());
   const factory = new Function(
     src + "\nreturn { init: typeof __wbg_init === \"function\" ? __wbg_init : undefined, EpoxyClient, EpoxyClientOptions, EpoxyHandlers };",
   );
-  return factory() as EpoxyModule;
+  const mod = factory() as EpoxyModule;
+  if (!mod.init || !mod.EpoxyClient || !mod.EpoxyClientOptions) {
+    throw new Error("zeolite: epoxy bundle exports incomplete (init/EpoxyClient/EpoxyClientOptions)");
+  }
+  await mod.init({ module_or_path: wasmRes });
+  return mod;
+}
+
+function getEpoxyModule(): Promise<EpoxyModule> {
+  if (!epoxyModPromise) {
+    epoxyModPromise = loadEpoxyModule().catch((e) => {
+      epoxyModPromise = null;
+      throw e;
+    });
+  }
+  return epoxyModPromise;
 }
 
 async function getEpoxy(cfg: { websocket: string }): Promise<EpoxyFetchClient> {
   if (epoxyClient) return epoxyClient;
   if (!epoxyInitPromise) {
     epoxyInitPromise = (async () => {
-      const mod = await loadEpoxyModule();
-      if (!mod.init || !mod.EpoxyClient || !mod.EpoxyClientOptions) {
-        throw new Error("zeolite: epoxy bundle exports incomplete (init/EpoxyClient/EpoxyClientOptions)");
-      }
-      await mod.init({ module_or_path: await fetchWithPrecache(epoxyWasmUrl()) });
-      const options = new mod.EpoxyClientOptions();
+      const mod = await getEpoxyModule();
+      const options = new mod.EpoxyClientOptions!();
       options.wisp_v2 = true;
       if (epoxyUserAgent) options.user_agent = epoxyUserAgent;
 
       options.identity = effectiveEpoxyIdentity();
-      epoxyClient = new mod.EpoxyClient(cfg.websocket, options);
+      epoxyClient = new mod.EpoxyClient!(cfg.websocket, options);
       epoxyHandlers = mod.EpoxyHandlers ?? null;
     })();
     epoxyInitPromise = epoxyInitPromise.catch((e) => {
@@ -395,16 +411,12 @@ async function ensureAltEpoxy(): Promise<EpoxyFetchClient> {
   if (!url) throw new Error("zeolite: wisp route without an announced public endpoint (zl:wispRegister)");
   if (!altEpoxyInitPromise) {
     altEpoxyInitPromise = (async () => {
-      const mod = await loadEpoxyModule();
-      if (!mod.init || !mod.EpoxyClient || !mod.EpoxyClientOptions) {
-        throw new Error("zeolite: epoxy bundle exports incomplete (init/EpoxyClient/EpoxyClientOptions)");
-      }
-      await mod.init({ module_or_path: await fetchWithPrecache(epoxyWasmUrl()) });
-      const options = new mod.EpoxyClientOptions();
+      const mod = await getEpoxyModule();
+      const options = new mod.EpoxyClientOptions!();
       options.wisp_v2 = true;
       if (epoxyUserAgent) options.user_agent = epoxyUserAgent;
       options.identity = effectiveEpoxyIdentity();
-      altEpoxyClient = new mod.EpoxyClient(url, options);
+      altEpoxyClient = new mod.EpoxyClient!(url, options);
     })();
     altEpoxyInitPromise = altEpoxyInitPromise.catch((e) => {
       altEpoxyInitPromise = null;

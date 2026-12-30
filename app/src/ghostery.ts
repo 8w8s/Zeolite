@@ -104,9 +104,48 @@ export function requestType(type: ResourceType, destination?: string): RequestTy
   }
 }
 
+const LIST_CACHE = "zeolite-ghostery-v1";
+const LIST_CACHE_KEY = "https://zeolite.invalid/ghostery-lists-v1";
+
 async function fetchListsText(url: string): Promise<string> {
   const response = await fetchLists!(url);
   return response.text();
+}
+
+async function readCachedLists(force: boolean): Promise<string[] | null> {
+  if (force || typeof caches === "undefined") return null;
+  try {
+    const cache = await caches.open(LIST_CACHE);
+    const hit = await cache.match(LIST_CACHE_KEY);
+    if (!hit) return null;
+    const data = (await hit.json()) as { at?: number; lists?: unknown };
+    if (
+      typeof data.at !== "number" ||
+      Date.now() - data.at >= REFRESH_AFTER_MS ||
+      !Array.isArray(data.lists) ||
+      data.lists.length !== WASM_LIST_URLS.length
+    ) {
+      return null;
+    }
+    return data.lists as string[];
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedLists(lists: string[]): void {
+  if (typeof caches === "undefined") return;
+  void caches
+    .open(LIST_CACHE)
+    .then((c) =>
+      c.put(
+        LIST_CACHE_KEY,
+        new Response(JSON.stringify({ at: Date.now(), lists }), {
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    )
+    .catch(() => {});
 }
 
 async function loadEngine(force = false): Promise<void> {
@@ -119,6 +158,7 @@ async function loadEngine(force = false): Promise<void> {
 
       if (!wasmDead) {
         let glue: AdblockWasmGlue | undefined;
+        const cachedPromise = readCachedLists(force);
         try {
           glue = await initAdblockWasm();
         } catch (err) {
@@ -137,7 +177,8 @@ async function loadEngine(force = false): Promise<void> {
         }
         if (glue) {
           try {
-            const lists = await Promise.all(WASM_LIST_URLS.map(fetchListsText));
+            const cached = await cachedPromise;
+            const lists = cached ?? (await Promise.all(WASM_LIST_URLS.map(fetchListsText)));
             const fresh = new glue.WasmAdblock(JSON.stringify(lists));
             const rules = fresh.input_rules();
 
@@ -156,6 +197,7 @@ async function loadEngine(force = false): Promise<void> {
             } else {
               wasmEngine = fresh;
               installed = true;
+              if (!cached) writeCachedLists(lists);
             }
           } catch (err) {
             DIAG.emit({
@@ -318,10 +360,16 @@ export function ghosteryBlock(
 
     try {
       const raw = wasmEngine.check_network(url, sourceUrl ?? "", requestType(type, destination), "get");
-      if (raw === null) return null;
-      const dec = JSON.parse(raw) as { matched?: boolean; redirect?: string | null };
-      if (!dec.matched) return null;
-      const redirect = dec.redirect ? dataUrlRedirect(dec.redirect) : null;
+      if (raw == null) return null;
+      let redirectUrl: string | null = null;
+      if (raw.startsWith("{")) {
+        const dec = JSON.parse(raw) as { matched?: boolean; redirect?: string | null };
+        if (!dec.matched) return null;
+        redirectUrl = dec.redirect ?? null;
+      } else if (raw.length > 0) {
+        redirectUrl = raw;
+      }
+      const redirect = redirectUrl ? dataUrlRedirect(redirectUrl) : null;
       let host = "adblock wasm filter";
       try {
         host = new URL(url).hostname || host;

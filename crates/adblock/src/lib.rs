@@ -162,9 +162,13 @@ impl WasmAdblock {
         request_type: &str,
         method: &str,
     ) -> Option<String> {
-        self.inner
-            .check_network(url, source_url, request_type, method)
-            .and_then(|d| serde_json::to_string(&d).ok())
+        let d = self
+            .inner
+            .check_network(url, source_url, request_type, method)?;
+        if !d.matched {
+            return None;
+        }
+        Some(d.redirect.unwrap_or_default())
     }
 
     pub fn cosmetic(&self, url: &str) -> String {

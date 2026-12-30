@@ -243,6 +243,7 @@ export function setSiteOverrides(
 }
 
 export function siteOverrideFor(url: string): SiteOverrideEntry | null {
+  if (overrides.length === 0) return null;
   let host: string;
   try {
     host = new URL(url).hostname.toLowerCase();

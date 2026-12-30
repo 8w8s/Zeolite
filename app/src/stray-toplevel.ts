@@ -187,6 +187,7 @@ export function mintedTopLevelNav(e: FetchEvent, url: URL): boolean {
 }
 
 export function shouldRecaptureStrayTopLevel(e: FetchEvent): boolean {
+  if (e.request.mode !== "navigate" || e.request.destination !== "document") return false;
   let url: URL;
   try {
     url = new URL(e.request.url);

@@ -669,6 +669,7 @@ export function applyNavGuard(
             const typeM = RW_TYPE_RE.exec(attrs);
             const type = typeM ? String(typeM[1] ?? typeM[2] ?? typeM[3] ?? "") : "";
             if (type && !/javascript/i.test(type)) return m;
+            if (!body.trim()) return m;
             const post = rwSync("POST", engineOrigin + "/zl-rw/", body);
             if (!post || post.status !== 200) return m;
             return "<script" + attrs + ">" + rwEsc(post.text) + "</script>";
@@ -1056,7 +1057,7 @@ export function applyNavGuard(
     const scan = (n: AnyRecord): void => {
       if (!n || n.nodeType !== 1) return;
       rewired(n);
-      scanRoot(n);
+      if (n.childElementCount !== 0) scanRoot(n);
     };
     let obs: { observe(t: AnyRecord, o: AnyRecord): void } | null = null;
     safe(() => {

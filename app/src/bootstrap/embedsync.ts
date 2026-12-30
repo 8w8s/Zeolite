@@ -393,7 +393,8 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
     setTimeout(() => { if (gen === railGen) railLook(key, ss, t0); }, RAIL_FIRST_MS);
   };
 
-  const emit = (replace?: boolean): void => {
+  let lastEmitKey = "";
+  const emit = (replace?: boolean, force = true): void => {
     if (!origin || !cur) return;
     const doc = w.document as Document | undefined;
     let title = "";
@@ -407,6 +408,9 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
       pumpIcons();
     }
     const icon = favicon ? iconCache.get(favicon) : undefined;
+    const key = cur + "\0" + title + "\0" + favicon + "\0" + (icon ? icon.mime + ":" + icon.bytes.byteLength : "");
+    if (!force && !replace && key === lastEmitKey) return;
+    lastEmitKey = key;
     post({ zl: "nav", data: { url: cur, title, clientId, favicon, ...(replace ? { replace: true } : {}), ...(icon ? { faviconMime: icon.mime, faviconBytes: icon.bytes } : {}) } });
     armRailFix();
   };
@@ -531,7 +535,7 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
       let headTimer: ReturnType<typeof setTimeout> | undefined;
       const mo = new MO(() => {
         if (headTimer !== undefined) return;
-        headTimer = setTimeout(() => { headTimer = undefined; emit(); }, 100);
+        headTimer = setTimeout(() => { headTimer = undefined; emit(false, false); }, 100);
       });
       if (doc.head) mo.observe(doc.head, { subtree: true, characterData: true, childList: true,
         attributes: true, attributeFilter: ["href", "rel"] });

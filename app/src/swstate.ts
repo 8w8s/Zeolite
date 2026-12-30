@@ -140,6 +140,7 @@ export function embedderGateActive(): boolean {
 
 export function setEmbedderOrigin(o: string): void {
   embedderOriginState = o;
+  if (o === "") splitConfigOutcome = "unknown";
   settleEmbedderWaiters();
   void saveEmbedderOrigin(o);
 }
@@ -159,8 +160,12 @@ function lastSplitConfigSeedOutcome(): SplitConfigSeedOutcome {
   return embedderOriginState !== "" ? "seeded" : splitConfigOutcome;
 }
 
+export function isStandaloneSplitConfig(): boolean {
+  return embedderOriginState === "" && splitConfigOutcome === "standalone";
+}
+
 export function ensureSplitConfigSeeded(budgetMs: number = SPLIT_CONFIG_BUDGET_MS): Promise<void> {
-  if (embedderOriginState !== "") return Promise.resolve();
+  if (embedderOriginState !== "" || splitConfigOutcome === "standalone") return Promise.resolve();
   if (splitConfigSeed) return splitConfigSeed;
   splitConfigSeed = (async () => {
     try {
@@ -268,6 +273,7 @@ export function httpExemptHas(dest: string): boolean {
 }
 
 export function destUpgraded(dest: string): string {
+  if (!dest.startsWith("http://") && !dest.startsWith("HTTP://")) return dest;
   const h = hostOf(dest);
   if (h && isLoopbackHost(h)) return dest;
   return httpsUpgraded(dest, isHttpsUpgrade() && !httpExemptHas(dest));

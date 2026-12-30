@@ -302,7 +302,7 @@ function runOriginRewrites(
 }
 
 export function virtualizeCommittedPathInSearch(dest: string, committedUrl?: string, virtualDest?: string): string {
-  if (!committedUrl || !virtualDest) return dest;
+  if (!committedUrl || !virtualDest || !dest.includes("?")) return dest;
   let iu: URL;
   try { iu = new URL(committedUrl); } catch {
     try { iu = new URL(committedUrl, self.location.origin); } catch { return dest; }
@@ -437,6 +437,7 @@ const routeKeyUrl = () => new URL("route-config.kdl", self.registration.scope).h
 
 const routeKeyUrlLegacy = () => new URL("route-config.json", self.registration.scope).href;
 const routeRestore: Promise<void> = (async () => {
+  const historyPromise = loadRouteHistory().catch(() => null);
   try {
     const cache = await openCache(ZL_ROUTE_CACHE);
     const hit = await cache.match(routeKeyUrl());
@@ -487,7 +488,7 @@ const routeRestore: Promise<void> = (async () => {
   }
 
   try {
-    let history = await loadRouteHistory();
+    let history = await historyPromise;
     if (history === null) {
 
       await new Promise((r) => setTimeout(r, 150));
@@ -1222,7 +1223,7 @@ export function handleFetch(e: FetchEvent): void {
     stTok !== null ? NAVH + "/" + stTok : url.href,
   );
   async function recoverJarClientRoot(): Promise<void> {
-    if (!e.clientId || jarClientHasRoot(e.clientId)) return;
+    if (!e.clientId || !anySessionProfileActive() || jarClientHasRoot(e.clientId)) return;
     try {
       const sourceClient = await self.clients.get(e.clientId);
       if (sourceClient) {
@@ -1491,7 +1492,7 @@ export function handleFetch(e: FetchEvent): void {
 
       let routeCarriesQuery = false;
 
-      if (stTok === null) {
+      if (stTok === null && !foreign && !isEnginePath(url.pathname)) {
         if (rootDocument) {
           const resHit = navResultingCid ? await navHit(navResultingCid, url) : null;
           const hit = resHit?.own ? resHit : await navHit(navCid, url);
@@ -2455,8 +2456,16 @@ export function handleFetch(e: FetchEvent): void {
 
       let rawClientUrl: string | undefined;
       let rawClientFrameType: string | undefined;
+      const earlyCtx = contextOf(VCTX, e.clientId);
+      let refHasCommittedRoute = false;
+      if (earlyCtx && target.includes("?") && e.request.referrer) {
+        try {
+          refHasCommittedRoute = !!decodeClientUrl(new URL(e.request.referrer, self.location.origin));
+        } catch {
+        }
+      }
       try {
-        if (e.clientId) {
+        if (e.clientId && (!earlyCtx || (target.includes("?") && !refHasCommittedRoute))) {
           const rawClient = await raceBoot(self.clients.get(e.clientId), "raw client url lookup", PRE_DEADLINE_BOUND_MS);
           if (rawClient) {
             rawClientUrl = new URL(rawClient.url, self.location.origin).href;
@@ -2465,7 +2474,7 @@ export function handleFetch(e: FetchEvent): void {
         }
       } catch {  }
       const ctx =
-        contextOf(VCTX, e.clientId) ?? (await rehydrateClientContext(e.clientId));
+        earlyCtx ?? (await rehydrateClientContext(e.clientId));
       if (ctx) initiator = ctx.currentUrl;
       if (initiator === undefined) {
         try {
@@ -3215,16 +3224,21 @@ export function handleFetch(e: FetchEvent): void {
           rawClientUrl === "about:srcdoc" ||
           rawClientUrl === "about:blank" ||
           (!ctx && rawClientFrameType === "nested");
-        const ancestorPageRule = ruleFor(rules, initiator ?? "");
-        const ancestorSentinel = ancestorPageRule.evalRewrite === "on" && !!initiator && bscframeDoc(initiator);
-        const ancestorMode = ancestorStringsEnabled(
-          ancestorPageRule,
-          initiator,
-          requestSubframe,
-          ancestorPageRule.locationOrigin ?? "virtual",
-          ancestorSentinel,
-        );
+        const needsScriptMode = requestDestKey === "script" || requestDestKey === "";
+        const ancestorPageRule = needsScriptMode ? ruleFor(rules, initiator ?? "") : null;
+        const ancestorSentinel = !!ancestorPageRule && ancestorPageRule.evalRewrite === "on" && !!initiator && bscframeDoc(initiator);
+        const ancestorMode = ancestorPageRule
+          ? ancestorStringsEnabled(
+              ancestorPageRule,
+              initiator,
+              requestSubframe,
+              ancestorPageRule.locationOrigin ?? "virtual",
+              ancestorSentinel,
+            )
+          : false;
         const scriptMode = `${requestSubframe ? 1 : 0}|${ancestorMode ? 1 : 0}`;
+        const reqHasCreds =
+          e.request.method === "GET" ? requestHasCredentials(e.request, target, cookieClientId) : true;
         if (e.request.method === "GET" && !bypassArmed) {
           const repeat = memoMatch(e.request, cookieClientId, requestDestKey === "script" ? scriptMode : "");
           if (repeat) {
@@ -3247,9 +3261,18 @@ export function handleFetch(e: FetchEvent): void {
         if (
           e.request.method === "GET" &&
           !bypassArmed &&
-          !requestHasCredentials(e.request, target, cookieClientId)
+          !reqHasCreds
         ) {
-          let hit = await raceBoot(pageCacheMatch(e.request, (p) => { try { e.waitUntil(p); } catch {} }, { clientId: cookieClientId, initiator: initiator ?? undefined, navigation: e.request.mode === "navigate" }), "page cache match", PRE_DEADLINE_BOUND_MS);
+          let hit = await raceBoot(
+            pageCacheMatch(
+              e.request,
+              (p) => { try { e.waitUntil(p); } catch {} },
+              { clientId: cookieClientId, initiator: initiator ?? undefined, navigation: e.request.mode === "navigate" },
+              requestDestKey === "script" ? scriptMode : "",
+            ),
+            "page cache match",
+            PRE_DEADLINE_BOUND_MS,
+          );
 
           if (
             hit &&
@@ -3284,8 +3307,7 @@ export function handleFetch(e: FetchEvent): void {
           if (hit && !(experimentalEnabled("cspTranslation") && DOC_DESTS.has(dest.toLowerCase()))) {
 
             const hitStaticBin = dest === "image" || dest === "font" || dest === "audio" || dest === "video" || dest === "track";
-            const hitRules = hitStaticBin ? ({} as Awaited<ReturnType<typeof siteRules>>) : await siteRules();
-            const hitRwChal = hitStaticBin ? false : ruleFor(hitRules, target).rewriteChallenge === "on";
+            const hitRwChal = hitStaticBin ? false : rule.rewriteChallenge === "on";
             const hitVerbatim = !!contextOf(VCTX, e.clientId)?.verbatimChallenge;
             const hitAdaptiveNative = adaptiveTransitEnabled() && isNativeCandidateHost(target);
             const plan = planResponseTransit(decision, hit.headers.get("content-type") ?? "", dest, target, policyRule, hit.headers, hitRwChal, { verbatimChallenge: hitVerbatim, adaptiveNative: hitAdaptiveNative });
@@ -3354,7 +3376,7 @@ export function handleFetch(e: FetchEvent): void {
             hitHeaders.delete("content-length");
 
             if (DOC_DESTS.has(dest) && isHtml(hit) && hit.body && !chNative && dec.mode === "RewriteFallback") {
-              const chRule = ruleFor(hitRules, target);
+              const chRule = rule;
               const csInject = csInjectUrls(target, e.request, e.request.referrer);
 
               const cosmeticStyle = await ghosteryCosmeticsForDocument(engineRules, target, dest, traceId);
@@ -3408,7 +3430,9 @@ export function handleFetch(e: FetchEvent): void {
               }
               hitHeaders.set("content-type", utf8ContentType(hitCt));
               if (matchesPretransformed(hit.headers, pretransformedKey("css", cacheRewriteBase(hit, target)))) {
-                return new Response(hit.body, { status: hit.status, headers: hitHeaders });
+                const out = new Response(hit.body, { status: hit.status, headers: hitHeaders });
+                memoRemember(e.request, out, cookieClientId, cacheRewriteBase(hit, target));
+                return out;
               }
               return new Response(cssRewriteStream(hit.body, cacheRewriteBase(hit, target), hitCt), {
                 status: hit.status,
@@ -3430,7 +3454,7 @@ export function handleFetch(e: FetchEvent): void {
                   ? sriExpectation(SRI, e.clientId, target)
                   : undefined;
               if (!jsExp) {
-                const hitRuleFast = ruleFor(hitRules, target);
+                const hitRuleFast = rule;
                 const fastTag = pretransformedKey(
                   "js",
                   cacheRewriteBase(hit, target),
@@ -3438,7 +3462,9 @@ export function handleFetch(e: FetchEvent): void {
                 );
                 if (matchesPretransformed(hit.headers, fastTag)) {
                   hitHeaders.set("content-type", utf8ContentType(jsCt));
-                  return new Response(hit.body, { status: hit.status, headers: hitHeaders });
+                  const out = new Response(hit.body, { status: hit.status, headers: hitHeaders });
+                  memoRemember(e.request, out, cookieClientId, cacheRewriteBase(hit, target), scriptMode);
+                  return out;
                 }
               }
               const hitBuf = await hit.arrayBuffer();
@@ -3470,7 +3496,7 @@ export function handleFetch(e: FetchEvent): void {
                 wrBare,
               );
 
-              const hitRule = ruleFor(hitRules, target);
+              const hitRule = rule;
               const skipStubLiterals = RECAPTCHA_API_RE.test(target);
               const pinRelaxed = originPinningRelaxed(initiator);
               let pinnedScript = false;
@@ -4389,13 +4415,19 @@ export function handleFetch(e: FetchEvent): void {
             dec.mode === "RewriteFallback" && JS_TRANSFORM_DESTS.has(liveDestKey) && isJs(resp, liveDestKey) && !!resp.body && !cdnCgiNative;
           const cssServe = dec.mode === "RewriteFallback" && isCss(resp) && !!resp.body && !cdnCgiNative;
           const mediaStream = dest === "audio" || dest === "video";
+          const mayMemo = dest === "font" || dest === "script" || dest === "style";
           if (
             e.request.method === "GET" &&
             !workerServe &&
             !scriptServe &&
             !cssServe &&
             !mediaStream &&
-            !(DOC_DESTS.has(dest) && (respCt === "" || dec.mode === "NativeTransit"))
+            !(DOC_DESTS.has(dest) && (respCt === "" || dec.mode === "NativeTransit")) &&
+            resp.status === 200 &&
+            !resp.headers.has("set-cookie") &&
+            !resp.headers.has("www-authenticate") &&
+            cacheStorable(resp.headers) &&
+            (mayMemo || !reqHasCreds)
           ) {
             void pageCacheStore(e.request, resp.clone(), false, finalDest, cookieClientId);
           }

@@ -259,7 +259,7 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
 
   const vo = virtualOriginHeaders(initiator, target, req.method, req.mode);
   if (vo.origin) out.set("origin", vo.origin);
-  const sf = secFetchHeaders(initiator, target, req.method, req.mode, req.destination, mainSurface);
+  const sf = secFetchHeaders(initiator, target, req.method, req.mode, req.destination, mainSurface, vo);
   if (sf.site) out.set("sec-fetch-site", sf.site);
   if (sf.mode) out.set("sec-fetch-mode", sf.mode);
   if (sf.dest) out.set("sec-fetch-dest", sf.dest);

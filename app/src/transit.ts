@@ -90,6 +90,7 @@ export function sniffsAsHtml(head: Uint8Array): boolean {
 }
 
 export function isCdnCgiUrl(target: string): boolean {
+  if (!target.includes("/cdn-cgi/")) return false;
   try {
     const u = new URL(target);
     if (u.protocol !== "https:" && u.protocol !== "http:") return false;

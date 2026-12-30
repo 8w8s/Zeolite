@@ -133,14 +133,19 @@ export function singleFlightKey(
   const m = method.toUpperCase();
   if (m !== "GET" && m !== "HEAD") return null;
   if (body != null) return null;
-  return JSON.stringify([
-    m,
-    dest,
-    headers.get("cookie") ?? "",
-    headers.get("authorization") ?? "",
-    headers.get("accept") ?? "",
-    headers.get("range") ?? "",
-  ]);
+  return (
+    m +
+    "\0" +
+    dest +
+    "\0" +
+    (headers.get("cookie") ?? "") +
+    "\0" +
+    (headers.get("authorization") ?? "") +
+    "\0" +
+    (headers.get("accept") ?? "") +
+    "\0" +
+    (headers.get("range") ?? "")
+  );
 }
 
 export function makeSingleFlight() {

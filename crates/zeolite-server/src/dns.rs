@@ -72,10 +72,20 @@ pub fn mode_description() -> String {
     }
 }
 
-const RESOLVER_CACHE_SIZE: u64 = 1024;
+const RESOLVER_CACHE_SIZE: u64 = 4096;
 
 static PINNED: OnceLock<hickory_resolver::TokioResolver> = OnceLock::new();
 static PINNED_FALLBACK: OnceLock<hickory_resolver::TokioResolver> = OnceLock::new();
+
+pub fn warm() {
+    #[cfg(not(test))]
+    {
+        let active = mode();
+        if !matches!(active, Mode::System) {
+            let _ = PINNED.get_or_init(|| build_resolver(active));
+        }
+    }
+}
 
 fn pinned_config(m: &Mode) -> hickory_resolver::config::ResolverConfig {
     use hickory_resolver::config::{NameServerConfig, ResolverConfig};
@@ -93,6 +103,7 @@ fn build_resolver(m: &Mode) -> hickory_resolver::TokioResolver {
         hickory_resolver::net::runtime::TokioRuntimeProvider::default(),
     );
     builder.options_mut().cache_size = RESOLVER_CACHE_SIZE;
+    builder.options_mut().positive_min_ttl = Some(std::time::Duration::from_secs(60));
     builder.build().expect("pinned resolver build")
 }
 

@@ -393,6 +393,7 @@ export async function pageCacheMatch(
   req: Request,
   keepAlive: (p: Promise<unknown>) => void = () => {},
   context: CookieRequestContext = {},
+  memoMode = "",
 ): Promise<Response | null> {
   let hit: Response | undefined;
   let cache: Cache;
@@ -499,8 +500,8 @@ export async function pageCacheMatch(
     }
     return await rangeFromEntry(hit, rangeHeader);
   }
-  if (ageMs < ttl && hit.status === 200) {
-    memoRemember(req, hit, context.clientId, hit.headers.get(ZL_FINAL_URL) ?? undefined);
+  if (ageMs < ttl && hit.status === 200 && req.destination !== "script" && req.destination !== "style") {
+    memoRemember(req, hit, context.clientId, hit.headers.get(ZL_FINAL_URL) ?? undefined, memoMode);
   }
   cacheServed();
   return hit;

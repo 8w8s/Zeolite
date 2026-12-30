@@ -92,6 +92,7 @@ fn scan(
     let resume_in = std::mem::take(resume);
     let mut out = String::with_capacity(data.len() + 64);
     let mut i = 0;
+    let mut last = 0;
     let mut no_comment_close = false;
 
     let last_close = bytes.iter().rposition(|&c| c == b')');
@@ -113,6 +114,7 @@ fn scan(
                         .as_bytes()
                         .eq_ignore_ascii_case(&prefix.as_bytes()[..rest.len()])
                 {
+                    out.push_str(&data[last..i]);
                     return (out, Some(i));
                 }
                 if rest.len() >= prefix.len()
@@ -125,18 +127,21 @@ fn scan(
                         image_set_end(window(rest), prefix.len())
                     };
                     if let Some(end) = end {
+                        out.push_str(&data[last..i]);
                         push_image_set(&mut out, &rest[..end], prefix.len(), enc);
                         consumed = Some(end);
                         break;
                     }
                     // Past MAX_TOKEN there is nothing to wait for.
                     if !final_scan && rest.len() < MAX_TOKEN {
+                        out.push_str(&data[last..i]);
                         return (out, Some(i));
                     }
                 }
             }
             if let Some(end) = consumed {
                 i += end;
+                last = i;
                 continue;
             }
         }
@@ -148,6 +153,7 @@ fn scan(
                 && rest.len() < 4
                 && rest.as_bytes().eq_ignore_ascii_case(&b"url("[..rest.len()])
             {
+                out.push_str(&data[last..i]);
                 return (out, Some(i));
             }
 
@@ -160,12 +166,15 @@ fn scan(
                 };
                 match tok {
                     UrlTok::Complete { inner, end } => {
+                        out.push_str(&data[last..i]);
                         push_url(&mut out, &data[i..i + end], inner, enc);
                         i += end;
+                        last = i;
                         continue;
                     }
                     UrlTok::Open => {
                         if !final_scan && rest.len() < MAX_TOKEN {
+                            out.push_str(&data[last..i]);
                             return (out, Some(i));
                         }
                     }
@@ -179,22 +188,25 @@ fn scan(
                     .as_bytes()
                     .eq_ignore_ascii_case(&b"@import"[..rest.len()])
             {
+                out.push_str(&data[last..i]);
                 return (out, Some(i));
             }
             if rest.len() >= 7 && rest.as_bytes()[..7].eq_ignore_ascii_case(b"@import") {
                 match scan_import(rest) {
                     ImportTok::Str { body, quote, end } => {
+                        out.push_str(&data[last..i]);
                         push_import(&mut out, body, quote, &rest[..end], enc);
                         i += end;
+                        last = i;
                         continue;
                     }
                     ImportTok::UrlForm => {
-                        out.push_str(&rest[..7]);
                         i += 7;
                         continue;
                     }
                     ImportTok::Open => {
                         if !final_scan {
+                            out.push_str(&data[last..i]);
                             return (out, Some(i));
                         }
                     }
@@ -205,13 +217,13 @@ fn scan(
             let skip = if i == 0 { resume_in } else { 0 };
             match scan_string(bytes, i, skip) {
                 Ok(end) => {
-                    out.push_str(&data[i..end]);
                     i = end;
                     continue;
                 }
                 Err(stop) => {
                     if !final_scan {
                         *resume = stop - i;
+                        out.push_str(&data[last..i]);
                         return (out, Some(i));
                     }
                 }
@@ -219,18 +231,18 @@ fn scan(
         } else if b == b'/' {
             // completes: hold it back.
             if !final_scan && i + 1 >= bytes.len() {
+                out.push_str(&data[last..i]);
                 return (out, Some(i));
             }
             if i + 1 < bytes.len() && bytes[i + 1] == b'*' && !no_comment_close {
                 match data[i + 2..].find("*/") {
                     Some(c) => {
-                        let end = i + 2 + c + 2;
-                        out.push_str(&data[i..end]);
-                        i = end;
+                        i = i + 2 + c + 2;
                         continue;
                     }
                     None => {
                         if !final_scan {
+                            out.push_str(&data[last..i]);
                             return (out, Some(i));
                         }
                         no_comment_close = true;
@@ -238,11 +250,11 @@ fn scan(
                 }
             }
         }
-        // Copy one char (UTF-8 safe).
+        // Advance one char (UTF-8 safe).
         let ch_len = crate::encode::utf8_len(bytes[i]);
-        out.push_str(&data[i..(i + ch_len).min(data.len())]);
-        i += ch_len;
+        i = (i + ch_len).min(data.len());
     }
+    out.push_str(&data[last..]);
     (out, None)
 }
 
@@ -553,7 +565,10 @@ fn is_opaque_scheme(u: &str) -> bool {
     false
 }
 
-fn css_unescape(s: &str) -> String {
+fn css_unescape(s: &str) -> std::borrow::Cow<'_, str> {
+    if !s.contains('\\') {
+        return std::borrow::Cow::Borrowed(s);
+    }
     let chars: Vec<(usize, char)> = s.char_indices().collect();
     let mut out = String::with_capacity(s.len());
     let mut k = 0;
@@ -591,7 +606,7 @@ fn css_unescape(s: &str) -> String {
             k = j;
         }
     }
-    out
+    std::borrow::Cow::Owned(out)
 }
 
 #[cfg(test)]

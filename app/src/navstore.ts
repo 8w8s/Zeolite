@@ -20,6 +20,7 @@ interface NavHit {
 const PRUNE_AFTER_MS = 7 * 24 * 3600 * 1000;
 
 const mem = new Map<string, NavRec | GlobalRec>();
+let hydrated = false;
 
 let dbP: Promise<IDBDatabase> | null = null;
 
@@ -95,6 +96,7 @@ export async function navHit(clientId: string, u: URL): Promise<NavHit | null> {
   const pk = pkey(u);
   const ownMem = readHit(mem.get(ck), true);
   if (ownMem) return ownMem;
+  if (hydrated) return readHit(mem.get(pk), false);
   if (typeof indexedDB !== "undefined") {
     try {
       const d = await db();
@@ -134,7 +136,7 @@ export function navRootHitAllowed(
 export async function navGet(clientId: string, u: URL): Promise<NavRec | null> {
   const hit = navGetSync(clientId, u);
   if (hit) return hit;
-  if (typeof indexedDB === "undefined") return null;
+  if (hydrated || typeof indexedDB === "undefined") return null;
   const ks = [ckey(clientId, u), pkey(u)];
   try {
     const d = await db();
@@ -154,7 +156,7 @@ export async function navGetPath(u: URL): Promise<NavRec | null> {
   const k = ppkey(u);
   const hit = readRec(mem.get(k));
   if (hit) return hit;
-  if (typeof indexedDB === "undefined") return null;
+  if (hydrated || typeof indexedDB === "undefined") return null;
   try {
     const d = await db();
     const v = await new Promise<NavRec | GlobalRec | undefined>((resolve, reject) => {
@@ -251,11 +253,13 @@ export async function navHydrate(): Promise<void> {
         tx.onabort = () => resolve();
       });
     }
+    hydrated = true;
   } catch {
   }
 }
 
 export function navStoreReset(): void {
   mem.clear();
+  hydrated = false;
   dbP = null;
 }

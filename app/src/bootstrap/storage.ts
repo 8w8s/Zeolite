@@ -52,25 +52,48 @@ function pageKeys(store: Storage): string[] {
  for (const name of ["localStorage", "sessionStorage"] as const) {
  const LS = w[name] as Storage | undefined;
  if (!LS) { st.installed = false; continue; }
+ let cachedKeys: string[] | null = null;
+ let cachedLen = -1;
+ const getPageKeys = (): string[] => {
+  const len = LS.length;
+  if (cachedKeys !== null && len === cachedLen) return cachedKeys;
+  cachedKeys = pageKeys(LS);
+  cachedLen = len;
+  return cachedKeys;
+ };
+ const invalidateKeys = (): void => {
+  cachedKeys = null;
+ };
+ try {
+  const add = (w as { addEventListener?: (t: string, f: () => void) => void }).addEventListener;
+  if (typeof add === "function") add.call(w, "storage", invalidateKeys);
+ } catch {}
  const base: Record<string, unknown> = SP ? Object.create(SP) : {};
  base.getItem = nativeFn(function getItem(k: string) { const s = String(k); return HIDE.has(s) ? null : LS.getItem(pre(s)); }, "getItem", 1);
  base.setItem = nativeFn(function setItem(k: string, v: string) {
   const s = String(k);
-  if (!HIDE.has(s)) LS.setItem(pre(s), v);
+  if (!HIDE.has(s)) {
+   LS.setItem(pre(s), v);
+   invalidateKeys();
+  }
  }, "setItem", 2);
  base.removeItem = nativeFn(function removeItem(k: string) {
   const s = String(k);
-  if (!HIDE.has(s)) LS.removeItem(pre(s));
+  if (!HIDE.has(s)) {
+   LS.removeItem(pre(s));
+   invalidateKeys();
+  }
  }, "removeItem", 1);
  base.clear = nativeFn(function clear() {
-  pageKeys(LS).forEach((k) => LS.removeItem(k));
+  getPageKeys().forEach((k) => LS.removeItem(k));
+  invalidateKeys();
  }, "clear", 0);
  base.key = nativeFn(function key(i: number) {
-  const k = pageKeys(LS)[i];
+  const k = getPageKeys()[i];
   return k ? k.slice(P.length) : null;
  }, "key", 1);
  Object.defineProperty(base, "length", {
-  get: nativeGetter("length", () => pageKeys(LS).length) ?? (() => pageKeys(LS).length),
+  get: nativeGetter("length", () => getPageKeys().length) ?? (() => getPageKeys().length),
   enumerable: true,
   configurable: true,
  });
@@ -84,19 +107,25 @@ function pageKeys(store: Storage): string[] {
     : LS.getItem(pre(p)) ?? undefined,
  set: (t, p, v) => {
   if (typeof p !== "symbol" && !(p in t)) {
-   if (!HIDE.has(String(p))) LS.setItem(pre(p), String(v));
+   if (!HIDE.has(String(p))) {
+    LS.setItem(pre(p), String(v));
+    invalidateKeys();
+   }
   } else (t as Record<string | symbol, unknown>)[p] = v;
   return true;
  },
  deleteProperty: (t, p) => {
-  if (typeof p !== "symbol" && !(p in t) && !HIDE.has(String(p))) LS.removeItem(pre(p));
+  if (typeof p !== "symbol" && !(p in t) && !HIDE.has(String(p))) {
+   LS.removeItem(pre(p));
+   invalidateKeys();
+  }
   return true;
  },
  has: (t, p) =>
   typeof p === "symbol" || p in t
    ? p in t
    : !HIDE.has(String(p)) && LS.getItem(pre(p)) !== null,
- ownKeys: () => pageKeys(LS).map((k) => k.slice(P.length)),
+ ownKeys: () => getPageKeys().map((k) => k.slice(P.length)),
  getOwnPropertyDescriptor: (t, p) =>
   typeof p === "symbol"
    ? Object.getOwnPropertyDescriptor(t, p)

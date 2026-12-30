@@ -73,6 +73,7 @@ export function virtualOriginHeaders(
   }
 
   let voOrigin = ii.origin;
+  let voHost = ii.hostname;
   if (engineOrigin !== "" && ii.origin === engineOrigin) {
     const dec = unwrapDest(decodeClientUrl(ii) ?? recoverPath(ii.pathname) ?? "");
     let du: URL | null = null;
@@ -81,7 +82,13 @@ export function virtualOriginHeaders(
     } catch {
       du = null;
     }
-    voOrigin = du !== null && (du.protocol === "https:" || du.protocol === "http:") ? du.origin : ti.origin;
+    if (du !== null && (du.protocol === "https:" || du.protocol === "http:")) {
+      voOrigin = du.origin;
+      voHost = du.hostname;
+    } else {
+      voOrigin = ti.origin;
+      voHost = ti.hostname;
+    }
   }
   const out: VirtualOriginHeaders = {};
 
@@ -90,7 +97,7 @@ export function virtualOriginHeaders(
   out.secFetchSite =
     voOrigin === ti.origin
       ? "same-origin"
-      : sameSite(new URL(voOrigin).hostname, ti.hostname)
+      : sameSite(voHost, ti.hostname)
         ? "same-site"
         : "cross-site";
   return out;
@@ -242,8 +249,9 @@ export function secFetchHeaders(
   mode: string,
   destination: string,
   mainSurface = false,
+  precomputedVo?: VirtualOriginHeaders,
 ): SecFetchHeaderSet {
-  const vo = virtualOriginHeaders(initiator, target, method, mode);
+  const vo = precomputedVo ?? virtualOriginHeaders(initiator, target, method, mode);
   const dest = destination ? destination.toLowerCase() : "empty";
   if (mode === "navigate") {
 
@@ -375,6 +383,7 @@ export function noteUpstreamAcceptCh(dest: string, headers: Headers): void {
 }
 
 export function acceptChHintsFor(dest: string): string[] {
+  if (acceptChHosts.size === 0) return [];
   const host = hostOf(dest);
   if (!host) return [];
   const exact = acceptChHosts.get(host);
@@ -386,6 +395,7 @@ export function acceptChHintsFor(dest: string): string[] {
 }
 
 export function applyGlifFlowHeader(headers: Headers, target: string): void {
+  if (!target.includes("accounts.google.com")) return;
   try {
     const u = new URL(target);
     if (u.host === "accounts.google.com" && u.pathname.includes("/data/batchexecute") && !headers.has("x-goog-ext-278367001-jspb")) {

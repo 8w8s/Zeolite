@@ -259,29 +259,55 @@ export function rewriteModuleWorkerImports(
     if (isIdStart(c)) {
       let j = i + 1;
       while (j < n && isIdPart(src.charCodeAt(j))) j++;
-      const run = src.slice(i, j);
-
-      if ((run === "from" || run === "import") && lastSig !== 46 ) {
-        const q = peekSpecifierQuote(src, j, run);
-        if (q !== -1) {
-          const end = findStringEnd(src, q + 1, src.charCodeAt(q));
-          if (end !== -1) {
-            const spec = src.slice(q + 1, end);
-            const routed = routeModuleSpecifier(prefix, workerUrl, engineOrigin, spec, bare);
-            if (routed !== spec) {
-              out += src.slice(last, q) + src[q] + routed + src[q];
-              last = end + 1;
-              i = end + 1;
-              lastSig = 120;
-              lastWord = "";
-              continue;
+      const len = j - i;
+      const isMember = lastSig === 46;
+      if (!isMember && ((len === 4 && c === 102) || (len === 6 && c === 105))) {
+        const run = src.slice(i, j);
+        if (run === "from" || run === "import") {
+          const q = peekSpecifierQuote(src, j, run);
+          if (q !== -1) {
+            const end = findStringEnd(src, q + 1, src.charCodeAt(q));
+            if (end !== -1) {
+              const spec = src.slice(q + 1, end);
+              const routed = routeModuleSpecifier(prefix, workerUrl, engineOrigin, spec, bare);
+              if (routed !== spec) {
+                out += src.slice(last, q) + src[q] + routed + src[q];
+                last = end + 1;
+                i = end + 1;
+                lastSig = 120;
+                lastWord = "";
+                continue;
+              }
             }
           }
         }
+        wMember = false;
+        lastSig = 120;
+        lastWord = run;
+        i = j;
+        continue;
       }
-      wMember = lastSig === 46;
+      wMember = isMember;
       lastSig = 120;
-      lastWord = run.length <= 12 ? run : "";
+      lastWord =
+        !isMember &&
+        len >= 2 &&
+        len <= 10 &&
+        (c === 97 ||
+          c === 99 ||
+          c === 100 ||
+          c === 101 ||
+          c === 102 ||
+          c === 105 ||
+          c === 110 ||
+          c === 111 ||
+          c === 114 ||
+          c === 116 ||
+          c === 118 ||
+          c === 119 ||
+          c === 121)
+          ? src.slice(i, j)
+          : "";
       i = j;
       continue;
     }

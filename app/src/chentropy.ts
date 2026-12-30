@@ -16,6 +16,7 @@
 
 let fullVersion: string | null = null;
 let platformBuild: string | null = null;
+let probed = false;
 let pending: Promise<string | null> | null = null;
 
 const BUILD = /^\d+\.\d+\.\d+\.\d+$/;
@@ -41,6 +42,7 @@ export function physicalPlatformVersion(): string | null {
 /** Read the client's own build once. Safe to call on every request. */
 export function primePhysicalFullVersion(): Promise<string | null> {
   if (fullVersion !== null) return Promise.resolve(fullVersion);
+  if (probed) return Promise.resolve(null);
   if (pending !== null) return pending;
   pending = (async () => {
     try {
@@ -51,12 +53,16 @@ export function primePhysicalFullVersion(): Promise<string | null> {
       }).navigator;
       const uad = nav?.userAgentData;
       const read = uad?.getHighEntropyValues;
-      if (!uad || typeof read !== "function") return null;
+      if (!uad || typeof read !== "function") {
+        probed = true;
+        return null;
+      }
       const values = await read.call(uad, ["uaFullVersion", "platformVersion"]);
       const value = values ? values.uaFullVersion : undefined;
       if (typeof value === "string" && BUILD.test(value)) fullVersion = value;
       const build = values ? values.platformVersion : undefined;
       if (typeof build === "string" && PLATFORM_BUILD.test(build)) platformBuild = build;
+      probed = true;
       return fullVersion;
     } catch {
       pending = null;
@@ -72,5 +78,6 @@ export function primePhysicalFullVersion(): Promise<string | null> {
 export function resetPhysicalFullVersion(): void {
   fullVersion = null;
   platformBuild = null;
+  probed = false;
   pending = null;
 }

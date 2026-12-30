@@ -15,20 +15,56 @@ export function withBodyStallDeadline(
   if (ct.includes("text/event-stream")) return resp;
   const reader = resp.body.getReader();
   let seenByte = false;
-
   let cancelled = false;
+  let finished = false;
+  let lastActivity = Date.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let rejectStall: ((err: Error) => void) | null = null;
+
+  const stopTimer = () => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+  };
+  const armTimer = (delay: number) => {
+    stopTimer();
+    timer = setTimeout(() => {
+      timer = undefined;
+      if (finished) return;
+      const limit = seenByte ? postFirstMs : ms;
+      const idle = Date.now() - lastActivity;
+      if (idle >= limit) {
+        if (rejectStall) rejectStall(new Error("body stall: no bytes for " + limit + "ms"));
+      } else {
+        armTimer(limit - idle);
+      }
+    }, delay);
+  };
+
   const stream = new ReadableStream({
     async pull(controller) {
-      let timer: ReturnType<typeof setTimeout> | undefined;
       let chunk: ReadableStreamReadResult<Uint8Array>;
+      lastActivity = Date.now();
+      if (timer === undefined) armTimer(seenByte ? postFirstMs : ms);
       try {
         chunk = await new Promise<ReadableStreamReadResult<Uint8Array>>((resolve, reject) => {
-          const deadline = seenByte ? postFirstMs : ms;
-          timer = setTimeout(() => reject(new Error("body stall: no bytes for " + deadline + "ms")), deadline);
-          reader.read().then(resolve, reject);
+          rejectStall = reject;
+          reader.read().then(
+            (r) => {
+              rejectStall = null;
+              resolve(r);
+            },
+            (err) => {
+              rejectStall = null;
+              reject(err);
+            },
+          );
         });
       } catch (err) {
-        clearTimeout(timer);
+        finished = true;
+        rejectStall = null;
+        stopTimer();
 
         const stalled = err instanceof Error && err.message.startsWith("body stall: no bytes");
         DIAG.emit({
@@ -56,16 +92,21 @@ export function withBodyStallDeadline(
         }
         return;
       }
-      clearTimeout(timer);
 
       if (chunk.done) {
+        finished = true;
+        stopTimer();
         try {
           controller.close();
         } catch {
         }
         return;
       }
-      seenByte = true;
+      lastActivity = Date.now();
+      if (!seenByte) {
+        seenByte = true;
+        armTimer(postFirstMs);
+      }
       try {
         controller.enqueue(chunk.value);
       } catch {
@@ -73,6 +114,9 @@ export function withBodyStallDeadline(
     },
     cancel() {
       cancelled = true;
+      finished = true;
+      rejectStall = null;
+      stopTimer();
       DIAG.emit({
         traceId,
         requestId: traceId,

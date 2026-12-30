@@ -279,12 +279,15 @@ function acquire(): Rec | null {
     spawnWorker();
   }
 
-  let best: Rec | null = null;
+  let bestReady: Rec | null = null;
+  let bestAny: Rec | null = null;
   for (let k = 0; k < recs.length; k++) {
     const rec = recs[(rr + k) % recs.length];
     if (rec.dead) continue;
-    if (best === null || rec.inFlight < best.inFlight) best = rec;
+    if (bestAny === null || rec.inFlight < bestAny.inFlight) bestAny = rec;
+    if (rec.ready && (bestReady === null || rec.inFlight < bestReady.inFlight)) bestReady = rec;
   }
+  const best = bestReady ?? bestAny;
   if (best !== null && recs.length > 0) rr = (recs.indexOf(best) + 1) % recs.length;
   return best;
 }

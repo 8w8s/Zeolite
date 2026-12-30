@@ -137,7 +137,11 @@ async fn main() {
         .expect("bind");
 
     // parses this line to learn the real port.
+    use axum::serve::ListenerExt as _;
     let local = listener.local_addr().expect("local_addr");
+    let listener = listener.tap_io(|s| {
+        let _ = s.set_nodelay(true);
+    });
     let version = env!("CARGO_PKG_VERSION");
     tracing::info!("zeolite-server {} listening on {}", version, local);
     axum::serve(

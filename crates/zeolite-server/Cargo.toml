@@ -21,7 +21,7 @@ wisp-extensions = { workspace = true }
 
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "io-util", "macros", "sync", "signal"] }
 axum = { version = "0.8", default-features = false, features = ["ws", "http1", "tokio"] }
-tower-http = { version = "0.7", features = ["fs"] }
+tower-http = { version = "0.7", features = ["fs", "compression-br", "compression-gzip"] }
 bytes = { workspace = true }
 ed25519-dalek = { workspace = true }
 futures-util = "0.3"

@@ -1,14 +1,14 @@
 use super::literals::{find_regex_end, regex_allowed, MAX_KEYWORD};
 
 pub fn antiframe(js: &str) -> String {
-    antiframe_opts(js, false)
+    antiframe_cow(js, false).into_owned()
 }
 
 pub fn antiframe_frame(js: &str) -> String {
-    antiframe_opts(js, true)
+    antiframe_cow(js, true).into_owned()
 }
 
-fn antiframe_opts(js: &str, frame: bool) -> String {
+pub fn antiframe_cow<'a>(js: &'a str, frame: bool) -> std::borrow::Cow<'a, str> {
     // Inside a frame, keep self === top / window.top and location reads intact
     // (embedded widgets like ogs.google.com check self === top), while still
     // sinking ancestor location writes so frame-busters cannot hijack the host.
@@ -36,7 +36,13 @@ fn antiframe_opts(js: &str, frame: bool) -> String {
             s = std::borrow::Cow::Owned(out);
         }
     }
-    antiframe_scan(&s, false)
+    match s {
+        std::borrow::Cow::Borrowed(b) => antiframe_scan(b, false),
+        std::borrow::Cow::Owned(o) => match antiframe_scan(&o, false) {
+            std::borrow::Cow::Borrowed(_) => std::borrow::Cow::Owned(o),
+            std::borrow::Cow::Owned(out) => std::borrow::Cow::Owned(out),
+        },
+    }
 }
 
 pub fn antiframe_computed_cow<'a>(js: &'a str) -> std::borrow::Cow<'a, str> {
@@ -467,7 +473,7 @@ fn find_str_end(s: &str, start: usize) -> Option<usize> {
     None
 }
 
-fn antiframe_scan(s: &str, writes_only: bool) -> String {
+fn antiframe_scan<'a>(s: &'a str, writes_only: bool) -> std::borrow::Cow<'a, str> {
     // inside a longer chain.
     const TOKS: [&[u8]; 12] = [
         b"window.top.location",
@@ -490,7 +496,7 @@ fn antiframe_scan(s: &str, writes_only: bool) -> String {
         .iter()
         .any(|t| s.contains(std::str::from_utf8(t).unwrap_or("")))
     {
-        return s.to_string();
+        return std::borrow::Cow::Borrowed(s);
     }
     let bytes = s.as_bytes();
     let mut out = String::new();
@@ -556,10 +562,10 @@ fn antiframe_scan(s: &str, writes_only: bool) -> String {
         lex.value();
     }
     if last == 0 {
-        return s.to_string();
+        return std::borrow::Cow::Borrowed(s);
     }
     out.push_str(&s[last..]);
-    out
+    std::borrow::Cow::Owned(out)
 }
 
 fn sink_call_follows(bytes: &[u8], mut k: usize) -> bool {

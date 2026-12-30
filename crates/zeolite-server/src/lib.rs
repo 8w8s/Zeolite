@@ -240,10 +240,35 @@ const CONNECT_STAGGER: Duration = Duration::from_millis(250);
 type ConnectAttempt =
     std::pin::Pin<Box<dyn std::future::Future<Output = Result<TcpStream, ConnectFailure>> + Send>>;
 
+fn interleave_ip_families(addrs: Vec<SocketAddr>) -> Vec<SocketAddr> {
+    let mut v6 = std::collections::VecDeque::new();
+    let mut v4 = std::collections::VecDeque::new();
+    for a in addrs {
+        if a.is_ipv6() {
+            v6.push_back(a);
+        } else {
+            v4.push_back(a);
+        }
+    }
+    let mut out = Vec::with_capacity(v6.len() + v4.len());
+    while !v6.is_empty() || !v4.is_empty() {
+        if let Some(a) = v6.pop_front() {
+            out.push(a);
+        }
+        if let Some(a) = v4.pop_front() {
+            out.push(a);
+        }
+    }
+    out
+}
+
 async fn race_connect(
     addrs: Vec<SocketAddr>,
     connect_timeout: Duration,
 ) -> Result<TcpStream, ConnectFailure> {
+    // RFC 8305 Happy Eyeballs: interleave IPv6/IPv4 so blackholed IPv6
+    // never stalls IPv4 behind multiple AAAA records.
+    let addrs = interleave_ip_families(addrs);
     // attempt i starts at stagger*i, or as soon as an earlier attempt fails.
     let failed = Arc::new(Notify::new());
     let mut attempts: Vec<ConnectAttempt> = addrs
@@ -659,6 +684,7 @@ async fn zl_navset(RawQuery(q): RawQuery) -> Response {
 
 pub fn build_app(shared: Arc<Shared>) -> Router {
     tracing::info!("wisp upstream DNS: {}", crate::dns::mode_description());
+    crate::dns::warm();
     let static_dir = shared.cfg.static_dir.clone();
     let frame_ancestors: Option<axum::http::HeaderValue> =
         shared.cfg.frame_ancestors.as_deref().and_then(|fa| {
@@ -676,11 +702,15 @@ pub fn build_app(shared: Arc<Shared>) -> Router {
         .fallback_service(
             tower_http::services::ServeDir::new(static_dir).append_index_html_on_directories(true),
         )
+        .layer(tower_http::compression::CompressionLayer::new())
         .layer(middleware::from_fn(deny_sensitive))
         .layer(middleware::from_fn(move |req: Request, next: Next| {
             let frame_ancestors = frame_ancestors.clone();
             async move {
-                let is_sw = req.uri().path() == "/sw.js";
+                let path = req.uri().path();
+                let is_sw = path == "/sw.js";
+                let is_cacheable_asset = !is_sw
+                    && (path.ends_with(".wasm") || path.ends_with(".js") || path.ends_with(".css"));
                 let mut resp = next.run(req).await;
                 resp.headers_mut().insert(
                     "x-content-type-options",
@@ -694,6 +724,16 @@ pub fn build_app(shared: Arc<Shared>) -> Router {
                     resp.headers_mut().insert(
                         "cache-control",
                         axum::http::HeaderValue::from_static("no-cache"),
+                    );
+                } else if is_cacheable_asset
+                    && resp.status().is_success()
+                    && !resp
+                        .headers()
+                        .contains_key(axum::http::header::CACHE_CONTROL)
+                {
+                    resp.headers_mut().insert(
+                        axum::http::header::CACHE_CONTROL,
+                        axum::http::HeaderValue::from_static("public, max-age=3600"),
                     );
                 }
                 if let Some(v) = frame_ancestors {
@@ -877,7 +917,6 @@ struct Session {
     shared: Arc<Shared>,
     ws_tx: WsTx,
     streams: std::collections::HashMap<u32, StreamEntry>,
-    next_sweep: Instant,
 }
 
 impl Session {
@@ -904,7 +943,7 @@ impl Session {
                 // the removed entry releases its slot.
                 self.shared.release_stream_slot();
                 e.task.abort();
-                tracing::info!(stream_id, kind = ?e.kind, "stream closed");
+                tracing::debug!(stream_id, kind = ?e.kind, "stream closed");
                 true
             }
             None => false,
@@ -954,7 +993,7 @@ async fn wisp_session(
         return;
     }
     let (mut ws_sink, mut ws_stream) = socket.split();
-    let (ws_tx, mut ws_rx) = mpsc::channel::<Message>(128);
+    let (ws_tx, mut ws_rx) = mpsc::channel::<Message>(512);
 
     // stops reading, relay tasks park here instead of buffering.
     tokio::spawn(async move {
@@ -1004,7 +1043,6 @@ async fn wisp_session(
         shared: shared.clone(),
         ws_tx: ws_tx.clone(),
         streams: std::collections::HashMap::new(),
-        next_sweep: Instant::now() + Duration::from_secs(5),
     };
     let deadline = Instant::now() + shared.cfg.max_conn_duration;
 
@@ -1022,16 +1060,17 @@ async fn wisp_session(
     if !v2 {
         // honour the (default-off) v1 auth switch.
         handshake_done = true;
-        match auth_ok(&shared, false) {
-            AuthState::Reject(reason) => {
-                let _ = send_packet(&ws_tx, &wisp_core::handshake_reject(reason)).await;
-                tracing::warn!(?reason, "v1 connection rejected: auth required");
-                shared.auth_fail(&peer_ip);
-                return;
-            }
-            AuthState::NotRequired | AuthState::Ok => {}
+        if let AuthState::Reject(reason) = auth_ok(&shared, false) {
+            let _ = send_packet(&ws_tx, &wisp_core::handshake_reject(reason)).await;
+            tracing::warn!(?reason, "v1 connection rejected: auth required");
+            shared.auth_fail(&peer_ip);
+            return;
         }
     }
+
+    let mut sweep_interval = tokio::time::interval(Duration::from_secs(5));
+    sweep_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    sweep_interval.tick().await;
 
     loop {
         if draining_since.is_none() && Instant::now() > deadline {
@@ -1070,9 +1109,8 @@ async fn wisp_session(
                 tracing::warn!("handshake timeout: dropping connection");
                 break;
             }
-            _ = tokio::time::sleep_until(tokio::time::Instant::from_std(sess.next_sweep)) => {
+            _ = sweep_interval.tick() => {
                 sess.sweep();
-                sess.next_sweep = Instant::now() + Duration::from_secs(5);
                 continue;
             }
         };

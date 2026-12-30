@@ -291,6 +291,18 @@ interface AuthGlobal {
   location?: { href: string };
 }
 
+function firstByte(d: unknown): number {
+  if (d instanceof ArrayBuffer) return d.byteLength > 0 ? new Uint8Array(d, 0, 1)[0] : -1;
+  if (ArrayBuffer.isView(d)) return d.byteLength > 0 ? new Uint8Array(d.buffer, d.byteOffset, 1)[0] : -1;
+  return -1;
+}
+
+function viewBytes(d: unknown): Uint8Array | null {
+  if (d instanceof ArrayBuffer) return new Uint8Array(d);
+  if (ArrayBuffer.isView(d)) return new Uint8Array(d.buffer, d.byteOffset, d.byteLength);
+  return null;
+}
+
 function toBytes(d: unknown): Uint8Array<ArrayBuffer> | null {
   if (d instanceof ArrayBuffer) return new Uint8Array(d);
   if (ArrayBuffer.isView(d)) {
@@ -368,7 +380,10 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
       if (menura) this.addEventListener("message", (ev: MessageEvent) => this.onMenuraMessage(ev));
     }
     private onAuthMessage(ev: MessageEvent): void {
-      const bytes = toBytes(ev.data);
+      const b0 = firstByte(ev.data);
+      if (b0 < 0) return;
+      if (this.hs === "done" && this.nativeV2 && b0 !== PKT_CLOSE) return;
+      const bytes = viewBytes(ev.data);
       if (!bytes) return;
       const o = closeAuthOutcome(bytes);
       if (o) {
@@ -423,9 +438,9 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
     }
     send(data: string | ArrayBufferLike | Blob | ArrayBufferView): void {
       if (!this.armed) {
-        if (this.menura && !this.menuraSeen) {
+        if (this.menura && !this.menuraSeen && firstByte(data) === PKT_INFO) {
           const menuraBytes = toBytes(data);
-          if (menuraBytes && menuraBytes[0] === PKT_INFO) {
+          if (menuraBytes) {
             super.send(this.withMenura(menuraBytes));
             return;
           }
@@ -436,9 +451,15 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
       if (this.nativeV2 || this.ownHandshake) {
         if (this.rewrote) {
           // zeolite-server's v2 CONNECT is length-prefixed; epoxy sends it bare.
-          const frame = this.ownHandshake ? toBytes(data) : null;
-          const up = frame?.[0] === PKT_CONNECT ? upgradeConnectFrame(frame) : null;
-          super.send(up ?? (data as string | Blob | BufferSource));
+          if (this.ownHandshake && firstByte(data) === PKT_CONNECT) {
+            const frame = viewBytes(data);
+            const up = frame ? upgradeConnectFrame(frame) : null;
+            if (up) {
+              super.send(up);
+              return;
+            }
+          }
+          super.send(data as string | Blob | BufferSource);
           return;
         }
         this.rewrote = true;
@@ -490,13 +511,15 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
 
     private onMenuraMessage(ev: MessageEvent): void {
       if (!this.menura || (this.protocol && this.protocol !== MENURA_SUBPROTOCOL)) return;
-      const bytes = toBytes(ev.data);
-      if (!bytes || bytes.length === 0) return;
-      if (bytes[0] > PKT_INFO) {
+      const b0 = firstByte(ev.data);
+      if (b0 < 0) return;
+      if (b0 > PKT_INFO) {
         ev.stopImmediatePropagation();
         return;
       }
-      if (this.extsSeen) return;
+      if (this.extsSeen || b0 !== PKT_INFO) return;
+      const bytes = viewBytes(ev.data);
+      if (!bytes) return;
       const exts = infoExtensions(bytes);
       if (!exts) return;
       this.extsSeen = true;

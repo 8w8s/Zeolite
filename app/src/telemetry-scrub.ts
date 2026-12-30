@@ -1,6 +1,7 @@
 const ROUTE_MARKERS = ["/__zl_prel__/", "/__zl_navh__/", "/__zl_nav__/"];
 
 export function isTelemetryBeaconUrl(url: string): boolean {
+  if (!url.includes("/log") && !url.includes("/jserror") && !url.includes("/gen_204")) return false;
   let u: URL;
   try {
     u = new URL(url);

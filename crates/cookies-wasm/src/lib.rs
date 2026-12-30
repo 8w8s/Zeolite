@@ -282,27 +282,6 @@ pub fn match_request_js(ns: &str, request_url: &str, now: f64) -> String {
     .unwrap_or_else(|| "{\"matched\":[],\"purged\":[]}".to_string())
 }
 
-fn format_cookie_pairs(cookies: &[Cookie], same_site_mode: u8, out: &mut String) {
-    let mut first = true;
-    for c in cookies {
-        let allowed = match same_site_mode {
-            0 => true,
-            1 => !matches!(c.same_site, Some(SameSite::Strict)),
-            _ => matches!(c.same_site, Some(SameSite::None)),
-        };
-        if !allowed {
-            continue;
-        }
-        if !first {
-            out.push_str("; ");
-        }
-        first = false;
-        out.push_str(&c.name);
-        out.push('=');
-        out.push_str(&c.value);
-    }
-}
-
 #[wasm_bindgen(js_name = "matchRequestHeader")]
 pub fn match_request_header_js(
     ns: &str,
@@ -314,10 +293,15 @@ pub fn match_request_header_js(
         return "0".to_string();
     };
     with_ns(ns, false, |p| {
-        let (matched, purged) = p.match_request(&origin, now as i64);
-        let mut out = String::with_capacity(1 + matched.len() * 32);
-        out.push(if purged.is_empty() { '0' } else { '1' });
-        format_cookie_pairs(&matched, same_site_mode, &mut out);
+        let mut out = String::with_capacity(64);
+        out.push('0');
+        let purged_any = p.match_request_header_into(&origin, now as i64, same_site_mode, &mut out);
+        if purged_any {
+            // SAFETY: byte 0 is ASCII '0', replacing with ASCII '1' preserves UTF-8.
+            unsafe {
+                out.as_bytes_mut()[0] = b'1';
+            }
+        }
         out
     })
     .unwrap_or_else(|| "0".to_string())
@@ -333,9 +317,8 @@ pub fn match_document_header_js(ns: &str, page_url: &str, now: f64) -> String {
         let Some(p) = reg.get(ns) else {
             return String::new();
         };
-        let matched = p.match_document(&origin, now as i64);
-        let mut out = String::with_capacity(matched.len() * 32);
-        format_cookie_pairs(&matched, 0, &mut out);
+        let mut out = String::with_capacity(64);
+        p.match_document_header_into(&origin, now as i64, &mut out);
         out
     })
 }

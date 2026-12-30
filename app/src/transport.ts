@@ -87,19 +87,7 @@ const engineOrigin = (): string =>
 let engineReadyPromise: Promise<void> | null = null;
 
 export function engineReady(): Promise<void> {
-  if (!engineReadyPromise) {
-    engineReadyPromise = (async () => {
-      try {
-        const hit = await (
-          await caches.open(ENGINE_CACHE)
-        ).match(new Request(engineOrigin() + "/zl-engine-choice"));
-        const eng = hit ? await hit.text() : "";
-        if (eng === "epoxy") setEngine(eng);
-      } catch {
-      }
-    })();
-  }
-  return engineReadyPromise;
+  return Promise.resolve();
 }
 
 async function persistEngine(engine: TransportEngine): Promise<void> {

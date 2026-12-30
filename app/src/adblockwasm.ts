@@ -2,7 +2,7 @@ import * as adblockWasm from "./adblock_wasm/adblock_wasm.js";
 import { fetchWithPrecache } from "./engine-precache";
 
 export interface WasmAdblockLike {
-  check_network(url: string, source: string, cpt: string, method: string): string | null;
+  check_network(url: string, source: string, cpt: string, method: string): string | null | undefined;
   cosmetic(url: string): string;
   hidden_css(url: string, classes_json: string, ids_json: string): string;
   input_rules(): number;

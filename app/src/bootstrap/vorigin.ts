@@ -223,13 +223,14 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
         if (!bootstrapped) verbatim = true;
       }
     } else if (src && (src as object) === (w as object)) {
+      const wLen = Number((w as { length?: unknown }).length) || 0;
+      if (wLen > 0 || frameVOs.size > 0) {
       let matched: unknown;
       let matchedHref: string | undefined;
       let matchedVo: string | undefined;
       let multiSameVo = false;
       try {
-        const len = Number((w as { length?: unknown }).length) || 0;
-        for (let i = 0; i < len; i++) {
+        for (let i = 0; i < wLen; i++) {
           let cw: unknown;
           try { cw = w[i]; } catch { continue; }
           if (!cw || typeof cw !== "object" || cw === w) continue;
@@ -294,6 +295,7 @@ export function applyVirtualOrigin(w: Record<string, unknown>): void {
             }
           }
         }
+      }
       }
     }
     if (

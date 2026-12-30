@@ -217,12 +217,14 @@ fn post_message_origin_spans(js: &str) -> Option<LiteralSpans> {
             required.entry(*fn_sid).or_default().push(*index);
         }
     }
-    let mut helper = HelperOriginCollector {
-        sem: &semantic,
-        required: &required,
-        protected: &mut collector.protected,
-    };
-    helper.visit_program(&program);
+    if !required.is_empty() {
+        let mut helper = HelperOriginCollector {
+            sem: &semantic,
+            required: &required,
+            protected: &mut collector.protected,
+        };
+        helper.visit_program(&program);
+    }
     Some(collector.protected)
 }
 
@@ -599,6 +601,10 @@ pub(crate) fn find_regex_end(s: &str) -> Option<usize> {
 
 fn looks_like_url(s: &str) -> bool {
     let t = s.trim();
+    let tb = t.as_bytes();
+    if !matches!(tb.first(), Some(b'h' | b'H' | b'w' | b'W' | b'/')) {
+        return false;
+    }
     if t.contains(' ') {
         return false;
     }
@@ -622,23 +628,28 @@ fn looks_like_url(s: &str) -> bool {
             return false;
         }
     }
-    let lower = t.to_ascii_lowercase();
-    if lower.starts_with("http://www.w3.org/") || lower.starts_with("https://www.w3.org/") {
+    let starts_ci = |p: &[u8]| tb.len() >= p.len() && tb[..p.len()].eq_ignore_ascii_case(p);
+    if starts_ci(b"http://www.w3.org/") || starts_ci(b"https://www.w3.org/") {
         return false;
     }
 
     if let Some(a) = authority {
         let host = a.split(['/', '?', '#']).next().unwrap_or("");
-        let host = host.split(':').next().unwrap_or("").to_ascii_lowercase();
-        if matches!(
-            host.as_str(),
-            "example.com" | "example.net" | "example.org" | "challenges.cloudflare.com"
-        ) {
+        let host = host.split(':').next().unwrap_or("");
+        if host.eq_ignore_ascii_case("example.com")
+            || host.eq_ignore_ascii_case("example.net")
+            || host.eq_ignore_ascii_case("example.org")
+            || host.eq_ignore_ascii_case("challenges.cloudflare.com")
+        {
             return false;
         }
     }
     // bare scheme fragments are concatenation prefixes, not URLs
-    if lower == "http://" || lower == "https://" || lower == "ws://" || lower == "wss://" {
+    if t.eq_ignore_ascii_case("http://")
+        || t.eq_ignore_ascii_case("https://")
+        || t.eq_ignore_ascii_case("ws://")
+        || t.eq_ignore_ascii_case("wss://")
+    {
         return false;
     }
     // trailing-dot host without path/query/hash is a subdomain concatenation prefix
@@ -646,16 +657,16 @@ fn looks_like_url(s: &str) -> bool {
     if authority.is_some_and(|a| !a.contains(['/', '?', '#']) && a.ends_with('.')) {
         return false;
     }
-    if lower.starts_with("http://")
-        || lower.starts_with("https://")
-        || lower.starts_with("ws://")
-        || lower.starts_with("wss://")
+    if starts_ci(b"http://")
+        || starts_ci(b"https://")
+        || starts_ci(b"ws://")
+        || starts_ci(b"wss://")
     {
         return true;
     }
 
     // empty strings.
-    t.starts_with("//") && t.len() > 3 && t.as_bytes()[2].is_ascii_alphanumeric()
+    t.starts_with("//") && t.len() > 3 && tb[2].is_ascii_alphanumeric()
 }
 
 fn is_origin_only_url(s: &str) -> bool {

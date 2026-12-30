@@ -628,11 +628,20 @@ function admitCookie(
 export function jarHeaders(resp: Response): Headers {
   const raw = (resp as Response & { rawHeaders?: Array<[string, string]> }).rawHeaders;
   if (!Array.isArray(raw)) return resp.headers;
+  let hasSetCookie = false;
+  for (let i = 0; i < raw.length; i++) {
+    const k = raw[i][0];
+    if (k.length === 10 && k.toLowerCase() === "set-cookie") {
+      hasSetCookie = true;
+      break;
+    }
+  }
+  if (!hasSetCookie) return resp.headers;
   const h = new Headers();
 
   const setCookies: string[] = [];
   for (const [k, v] of raw) {
-    if (k.toLowerCase() === "set-cookie") setCookies.push(v);
+    if (k.length === 10 && k.toLowerCase() === "set-cookie") setCookies.push(v);
     h.append(k, v);
   }
   if (setCookies.length) (h as Headers & { rawSetCookies?: string[] }).rawSetCookies = setCookies;
@@ -1059,11 +1068,14 @@ function isStoredCookie(c: unknown): c is Cookie {
   );
 }
 
-export async function jarLoad(): Promise<void> {
+export async function jarLoad(wasmReady?: Promise<unknown>): Promise<void> {
   try {
     const db = await openDb();
-    const rec = (await idbGet(db, STORE_COOKIES, "jar")) as Array<[string, Cookie[]]> | undefined;
-    const ids = (await idbGet(db, STORE_COOKIES, "origins")) as Array<[string, string]> | undefined;
+    const [rec, ids] = (await Promise.all([
+      idbGet(db, STORE_COOKIES, "jar"),
+      idbGet(db, STORE_COOKIES, "origins"),
+    ])) as [Array<[string, Cookie[]]> | undefined, Array<[string, string]> | undefined];
+    if (wasmReady) await wasmReady;
     const liveOrigins = new Map(originById);
 
     originById.clear();
@@ -1213,6 +1225,7 @@ export function cookiesResetForTests(): void {
 }
 
 export function isPassChallenge(dest: string): boolean {
+  if (!dest.includes("/pass-challenge")) return false;
   try {
     return new URL(dest).pathname === "/.within.website/x/cmd/anubis/api/pass-challenge";
   } catch {

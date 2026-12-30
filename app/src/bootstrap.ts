@@ -63,7 +63,7 @@ if (ZL.locationOrigin === "virtual" && (ZL.evalShim === "on" || ZL.evalShimRenam
   } catch {}
 }
 
-try { if (w.parent && w.parent !== w) (w.__zlLazyAsk as ((n: string) => void) | undefined)?.("embedsync"); } catch {}
+try { if (w.parent && w.parent !== w && w.parent === w.top) (w.__zlLazyAsk as ((n: string) => void) | undefined)?.("embedsync"); } catch {}
 if (ZL.locationOrigin === "virtual") {
   runShim("virtual", () => {
     const fd = Object.getOwnPropertyDescriptor(w, "frameElement");

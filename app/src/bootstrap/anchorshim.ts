@@ -21,13 +21,44 @@ const harvested = new WeakSet<AnyRecord>();
 
 const wrappedUrls = new WeakSet<object>();
 
+const ROUTE_SEG_RE = /^[A-Za-z0-9_-]{12,}$/;
+const ROUTE_NAVH_RE = /[?&]zlNavh=[A-Za-z0-9_-]{12,}/;
+
 function routeShaped(v: string): boolean {
-  if (!v.includes("/") && !v.includes("zlNavh=")) return false;
-  try {
-    const u = new NativeURL(v, "http://z/");
-    return u.pathname.startsWith("/__zl_") || /[?&]zlNavh=[A-Za-z0-9_-]{12,}/.test(u.search) ||
-      /^[A-Za-z0-9_-]{12,}$/.test(u.pathname.split("/")[2] ?? "");
-  } catch { return false; }
+  if (!v.includes("/") && !v.includes("zlNavh=") && !v.startsWith("__zl_")) return false;
+  if (v.includes("zlNavh=") && ROUTE_NAVH_RE.test(v)) return true;
+  let start = 0;
+  const firstSlash = v.indexOf("/");
+  let delim = firstSlash;
+  const firstQ = v.indexOf("?");
+  if (firstQ >= 0 && (delim < 0 || firstQ < delim)) delim = firstQ;
+  const firstH = v.indexOf("#");
+  if (firstH >= 0 && (delim < 0 || firstH < delim)) delim = firstH;
+  const colon = v.charCodeAt(0) === 47 ? -1 : v.indexOf(":");
+  if (colon > 0 && (delim < 0 || colon < delim)) {
+    if (v.charCodeAt(colon + 1) === 47 && v.charCodeAt(colon + 2) === 47) {
+      const slash = v.indexOf("/", colon + 3);
+      if (slash < 0) return false;
+      start = slash;
+    } else {
+      return false;
+    }
+  } else if (v.charCodeAt(0) === 47 && v.charCodeAt(1) === 47) {
+    const slash = v.indexOf("/", 2);
+    if (slash < 0) return false;
+    start = slash;
+  }
+  let end = v.indexOf("?", start);
+  const hash = v.indexOf("#", start);
+  if (hash >= 0 && (end < 0 || hash < end)) end = hash;
+  if (end < 0) end = v.length;
+  if (v.startsWith("/__zl_", start) || (start === 0 && v.startsWith("__zl_"))) return true;
+  const s1 = v.charCodeAt(start) === 47 ? v.indexOf("/", start + 1) : v.indexOf("/", start);
+  if (s1 < 0 || s1 >= end) return false;
+  const s2 = v.indexOf("/", s1 + 1);
+  const segEnd = s2 >= 0 && s2 < end ? s2 : end;
+  if (segEnd - (s1 + 1) < 12) return false;
+  return ROUTE_SEG_RE.test(v.slice(s1 + 1, segEnd));
 }
 
 function splitPrefixOf(v: string): [string, string] | null {
@@ -93,12 +124,15 @@ function scan(): void {
       if (batch.size >= BATCH_MAX) { more = true; return false; }
       let abs = a;
       try { abs = new NativeURL(a, w!.location.href).href; } catch {}
-      for (const r of new Set([a, abs])) {
+      let matched = false;
+      for (const r of a === abs ? [a] : [a, abs]) {
         if (!routeShaped(r)) continue;
+        matched = true;
         const hit = memo.get(r);
         if (hit !== undefined) elMemo.set(n, { attr: a, dest: hit });
         else if (!inflight.has(r)) { batch.add(r); rows.push([n, a, r]); }
       }
+      if (!matched) elMemo.set(n, { attr: a, dest: "" });
       return true;
     };
     const checkScript = (n: AnyRecord): boolean => {
@@ -258,7 +292,7 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
             }
           }
         }
-        if (hit) scheduleScan(dirty.size > 64);
+        if (hit) scheduleScan(dirty.size > 512);
       }).observe(doc.documentElement, {
         childList: true,
         subtree: true, attributes: true, attributeFilter: ["href", "src"],
@@ -278,7 +312,8 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
     if (v === null) return v;
     const len = typeof n === "string" ? n.length : 0;
     if (len !== 3 && len !== 4) return v;
-    const low = n.toLowerCase();
+    const low = n === "href" || n === "src" ? n : n.toLowerCase();
+    if (low !== "href" && low !== "src") return v;
     const tag = typeof this.tagName === "string" ? this.tagName.toUpperCase() : "";
     if (
       (low === "href" && (tag === "A" || tag === "AREA" || tag === "LINK")) ||

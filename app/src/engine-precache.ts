@@ -247,6 +247,18 @@ export function createEnginePrecache(deps: EnginePrecacheDeps): EnginePrecache {
 
   let resolvedName: string | null = null;
   let resolvingName: Promise<string> | null = null;
+  let openedCacheName = "";
+  let openedCachePromise: Promise<Cache> | null = null;
+  const openCached = (name: string): Promise<Cache> => {
+    if (openedCachePromise && openedCacheName === name) return openedCachePromise;
+    openedCacheName = name;
+    const p = deps.storage().open(name).catch((err) => {
+      if (openedCachePromise === p) openedCachePromise = null;
+      throw err;
+    });
+    openedCachePromise = p;
+    return p;
+  };
   const baseName = (): string => precacheCacheName(deps.scriptUrl(), deps.version(), "");
   const storedName = async (): Promise<string | null> => {
     try {
@@ -349,7 +361,7 @@ export function createEnginePrecache(deps: EnginePrecacheDeps): EnginePrecache {
       let cache: Cache | null = null;
       try {
         const name = await resolveName(false);
-        cache = await deps.storage().open(name);
+        cache = await openCached(name);
         const hit = await cache.match(key);
         if (hit) return hit;
       } catch {
@@ -357,9 +369,13 @@ export function createEnginePrecache(deps: EnginePrecacheDeps): EnginePrecache {
       }
       const response = await (fallback ? fallback() : deps.doFetch(request));
       if (cache && (await cacheable(key, response))) {
-        try {
-          await cache.put(key, response.clone());
-        } catch {
+        if (key.endsWith(".wasm")) {
+          void cache.put(key, response.clone()).catch(() => {});
+        } else {
+          try {
+            await cache.put(key, response.clone());
+          } catch {
+          }
         }
       }
       return response;

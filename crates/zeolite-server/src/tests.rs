@@ -445,7 +445,6 @@ async fn failed_connect_closes_without_continue_and_is_reaped() {
         shared: Shared::new(Config::default()),
         ws_tx,
         streams: std::collections::HashMap::new(),
-        next_sweep: Instant::now(),
     };
 
     // connect failures, both must Close without CONTINUE.

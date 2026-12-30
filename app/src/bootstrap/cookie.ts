@@ -143,7 +143,6 @@ export function applyCookie(site: string, doc: Document = document): void {
    } catch {  }
   }
  }
- sy();
  } catch {  }
  }
 }

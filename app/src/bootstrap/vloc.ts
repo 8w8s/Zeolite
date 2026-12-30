@@ -377,16 +377,21 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
   if (entry.length < 2 && navq === null && !cleanRoutes) return;
   const origin = natUrl.origin;
 
+  let cachedVoStr = "";
+  let cachedVoUrl: URL | null = null;
   const voUrl = (): URL | null => {
     if (originMode !== "virtual") return null;
     const m = w.__zlVO;
     if (typeof m !== "string" || m === "") return null;
+    if (m === cachedVoStr) return cachedVoUrl;
+    cachedVoStr = m;
     try {
       const u = new NativeURL(m);
-      return /^https?:$/.test(u.protocol) ? u : null;
+      cachedVoUrl = /^https?:$/.test(u.protocol) ? u : null;
     } catch {
-      return null;
+      cachedVoUrl = null;
     }
+    return cachedVoUrl;
   };
   const vOrigin = (): string => voUrl()?.origin ?? origin;
   /* one owner for referrer: an unsolicited top-level navigation has none,
@@ -539,7 +544,13 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
   const firstBaseHref = (): string | null => {
     try {
       const doc = w.document as Document | undefined;
-      if (!doc || typeof doc.querySelectorAll !== "function") return null;
+      if (!doc) return null;
+      if (typeof doc.querySelector === "function") {
+        const el = doc.querySelector("base[href]");
+        const h = el?.getAttribute("href");
+        return h || null;
+      }
+      if (typeof doc.querySelectorAll !== "function") return null;
       for (const el of doc.querySelectorAll("base")) {
         const h = el.getAttribute("href");
         if (h) return h;
@@ -709,6 +720,16 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
     writeReloadGuard(store, { v: cur, t: bootAt, n: 0 }, "boot");
   }
 
+  let cachedCurStr = "";
+  let cachedCurUrl: URL | null = null;
+  const curUrl = (): URL => {
+    if (cachedCurUrl === null || cur !== cachedCurStr) {
+      cachedCurStr = cur;
+      cachedCurUrl = new NativeURL("http://v" + cur);
+    }
+    return cachedCurUrl;
+  };
+
   const zl = {
     get href(): string {
       return vOrigin() + cur;
@@ -721,7 +742,7 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
       go(v, false);
     },
     get pathname(): string {
-      return new NativeURL("http://v" + cur).pathname;
+      return curUrl().pathname;
     },
 
     set pathname(v: string) {
@@ -731,21 +752,21 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
       } catch {
         return;
       }
-      const c = new NativeURL("http://v" + cur);
+      const c = curUrl();
       go(u.pathname + c.search + c.hash, false);
     },
     get search(): string {
-      return new NativeURL("http://v" + cur).search;
+      return curUrl().search;
     },
 
     set search(v: string) {
-      const c = new NativeURL("http://v" + cur);
+      const c = curUrl();
       const sv = String(v);
       const q = sv === "" || sv === "?" ? "" : sv.startsWith("?") ? sv : "?" + sv;
       go(c.pathname + q + c.hash, false);
     },
     get hash(): string {
-      return new NativeURL("http://v" + cur).hash;
+      return curUrl().hash;
     },
 
     set hash(v: string) {
