@@ -1,8 +1,9 @@
 
 
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { createServer } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright";
@@ -18,6 +19,7 @@ let engineErr = [];
 let browser = null;
 let context = null;
 let fxServer = null;
+let staticDir = null;
 
 async function check(name, fn) {
   try {
@@ -190,7 +192,15 @@ async function startEngine() {
   if (!existsSync(bin)) {
     throw new Error("zeolite-server not built: " + bin + " (cargo build -p zeolite-server --release)");
   }
-  engineProc = spawn(bin, ["--port", String(ENGINE_PORT), "--static", resolve("app/dist")], {
+  const distDir = resolve("app/dist");
+  staticDir = mkdtempSync(join(tmpdir(), "zl-guest-sw-"));
+  for (const name of readdirSync(distDir)) {
+    if (name === "siteconfig.kdl") continue;
+    symlinkSync(join(distDir, name), join(staticDir, name));
+  }
+  const baseCfg = existsSync(join(distDir, "siteconfig.kdl")) ? readFileSync(join(distDir, "siteconfig.kdl"), "utf8") : "";
+  writeFileSync(join(staticDir, "siteconfig.kdl"), baseCfg + '\nsite "127.0.0.1" {\n  location-origin "native"\n}\n');
+  engineProc = spawn(bin, ["--port", String(ENGINE_PORT), "--static", staticDir], {
     env: {
       ...process.env,
       
@@ -522,5 +532,8 @@ main()
     } catch {}
     try {
       if (fxServer) fxServer.close();
+    } catch {}
+    try {
+      if (staticDir) rmSync(staticDir, { recursive: true, force: true });
     } catch {}
   });
