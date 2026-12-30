@@ -199,7 +199,7 @@ async function probeProxied(frame, code, method, n, opts = {}) {
 }
 
 function compareEcho(direct, proxied, label, expectMethod, expectBytes) {
-  eq(proxied.status, 200, label + ": the redirect did not follow to the echo");
+  eq(proxied.status, 200, label + ": the redirect did not follow to the echo [body=" + String(proxied.body ?? "").slice(0, 240) + "]");
   const d = JSON.parse(direct.body);
   const p = JSON.parse(proxied.body);
   eq(p.method, d.method, label + ": echo method diverged from the direct oracle");
@@ -498,7 +498,7 @@ async function main() {
     await directPg.close();
     const proxied = JSON.parse(await evalIn(relFrame, "relay spool probe", echoJs(OVER_TIGHT_CAP), 120000));
 
-    eq(proxied.status, 200, "the relayed spooled upload did not reach the echo");
+    eq(proxied.status, 200, "the relayed spooled upload did not reach the echo [body=" + String(proxied.body ?? "").slice(0, 240) + "]");
     const d = JSON.parse(direct.body);
     const p = JSON.parse(proxied.body);
     eq(p.sha256, d.sha256, "relay spool: SHA-256 of the File body diverged from the direct oracle");
