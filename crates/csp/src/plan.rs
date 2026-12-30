@@ -112,7 +112,11 @@ const SCHEME_DEFAULT_PORTS: [(&str, &str); 4] = [
 ];
 
 fn scheme_ok(src: &str, url: &str) -> bool {
-    src == url || matches!((src, url), ("http", "https") | ("ws", "wss"))
+    src == url
+        || matches!(
+            (src, url),
+            ("http", "https") | ("ws", "wss" | "http" | "https") | ("wss", "https")
+        )
 }
 
 fn default_port(scheme: &str) -> Option<&str> {
@@ -128,7 +132,7 @@ fn scheme_source_matches(source: &str, url_scheme: &str) -> bool {
     }
     match source {
         "http" => url_scheme == "https",
-        "ws" => url_scheme == "wss",
+        "ws" | "wss" => matches!(url_scheme, "http" | "https" | "ws" | "wss"),
         _ => false,
     }
 }
