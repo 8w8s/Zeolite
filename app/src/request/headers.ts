@@ -124,6 +124,22 @@ export function stripCrossOriginHopHeaders(
   for (const k of injectedKeys) sendHeaders.delete(k);
 }
 
+function checkConnectionReferer(target: string): string | null {
+  try {
+    const u = new URL(target);
+    if (u.pathname !== "/accounts/CheckConnection") return null;
+    const h = u.hostname.toLowerCase();
+    if (!h.endsWith(".google.com") && !h.endsWith(".youtube.com")) return null;
+    const pmpo = u.searchParams.get("pmpo");
+    if (!pmpo) return null;
+    const pu = new URL(pmpo);
+    if (pu.protocol !== "https:" && pu.protocol !== "http:") return null;
+    return pu.origin + "/";
+  } catch {
+    return null;
+  }
+}
+
 export function referrerTarget(referrer: string | null | undefined): { target: string; query: boolean; search: string } | null {
   if (!referrer) return null;
   let refU: URL;
@@ -261,7 +277,7 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
     }
   }
   if (!out.has("referer") && req.referrerPolicy !== "no-referrer" && (req.destination === "iframe" || req.destination === "frame")) {
-    const fb = virtualRefererFallback(initiator) ?? homeReferer(paneHome, target, self.location.origin);
+    const fb = virtualRefererFallback(initiator) ?? homeReferer(paneHome, target, self.location.origin) ?? checkConnectionReferer(target);
     const ref = fb ? refererForPolicy(req.referrerPolicy, initiator, target, fb) : null;
     if (ref) out.set("referer", ref);
   }
