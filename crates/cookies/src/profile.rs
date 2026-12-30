@@ -96,7 +96,7 @@ impl Profile {
                         && c.name == fresh.name
                         && (domain_match(&c.domain, &fresh.domain)
                             || domain_match(&fresh.domain, &c.domain))
-                        && (path_match(&fresh.path, &c.path) || path_match(&c.path, &fresh.path))
+                        && path_match(&fresh.path, &c.path)
                 })
             });
             if shadow {

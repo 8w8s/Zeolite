@@ -178,6 +178,6 @@ export function decodeBody(buf: ArrayBuffer, contentType: string): string {
 export function utf8ContentType(contentType: string): string {
   const ct = contentType.trim();
   if (!ct) return "text/html; charset=utf-8";
-  if (/(?:^|;)\s*charset\s*=/i.test(ct)) return ct.replace(/((?:^|;)\s*)charset\s*=\s*[^;]*/i, "charset=utf-8");
+  if (/(?:^|;)\s*charset\s*=/i.test(ct)) return ct.replace(/((?:^|;)\s*)charset\s*=\s*[^;]*/i, "$1charset=utf-8");
   return ct + "; charset=utf-8";
 }
