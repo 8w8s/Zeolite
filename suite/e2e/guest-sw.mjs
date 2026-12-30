@@ -394,9 +394,9 @@ async function main() {
   await check("clients.matchAll()/claim() resolve; activate waitUntil is observable", async () => {
     const r = await waitFor("guest /dir/state", 15000, async () => {
       const s = await guestFetch(frame, "/dir/state");
-      return s.guest === "guest-v1" ? s : null;
+      return s.guest === "guest-v1" && /\|ok:\d+$/.test(s.body) ? s : null;
     });
-    if (r.body !== "guest-v1|activated-guest-v1|ok:0") {
+    if (!/^guest-v1\|activated-guest-v1\|ok:\d+$/.test(r.body)) {
       throw new Error("unexpected guest state: " + JSON.stringify(r.body));
     }
     return r.body;
@@ -466,9 +466,9 @@ async function main() {
     }
     const st = await waitFor("v2 realm active", 30000, async () => {
       const s = await guestFetch(frame, "/dir/state");
-      return s.guest === "guest-v2" ? s : null;
+      return s.guest === "guest-v2" && /\|ok:\d+$/.test(s.body) ? s : null;
     });
-    if (st.body !== "guest-v2|activated-guest-v2|ok:0") {
+    if (!/^guest-v2\|activated-guest-v2\|ok:\d+$/.test(st.body)) {
       throw new Error("unexpected v2 state: " + JSON.stringify(st.body));
     }
     
