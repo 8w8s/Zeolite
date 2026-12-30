@@ -94,6 +94,8 @@ async function frameWith(pg, sel, prefix = ENGINE + "/j/") {
 }
 
 async function openProxied(target, marker = "#zl-marker", ctx = context, prefix = ENGINE + "/j/") {
+  const ctlPage = ctx.pages().find((p) => !p.isClosed() && p.url().startsWith(ENGINE + "/"));
+  if (ctlPage) await hostControl(ctlPage, { type: "zl:navLoopBypass", dest: target }).catch(() => {});
   const pg = await ctx.newPage();
   const rec = attachRecorder(pg);
   await pg.goto(ENGINE + "/?url=" + encodeURIComponent(target));
@@ -2001,7 +2003,7 @@ async function main() {
 
   await check("ws: plaintext ws:// echo rides the bridge and matches the direct reply", async () => {
     const { page, frame } = await openProxied(ORIGIN_A + "/dir/landing.html", "#zl-landing");
-    const proxied = await evalIn(frame, "proxied plaintext ws echo", wsEchoProbeJs("ws://127.0.0.1:7101/api/ws-echo", "zl544-plain", 30000), 35000);
+    const proxied = await evalIn(frame, "proxied plaintext ws echo", wsEchoProbeJs("ws://127.0.0.1:7101/api/ws-echo", "zl544-plain", 12000), 17000);
     const wsLog = await hostControl(page, { type: "zl:getNetLog", since: 0 }).catch(() => null);
     const wsRows = Array.isArray(wsLog?.entries) ? wsLog.entries.filter((r) => r.method === "WS").slice(-3) : [];
     assert(proxied.echo === "zl544-plain", "proxied plaintext ws echo failed: " + JSON.stringify(proxied) + " | ws: " + JSON.stringify(wsRows) + " | srv: " + engineErr.join("").split("\n").slice(-6).join(" ; "));

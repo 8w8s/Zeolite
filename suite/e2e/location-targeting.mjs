@@ -87,6 +87,8 @@ async function proxiedFrame(pg) {
 }
 
 async function openProxied(target, ctx) {
+  const ctlPage = ctx.pages().find((p) => !p.isClosed() && p.url().startsWith(ENGINE + "/"));
+  if (ctlPage) await hostControl(ctlPage, { type: "zl:navLoopBypass", dest: target }).catch(() => {});
   const pg = await ctx.newPage();
   await pg.goto(ENGINE + "/?url=" + encodeURIComponent(target));
   const frame = await proxiedFrame(pg);
