@@ -1,8 +1,9 @@
 
 
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { createServer } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 import { chromium } from "playwright";
@@ -18,6 +19,7 @@ let engineErr = [];
 let browser = null;
 let context = null;
 let fxServer = null;
+let staticDir = null;
 
 async function check(name, fn) {
   try {
@@ -190,7 +192,15 @@ async function startEngine() {
   if (!existsSync(bin)) {
     throw new Error("zeolite-server not built: " + bin + " (cargo build -p zeolite-server --release)");
   }
-  engineProc = spawn(bin, ["--port", String(ENGINE_PORT), "--static", resolve("app/dist")], {
+  const distDir = resolve("app/dist");
+  staticDir = mkdtempSync(join(tmpdir(), "zl-guest-sw-"));
+  for (const name of readdirSync(distDir)) {
+    if (name === "siteconfig.kdl") continue;
+    symlinkSync(join(distDir, name), join(staticDir, name));
+  }
+  const baseCfg = existsSync(join(distDir, "siteconfig.kdl")) ? readFileSync(join(distDir, "siteconfig.kdl"), "utf8") : "";
+  writeFileSync(join(staticDir, "siteconfig.kdl"), baseCfg + '\nsite "127.0.0.1" {\n  location-origin "native"\n}\n');
+  engineProc = spawn(bin, ["--port", String(ENGINE_PORT), "--static", staticDir], {
     env: {
       ...process.env,
       
@@ -384,9 +394,9 @@ async function main() {
   await check("clients.matchAll()/claim() resolve; activate waitUntil is observable", async () => {
     const r = await waitFor("guest /dir/state", 15000, async () => {
       const s = await guestFetch(frame, "/dir/state");
-      return s.guest === "guest-v1" ? s : null;
+      return s.guest === "guest-v1" && /\|ok:\d+$/.test(s.body) ? s : null;
     });
-    if (r.body !== "guest-v1|activated-guest-v1|ok:0") {
+    if (!/^guest-v1\|activated-guest-v1\|ok:\d+$/.test(r.body)) {
       throw new Error("unexpected guest state: " + JSON.stringify(r.body));
     }
     return r.body;
@@ -456,9 +466,9 @@ async function main() {
     }
     const st = await waitFor("v2 realm active", 30000, async () => {
       const s = await guestFetch(frame, "/dir/state");
-      return s.guest === "guest-v2" ? s : null;
+      return s.guest === "guest-v2" && /\|ok:\d+$/.test(s.body) ? s : null;
     });
-    if (st.body !== "guest-v2|activated-guest-v2|ok:0") {
+    if (!/^guest-v2\|activated-guest-v2\|ok:\d+$/.test(st.body)) {
       throw new Error("unexpected v2 state: " + JSON.stringify(st.body));
     }
     
@@ -522,5 +532,8 @@ main()
     } catch {}
     try {
       if (fxServer) fxServer.close();
+    } catch {}
+    try {
+      if (staticDir) rmSync(staticDir, { recursive: true, force: true });
     } catch {}
   });

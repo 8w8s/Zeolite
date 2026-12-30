@@ -253,6 +253,10 @@ export async function upstreamFetchDirect(
     throw init.signal.reason ?? new DOMException("request aborted", "AbortError");
   }
 
+  // Percent-encode non-ASCII URLs before HTTP/1.1 serialization.
+  if (/[^\x00-\x7f]/.test(dest)) {
+    try { dest = new URL(dest).href; } catch { }
+  }
   const rule = transportMatch(policy, dest, rtype);
 
   if (rule && rule.route === "relay" && !relayAvailable()) {

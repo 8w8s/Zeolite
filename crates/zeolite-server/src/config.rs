@@ -47,7 +47,7 @@ impl Default for Config {
             max_udp_datagram: 4096,
             max_udp_bytes: 16 * 1024 * 1024,
             max_udp_packets: 50_000,
-            max_ws_message: 512 * 1024,
+            max_ws_message: 16 * 1024 * 1024,
             motd: None,
             password: None,
             key_hex: None,
