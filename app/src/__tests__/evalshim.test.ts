@@ -1255,5 +1255,37 @@ describe("applyEvalShim cross-origin pane realm", () => {
     F("return location.hostname");
     expect(nativeFun).toHaveBeenCalledWith("return __zl.hostname");
   });
+
+  it("delegates same-origin parent document and exposes ancestorOrigins on __zlAnc", () => {
+    const fakeDoc = { URL: "https://accounts.google.com/v3/signin/identifier" };
+    const parentZl = {
+      href: "https://accounts.google.com/v3/signin/identifier",
+      pathname: "/v3/signin/identifier",
+      search: "",
+      hash: "",
+      ancestorOrigins: [],
+    };
+    const parentWin: Record<string, unknown> = {
+      location: { href: "https://proxy.test/v3/signin/identifier", origin: "https://proxy.test", protocol: "https:", host: "proxy.test", hostname: "proxy.test", port: "", pathname: "/v3/signin/identifier", search: "", hash: "" },
+      __zl: parentZl,
+      document: fakeDoc,
+      length: 1,
+    };
+    const w: Record<string, unknown> = {
+      __zlVO: "https://accounts.google.com",
+      parent: parentWin,
+      top: parentWin,
+      location: { href: "https://proxy.test/_/bscframe", origin: "https://proxy.test" },
+      eval: (c: string) => c,
+      Function,
+      document: { currentScript: { src: "https://proxy.test/bootstrap-eval.js" } },
+    };
+    applyEvalShim(w, "virtual", "off", "on", () => Promise.resolve(), "on", "on", "on");
+    const anc = w.__zlAnc as Record<string, unknown>;
+    expect(anc.document).toBe(fakeDoc);
+    expect(anc.length).toBe(1);
+    expect((anc.location as Record<string, unknown>).ancestorOrigins).toEqual([]);
+    expect(anc.top).toBe(anc);
+  });
 });
 

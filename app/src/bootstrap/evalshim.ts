@@ -150,33 +150,78 @@ function installAncestorStandIn(w: Record<string, unknown>, ancPath?: string): v
       reload(): void {
         natParentLoc.reload();
       },
+      get ancestorOrigins(): unknown {
+        const pz = parentZl();
+        if (pz && pz.ancestorOrigins !== undefined) return pz.ancestorOrigins;
+        return [];
+      },
       toString(): string {
         return (this as { href: string }).href;
       },
     } as unknown as Record<string, unknown>;
-    zlWin = {
-      get location(): unknown {
-        return zlLoc;
-      },
-      set location(v: unknown) {
-        natParentLoc.href = String(v);
-      },
-      closed: false,
-      length: 0,
-      postMessage(msg: unknown, targetOrigin: string, ...rest: unknown[]): void {
+    if (parentReadable) {
+      const kLoc = Symbol.for("__zlLocation");
+      const kTop = Symbol.for("__zlTop");
+      const kPar = Symbol.for("__zlParent");
+      const pm = (msg: unknown, targetOrigin: string, ...rest: unknown[]): void => {
         (natParent.postMessage as ((...a: unknown[]) => void) | undefined)?.call(
           natParent,
           msg,
           targetOrigin,
           ...rest,
         );
-      },
-    } as unknown as Record<string, unknown>;
-    zlWin.window = zlWin;
-    zlWin.self = zlWin;
-    zlWin.frames = zlWin;
-    zlWin.parent = zlWin;
-    zlWin.top = zlWin;
+      };
+      zlWin = new Proxy(natParent, {
+        get(t, prop) {
+          if (prop === "location" || prop === kLoc) return zlLoc;
+          if (
+            prop === "window" ||
+            prop === "self" ||
+            prop === "frames" ||
+            prop === "parent" ||
+            prop === "top" ||
+            prop === kTop ||
+            prop === kPar
+          ) {
+            return zlWin;
+          }
+          if (prop === "postMessage") return pm;
+          const v = Reflect.get(t, prop, t);
+          return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
+        },
+        set(t, prop, v) {
+          if (prop === "location" || prop === kLoc) {
+            natParentLoc.href = String(v);
+            return true;
+          }
+          return Reflect.set(t, prop, v, t);
+        },
+      }) as Record<string, unknown>;
+    } else {
+      zlWin = {
+        get location(): unknown {
+          return zlLoc;
+        },
+        set location(v: unknown) {
+          natParentLoc.href = String(v);
+        },
+        closed: false,
+        length: 0,
+        postMessage(msg: unknown, targetOrigin: string, ...rest: unknown[]): void {
+          (natParent.postMessage as ((...a: unknown[]) => void) | undefined)?.call(
+            natParent,
+            msg,
+            targetOrigin,
+            ...rest,
+          );
+        },
+      } as unknown as Record<string, unknown>;
+      zlWin.window = zlWin;
+      zlWin.self = zlWin;
+      zlWin.frames = zlWin;
+      zlWin.parent = zlWin;
+      zlWin.top = zlWin;
+    }
   } catch {
     return;
   }
