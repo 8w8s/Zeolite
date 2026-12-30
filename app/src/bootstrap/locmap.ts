@@ -216,7 +216,17 @@ export function applyLocMap(w: Record<string, unknown>): void {
   const isZlMark = (v: unknown): boolean =>
     typeof v !== "string" || (!v.startsWith("__zl") && !v.startsWith("__ZL"));
   const hide = (v: unknown): boolean => !HIDDEN_SYMS.has(v) && isZlMark(v);
-  const filtered = (t: unknown): boolean => t === OP || t === w;
+  const filtered = (t: unknown): boolean => {
+    if (t === OP || t === w) return true;
+    if (!t || typeof t !== "object") return false;
+    try {
+      const hop = O.prototype.hasOwnProperty;
+      const r = t as Record<string, unknown>;
+      return hop.call(t, KEY) || (r.self === t && r.window === t && (hop.call(t, "__zl") || hop.call(t, "__ZL") || hop.call(t, "__zlP")));
+    } catch {
+      return false;
+    }
+  };
   const wrapList = (holder: Record<string, unknown> | undefined, name: string): void => {
     try {
       const native = holder?.[name] as ((t: unknown) => unknown) | undefined;
