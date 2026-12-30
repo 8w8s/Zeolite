@@ -861,12 +861,25 @@ function senderPm(
   sender?: AnyRecord,
 ): (msg: unknown, a2: unknown, a3: unknown) => void {
   let invoke: (t: AnyRecord, a: unknown[]) => void = (t, a) => { native.apply(t, a); };
-  if (sender) {
+  if (sender && sender !== globalThis) {
     try {
-      const Fn = sender.Function as ((...a: string[]) => (...x: unknown[]) => void) | undefined;
+      const Fn = sender.Function as ((...a: unknown[]) => (...x: unknown[]) => void) | undefined;
       if (typeof Fn === "function") {
-        const tramp = Fn("n", "t", "a", "return n.apply(t, a);");
-        invoke = (t, a) => { tramp(native, t, a); };
+        const tt = sender.trustedTypes as { createPolicy?: (n: string, r: { createScript: (s: string) => string }) => { createScript: (s: string) => unknown } } | undefined;
+        let tramp: ((...x: unknown[]) => void) | undefined;
+        if (typeof tt?.createPolicy === "function") {
+          try {
+            const pol = (sender.__zlPmPol as { createScript: (s: string) => unknown } | undefined)
+              ?? tt.createPolicy("__zl_pm", { createScript: (s: string) => s });
+            sender.__zlPmPol = pol;
+            tramp = (Fn(pol.createScript("return function(n,t,a){return n.apply(t,a);}") ) as () => (...x: unknown[]) => void)();
+          } catch {}
+        }
+        if (!tramp && !tt) tramp = Fn("n", "t", "a", "return n.apply(t, a);");
+        if (tramp) {
+          const run = tramp;
+          invoke = (t, a) => { run(native, t, a); };
+        }
       }
     } catch {}
   }

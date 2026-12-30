@@ -356,21 +356,22 @@ export function installIEval(
   let remintPolicy: { createScript: (s: unknown) => unknown } | null | undefined;
   let remintSeq = 0;
 
-  const NativeFunction = NATIVE_FUNCTION as unknown as (new (src: string) => unknown) | undefined;
-  const compiles = (src: string): boolean => {
+  const NativeFunction = NATIVE_FUNCTION as unknown as (new (src: unknown) => unknown) | undefined;
+  const compiles = (first: unknown, src: string): boolean => {
     if (typeof NativeFunction !== "function") return true;
     try {
       // compile only, never run: a runtime SyntaxError thrown by the script
       // is not a parse failure and must not re-run it unrewritten.
-      Reflect.construct(NativeFunction, [src]);
+      const arg = typeof first === "string" || String(first) === src ? first : src;
+      Reflect.construct(NativeFunction, [arg]);
       return true;
-    } catch {
-      return false;
+    } catch (e) {
+      return !(e instanceof SyntaxError);
     }
   };
   const tryEval = (target: typeof nat, args: unknown[], first: unknown, src: string): unknown => {
     if (first === args[0]) return Reflect.apply(target, w, args);
-    if (!compiles(src)) return Reflect.apply(target, w, args);
+    if (!compiles(first, src)) return Reflect.apply(target, w, args);
     return Reflect.apply(target, w, [first, ...args.slice(1)]);
   };
   const mn = evalBridge(w)?.markNative ?? markNative;
