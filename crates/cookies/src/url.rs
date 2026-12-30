@@ -21,7 +21,11 @@ pub fn parse_http_url(u: &str) -> Option<Origin> {
         Some(i) => &raw_path[..i],
         None => raw_path,
     };
-    let path = if path.is_empty() { "/" } else { path };
+    let path = if path.is_empty() || path.starts_with('\\') {
+        "/"
+    } else {
+        path
+    };
     Some(Origin {
         host,
         path: path.to_string(),

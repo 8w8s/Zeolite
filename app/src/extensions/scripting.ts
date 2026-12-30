@@ -257,21 +257,6 @@ class ScriptingHost {
       null,
     );
   }
-
-  async evalExpression(ext: ExtensionRecord, tabId: number, expr: string, evalInFunction: boolean): Promise<unknown> {
-    if (typeof expr !== "string" || expr.trim() === "") {
-      throw new Error("zeolite: inspectedWindow.eval requires an expression string");
-    }
-    const dest = this.check(ext, tabId);
-    const msg: ScriptingMessage = evalInFunction
-      ? { type: "zl:scripting", extId: ext.id, dest, js: [], css: [], wantResult: true, func: expr, args: [] }
-      : { type: "zl:scripting", extId: ext.id, dest, js: [expr], css: [], wantResult: true };
-    const results = await this.runWithResults(msg);
-    const r = results[0];
-    if (!r) throw new Error("zeolite: inspectedWindow.eval produced no result");
-    if (typeof r.error === "string") throw new Error("Exception: " + r.error);
-    return r.result;
-  }
 }
 
 export const SCRIPTING = new ScriptingHost();

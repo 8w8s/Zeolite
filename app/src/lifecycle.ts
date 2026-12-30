@@ -4,10 +4,8 @@ declare const self: ServiceWorkerGlobalScope;
 import { DIAG } from "./diag";
 import { decodeClientUrl } from "./codec";
 import { isProxiedClientId, senderIsHostPage } from "./cpgate";
-import type { ActionOp } from "./extensions/action";
 import type { DownloadOp } from "./extensions/downloads";
 import type { NotifyOp } from "./extensions/notifications";
-import type { DevtoolsOp } from "./extensions/devtools";
 import type { ScriptingMessage } from "./extensions/scripting";
 import type { TabMessage, TabsOp } from "./extensions/tabs";
 
@@ -82,7 +80,6 @@ interface BootPhases {
   hasExtensions?(): boolean;
   boot(): Promise<void> | void;
   wireAlarm(): void;
-  wireMgmt(): void;
 }
 
 export async function bootExtensionSubsystem(p: BootPhases, ms = BOOT_DEADLINE_MS): Promise<void> {
@@ -100,7 +97,6 @@ export async function bootExtensionSubsystem(p: BootPhases, ms = BOOT_DEADLINE_M
   if (p.hasExtensions && !p.hasExtensions()) return;
   await phase("enabled-extension boot failed", p.boot);
   await phase("alarm wake wiring failed", p.wireAlarm);
-  await phase("management wiring failed", p.wireMgmt);
 }
 
 export interface DispatchHosts {
@@ -113,8 +109,6 @@ export interface DispatchHosts {
   scripting: { setDispatch(fn: ((msg: ScriptingMessage, reply: MessagePort | null) => void) | null): void };
   downloads: { setDispatch(fn: ((op: DownloadOp) => void) | null): void };
   notify: { setDispatch(fn: ((op: NotifyOp) => void) | null): void };
-  action: { setDispatch(fn: ((op: ActionOp) => void) | null): void };
-  devtools: { setDispatch(fn: ((op: DevtoolsOp) => void) | null): void };
 }
 
 export function wireDispatchers(
@@ -167,16 +161,6 @@ export function wireDispatchers(
   hosts.notify.setDispatch((op) =>
     each((c) => {
       if (isHostClient(c)) c.postMessage({ type: "zl:notifyOp", op });
-    }),
-  );
-  hosts.action.setDispatch((op) =>
-    each((c) => {
-      if (isHostClient(c)) c.postMessage({ type: "zl:actionOp", op });
-    }),
-  );
-  hosts.devtools.setDispatch((op) =>
-    each((c) => {
-      if (isHostClient(c)) c.postMessage({ type: "zl:devtoolsOp", op });
     }),
   );
 }

@@ -85,7 +85,6 @@ export class TabRegistry {
   >();
   private readonly pendingUpdate = new Map<number, PendingUpdate[]>();
   private dispatch: ((op: TabsOp) => void) | null = null;
-  private closedSink: ((tab: UiTab) => void) | null = null;
   private messageDispatch:
     | ((tabId: number, tabUrl: string, extId: string, payload: TabMessage) => void)
     | null = null;
@@ -97,11 +96,6 @@ export class TabRegistry {
 
   setDispatch(fn: ((op: TabsOp) => void) | null): void {
     this.dispatch = fn;
-  }
-
-  /* The sessions lane records closures the UI diffs away. */
-  setClosedSink(fn: ((tab: UiTab) => void) | null): void {
-    this.closedSink = fn;
   }
 
   setMessageDispatch(
@@ -241,8 +235,6 @@ export class TabRegistry {
     }
     for (const [id, prev] of this.tabs) {
       if (next.has(id)) continue;
-      /* An empty incoming list is a shell reset, not a user close. */
-      if (this.closedSink && next.size > 0) this.closedSink(cloneTab(prev));
       this.fire({ type: "removed", tabId: id, windowId: prev.windowId ?? 1 });
       this.rejectPendingForTab(id);
       const waits = this.pendingRemove.get(id);

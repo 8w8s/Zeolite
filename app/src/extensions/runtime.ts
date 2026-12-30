@@ -10,8 +10,6 @@ import type { NavigationCommitted, NavigationKind, NavigationUrlFilter } from ".
 import { WEBREQ } from "./webrequest";
 import type { WrKind } from "./webrequest";
 import { MENUS } from "./contextmenus";
-import { ACTION } from "./action";
-import type { ActionKind } from "./action";
 import { DOWNLOADS } from "./downloads";
 import type { DownloadCreatedListener, DownloadErasedListener } from "./downloads";
 import { NOTIFY } from "./notifications";
@@ -21,33 +19,13 @@ import type {
   ButtonClickedListener,
 } from "./notifications";
 import { cookiesGet, cookiesGetAll, cookiesSet, cookiesRemove, cookiesGetAllCookieStores, onCookieChanged } from "./cookies";
-import { HISTORY } from "./history";
-import type { HistoryItem, HistoryChange } from "./history";
 import type { CookieChangeListener } from "./cookies";
 import { hostPatternsMatch } from "./permissions";
-import { isApiDetached } from "./apis";
-import { installArgValidation } from "./arg-schemas";
-import { PERMS } from "./advanced-permissions";
-import type { ApiPermissions, PermListener } from "./advanced-permissions";
 import { makeManagedArea, setSessionAccessLevel, SYNC_MAX_ITEMS, SYNC_MAX_WRITE_OPERATIONS_PER_HOUR, SYNC_MAX_WRITE_OPERATIONS_PER_MINUTE, SYNC_QUOTA_BYTES, SYNC_QUOTA_BYTES_PER_ITEM } from "./storage";
-import { setUninstallUrlOf } from "./uninstall-url";
 import type { ExtensionStorageArea, StorageValue } from "./storage";
 import type { ExtensionMessenger, MessageListener, ConnectListener, MessageSender, ExtensionPort } from "./messaging";
 import { ALARMS } from "./alarms";
-import { COMMANDS } from "./commands";
-import { SESSIONS, MAX_SESSION_RESULTS } from "./sessions";
 import type { Alarm, AlarmCreateInfo } from "./alarms";
-import { BOOKMARKS } from "./bookmarks";
-import type {
-  BookmarkChangedListener,
-  BookmarkCreateDetails,
-  BookmarkCreatedListener,
-  BookmarkMoveDestination,
-  BookmarkMovedListener,
-  BookmarkRemovedListener,
-  BookmarkSearchQuery,
-  BookmarkUpdateChanges,
-} from "./bookmarks";
 import {
   DNR,
   DYNAMIC_RULESET_ID,
@@ -62,13 +40,9 @@ import {
   SESSION_RULESET_ID,
   type DnrMatchedRule,
 } from "./dnr";
-import { MGMT, infoOf } from "./management";
-import type { MgmtListener } from "./management";
 import type { ExtensionManager } from "./manager";
-import { bootEnabled, bootExtension, idleTerminate, backgroundIsServiceWorker, registerSuspendEvent } from "./background";
-import { browsingDataRemoveCache, browsingDataRemoveCookies, browsingDataRemoveDownloads, browsingDataRemoveIndexedDB, browsingDataRemoveServiceWorkers, browsingDataSettings, browsingDataUnreachable, keptOrigins, type BrowsingDataOptions } from "./browsingdata";
+import { bootExtension, idleTerminate, backgroundIsServiceWorker, registerSuspendEvent } from "./background";
 import { chromeApi } from "./chrome";
-import { identityNs } from "./identity";
 import { extPageOpenUrl, pageClientsOf } from "./serve";
 import { makeI18nNs, substituteManifestStrings } from "./i18n";
 import type { I18nResolved } from "./i18n";
@@ -441,8 +415,8 @@ export function buildApi(
   deps: ApiDeps
 ): { browser: Record<string, unknown>; chrome: Record<string, unknown> } {
 
-  const offs = new Map<unknown, () => void>();
   function bridged<L>(reg: (l: L) => () => void): EventNamespace<L> {
+    const offs = new Map<unknown, () => void>();
     return {
       addListener: (l: L) => {
         if (offs.has(l)) return;
@@ -455,6 +429,7 @@ export function buildApi(
       hasListener: (l: L) => offs.has(l),
     };
   }
+  const storageOffs = new Map<unknown, () => void>();
 
   const onSuspendEvent = makeEvent<() => void>();
   if (sender.context === "background" && backgroundIsServiceWorker(ext)) {
@@ -485,10 +460,7 @@ export function buildApi(
 
     requestUpdateCheck: (): Promise<{ status: "no_update" }> => Promise.resolve({ status: "no_update" }),
 
-    setUninstallURL: (url?: unknown) => {
-      setUninstallUrlOf(ext.id, url);
-      return Promise.resolve();
-    },
+    setUninstallURL: (): Promise<void> => Promise.resolve(),
 
     openOptionsPage: (): Promise<void> => {
       const url = extPageOpenUrl(ext, "options");
@@ -579,7 +551,7 @@ export function buildApi(
         const areas = [deps.storage.local, deps.storage.sync, deps.storage.session];
         const onChanged = {
           addListener: (l: (changes: Record<string, unknown>, area: string) => void) => {
-            if (offs.has(l)) return;
+            if (storageOffs.has(l)) return;
             const wrap = (changes: Record<string, unknown>, area: string) => {
               try {
                 l(changes, area);
@@ -587,15 +559,15 @@ export function buildApi(
               }
             };
             for (const a of areas) a.addListener(wrap);
-            offs.set(l, () => {
+            storageOffs.set(l, () => {
               for (const a of areas) a.removeListener(wrap);
             });
           },
           removeListener: (l: unknown) => {
-            offs.get(l)?.();
-            offs.delete(l);
+            storageOffs.get(l)?.();
+            storageOffs.delete(l);
           },
-          hasListener: (l: unknown) => offs.has(l),
+          hasListener: (l: unknown) => storageOffs.has(l),
         };
         return {
           local: wrapArea(deps.storage.local),
@@ -826,93 +798,32 @@ export function buildApi(
       })()
     : undefined;
 
-  const actionNsFor = (kind: ActionKind) => {
-
-    ACTION.touch(ext, kind);
-    return {
-    isEnabled: async (details?: { tabId?: number | null }) => ACTION.isEnabled(ext, kind, details),
-    enable: async (tabId?: number | null) => {
-      ACTION.enable(ext, kind, tabId);
-    },
-    disable: async (tabId?: number | null) => {
-      ACTION.disable(ext, kind, tabId);
-    },
-    setTitle: async (details: Record<string, unknown> = {}) =>
-      ACTION.setTitle(ext, kind, details as { title?: unknown; tabId?: number | null }),
-    getTitle: async (details?: { tabId?: number | null }) => ACTION.getTitle(ext, kind, details),
-    setBadgeText: async (details: Record<string, unknown> = {}) =>
-      ACTION.setBadgeText(ext, kind, details as { text?: unknown; tabId?: number | null }),
-    getBadgeText: async (details?: { tabId?: number | null }) => ACTION.getBadgeText(ext, kind, details),
-    setBadgeBackgroundColor: async (details: Record<string, unknown> = {}) =>
-      ACTION.setBadgeBackgroundColor(ext, kind, details as { color?: unknown; tabId?: number | null }),
-    getBadgeBackgroundColor: async (details?: { tabId?: number | null }) =>
-      ACTION.getBadgeBackgroundColor(ext, kind, details),
-    setBadgeTextColor: async (details: Record<string, unknown> = {}) =>
-      ACTION.setBadgeTextColor(ext, kind, details as { color?: unknown; tabId?: number | null }),
-    getBadgeTextColor: async (details?: { tabId?: number | null }) =>
-      ACTION.getBadgeTextColor(ext, kind, details),
-    setPopup: async (details: Record<string, unknown> = {}) =>
-      ACTION.setPopup(ext, kind, details as { popup?: unknown; tabId?: number | null }),
-    getPopup: async (details?: { tabId?: number | null }) => ACTION.getPopup(ext, kind, details),
-    setIcon: async (details: Record<string, unknown> = {}) =>
-      ACTION.setIcon(ext, kind, details as { path?: unknown; tabId?: number | null }),
-    onClicked: bridged<(tab: unknown, info?: unknown) => void>((l) =>
-      ACTION.onClicked(ext.id, kind, (c) => {
-        try {
-          if (kind === "action") {
-
-            const { tab, button, modifiers } = c;
-            l(
-              tab,
-              {
-                ...(button !== undefined ? { button } : {}),
-                ...(modifiers ? { modifiers } : {}),
-              },
-            );
-          } else {
-            l(c.tab);
-          }
-        } catch {
-        }
-      }),
-    ),
-    };
-  };
-  const actionNs = ext.action?.kind === "action" ? actionNsFor("action") : undefined;
-  const browserActionNs = ext.action?.kind === "browser_action" ? actionNsFor("browser_action") : undefined;
-
-  const pageActionNs = ext.action?.kind === "page_action"
-    ? (() => {
-        ACTION.touch(ext, "page_action");
-        return {
-        isShown: async (details?: { tabId?: number | null }) => ACTION.isShown(ext, details),
-        show: async (tabId: number) => {
-          ACTION.show(ext, tabId);
-        },
-        hide: async (tabId: number) => {
-          ACTION.hide(ext, tabId);
-        },
-        setTitle: async (details: Record<string, unknown> = {}) =>
-          ACTION.setTitle(ext, "page_action", details as { title?: unknown; tabId?: number | null }),
-        getTitle: async (details?: { tabId?: number | null }) =>
-          ACTION.getTitle(ext, "page_action", details),
-        setPopup: async (details: Record<string, unknown> = {}) =>
-          ACTION.setPopup(ext, "page_action", details as { popup?: unknown; tabId?: number | null }),
-        getPopup: async (details?: { tabId?: number | null }) =>
-          ACTION.getPopup(ext, "page_action", details),
-        setIcon: async (details: Record<string, unknown> = {}) =>
-          ACTION.setIcon(ext, "page_action", details as { path?: unknown; tabId?: number | null }),
-        onClicked: bridged<(info: unknown) => void>((l) =>
-          ACTION.onClicked(ext.id, "page_action", (c) => {
-            try {
-              l(c.tab);
-            } catch {
-            }
-          }),
-        ),
-        };
-      })()
-    : undefined;
+  // Safe no-op action shim so real extensions (uBOL, Dark Reader, VM) calling
+  // setBadgeText/setIcon/setTitle at boot never throw TypeError.
+  const noopAction = (isPage: boolean) => ({
+    ...(isPage
+      ? { isShown: async () => false, show: async () => {}, hide: async () => {} }
+      : {
+          isEnabled: async () => true,
+          enable: async () => {},
+          disable: async () => {},
+          setBadgeText: async () => {},
+          getBadgeText: async () => "",
+          setBadgeBackgroundColor: async () => {},
+          getBadgeBackgroundColor: async () => [0, 0, 0, 0],
+          setBadgeTextColor: async () => {},
+          getBadgeTextColor: async () => [0, 0, 0, 0],
+        }),
+    setTitle: async () => {},
+    getTitle: async () => ext.action?.defaultTitle ?? "",
+    setPopup: async () => {},
+    getPopup: async () => ext.action?.defaultPopup ?? "",
+    setIcon: async () => {},
+    onClicked: makeEvent<(...a: unknown[]) => void>(),
+  });
+  const actionNs = ext.action?.kind === "action" ? noopAction(false) : undefined;
+  const browserActionNs = ext.action?.kind === "browser_action" ? noopAction(false) : undefined;
+  const pageActionNs = ext.action?.kind === "page_action" ? noopAction(true) : undefined;
 
   const cookiesNs = ext.permissions.includes("cookies")
     ? (() => {
@@ -929,13 +840,49 @@ export function buildApi(
       })()
     : undefined;
 
+  const mgr = deps.manager ?? null;
+
   const permissionsNs = {
-    contains: (perms: ApiPermissions = {}) => Promise.resolve(PERMS.contains(ext, perms)),
-    getAll: () => Promise.resolve(PERMS.getAll(ext)),
-    request: (perms: ApiPermissions = {}) => PERMS.request(ext, perms),
-    remove: (perms: ApiPermissions = {}) => PERMS.remove(ext, perms),
-    onAdded: bridged<PermListener>((l) => PERMS.subscribeAdded(l)),
-    onRemoved: bridged<PermListener>((l) => PERMS.subscribeRemoved(l)),
+    contains: async (p: { permissions?: string[]; origins?: string[] } = {}) => {
+      const cur = mgr?.get(ext.id) ?? ext;
+      return (
+        (p.permissions ?? []).every((x) => cur.permissions.includes(x)) &&
+        (p.origins ?? []).every(
+          (o) =>
+            cur.hostPermissions.includes("<all_urls>") ||
+            cur.hostPermissions.includes("*://*/*") ||
+            cur.hostPermissions.includes(o) ||
+            hostPatternsMatch(cur.hostPermissions, o),
+        )
+      );
+    },
+    getAll: async () => {
+      const cur = mgr?.get(ext.id) ?? ext;
+      return {
+        permissions: [...cur.permissions],
+        origins: [...cur.hostPermissions],
+      };
+    },
+    request: async (p: { permissions?: string[]; origins?: string[] } = {}) => {
+      if (!mgr) return false;
+      const updated = await mgr.grantOptional(ext.id, p);
+      if (updated) {
+        ext.permissions = [...updated.permissions];
+        ext.hostPermissions = [...updated.hostPermissions];
+      }
+      return updated !== null;
+    },
+    remove: async (p: { permissions?: string[]; origins?: string[] } = {}) => {
+      if (!mgr) return false;
+      const updated = await mgr.revokeOptional(ext.id, p);
+      if (updated) {
+        ext.permissions = [...updated.permissions];
+        ext.hostPermissions = [...updated.hostPermissions];
+      }
+      return updated !== null;
+    },
+    onAdded: makeEvent<(p: unknown) => void>(),
+    onRemoved: makeEvent<(p: unknown) => void>(),
   };
 
   const webRequestNs = ext.permissions.includes("webRequest")
@@ -1103,234 +1050,57 @@ export function buildApi(
       })()
     : undefined;
 
-  const mgr = deps.manager ?? null;
-  const mgmtPerm = () => {
-    if (!ext.permissions.includes("management")) {
-      throw new Error(
-        "zeolite: management.get/getAll/setEnabled/uninstall require the 'management' permission",
-      );
-    }
-  };
-  const managementNs = {
-    getSelf: async () => infoOf(mgr?.get(ext.id) ?? ext),
-    get: async (id: string) => {
-      mgmtPerm();
-      const rec = mgr?.get(id);
-      return rec ? infoOf(rec) : Promise.reject(new Error("no such extension: " + id));
-    },
-    getAll: async () => {
-      mgmtPerm();
-      return (mgr?.list() ?? []).map((r) => infoOf(r));
-    },
-    setEnabled: async (id: string, enabled: boolean) => {
-      mgmtPerm();
-      await (mgr?.setEnabled(id, enabled) ?? Promise.resolve());
-      await bootEnabled();
-    },
-    uninstall: async (id: string) => {
-      mgmtPerm();
-      if (!mgr) throw new Error("zeolite: no manager attached to this engine");
-      await mgr.uninstall(id);
-    },
-    uninstallSelf: async () => {
-      if (!mgr) throw new Error("zeolite: no manager attached to this engine");
-      await mgr.uninstall(ext.id);
-    },
-    onInstalled: bridged<MgmtListener>((l) => MGMT.on("installed", l)),
-    onUninstalled: bridged<MgmtListener>((l) => MGMT.on("uninstalled", l)),
-    onEnabled: bridged<MgmtListener>((l) => MGMT.on("enabled", l)),
-    onDisabled: bridged<MgmtListener>((l) => MGMT.on("disabled", l)),
-  };
-
-  const browsingDataRemoveTypes: Record<string, (o: BrowsingDataOptions) => Promise<void>> = {
-    appcache: () => browsingDataUnreachable("removeAppcache")(),
-    cache: (o) => browsingDataRemoveCache(o),
-    cookies: (o) => browsingDataRemoveCookies(o),
-    downloads: (o) => browsingDataRemoveDownloads(o),
-    formData: () => browsingDataUnreachable("removeFormData")(),
-    fileSystems: () => browsingDataUnreachable("removeFileSystems")(),
-    history: async (o: BrowsingDataOptions) => {
-      const origins = keptOrigins(o);
-      HISTORY.removeHistory({ since: o.since, origins: origins ?? undefined });
-    },
-    indexedDB: (o) => browsingDataRemoveIndexedDB(o),
-    localStorage: () => browsingDataUnreachable("removeLocalStorage")(),
-    passwords: () => browsingDataUnreachable("removePasswords")(),
-    pluginData: () => browsingDataUnreachable("removePluginData")(),
-    serviceWorkers: () => browsingDataRemoveServiceWorkers(),
-    webSQL: () => browsingDataUnreachable("removeWebSQL")(),
-  };
-  const browsingDataNs = ext.permissions.includes("browsingData")
-    ? {
-        remove: async (options: BrowsingDataOptions = {}, dataToRemove: Record<string, unknown> = {}) => {
-          for (const [kind, want] of Object.entries(dataToRemove)) {
-            if (!want) continue;
-            const fn = browsingDataRemoveTypes[kind];
-            if (!fn) throw new Error("zeolite: unknown data type: " + kind);
-            await fn(options);
-          }
-        },
-        settings: browsingDataSettings,
-        removeAppcache: browsingDataUnreachable("removeAppcache"),
-        removeCache: (options: BrowsingDataOptions = {}) => browsingDataRemoveCache(options),
-        removeCookies: (options: BrowsingDataOptions = {}) => browsingDataRemoveCookies(options),
-        removeDownloads: (options: BrowsingDataOptions = {}) => browsingDataRemoveDownloads(options),
-        removeFormData: browsingDataUnreachable("removeFormData"),
-        removeFileSystems: browsingDataUnreachable("removeFileSystems"),
-        removeHistory: async (options: BrowsingDataOptions = {}) => {
-          const origins = keptOrigins(options);
-          HISTORY.removeHistory({ since: options.since, origins: origins ?? undefined });
-        },
-        removeIndexedDB: (options: BrowsingDataOptions = {}) => browsingDataRemoveIndexedDB(options),
-        removeLocalStorage: browsingDataUnreachable("removeLocalStorage"),
-        removePasswords: browsingDataUnreachable("removePasswords"),
-        removePluginData: browsingDataUnreachable("removePluginData"),
-        removeServiceWorkers: () => browsingDataRemoveServiceWorkers(),
-        removeWebSQL: browsingDataUnreachable("removeWebSQL"),
-      }
-    : undefined;
-
-  const historyNs = ext.permissions.includes("history")
-    ? (() => {
-        return {
-          search: (q: Record<string, unknown> = {}) => Promise.resolve(HISTORY.search(q as { text?: string; startTime?: number; endTime?: number; maxResults?: number })),
-          getVisits: (d: Record<string, unknown> = {}) => {
-            const url = typeof d.url === "string" ? d.url : null;
-            if (url === null) return Promise.reject(new Error("zeolite: history.getVisits requires a url"));
-            return Promise.resolve(HISTORY.getVisits(url));
-          },
-          addUrl: (d: Record<string, unknown> = {}) => {
-            const url = typeof d.url === "string" && d.url.length > 0 ? d.url : null;
-            if (url === null) return Promise.reject(new Error("zeolite: history.addUrl requires a url"));
-            HISTORY.noteVisit(url);
-            return Promise.resolve();
-          },
-          deleteUrl: (d: Record<string, unknown> = {}) => {
-            const url = typeof d.url === "string" ? d.url : null;
-            if (url === null) return Promise.reject(new Error("zeolite: history.deleteUrl requires a url"));
-            HISTORY.deleteUrl(url);
-            return Promise.resolve();
-          },
-          deleteRange: (d: Record<string, unknown> = {}) => {
-            const startTime = typeof d.startTime === "number" ? d.startTime : NaN;
-            const endTime = typeof d.endTime === "number" ? d.endTime : NaN;
-            if (!Number.isFinite(startTime) || !Number.isFinite(endTime) || endTime < startTime) {
-              return Promise.reject(new Error("zeolite: history.deleteRange requires startTime <= endTime"));
-            }
-            HISTORY.deleteRange(startTime, endTime);
-            return Promise.resolve();
-          },
-          deleteAll: () => Promise.resolve(HISTORY.deleteAll()),
-
-          onVisited: bridged((l: (item: HistoryItem) => void) =>
-            HISTORY.onVisited((item) => {
-              if (ext.permissions.includes("history")) l(item);
-            })),
-          onVisitRemoved: bridged((l: (change: HistoryChange) => void) =>
-            HISTORY.onVisitRemoved((change) => {
-              if (ext.permissions.includes("history")) l(change);
-            })),
-        };
-      })()
-    : undefined;
-
-  const topSitesNs = ext.permissions.includes("topSites")
-    ? {
-        get: (details?: { limit?: unknown }) =>
-          Promise.resolve(
-            HISTORY.topSites(typeof details?.limit === "number" && details.limit > 0 ? details.limit : 12)
-              .map((x) => ({ title: "", url: x.url })),
-          ),
-      }
-    : undefined;
-
-  const bookmarksNs = ext.permissions.includes("bookmarks")
-    ? (() => {
-        return {
-          create: (details: BookmarkCreateDetails) => BOOKMARKS.create(ext.id, details),
-          get: (idOrIdList: string | string[]) => BOOKMARKS.get(ext.id, idOrIdList),
-          getChildren: (id: string) => BOOKMARKS.getChildren(ext.id, id),
-          getRecent: (numberOfItems: number) => BOOKMARKS.getRecent(ext.id, numberOfItems),
-          getTree: () => BOOKMARKS.getTree(ext.id),
-          getSubTree: (id: string) => BOOKMARKS.getSubTree(ext.id, id),
-          search: (query: BookmarkSearchQuery) => BOOKMARKS.search(ext.id, query),
-          move: (id: string, destination: BookmarkMoveDestination) => BOOKMARKS.move(ext.id, id, destination),
-          update: (id: string, changes: BookmarkUpdateChanges) => BOOKMARKS.update(ext.id, id, changes),
-          remove: (id: string) => BOOKMARKS.remove(ext.id, id),
-          removeTree: (id: string) => BOOKMARKS.removeTree(ext.id, id),
-          onCreated: bridged<BookmarkCreatedListener>((l) => BOOKMARKS.onCreated(ext.id, l)),
-          onRemoved: bridged<BookmarkRemovedListener>((l) => BOOKMARKS.onRemoved(ext.id, l)),
-          onChanged: bridged<BookmarkChangedListener>((l) => BOOKMARKS.onChanged(ext.id, l)),
-          onMoved: bridged<BookmarkMovedListener>((l) => BOOKMARKS.onMoved(ext.id, l)),
-        };
-      })()
-    : undefined;
-
-  const identityExtNs = ext.permissions.includes("identity") ? identityNs(ext) : undefined;
   const commandsNs = {
-    getAll: () => COMMANDS.getAll(ext),
-    update: (c: unknown) => COMMANDS.update(ext, c),
-    reset: (name: unknown) => COMMANDS.reset(ext, name),
-    onCommand: bridged((l: (name: string) => void) => COMMANDS.onCommand(ext.id, l)),
-    onChanged: bridged((l: () => void) => COMMANDS.onChanged(ext.id, l)),
+    getAll: () => Promise.resolve([]),
+    onCommand: makeEvent<(command: string, tab?: unknown) => void>(),
   };
 
-  /* Recently closed tabs live in the engine, so restore reopens through the tab host. */
-  const sessionsNs = ext.permissions.includes("sessions")
-    ? (() => {
-        SESSIONS.wire();
-        return {
-          MAX_SESSION_RESULTS,
-          getRecentlyClosed: (filter?: unknown) => Promise.resolve(SESSIONS.getRecentlyClosed(filter)),
-          restore: (sessionId?: unknown) => SESSIONS.restore(sessionId),
-          forgetClosedTab: (windowId: unknown, sessionId: unknown) =>
-            SESSIONS.forgetClosedTab(windowId, sessionId),
-          forgetClosedWindow: (sessionId: unknown) => SESSIONS.forgetClosedWindow(sessionId),
-          getTabValue: (tabId: unknown, key: unknown) => SESSIONS.getTabValue(ext.id, tabId, key),
-          setTabValue: (tabId: unknown, key: unknown, value: unknown) =>
-            SESSIONS.setTabValue(ext.id, tabId, key, value),
-          removeTabValue: (tabId: unknown, key: unknown) => SESSIONS.removeTabValue(ext.id, tabId, key),
-          getWindowValue: (windowId: unknown, key: unknown) =>
-            SESSIONS.getWindowValue(ext.id, windowId, key),
-          setWindowValue: (windowId: unknown, key: unknown, value: unknown) =>
-            SESSIONS.setWindowValue(ext.id, windowId, key, value),
-          removeWindowValue: (windowId: unknown, key: unknown) =>
-            SESSIONS.removeWindowValue(ext.id, windowId, key),
-          onChanged: bridged((l: (s?: unknown) => void) => SESSIONS.onChanged(ext.id, l)),
-        };
-      })()
-    : undefined;
+  const managementNs = {
+    getSelf: () => {
+      const cur = mgr?.get(ext.id) ?? ext;
+      return Promise.resolve({
+        id: cur.id,
+        name: cur.name,
+        version: cur.version,
+        enabled: cur.enabled,
+        type: "extension",
+        installType: "normal",
+        mayDisable: true,
+        permissions: [...cur.permissions],
+        hostPermissions: [...cur.hostPermissions],
+      });
+    },
+    getAll: () => Promise.resolve([]),
+    onInstalled: makeEvent<(info: unknown) => void>(),
+    onUninstalled: makeEvent<(id: string) => void>(),
+    onEnabled: makeEvent<(info: unknown) => void>(),
+    onDisabled: makeEvent<(info: unknown) => void>(),
+  };
 
   const browser: Record<string, unknown> = {
     runtime,
     ...(extensionNs ? { extension: extensionNs } : {}),
     i18n: i18nNs,
-    ...(storageNs && !isApiDetached("storage") ? { storage: storageNs } : {}),
+    ...(storageNs ? { storage: storageNs } : {}),
     tabs: tabsNs,
     windows: windowsNs,
-    commands: commandsNs,
-    ...(sessionsNs ? { sessions: sessionsNs } : {}),
     scripting: scriptingNs,
-    ...(isApiDetached("webNavigation") ? {} : { webNavigation: webNavigationNs }),
-    ...(isApiDetached("menus") ? {} : { contextMenus: contextMenusNs, menus: contextMenusNs }),
-    ...(isApiDetached("downloads") ? {} : { downloads: downloadsNs }),
+    webNavigation: webNavigationNs,
+    contextMenus: contextMenusNs,
+    menus: contextMenusNs,
+    downloads: downloadsNs,
     permissions: permissionsNs,
-    ...(isApiDetached("management") ? {} : { management: managementNs }),
-    ...(webRequestNs && !isApiDetached("webRequest") ? { webRequest: webRequestNs } : {}),
-    ...(dnrNs && !isApiDetached("declarativeNetRequest") ? { declarativeNetRequest: dnrNs } : {}),
-    ...(alarmsNs && !isApiDetached("alarms") ? { alarms: alarmsNs } : {}),
+    commands: commandsNs,
+    management: managementNs,
+    ...(webRequestNs ? { webRequest: webRequestNs } : {}),
+    ...(dnrNs ? { declarativeNetRequest: dnrNs } : {}),
+    ...(alarmsNs ? { alarms: alarmsNs } : {}),
     ...(actionNs ? { action: actionNs } : {}),
     ...(browserActionNs ? { browserAction: browserActionNs } : {}),
     ...(pageActionNs ? { pageAction: pageActionNs } : {}),
-    ...(notificationsNs && !isApiDetached("notifications") ? { notifications: notificationsNs } : {}),
-    ...(cookiesNs && !isApiDetached("cookies") ? { cookies: cookiesNs } : {}),
-    ...(browsingDataNs && !isApiDetached("browsingData") ? { browsingData: browsingDataNs } : {}),
-    ...(historyNs && !isApiDetached("history") ? { history: historyNs } : {}),
-    ...(topSitesNs && !isApiDetached("topSites") ? { topSites: topSitesNs } : {}),
-    ...(bookmarksNs && !isApiDetached("bookmarks") ? { bookmarks: bookmarksNs } : {}),
-    ...(identityExtNs && !isApiDetached("identity") ? { identity: identityExtNs } : {}),
+    ...(notificationsNs ? { notifications: notificationsNs } : {}),
+    ...(cookiesNs ? { cookies: cookiesNs } : {}),
   };
 
-  installArgValidation(browser);
   return { browser, chrome: chromeApi(browser) };
 }

@@ -1,5 +1,5 @@
 import { trackInflight, type ExtensionId } from "./types";
-import { openDb, idbGet, idbGetAllKeys, idbPut, STORE_ALARMS } from "./idb";
+import { openDb, idbDelete, idbGet, idbGetAllKeys, idbPut, STORE_ALARMS } from "./idb";
 
 export interface AlarmCreateInfo {
   when?: number;
@@ -60,6 +60,7 @@ export class AlarmRegistry {
   }
 
   create(id: ExtensionId, name: string, info: AlarmCreateInfo = {}): void {
+    this.dropped.delete(id);
     const r = this.reg(id);
     const period =
       typeof info.periodInMinutes === "number" && info.periodInMinutes > 0
@@ -150,12 +151,20 @@ export class AlarmRegistry {
     };
   }
 
+  private readonly dropped = new Set<ExtensionId>();
+
   drop(id: ExtensionId): void {
+    this.dropped.add(id);
     const r = this.exts.get(id);
-    if (!r) return;
-    for (const e of r.alarms.values()) clearTimeout(e.timer);
-    this.exts.delete(id);
-    this.persistExt(id);
+    if (r) {
+      for (const e of r.alarms.values()) clearTimeout(e.timer);
+      this.exts.delete(id);
+    }
+    if (!this.hydrated) return;
+    const p = openDb()
+      .then((db) => idbDelete(db, STORE_ALARMS, id))
+      .catch(() => undefined);
+    trackInflight(this.inflight, p);
   }
 
   async hydrate(): Promise<void> {
@@ -165,10 +174,17 @@ export class AlarmRegistry {
       const db = await openDb();
       const keys = await idbGetAllKeys(db, STORE_ALARMS);
       for (const extId of keys) {
+        if (this.dropped.has(extId)) {
+          await idbDelete(db, STORE_ALARMS, extId).catch(() => undefined);
+          continue;
+        }
         const recs = await idbGet(db, STORE_ALARMS, extId);
+        if (this.dropped.has(extId)) {
+          await idbDelete(db, STORE_ALARMS, extId).catch(() => undefined);
+          continue;
+        }
         if (!Array.isArray(recs)) continue;
         const r = this.reg(extId);
-        let armed = 0;
         for (const v of recs) {
           if (!isStoredAlarm(v)) continue;
           if (r.alarms.has(v.name)) continue;
@@ -179,11 +195,6 @@ export class AlarmRegistry {
             ...(period ? { periodInMinutes: period } : {}),
           };
           r.alarms.set(alarm.name, { timer: this.arm(extId, alarm, period), alarm });
-          armed++;
-        }
-        if (armed > 0) {
-
-          this.persistExt(extId);
         }
       }
     } catch {
@@ -196,8 +207,13 @@ export class AlarmRegistry {
 
       return;
     }
+    const list = this.getAll(id);
     const p = openDb()
-      .then((db) => idbPut(db, STORE_ALARMS, id, this.getAll(id)))
+      .then((db) =>
+        list.length === 0
+          ? idbDelete(db, STORE_ALARMS, id)
+          : idbPut(db, STORE_ALARMS, id, list),
+      )
       .catch(() => undefined);
     trackInflight(this.inflight, p);
   }
@@ -211,6 +227,7 @@ export class AlarmRegistry {
       for (const e of r.alarms.values()) clearTimeout(e.timer);
     }
     this.exts.clear();
+    this.dropped.clear();
     this.wake = null;
     this.hydrated = false;
   }

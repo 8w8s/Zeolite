@@ -5,16 +5,13 @@ import { cookieStoreOp, documentCookieRead, documentCookieWrite, flushJarPersist
 import type { FacadeCookie } from "./cookies";
 import { PAGE_MESSAGES, isProxiedClientId, senderIsHostPage, senderIsProxiedPath } from "./cpgate";
 import { armNavLoopBypass } from "./navloop";
-import { handleCosmeticTokens } from "./cosmetic-tokens";
-
-import { isStrictPrivacy, setStrictPrivacy, STRICT_REFUSED } from "./privacy";
-import { GUEST_SCRIPT_MAX, guestPostMessage, guestRegisterHost, guestRequestUpdate, guestSpawn, guestTerminate, guestTerminateAll, guestUnregister, requestGuestHost, type GuestPortLike } from "./kernel/guests/executor";
+import { GUEST_SCRIPT_MAX, guestPostMessage, guestRegisterHost, guestRequestUpdate, guestSpawn, guestTerminate, guestUnregister, requestGuestHost, type GuestPortLike } from "./kernel/guests/executor";
 
 import { canonicalGuestRegistration } from "./kernel/guests/registration";
 import { buildDoctor, doctorKdl, observeDoctorBoot, probeDoctorAssets } from "./doctor";
 import { enginePrecache } from "./engine-precache";
 import { experimentalSnapshot, selectExperimental } from "./experimental-flags";
-import { primaryWispUrl, setTurnRelayConfig, transportProfile, turnRelayConfig } from "./config";
+import { primaryWispUrl, setTurnRelayConfig, turnRelayConfig } from "./config";
 import { clearWispAuth, configureWispAuth, wispAuthStatus } from "./wisp-auth";
 import { transportState } from "./transport-lifecycle";
 import { policyDoctorState } from "./policy";
@@ -22,29 +19,12 @@ import { rulesDoctorState } from "./rules";
 import { siteconfigDoctorState } from "./siteconfig";
 import { DIAG, allowEnvProbe, allowPageError, allowRailNote, traceClient } from "./diag";
 import { cacheReasonsSnapshot } from "./cachereasons";
-import { loopLagStats } from "./looplag";
-import { CAPTCHA_TRACE } from "./captcha-trace";
 import { buildCompatibilityReport, compatibilityKdl } from "./compat-debugger";
 
 import { DL } from "./downloads";
 import { EXT_CONTROL_TYPES, dispatchExtControl } from "./extensions/control";
-import { ALARMS } from "./extensions/alarms";
-import { BOOKMARKS } from "./extensions/bookmarks";
-import { HISTORY } from "./extensions/history";
 import { DNR } from "./extensions/dnr";
 import { extensions } from "./extensions/manager";
-import { setBrowsingDataCacheDropper, setBrowsingDataDownloadClear, setBrowsingDataGuestTerminator } from "./extensions/browsingdata";
-
-setBrowsingDataCacheDropper(pageCacheClear);
-
-setBrowsingDataDownloadClear((filter) => DL.clearHistory(filter));
-setBrowsingDataGuestTerminator(() => guestTerminateAll());
-
-void ALARMS.hydrate();
-
-void BOOKMARKS.hydrate();
-
-void HISTORY.hydrate();
 
 DNR.setPermProvider(() =>
   extensions.list().map((rec) => ({
@@ -60,16 +40,13 @@ import { pageClientOf } from "./extensions/serve";
 import type { UiTab } from "./extensions/tabs";
 import { TABS } from "./extensions/tabs";
 import { armNetlogRaw, disableNetlogRaw, enableNetlogRaw, netLogCursor, netLogGeneration, netlogRawStatus, netLogSince } from "./netlog";
-import { domInspectAuthorize, domInspectRevoke, domInspectRequest } from "./dom-inspect";
 import { erudaToggle } from "./eruda";
 import { senderVirtualOrigin } from "./origin";
-import type { RecordingState } from "./recording";
-import { beginRecording, finishRecording } from "./recording";
 import { ghosteryListFetch, mergeRouteSearch, pageCacheClear, rehydrateClientContext, virtualHcaptchaFrameFragment } from "./request";
 import { acceptLanguageValue, nativeLanguages } from "./origin";
 import { setRulesEnabled, setSiteOverrides } from "./rules";
 import { decryptSession, encryptSession } from "./session";
-import { VCTX, ZEOLITE_VERSION, adaptiveTransitEnabled, awaitVctxPending, embedderRestoreDone, ensureSplitConfigSeededDeep, getEngineDegraded, getFpProfile, isHttpsUpgrade, isImageLazy, locationTargetingEnabled, navHandlesEnabled, queryRoutesEnabled, realmOriginFor, registerDocCookiePort, setAdaptiveTransit, setEmbedderOrigin, getEmbedderOrigin, setFingerprint, setHttpsUpgrade, setImageLazy, setLocationTargeting, setNavHandles, setQueryRoutes, setBodyCapture, bodyCaptureEnabled, setCoi, setReloadBypass, setSiteEnabled, setReplayCapMb, replayCapMbValue, setSpoolUploads, spoolUploadsEnabled, setStrictOpacity, strictOpacityEnabled, getTopSite, setTopSite, getTopChrome, setTopChrome } from "./swstate";
+import { VCTX, ZEOLITE_VERSION, adaptiveTransitEnabled, awaitVctxPending, embedderRestoreDone, ensureSplitConfigSeededDeep, getEngineDegraded, getFpProfile, isHttpsUpgrade, isImageLazy, locationTargetingEnabled, navHandlesEnabled, queryRoutesEnabled, realmOriginFor, registerDocCookiePort, setAdaptiveTransit, setEmbedderOrigin, getEmbedderOrigin, setFingerprint, setHttpsUpgrade, setImageLazy, setLocationTargeting, setNavHandles, setQueryRoutes, setReloadBypass, setBodyCapture, bodyCaptureEnabled, setCoi, setSiteEnabled, setReplayCapMb, replayCapMbValue, setSpoolUploads, spoolUploadsEnabled, setStrictOpacity, strictOpacityEnabled } from "./swstate";
 import { adaptiveEvidenceReset, adaptiveEvidenceSnapshot } from "./adaptive-evidence";
 import { locationTargetSnapshot, recordSpa404Report } from "./location-targeting";
 import { setTracing, tracingSnapshot } from "./tracing";
@@ -86,8 +63,6 @@ import type { PortLike } from "./wsbridge";
 import { wsIdentityHeaders } from "./wsidentity";
 
 declare const self: ServiceWorkerGlobalScope;
-
-let rec: RecordingState | null = null;
 
 const DECODE_ROUTES_MAX = 64;
 
@@ -109,22 +84,18 @@ export interface ControlMessage {
     | "zl:siteRoute"
     | "zl:teardown"
     | "zl:ping"
-    | "zl:topSite"
-    | "zl:topChrome"
     | "zl:getNetLog"
     | "zl:ext"
     | "zl:tabs"
     | "zl:menuClick"
     | "zl:listMenus"
     | "zl:notifyEvent"
-    | "zl:actionEvent"
     | "zl:extPage"
     | "zl:openExtPage"
     | "zl:listExt"
     | "zl:extIcon"
     | "zl:getDiag"
     | "zl:exportDiagnostics"
-    | "zl:captchaTrace"
     | "zl:doctor"
     | "zl:installExt"
     | "zl:installExtFiles"
@@ -137,14 +108,9 @@ export interface ControlMessage {
     | "zl:wsOpen"
     | "zl:wantLazy"
     | "zl:docCookie"
-    | "zl:cosmeticTokens"
     | "zl:spa404"
     | "zl:railProbe"
     | "zl:envProbe"
-    | "zl:navRecord"
-    | "zl:pageError"
-    | "zl:pageReload"
-    | "zl:shimError"
     | "zl:dlIntent"
     | "zl:getVirtualOrigin"
     | "zl:embedderOrigin"
@@ -172,19 +138,11 @@ export interface ControlMessage {
     | "zl:wispPrimary"
     | "zl:menuraPrimary"
     | "zl:fingerprint"
-    | "zl:recordStart"
-    | "zl:recordStop"
-    | "zl:find"
     | "zl:getJars"
     | "zl:clearJar"
     | "zl:transport"
-  | "zl:domInspect"
-  | "zl:eruda"
-  | "zl:modulesInstall"
-  | "zl:modulesRevoke"
-  | "zl:modulesList"
-  | "zl:privacy"
-  | "zl:loadState";
+    | "zl:eruda"
+    | "zl:loadState";
   experimental?: unknown;
 
   expectedScope?: string;
@@ -275,33 +233,11 @@ export interface ControlMessage {
   files?: Array<[string, Uint8Array]>;
 
   dest?: string;
-  cmd?: "find" | "next" | "prev" | "clear";
-  pattern?: string;
-
-  options?: { caseSensitive?: boolean; wholeWord?: boolean; wrap?: boolean };
-
   routes?: unknown[];
-
-  op?: "authorize" | "revoke" | "snapshot" | "styles" | "console";
-  nodeId?: number;
 }
-
-let finderSource: Promise<string | null> | null = null;
 
 let lastFingerprintKey: string | null = null;
 let lastRulesUa: unknown = undefined;
-function loadFinderSource(): Promise<string | null> {
-  finderSource ??= fetch(new URL("finder.js", self.location.href))
-    .then((r) => (r.ok ? r.text() : null))
-    .catch(() => null)
-    .then((t) => {
-      /* forget a miss so the next find retries instead of claiming the bundle
-         is unavailable until the worker restarts */
-      if (t === null) finderSource = null;
-      return t;
-    });
-  return finderSource;
-}
 
 const lazyBundleSources = new Map<string, Promise<string | null>>();
 function lazyBundleFor(name: string): string {
@@ -482,7 +418,6 @@ export async function dispatchCore(msg: ControlMessage, ctx: CoreCtx): Promise<v
 
     case "zl:doctor":
     case "zl:exportDiagnostics":
-    case "zl:captchaTrace":
       reply({ ok: false, error: "host-only diagnostic preflight required" });
       break;
     case "zl:wantLazy": {
@@ -757,18 +692,6 @@ export async function dispatchCore(msg: ControlMessage, ctx: CoreCtx): Promise<v
       reply({ ok: res.ok, error: res.error, wispAuth: wispAuthStatus() });
       break;
     }
-    case "zl:topSite": {
-      const u = (msg as { url?: unknown }).url;
-      setTopSite(typeof u === "string" ? u : null);
-      reply({ ok: true, url: getTopSite() });
-      break;
-    }
-    case "zl:topChrome": {
-      const c = (msg as { code?: unknown }).code;
-      setTopChrome(typeof c === "string" ? c : null);
-      reply({ ok: true, topChrome: getTopChrome() !== null });
-      break;
-    }
     case "zl:ping":
 
       reply({
@@ -847,10 +770,6 @@ export async function dispatchCore(msg: ControlMessage, ctx: CoreCtx): Promise<v
       if (msg.netlogRawArm === true) armNetlogRaw();
       if (typeof msg.netlogRaw === "boolean") {
         if (msg.netlogRaw) {
-          if (isStrictPrivacy()) {
-            reply({ ok: false, error: "strict privacy mode: raw netlog bodies refused" });
-            break;
-          }
           const armed = enableNetlogRaw(typeof msg.netlogRawAck === "string" ? msg.netlogRawAck : "");
           if (!armed.ok) {
             reply({ ok: false, error: armed.error ?? "raw netlog bodies not enabled", netlogRaw: netlogRawStatus() });
@@ -869,11 +788,6 @@ export async function dispatchCore(msg: ControlMessage, ctx: CoreCtx): Promise<v
       reply({ ok: true, prefix: currentPrefix(), scheme: "b64u", httpsUpgrade: isHttpsUpgrade(), imageLazy: isImageLazy(), adaptiveTransit: adaptiveTransitEnabled(), locationTargeting: locationTargetingEnabled(), navHandles: navHandlesEnabled(), queryRoutes: queryRoutesEnabled(), strictOpacity: strictOpacityEnabled(), spoolUploads: spoolUploadsEnabled(), replayCapMb: replayCapMbValue(), netlogRaw: netlogRawStatus(), turnRelay: turnRelayConfig(), experimental: experimentalSnapshot() });
       break;
     }
-    case "zl:reloadBypass":
-
-      setReloadBypass(true);
-      reply({ ok: true });
-      break;
     case "zl:mint": {
 
       if (typeof msg.dest !== "string" || !mintableDest(msg.dest)) {
@@ -1098,11 +1012,6 @@ case "zl:tracing":
         clientId: sourceClientId,
       });
       (viaRelay ? wsRelayBridge : wsBridge).open(port as unknown as PortLike, wsUrl, Array.isArray(msg.protocols) ? msg.protocols : [], wsHeaders);
-      break;
-    }
-    case "zl:cosmeticTokens": {
-
-      e.waitUntil(handleCosmeticTokens(e));
       break;
     }
     case "zl:docCookie": {
@@ -1436,118 +1345,6 @@ case "zl:tracing":
         reply(r);
       }
       break;
-    case "zl:recordStart": {
-
-      if (rec) {
-        reply({ ok: false, error: "recording already active: " + rec.id });
-        break;
-      }
-      const snap = tracingSnapshot(0);
-      rec = beginRecording({
-        id: msg.recId,
-        now: Date.now(),
-        netCursor: netLogCursor(),
-        traceCursor: snap.lastSeq,
-        tracingWasEnabled: snap.enabled,
-      });
-      setTracing(true);
-      reply({ ok: true, record: { id: rec.id, startedAt: rec.startedAt } });
-      break;
-    }
-    case "zl:recordStop": {
-      if (!rec) {
-        reply({ ok: false, error: "no recording active" });
-        break;
-      }
-      const r = rec;
-      rec = null;
-      const record = finishRecording(r, {
-        now: Date.now(),
-        engine: ZEOLITE_VERSION,
-        netEntries: netLogSince(r.netCursor),
-        traceEntries: tracingSnapshot(r.traceCursor).entries,
-        cookieJar: [...jarSnapshot()],
-      });
-      setTracing(r.tracingWasEnabled);
-      reply({ ok: true, record });
-      break;
-    }
-    case "zl:find": {
-
-      if (
-        !port ||
-        typeof msg.dest !== "string" ||
-        (msg.cmd !== "find" && msg.cmd !== "next" && msg.cmd !== "prev" && msg.cmd !== "clear") ||
-        (msg.cmd === "find" && typeof msg.pattern !== "string")
-      ) {
-        reply({ ok: false, error: "bad zl:find" });
-        break;
-      }
-      e.waitUntil(
-        (async () => {
-          const code = await loadFinderSource();
-          if (code === null) {
-            reply({ ok: false, error: "finder bundle unavailable" });
-            return;
-          }
-          const mc = new MessageChannel();
-          let done = false;
-          let timer: ReturnType<typeof setTimeout>;
-          const finish = (payload: {
-            ok: boolean;
-            error?: string;
-            matches?: number;
-            ordinal?: number;
-            highlight?: string;
-          }) => {
-            if (done) return;
-            done = true;
-            clearTimeout(timer);
-            reply(payload);
-            mc.port1.close();
-          };
-          timer = setTimeout(() => finish({ ok: false, error: "find: page did not answer" }), 10000);
-          mc.port1.onmessage = (ev) => {
-            const d = ev.data as {
-              ok?: boolean;
-              error?: string;
-              matches?: number;
-              ordinal?: number;
-              highlight?: string;
-            };
-            finish(
-              d && typeof d.ok === "boolean"
-                ? { ok: d.ok, error: d.error, matches: d.matches, ordinal: d.ordinal, highlight: d.highlight }
-                : { ok: false, error: "bad find reply" },
-            );
-          };
-          const cs = await self.clients.matchAll({ type: "window" });
-          let target: Client | null = null;
-          for (const c of cs) {
-            try {
-              const cu = new URL(c.url, self.location.origin);
-              if (decodeClientUrl(cu) === msg.dest) {
-                target = c;
-                break;
-              }
-            } catch {  }
-          }
-          if (!target) {
-            finish({ ok: false, error: "find: no proxied page at dest" });
-            return;
-          }
-          try {
-            target.postMessage(
-              { type: "zl:findLoad", cmd: msg.cmd, pattern: msg.pattern, options: msg.options, code },
-              [mc.port2],
-            );
-          } catch {
-            finish({ ok: false, error: "find: post failed" });
-          }
-        })(),
-      );
-      break;
-    }
     case "zl:downloads":
       reply({ ok: true, downloads: DL.snapshot() });
       break;
@@ -1716,6 +1513,15 @@ case "zl:tracing":
           } });
       break;
     }
+    case "zl:reloadBypass": {
+      if (senderIsProxiedPage(e)) {
+        reply({ ok: false, error: "unauthorized" });
+        break;
+      }
+      setReloadBypass(true);
+      reply({ ok: true });
+      break;
+    }
     case "zl:navLoopBypass": {
       const dest = String((msg as { dest?: unknown }).dest ?? "").slice(0, 2048);
       if (!/^https?:\/\//i.test(dest)) {
@@ -1739,45 +1545,7 @@ case "zl:tracing":
 
       const since = (msg as { since?: number }).since ?? 0;
       const clientId = msg.clientId === undefined ? undefined : String(msg.clientId).slice(0, 256);
-      reply({ ok: true, generation: netLogGeneration(), clientId: clientId ?? null,  loopLag: loopLagStats(), cacheReasons: cacheReasonsSnapshot(), ...DIAG.snapshot(since, clientId) });
-      break;
-    }
-    case "zl:privacy": {
-
-      const strict = (msg as { strict?: unknown }).strict === true;
-      setStrictPrivacy(strict);
-      reply({ ok: true, strict });
-      break;
-    }
-    case "zl:domInspect": {
-
-      const op = msg.op;
-      const cid = typeof msg.clientId === "string" ? msg.clientId : "";
-      if (!cid || cid.length > 256) {
-        reply({ ok: false, error: "bad zl:domInspect clientId" });
-        break;
-      }
-      if (op === "authorize") {
-
-        const storage = (msg as { storage?: unknown }).storage === true;
-        e.waitUntil(
-          domInspectAuthorize(cid, 3000, { storage }).then((r) => reply(r), (err) => reply({ ok: false, error: String(err) })),
-        );
-      } else if (op === "revoke") {
-        reply({ ok: domInspectRevoke(cid) });
-      } else if (op === "snapshot" || op === "styles" || op === "console" || op === "highlight" || op === "storage") {
-        const nodeId = typeof msg.nodeId === "number" && msg.nodeId >= 0 && msg.nodeId <= 100000
-          ? Math.floor(msg.nodeId)
-          : undefined;
-        e.waitUntil(
-          domInspectRequest(cid, op, nodeId).then(
-            (r) => reply(r),
-            (err) => reply({ ok: false, error: String(err) }),
-          ),
-        );
-      } else {
-        reply({ ok: false, error: "bad zl:domInspect op" });
-      }
+      reply({ ok: true, generation: netLogGeneration(), clientId: clientId ?? null, cacheReasons: cacheReasonsSnapshot(), ...DIAG.snapshot(since, clientId) });
       break;
     }
     case "zl:eruda": {
@@ -1808,11 +1576,6 @@ export async function handleControlEvent(
   const msg = e.data as ControlMessage;
   const port = e.ports[0];
   const reply = (payload: unknown) => port?.postMessage(payload);
-
-  if (isStrictPrivacy() && STRICT_REFUSED.has(String(msg?.type))) {
-    reply({ ok: false, error: "strict privacy mode: diagnostic surface refused" });
-    return;
-  }
 
   if (msg?.type === "zl:doctor") {
     if (senderIsProxiedPage(e)) {
@@ -1903,15 +1666,6 @@ export async function handleControlEvent(
     reply({ ok: true, ...report, kdl: compatibilityKdl(report) });
     return;
   }
-
-  if (msg?.type === "zl:captchaTrace") {
-    if (senderIsProxiedPage(e)) {
-      reply({ ok: false, error: "host-only control message" });
-      return;
-    }
-    reply({ ok: true, ...CAPTCHA_TRACE.snapshot() });
-    return;
-  }
   await deps.ready;
 
   if (senderIsProxiedPage(e) && !PAGE_MESSAGES.has(String(msg?.type))) {
@@ -1938,7 +1692,7 @@ export async function handleControlEvent(
 
 // the dispatch and the registry can never drift apart.
 export const CORE_CONTROL_TYPES: ReadonlySet<string> = new Set([
-  "zl:ping", "zl:config", "zl:wispAuth", "zl:mint", "zl:decodeRoutes", "zl:navHandle", "zl:navRecord", "zl:pageError", "zl:pageReload", "zl:shimError", "zl:adblock", "zl:rules", "zl:jarProfile", "zl:getJars", "zl:clearJar", "zl:transport", "zl:tracing", "zl:getTracing", "zl:siteRoute", "zl:wsOpen", "zl:docCookie", "zl:cosmeticTokens", "zl:spa404", "zl:railProbe", "zl:envProbe", "zl:dlIntent", "zl:getVirtualOrigin", "zl:embedderOrigin", "zl:getEmbedder", "zl:learnEmbedder", "zl:fingerprint", "zl:recordStart", "zl:recordStop", "zl:find", "zl:downloads", "zl:cancelDownload", "zl:pauseDownload", "zl:resumeDownload", "zl:saveDownload", "zl:exportSession", "zl:importSession", "zl:sameSite", "zl:teardown", "zl:getNetLog", "zl:getDiag", "zl:doctor", "zl:exportDiagnostics", "zl:captchaTrace", "zl:domInspect", "zl:eruda", "zl:privacy", "zl:loadState", "zl:relayRegister", "zl:rwPoolRegister", "zl:reloadBypass", "zl:navLoopBypass", "zl:topSite", "zl:topChrome", "zl:wispRegister", "zl:wispPrimary", "zl:menuraPrimary", "zl:guestHost", "zl:guestSpawn", "zl:guestTerminate", "zl:guestRegister", "zl:guestUnregister", "zl:guestUpdate", "zl:guestMessage", "zl:wantLazy",
+  "zl:ping", "zl:config", "zl:wispAuth", "zl:mint", "zl:decodeRoutes", "zl:navHandle", "zl:navRecord", "zl:pageError", "zl:pageReload", "zl:shimError", "zl:adblock", "zl:rules", "zl:jarProfile", "zl:getJars", "zl:clearJar", "zl:transport", "zl:tracing", "zl:getTracing", "zl:siteRoute", "zl:wsOpen", "zl:docCookie", "zl:spa404", "zl:railProbe", "zl:envProbe", "zl:dlIntent", "zl:getVirtualOrigin", "zl:embedderOrigin", "zl:getEmbedder", "zl:learnEmbedder", "zl:fingerprint", "zl:downloads", "zl:cancelDownload", "zl:pauseDownload", "zl:resumeDownload", "zl:saveDownload", "zl:exportSession", "zl:importSession", "zl:sameSite", "zl:teardown", "zl:getNetLog", "zl:getDiag", "zl:doctor", "zl:exportDiagnostics", "zl:eruda", "zl:loadState", "zl:relayRegister", "zl:rwPoolRegister", "zl:reloadBypass", "zl:navLoopBypass", "zl:wispRegister", "zl:wispPrimary", "zl:menuraPrimary", "zl:guestHost", "zl:guestSpawn", "zl:guestTerminate", "zl:guestRegister", "zl:guestUnregister", "zl:guestUpdate", "zl:guestMessage", "zl:wantLazy",
 ]);
 
 export function messageListener(deps: ControlDeps) {
@@ -1972,7 +1726,6 @@ export function messageListener(deps: ControlDeps) {
 
         .then(() => (e.data as ControlMessage)?.type === "zl:doctor" ||
           (e.data as ControlMessage)?.type === "zl:exportDiagnostics" ||
-          (e.data as ControlMessage)?.type === "zl:captchaTrace" ||
           (e.data as ControlMessage)?.type === "zl:rwPoolRegister" ? undefined : flushJarPersist()),
     );
   };

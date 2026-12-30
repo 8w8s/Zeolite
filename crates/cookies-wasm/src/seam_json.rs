@@ -396,6 +396,232 @@ fn kdl_data(d: &KdlData, out: &mut String) {
     }
 }
 
+#[derive(Debug)]
+pub(crate) enum JVal {
+    Null,
+    Bool(bool),
+    Num(f64),
+    Str(String),
+    Arr(Vec<JVal>),
+    Obj(Vec<(String, JVal)>),
+}
+
+impl JVal {
+    pub(crate) fn as_str(&self) -> Option<&str> {
+        match self {
+            JVal::Str(s) => Some(s),
+            _ => None,
+        }
+    }
+    pub(crate) fn as_bool(&self) -> Option<bool> {
+        match self {
+            JVal::Bool(b) => Some(*b),
+            _ => None,
+        }
+    }
+    pub(crate) fn as_i64(&self) -> Option<i64> {
+        match self {
+            JVal::Num(n) if n.is_finite() => Some(*n as i64),
+            _ => None,
+        }
+    }
+    pub(crate) fn as_array(&self) -> Option<&[JVal]> {
+        match self {
+            JVal::Arr(a) => Some(a),
+            _ => None,
+        }
+    }
+    pub(crate) fn get(&self, k: &str) -> Option<&JVal> {
+        match self {
+            JVal::Obj(entries) => entries.iter().rev().find(|(ek, _)| ek == k).map(|(_, v)| v),
+            _ => None,
+        }
+    }
+}
+
+pub(crate) fn parse_json(src: &str) -> Option<JVal> {
+    struct P<'a> {
+        b: &'a [u8],
+        i: usize,
+    }
+    impl<'a> P<'a> {
+        fn ws(&mut self) {
+            while self.i < self.b.len() && matches!(self.b[self.i], b' ' | b'\t' | b'\n' | b'\r') {
+                self.i += 1;
+            }
+        }
+        fn val(&mut self) -> Option<JVal> {
+            self.ws();
+            let c = *self.b.get(self.i)?;
+            match c {
+                b'n' => {
+                    if self.b.get(self.i..self.i + 4) == Some(b"null") {
+                        self.i += 4;
+                        Some(JVal::Null)
+                    } else {
+                        None
+                    }
+                }
+                b't' => {
+                    if self.b.get(self.i..self.i + 4) == Some(b"true") {
+                        self.i += 4;
+                        Some(JVal::Bool(true))
+                    } else {
+                        None
+                    }
+                }
+                b'f' => {
+                    if self.b.get(self.i..self.i + 5) == Some(b"false") {
+                        self.i += 5;
+                        Some(JVal::Bool(false))
+                    } else {
+                        None
+                    }
+                }
+                b'"' => self.str_val().map(JVal::Str),
+                b'[' => self.arr(),
+                b'{' => self.obj(),
+                b'-' | b'0'..=b'9' => self.num(),
+                _ => None,
+            }
+        }
+        fn hex4(&mut self) -> Option<u16> {
+            let s = std::str::from_utf8(self.b.get(self.i..self.i + 4)?).ok()?;
+            let v = u16::from_str_radix(s, 16).ok()?;
+            self.i += 4;
+            Some(v)
+        }
+        fn str_val(&mut self) -> Option<String> {
+            self.i += 1;
+            let mut out = String::new();
+            let mut chunk_start = self.i;
+            while self.i < self.b.len() {
+                match self.b[self.i] {
+                    b'"' => {
+                        out.push_str(std::str::from_utf8(&self.b[chunk_start..self.i]).ok()?);
+                        self.i += 1;
+                        return Some(out);
+                    }
+                    b'\\' => {
+                        out.push_str(std::str::from_utf8(&self.b[chunk_start..self.i]).ok()?);
+                        self.i += 1;
+                        let esc = *self.b.get(self.i)?;
+                        self.i += 1;
+                        match esc {
+                            b'"' => out.push('"'),
+                            b'\\' => out.push('\\'),
+                            b'/' => out.push('/'),
+                            b'b' => out.push('\u{8}'),
+                            b'f' => out.push('\u{c}'),
+                            b'n' => out.push('\n'),
+                            b'r' => out.push('\r'),
+                            b't' => out.push('\t'),
+                            b'u' => {
+                                let u1 = self.hex4()?;
+                                if (0xD800..=0xDBFF).contains(&u1)
+                                    && self.b.get(self.i..self.i + 2) == Some(b"\\u")
+                                {
+                                    self.i += 2;
+                                    let u2 = self.hex4()?;
+                                    if !(0xDC00..=0xDFFF).contains(&u2) {
+                                        return None;
+                                    }
+                                    let cp = 0x10000
+                                        + (((u1 as u32 - 0xD800) << 10) | (u2 as u32 - 0xDC00));
+                                    out.push(char::from_u32(cp)?);
+                                } else {
+                                    out.push(char::from_u32(u1 as u32)?);
+                                }
+                            }
+                            _ => return None,
+                        }
+                        chunk_start = self.i;
+                    }
+                    b if b < 0x20 => return None,
+                    _ => self.i += 1,
+                }
+            }
+            None
+        }
+        fn num(&mut self) -> Option<JVal> {
+            let start = self.i;
+            if self.b.get(self.i) == Some(&b'-') {
+                self.i += 1;
+            }
+            while self.i < self.b.len()
+                && matches!(
+                    self.b[self.i],
+                    b'0'..=b'9' | b'.' | b'e' | b'E' | b'+' | b'-'
+                )
+            {
+                self.i += 1;
+            }
+            let s = std::str::from_utf8(&self.b[start..self.i]).ok()?;
+            s.parse::<f64>().ok().map(JVal::Num)
+        }
+        fn arr(&mut self) -> Option<JVal> {
+            self.i += 1;
+            self.ws();
+            let mut out = Vec::new();
+            if self.b.get(self.i) == Some(&b']') {
+                self.i += 1;
+                return Some(JVal::Arr(out));
+            }
+            loop {
+                out.push(self.val()?);
+                self.ws();
+                match self.b.get(self.i) {
+                    Some(&b',') => self.i += 1,
+                    Some(&b']') => {
+                        self.i += 1;
+                        return Some(JVal::Arr(out));
+                    }
+                    _ => return None,
+                }
+            }
+        }
+        fn obj(&mut self) -> Option<JVal> {
+            self.i += 1;
+            self.ws();
+            let mut out = Vec::new();
+            if self.b.get(self.i) == Some(&b'}') {
+                self.i += 1;
+                return Some(JVal::Obj(out));
+            }
+            loop {
+                self.ws();
+                if self.b.get(self.i) != Some(&b'"') {
+                    return None;
+                }
+                let k = self.str_val()?;
+                self.ws();
+                if self.b.get(self.i) != Some(&b':') {
+                    return None;
+                }
+                self.i += 1;
+                let v = self.val()?;
+                out.push((k, v));
+                self.ws();
+                match self.b.get(self.i) {
+                    Some(&b',') => self.i += 1,
+                    Some(&b'}') => {
+                        self.i += 1;
+                        return Some(JVal::Obj(out));
+                    }
+                    _ => return None,
+                }
+            }
+        }
+    }
+    let mut p = P {
+        b: src.as_bytes(),
+        i: 0,
+    };
+    let v = p.val()?;
+    p.ws();
+    (p.i == p.b.len()).then_some(v)
+}
+
 #[cfg(test)]
 mod tests {
     use super::jstr;
@@ -405,5 +631,30 @@ mod tests {
         let mut out = String::new();
         jstr("a\"b\\c\nd\te\u{1}f\u{e4}g", &mut out);
         assert_eq!(out, "\"a\\\"b\\\\c\\nd\\te\\u0001f\u{e4}g\"");
+    }
+
+    #[test]
+    fn parse_json_edge_cases() {
+        use super::{parse_json, JVal};
+        let v = parse_json(
+            r#"[{"name":"k","value":"hi \uD83D\uDE00 日本語 \"\\/","expires":1.7e12,"neg":-5,"ok":true,"nil":null}]"#,
+        )
+        .expect("valid json");
+        let arr = v.as_array().unwrap();
+        assert_eq!(arr.len(), 1);
+        assert_eq!(
+            arr[0].get("value").unwrap().as_str(),
+            Some("hi 😀 日本語 \"\\/")
+        );
+        assert_eq!(
+            arr[0].get("expires").unwrap().as_i64(),
+            Some(1_700_000_000_000)
+        );
+        assert_eq!(arr[0].get("neg").unwrap().as_i64(), Some(-5));
+        assert_eq!(arr[0].get("ok").unwrap().as_bool(), Some(true));
+        assert!(matches!(arr[0].get("nil"), Some(JVal::Null)));
+        assert!(parse_json("{\"a\":1").is_none());
+        assert!(parse_json("\"unterminated").is_none());
+        assert!(parse_json("123 trailing").is_none());
     }
 }

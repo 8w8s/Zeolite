@@ -55,8 +55,6 @@ export const ASSETS: readonly Asset[] = [
 
   { name: "cookies-wasm", path: "cookies_wasm_bg.wasm", mime: "wasm", resolve: "sibling" },
 
-  { name: "cosmetics-runtime", path: "cosmetics-runtime.js", mime: "script", resolve: "sibling" },
-
   { name: "epoxy-js", path: "epoxy/epoxy.js", mime: "script", resolve: "root" },
   { name: "epoxy-wasm", path: "epoxy/epoxy.wasm", mime: "wasm", resolve: "root" },
 ];
@@ -223,6 +221,7 @@ async function probeDoctorAssetsOnce(
     return ASSETS.map(a => ({ code: "assets." + a.name, status: "unknown",
       summary: "Worker script URL unavailable; safe same-origin probing skipped" }));
   }
+  let swHeaders: Headers | null = null;
   const assetChecks = await Promise.all(ASSETS.map(async (a): Promise<DoctorCheck> => {
     const code = "assets." + a.name;
     const url = a.resolve === "script" ? new URL(base.href) :
@@ -233,6 +232,7 @@ async function probeDoctorAssetsOnce(
     try {
       const r = await doFetch(url.href, { method: "HEAD", cache: "no-store",
         redirect: "manual", credentials: "omit", signal: abort.signal });
+      if (a.name === "service-worker" && r.ok) swHeaders = r.headers;
       if (r.status === 404 || r.type === "opaqueredirect" || (r.status >= 300 && r.status < 400))
         return { code, status: "fail", summary: "Asset missing or redirected away from its expected path",
           remedy: "Check the bundle's static asset routes and subpath aliases" };
@@ -275,58 +275,49 @@ async function probeDoctorAssetsOnce(
     summary: "Worker cache policy could not be verified",
   };
 
-  if (swAsset?.status === "pass" || swAsset?.status === "warn") {
-    const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), Math.max(100, Math.min(3000, timeoutMs)));
-    try {
-      const r = await doFetch(swUrl.href, { method: "HEAD", cache: "no-store",
-        redirect: "manual", credentials: "omit", signal: abort.signal });
-      const scope = safeUrl(registrationScope);
-      if (scope) {
-        const scopeUrl = new URL(scope);
-        const scriptDir = new URL(".", swUrl);
-        const needsHeader = scopeUrl.origin === swUrl.origin &&
-          !scopeUrl.pathname.startsWith(scriptDir.pathname);
-        const raw = (r.headers.get("service-worker-allowed") ?? "").trim();
-        if (!needsHeader) {
-          allowedCheck = { code: "worker.service-worker-allowed", status: "pass",
-            summary: raw ? "Service-Worker-Allowed is present; current scope is within the script directory" :
-              "Current registration scope is within the worker script directory; no broader-scope header is required" };
-        } else if (!raw) {
-          allowedCheck = { code: "worker.service-worker-allowed", status: "fail",
-            summary: "Worker is registered outside its script directory but Service-Worker-Allowed is missing",
-            remedy: "Serve the worker with Service-Worker-Allowed covering the configured registration scope" };
-        } else {
-          let allowed: URL | null = null;
-          try { allowed = new URL(raw, swUrl); } catch {  }
-          const covers = !!allowed && allowed.origin === swUrl.origin &&
-            scopeUrl.pathname.startsWith(allowed.pathname);
-          allowedCheck = covers ? {
-            code: "worker.service-worker-allowed", status: "pass",
-            summary: "Service-Worker-Allowed covers the active registration scope",
-          } : {
-            code: "worker.service-worker-allowed", status: "fail",
-            summary: "Service-Worker-Allowed does not cover the active registration scope",
-            remedy: "Set Service-Worker-Allowed to a same-origin path that contains the worker scope",
-          };
-        }
+  if ((swAsset?.status === "pass" || swAsset?.status === "warn") && swHeaders) {
+    const h = swHeaders as Headers;
+    const scope = safeUrl(registrationScope);
+    if (scope) {
+      const scopeUrl = new URL(scope);
+      const scriptDir = new URL(".", swUrl);
+      const needsHeader = scopeUrl.origin === swUrl.origin &&
+        !scopeUrl.pathname.startsWith(scriptDir.pathname);
+      const raw = (h.get("service-worker-allowed") ?? "").trim();
+      if (!needsHeader) {
+        allowedCheck = { code: "worker.service-worker-allowed", status: "pass",
+          summary: raw ? "Service-Worker-Allowed is present; current scope is within the script directory" :
+            "Current registration scope is within the worker script directory; no broader-scope header is required" };
+      } else if (!raw) {
+        allowedCheck = { code: "worker.service-worker-allowed", status: "fail",
+          summary: "Worker is registered outside its script directory but Service-Worker-Allowed is missing",
+          remedy: "Serve the worker with Service-Worker-Allowed covering the configured registration scope" };
+      } else {
+        let allowed: URL | null = null;
+        try { allowed = new URL(raw, swUrl); } catch {  }
+        const covers = !!allowed && allowed.origin === swUrl.origin &&
+          scopeUrl.pathname.startsWith(allowed.pathname);
+        allowedCheck = covers ? {
+          code: "worker.service-worker-allowed", status: "pass",
+          summary: "Service-Worker-Allowed covers the active registration scope",
+        } : {
+          code: "worker.service-worker-allowed", status: "fail",
+          summary: "Service-Worker-Allowed does not cover the active registration scope",
+          remedy: "Set Service-Worker-Allowed to a same-origin path that contains the worker scope",
+        };
       }
-
-      const cc = (r.headers.get("cache-control") ?? "").toLowerCase();
-      const fresh = /(?:^|,)\s*(?:no-cache|no-store)(?:\s*(?:,|$)|\s*=)/.test(cc);
-      cacheCheck = fresh ? {
-        code: "worker.cache-policy", status: "pass",
-        summary: "Worker script cache policy requires revalidation or disables storage",
-      } : {
-        code: "worker.cache-policy", status: "warn",
-        summary: "Worker script response did not advertise no-cache or no-store",
-        remedy: "Serve the worker with Cache-Control: no-cache to avoid stale pinned worker bytes",
-      };
-    } catch {
-
-    } finally {
-      clearTimeout(timer);
     }
+
+    const cc = (h.get("cache-control") ?? "").toLowerCase();
+    const fresh = /(?:^|,)\s*(?:no-cache|no-store)(?:\s*(?:,|$)|\s*=)/.test(cc);
+    cacheCheck = fresh ? {
+      code: "worker.cache-policy", status: "pass",
+      summary: "Worker script cache policy requires revalidation or disables storage",
+    } : {
+      code: "worker.cache-policy", status: "warn",
+      summary: "Worker script response did not advertise no-cache or no-store",
+      remedy: "Serve the worker with Cache-Control: no-cache to avoid stale pinned worker bytes",
+    };
   }
   return [...assetChecks, allowedCheck, cacheCheck];
 }

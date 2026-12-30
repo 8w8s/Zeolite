@@ -417,11 +417,15 @@ addEventListener("message", windowRelay);
       }
     }
     try {
+      const readyGetter = function () {
+        return ensureSwShim().then(() => {
+          const desc = Object.getOwnPropertyDescriptor(nsRec, "ready");
+          return desc && desc.get !== readyGetter ? nsRec.ready : new Promise(() => {});
+        });
+      };
       Object.defineProperty(nsRec, "ready", {
         configurable: true,
-        get() {
-          return ensureSwShim().then(() => nsRec.ready);
-        },
+        get: readyGetter,
       });
     } catch {
     }

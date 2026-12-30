@@ -165,18 +165,11 @@ fn is_b64u(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b == b'-' || b == b'_'
 }
 
-fn keystream_block(key: &[u8; 16], iv: &[u8], block: u32) -> [u8; 8] {
-    if iv.len() == 16 {
-        let mut msg = [0u8; 21];
-        msg[..16].copy_from_slice(iv);
-        msg[16..20].copy_from_slice(&block.to_le_bytes());
-        msg[20] = 3;
-        return siphash24(key, &msg).to_le_bytes();
-    }
-    let mut msg = Vec::with_capacity(iv.len() + 5);
-    msg.extend_from_slice(iv);
-    msg.extend_from_slice(&block.to_le_bytes());
-    msg.push(3);
+fn keystream_block(key: &[u8; 16], iv: &[u8; 16], block: u32) -> [u8; 8] {
+    let mut msg = [0u8; 21];
+    msg[..16].copy_from_slice(iv);
+    msg[16..20].copy_from_slice(&block.to_le_bytes());
+    msg[20] = 3;
     siphash24(key, &msg).to_le_bytes()
 }
 
@@ -185,13 +178,16 @@ pub fn parse_key(s: &str) -> Option<[u8; 16]> {
 }
 
 fn dest_mac(key: &[u8; 16], dest: &[u8], dom: u8) -> [u8; 8] {
-    let mut msg = dest.to_vec();
+    let mut msg = Vec::with_capacity(dest.len() + 1);
+    msg.extend_from_slice(dest);
     msg.push(dom);
     siphash24(key, &msg).to_le_bytes()
 }
 
 pub(crate) fn keyed_token(key: &[u8; 16], dest: &[u8]) -> Vec<u8> {
-    let iv = [dest_mac(key, dest, 1), dest_mac(key, dest, 2)].concat();
+    let mut iv = [0u8; 16];
+    iv[..8].copy_from_slice(&dest_mac(key, dest, 1));
+    iv[8..].copy_from_slice(&dest_mac(key, dest, 2));
     let mut out = Vec::with_capacity(dest.len() + 17);
     out.push(1);
     out.extend_from_slice(&iv);
@@ -231,7 +227,7 @@ fn recover_tail(key: &[u8; 16], rest: &str) -> Option<String> {
     if bytes.len() < 24 || bytes[0] != 1 {
         return None;
     }
-    let iv = &bytes[1..17];
+    let iv: &[u8; 16] = bytes[1..17].try_into().ok()?;
     let ct = &bytes[17..];
     let ks0 = keystream_block(key, iv, 0);
     let mut gate = [0u8; 8];
@@ -243,9 +239,12 @@ fn recover_tail(key: &[u8; 16], rest: &str) -> Option<String> {
         return None;
     }
     let mut d = vec![0u8; ct.len()];
-    for k in 0..ct.len() {
-        let ks = keystream_block(key, iv, (k / 8) as u32);
-        d[k] = ct[k] ^ ks[k % 8];
+    let mut ks = ks0;
+    for (k, b) in ct.iter().enumerate() {
+        if k > 0 && (k & 7) == 0 {
+            ks = keystream_block(key, iv, (k >> 3) as u32);
+        }
+        d[k] = b ^ ks[k & 7];
     }
     let mut l = 23;
     while l <= max_l {
@@ -271,7 +270,8 @@ fn keyed_decode(key: &[u8; 16], token: &[u8]) -> Option<String> {
     if token.len() < 17 || token[0] != 1 {
         return None;
     }
-    let (iv, ct) = (&token[1..17], &token[17..]);
+    let iv: &[u8; 16] = token[1..17].try_into().ok()?;
+    let ct = &token[17..];
     let mut dest = Vec::with_capacity(ct.len());
     let mut ks = [0u8; 8];
     for (j, b) in ct.iter().enumerate() {

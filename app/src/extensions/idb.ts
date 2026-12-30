@@ -11,20 +11,21 @@ export const STORE_PARTIALS = "download-partials";
 export const STORE_HANDOFFS = "download-handoffs";
 
 export const STORE_ALARMS = "alarms";
-
 export const STORE_DNR = "dnr-rules";
-
-export const STORE_BOOKMARKS = "bookmarks";
-
-export const STORE_HISTORY = "history";
-
 export const STORE_CSREG = "cs-registrations";
 
-const STORE_MODULES = "modules";
-
-export const STORE_COMMANDS = "commands";
-
-export const STORE_SESSIONS = "sessions-state";
+const ALL_STORES = [
+  STORE_META,
+  STORE_FILES,
+  STORE_STORAGE,
+  STORE_COOKIES,
+  STORE_DOWNLOADS,
+  STORE_PARTIALS,
+  STORE_HANDOFFS,
+  STORE_ALARMS,
+  STORE_DNR,
+  STORE_CSREG,
+];
 let dbp: Promise<IDBDatabase> | null = null;
 
 export function openDb(): Promise<IDBDatabase> {
@@ -33,21 +34,9 @@ export function openDb(): Promise<IDBDatabase> {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
-      if (!db.objectStoreNames.contains(STORE_META)) db.createObjectStore(STORE_META);
-      if (!db.objectStoreNames.contains(STORE_FILES)) db.createObjectStore(STORE_FILES);
-      if (!db.objectStoreNames.contains(STORE_STORAGE)) db.createObjectStore(STORE_STORAGE);
-      if (!db.objectStoreNames.contains(STORE_COOKIES)) db.createObjectStore(STORE_COOKIES);
-      if (!db.objectStoreNames.contains(STORE_DOWNLOADS)) db.createObjectStore(STORE_DOWNLOADS);
-      if (!db.objectStoreNames.contains(STORE_PARTIALS)) db.createObjectStore(STORE_PARTIALS);
-      if (!db.objectStoreNames.contains(STORE_HANDOFFS)) db.createObjectStore(STORE_HANDOFFS);
-      if (!db.objectStoreNames.contains(STORE_ALARMS)) db.createObjectStore(STORE_ALARMS);
-      if (!db.objectStoreNames.contains(STORE_DNR)) db.createObjectStore(STORE_DNR);
-      if (!db.objectStoreNames.contains(STORE_BOOKMARKS)) db.createObjectStore(STORE_BOOKMARKS);
-      if (!db.objectStoreNames.contains(STORE_HISTORY)) db.createObjectStore(STORE_HISTORY);
-      if (!db.objectStoreNames.contains(STORE_CSREG)) db.createObjectStore(STORE_CSREG);
-      if (!db.objectStoreNames.contains(STORE_MODULES)) db.createObjectStore(STORE_MODULES);
-      if (!db.objectStoreNames.contains(STORE_COMMANDS)) db.createObjectStore(STORE_COMMANDS);
-      if (!db.objectStoreNames.contains(STORE_SESSIONS)) db.createObjectStore(STORE_SESSIONS);
+      for (const s of ALL_STORES) {
+        if (!db.objectStoreNames.contains(s)) db.createObjectStore(s);
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => {

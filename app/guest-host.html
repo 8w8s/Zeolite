@@ -59,6 +59,9 @@
             setStatus("waiting for engine service worker control");
             return;
           }
+          if (control) {
+            try { control.close(); } catch (_) {}
+          }
           var channel = new MessageChannel();
           control = channel.port1;
           control.onmessage = function (ev) {

@@ -156,11 +156,13 @@ export function guestHarness(scope: string, scriptURL: string): string {
     'if(d.type==="fetch"&&(!d.data||(!f.length&&typeof self.onfetch!=="function"))){post({zl:"guestFetchNoHandler",id:d.data&&d.data.id});return;}' +
     'var g={type:d.type,data:d.data,source:(d.clientId?{id:d.clientId,postMessage:function(m){post({zl:"guestClientMessage",clientId:d.clientId,data:m});}}:null),' +
     'waitUntil:function(p){var wid=++wSeq;post({zl:"guestWait",wid:wid});Promise.resolve(p).then(function(){post({zl:"guestWaitDone",wid:wid,ok:true});},function(err){post({zl:"guestWaitDone",wid:wid,ok:false,error:String(err)});});}};' +
+    'var responded=false;' +
     'if(d.type==="fetch"&&d.data){g.request=d.data.request;' +
-    'g.respondWith=function(p){Promise.resolve(p).then(function(r){if(r&&typeof r==="object"&&typeof r.text==="function"&&typeof r.status==="number"){Promise.resolve(r.text()).then(function(t){post({zl:"guestFetchResponse",id:d.data.id,response:{status:r.status,headers:serHeaders(r.headers),body:t}});},function(err){post({zl:"guestFetchResponse",id:d.data.id,error:String(err)});});}else{post({zl:"guestFetchResponse",id:d.data.id,response:r});}}).catch(function(err){post({zl:"guestFetchResponse",id:d.data.id,error:String(err)});});};}' +
+    'g.respondWith=function(p){responded=true;Promise.resolve(p).then(function(r){if(r&&typeof r==="object"&&typeof r.text==="function"&&typeof r.status==="number"){Promise.resolve(r.text()).then(function(t){post({zl:"guestFetchResponse",id:d.data.id,response:{status:r.status,headers:serHeaders(r.headers),body:t}});},function(err){post({zl:"guestFetchResponse",id:d.data.id,error:String(err)});});}else{post({zl:"guestFetchResponse",id:d.data.id,response:r});}}).catch(function(err){post({zl:"guestFetchResponse",id:d.data.id,error:String(err)});});};}' +
     'if(d.type==="install"){R.installing={scriptURL:ZL.scriptURL,state:"installing",onstatechange:null};R.waiting=null;}' +
     'var oh=self["on"+d.type];if(typeof oh==="function"){try{oh.call(self,g);}catch(err){post({zl:"guestError",error:String(err)});}}' +
     'for(var i=0;i<f.length;i++){try{f[i](g);}catch(err){post({zl:"guestError",error:String(err)});}}' +
+    'if(d.type==="fetch"&&d.data&&!responded){post({zl:"guestFetchNoHandler",id:d.data.id});}' +
     'if(d.type==="install"){R.installing=null;R.waiting=null;}' +
     "}else if(d.zl===\"guestNetFetchResult\"){" +
     "var np=nfPending[d.id];if(np){delete nfPending[d.id];if(d.ok){np.res(mkResp(d));}else{np.rej(new Error(d.error||\"guest fetch failed\"));}}" +
@@ -1114,6 +1116,10 @@ export class GuestKernel {
     });
   }
 
+  hasActiveGuests(): boolean {
+    return this.guests.size > 0;
+  }
+
   dispatchFetchForUrl(url: string, request: GuestFetchRequest): Promise<GuestFetchOutcome> {
     this.tick();
     let best: GuestRecord | null = null;
@@ -1260,6 +1266,10 @@ export function guestWireFetch(b: GuestNetFetchBridge | null): void {
 
 export function guestWireClients(p: GuestClientsProvider | null): void {
   kernel.wireClients(p);
+}
+
+export function hasActiveGuests(): boolean {
+  return kernel.hasActiveGuests();
 }
 
 export function guestDispatchFetchForUrl(url: string, request: GuestFetchRequest): Promise<GuestFetchOutcome> {

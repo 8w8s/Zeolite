@@ -9,10 +9,7 @@ const iifeEntries = [
   ["src/bootstrap-embed.ts", "dist/bootstrap-embed.js"],
   ["src/bootstrap-swshim.ts", "dist/bootstrap-swshim.js"],
   ["src/worker-prelude.ts", "dist/worker-prelude.js"],
-  ["src/finder.ts", "dist/finder.js"],
   ["src/lazy-shims.ts", "dist/lazy-shims.js"],
-  ["src/dominspect.ts", "dist/dominspect.js"],
-  ["src/cosmetics-runtime.ts", "dist/cosmetics-runtime.js"],
 ];
 
 await Promise.all([

@@ -551,10 +551,10 @@ pub(super) const NAMED_ENTITIES: &[(&str, char)] = &[
     ("&sub;", '\u{2282}'),
     ("&sube;", '\u{2286}'),
     ("&sum;", '\u{2211}'),
-    ("&sup;", '\u{2283}'),
     ("&sup1;", '\u{b9}'),
     ("&sup2;", '\u{b2}'),
     ("&sup3;", '\u{b3}'),
+    ("&sup;", '\u{2283}'),
     ("&supe;", '\u{2287}'),
     ("&szlig;", '\u{df}'),
     ("&tau;", '\u{3c4}'),
@@ -732,11 +732,11 @@ pub(super) fn decode_entities(s: &str) -> String {
         out.push_str(&rest[..i]);
         let tail = &rest[i..];
         let mut consumed: Option<usize> = None;
-        for (ent, ch) in NAMED_ENTITIES {
-            if tail.strip_prefix(ent).is_some() {
-                out.push(*ch);
-                consumed = Some(ent.len());
-                break;
+        if let Some(semi) = tail.as_bytes().iter().take(12).position(|&b| b == b';') {
+            let cand = &tail[..=semi];
+            if let Ok(idx) = NAMED_ENTITIES.binary_search_by_key(&cand, |(e, _)| *e) {
+                out.push(NAMED_ENTITIES[idx].1);
+                consumed = Some(cand.len());
             }
         }
         if consumed.is_none() {
@@ -805,5 +805,33 @@ pub(super) fn format_attr(name: &str, value: &str, quote: Option<char>) -> Strin
                 .replace('>', "&gt;")
         ),
         _ => format!("{}={}", name, value),
+    }
+}
+
+#[cfg(test)]
+mod scan_tests {
+    use super::*;
+
+    #[test]
+    fn named_entities_sorted_and_utf8_safe() {
+        for w in NAMED_ENTITIES.windows(2) {
+            assert!(
+                w[0].0 < w[1].0,
+                "unsorted entities: {} >= {}",
+                w[0].0,
+                w[1].0
+            );
+        }
+        for &(ent, ch) in NAMED_ENTITIES {
+            assert_eq!(decode_entities(ent), ch.to_string(), "failed entity {ent}");
+        }
+        assert_eq!(decode_entities("a&amp;b&thetasym;c"), "a&b\u{3d1}c");
+        // Multi-byte UTF-8 straddling byte index 12 after '&' must never panic.
+        let utf8 = "https://example.com/?a=1&q=日本語日本語;z=1";
+        assert_eq!(decode_entities(utf8), utf8);
+        assert_eq!(
+            decode_entities("https://x.test/?a=1&b=😀😀😀😀"),
+            "https://x.test/?a=1&b=😀😀😀😀"
+        );
     }
 }

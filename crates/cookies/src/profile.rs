@@ -32,10 +32,6 @@ impl Profile {
         Profile::default()
     }
 
-    fn keys(&self) -> Vec<String> {
-        self.buckets.keys().cloned().collect()
-    }
-
     fn drop_empty(&mut self) {
         self.buckets.retain(|_, v| !v.is_empty());
     }
@@ -148,11 +144,8 @@ impl Profile {
                 if let Some(created) = existing_created {
                     stored.created = created;
                 }
-                for key in self.keys() {
-                    if key == tkey {
-                        continue;
-                    }
-                    if let Some(list) = self.buckets.get_mut(&key) {
+                for (key, list) in &mut self.buckets {
+                    if *key != tkey {
                         list.retain(|c| !same(c));
                     }
                 }
@@ -192,62 +185,74 @@ impl Profile {
             });
         }
         self.drop_empty();
-        let collect = |p: &Profile| -> BTreeMap<String, Vec<(String, Cookie)>> {
-            let mut by: BTreeMap<String, Vec<(String, Cookie)>> = BTreeMap::new();
-            for (key, list) in &p.buckets {
-                for c in list {
-                    if !live(c) {
-                        continue;
+
+        // Pass 1: enforce COOKIE_MAX_PER_DOMAIN without cloning every cookie.
+        type SweepEntry<'a> = (&'a str, usize, (i64, i64));
+        let mut by_domain: BTreeMap<&str, Vec<SweepEntry<'_>>> = BTreeMap::new();
+        for (key, list) in &self.buckets {
+            for (idx, c) in list.iter().enumerate() {
+                if !protected(c) {
+                    by_domain.entry(c.domain.as_str()).or_default().push((
+                        key.as_str(),
+                        idx,
+                        order_key(c),
+                    ));
+                }
+            }
+        }
+        let mut domain_counts: BTreeMap<&str, usize> = BTreeMap::new();
+        for list in self.buckets.values() {
+            for c in list {
+                *domain_counts.entry(c.domain.as_str()).or_insert(0) += 1;
+            }
+        }
+        let mut to_drop: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        for (dom, total) in domain_counts {
+            if total > COOKIE_MAX_PER_DOMAIN {
+                if let Some(cands) = by_domain.get_mut(dom) {
+                    cands.sort_by_key(|e| e.2);
+                    for &(k, idx, _) in cands.iter().take(total - COOKIE_MAX_PER_DOMAIN) {
+                        to_drop.entry(k.to_string()).or_default().push(idx);
                     }
-                    by.entry(c.domain.clone())
-                        .or_default()
-                        .push((key.clone(), c.clone()));
-                }
-            }
-            by
-        };
-        let mut doomed: Vec<(String, Cookie)> = Vec::new();
-        for entries in collect(self).values() {
-            if entries.len() > COOKIE_MAX_PER_DOMAIN {
-                let excess = entries.len() - COOKIE_MAX_PER_DOMAIN;
-                let mut cands: Vec<&(String, Cookie)> =
-                    entries.iter().filter(|e| !protected(&e.1)).collect();
-                cands.sort_by_key(|e| order_key(&e.1));
-                for e in cands.into_iter().take(excess) {
-                    removed.push(e.1.clone());
-                    doomed.push((e.0.clone(), e.1.clone()));
                 }
             }
         }
-
-        for (k, d) in &doomed {
-            if let Some(list) = self.buckets.get_mut(k) {
-                if let Some(i) = list.iter().position(|c| c == d) {
-                    list.remove(i);
+        for (k, mut idxs) in to_drop {
+            idxs.sort_unstable_by(|a, b| b.cmp(a));
+            if let Some(list) = self.buckets.get_mut(&k) {
+                for idx in idxs {
+                    removed.push(list.remove(idx));
                 }
             }
         }
         self.drop_empty();
-        let all: Vec<(String, Cookie)> = collect(self).into_values().flatten().collect();
-        if all.len() > COOKIE_MAX_TOTAL {
-            let excess = all.len() - COOKIE_MAX_TOTAL;
-            let mut cands: Vec<&(String, Cookie)> =
-                all.iter().filter(|e| !protected(&e.1)).collect();
-            cands.sort_by_key(|e| order_key(&e.1));
-            for e in cands.into_iter().take(excess) {
-                removed.push(e.1.clone());
-                doomed.push((e.0.clone(), e.1.clone()));
-            }
-        }
 
-        for (k, d) in &doomed {
-            if let Some(list) = self.buckets.get_mut(k) {
-                if let Some(i) = list.iter().position(|c| c == d) {
-                    list.remove(i);
+        // Pass 2: enforce COOKIE_MAX_TOTAL without cloning every cookie.
+        let total: usize = self.buckets.values().map(Vec::len).sum();
+        if total > COOKIE_MAX_TOTAL {
+            let mut cands: Vec<(String, usize, (i64, i64))> = Vec::new();
+            for (key, list) in &self.buckets {
+                for (idx, c) in list.iter().enumerate() {
+                    if !protected(c) {
+                        cands.push((key.clone(), idx, order_key(c)));
+                    }
                 }
             }
+            cands.sort_by_key(|e| e.2);
+            let mut to_drop: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+            for (k, idx, _) in cands.into_iter().take(total - COOKIE_MAX_TOTAL) {
+                to_drop.entry(k).or_default().push(idx);
+            }
+            for (k, mut idxs) in to_drop {
+                idxs.sort_unstable_by(|a, b| b.cmp(a));
+                if let Some(list) = self.buckets.get_mut(&k) {
+                    for idx in idxs {
+                        removed.push(list.remove(idx));
+                    }
+                }
+            }
+            self.drop_empty();
         }
-        self.drop_empty();
         removed
     }
 

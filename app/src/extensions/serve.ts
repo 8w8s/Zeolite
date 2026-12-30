@@ -5,10 +5,8 @@ import { REGISTRATIONS } from "./registrations";
 import { BRIDGE_SOURCE } from "./bridge";
 import { LISTENER_SOURCE } from "./scripting";
 import { PAGE_BRIDGE_SOURCE } from "./pagebridge";
-import { ACTION } from "./action";
 import { pageCallList, pageConstList, pageNamespaceList } from "./pageapi";
 import { getExtensionContext } from "./context";
-import { devtoolsBindingOf, registerDevtoolsClient } from "./devtools";
 import { recordI18n, resolvePackageI18n, substituteCss, substituteManifestStrings } from "./i18n";
 import type { ExtensionRecord } from "./types";
 
@@ -148,18 +146,18 @@ function isCfg(v: unknown): v is CsCfg {
 }
 
 const PAGE_TOKEN_TTL = 5 * 60 * 1000;
-const pageTokens = new Map<string, { extId: string; path: string; minted: number; devtoolsTabId?: number }>();
+const pageTokens = new Map<string, { extId: string; path: string; minted: number }>();
 
-export function mintPageToken(extId: string, path: string, devtoolsTabId?: number): string {
+export function mintPageToken(extId: string, path: string): string {
+  const now = Date.now();
+  if (pageTokens.size >= 64) {
+    for (const [k, v] of pageTokens) {
+      if (now - v.minted > PAGE_TOKEN_TTL) pageTokens.delete(k);
+    }
+  }
   const tok = crypto.randomUUID();
-  pageTokens.set(tok, { extId, path, minted: Date.now(), ...(devtoolsTabId !== undefined ? { devtoolsTabId } : {}) });
+  pageTokens.set(tok, { extId, path, minted: now });
   return tok;
-}
-
-export function pageTokenDevtoolsTab(extId: string, path: string, token: string): number | null {
-  const e = pageTokens.get(token);
-  if (!e || e.extId !== extId || e.path !== path || typeof e.devtoolsTabId !== "number") return null;
-  return e.devtoolsTabId;
 }
 
 export function checkPageToken(extId: string, path: string, token: string): boolean {
@@ -174,25 +172,14 @@ export function checkPageToken(extId: string, path: string, token: string): bool
 
 export function extPageOpenUrl(
   rec: ExtensionRecord,
-  which: "options" | "popup" | "devtools",
-  tabId?: number | null,
+  which: "options" | "popup",
 ): string | null {
   if (!rec.enabled) return null;
-  if (which === "devtools" && typeof tabId !== "number") return null;
-  let raw: string | null | undefined = null;
-  if (which === "options") {
-    raw = rec.options?.page;
-  } else if (which === "devtools") {
-
-    raw = rec.devtoolsPage ?? null;
-  } else {
-    const kind = rec.action?.kind;
-    raw = kind ? (ACTION.popupFor(rec, kind, tabId) ?? rec.action?.defaultPopup) : rec.action?.defaultPopup;
-  }
+  const raw = which === "options" ? rec.options?.page : rec.action?.defaultPopup;
   if (!raw) return null;
   const norm = normalizeExtensionPath(raw.startsWith("/") ? raw : "/" + raw);
   if (!norm) return null;
-  return norm + "?zlExt=" + rec.id + "&zlPageTok=" + mintPageToken(rec.id, norm, which === "devtools" ? (tabId as number) : undefined);
+  return norm + "?zlExt=" + rec.id + "&zlPageTok=" + mintPageToken(rec.id, norm);
 }
 
 function bareRootNavRedirect(rec: ExtensionRecord, path: string): Response | null {
@@ -425,14 +412,10 @@ export async function serveExtensionAsset(req: Request, url: URL, ctx?: ServeCtx
         base: EXT_ROUTE + sr.id,
 
         manifest: substituteManifestStrings(rec.manifest, i18n),
-        calls: pageCallList(rec, devtoolsBindingOf(ctx?.clientId) !== null),
+        calls: pageCallList(rec),
         consts: consts,
         ns: pageNamespaceList(rec),
         i18n: { locale: i18n.locale, messages: i18n.messages },
-
-        ...(devtoolsBindingOf(ctx?.clientId)
-          ? { devtoolsTabId: devtoolsBindingOf(ctx?.clientId)!.tabId }
-          : {}),
       }) +
       ";\n" +
       PAGE_BRIDGE_SOURCE;
@@ -448,10 +431,6 @@ export async function serveExtensionAsset(req: Request, url: URL, ctx?: ServeCtx
   const pageExt = pageClientOf(ctx?.clientId);
   if (nav && (checkPageToken(sr.id, sr.path, url.searchParams.get("zlPageTok") ?? "") || pageExt === sr.id)) {
     registerPageClient(ctx?.resultingClientId, sr.id);
-
-    const dtok = url.searchParams.get("zlPageTok") ?? "";
-    const dtab = dtok ? pageTokenDevtoolsTab(sr.id, sr.path, dtok) : null;
-    if (dtab !== null) registerDevtoolsClient(ctx?.resultingClientId, sr.id, dtab);
     const own = await extensions.getResource(sr.id, sr.path, { fromWeb: false });
 
     if (!own) return bareRootNavRedirect(rec, sr.path) ?? notFound();

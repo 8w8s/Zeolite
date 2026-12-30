@@ -97,7 +97,6 @@ vi.mock("../rewriter_wasm/rewriter_wasm.js", () => {
 import { b64uEncode, decodePath, encodeDest, encodeDestLegacy, recoverPath, setRouteKeys, setScheme } from "../codec";
 import { handleFetch } from "../request";
 import { initTransform } from "../transform";
-import { CAPTCHA_TRACE } from "../captcha-trace";
 import { establishContext } from "../vctx";
 import { VCTX } from "../swstate";
 
@@ -151,7 +150,6 @@ beforeEach(() => {
   setScheme("/j/");
   setRouteKeys([KEY]);
   VCTX.clear();
-  CAPTCHA_TRACE.resetForTests();
   transportMock.calls = 0;
   transportMock.urls = [];
   wasmState.pinSkip = [];
@@ -274,17 +272,6 @@ describe("reCAPTCHA demo loader bootstrap chain through the engine", () => {
     expect(transportMock.urls).toContain(DEMO);
     expect(transportMock.urls).toContain(APIJS);
     expect(transportMock.urls).toContain(RELEASE);
-
-    const snap = CAPTCHA_TRACE.snapshot();
-    expect(snap.attempts.length).toBe(1);
-    const a = snap.attempts[0]!;
-    expect(a.provider).toBe("recaptcha");
-    const stages = a.stages.map((s) => s.stage);
-    expect(stages).toContain("ASSET_LOAD");
-    expect(stages).toContain("FRAME_HANDSHAKE");
-    expect(a.stages.filter((s) => s.stage === "ASSET_LOAD").map((s) => s.url)).toContain(RELEASE);
-    expect(a.stages.filter((s) => s.stage === "ASSET_LOAD").some((s) => s.outcome === "200")).toBe(true);
-    expect(a.stages.filter((s) => s.stage === "FRAME_HANDSHAKE").some((s) => s.outcome === "200")).toBe(true);
   });
 
   it("a split-route release request minted under /zl/ still routes to gstatic when the prefix rotated to /j/", async () => {

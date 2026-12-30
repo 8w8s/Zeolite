@@ -1,11 +1,28 @@
 use adblock::lists::ParseOptions;
 use adblock::request::Request;
+use adblock::url_parser::{set_domain_resolver, ResolvesDomain};
 use adblock::{Engine, FilterSet};
 use serde::{Deserialize, Serialize};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
 mod resources;
+
+struct ZeoliteDomainResolver;
+
+impl ResolvesDomain for ZeoliteDomainResolver {
+    fn get_host_domain(&self, host: &str) -> (usize, usize) {
+        zeolite_cookies::psl::host_domain_span(host)
+    }
+
+    fn is_public_suffix(&self, domain: &str) -> bool {
+        !domain.contains('.') || zeolite_cookies::psl::is_public_suffix(domain)
+    }
+}
+
+fn ensure_domain_resolver() {
+    let _ = set_domain_resolver(Box::new(ZeoliteDomainResolver));
+}
 
 const CANARY_URL: &str = "https://adserver.doubleclick.net/adj/zeolite";
 const CANARY_SOURCE: &str = "https://example.com/";
@@ -27,10 +44,6 @@ pub struct CosmeticDecision {
     pub generichide: bool,
 }
 
-fn newline() -> char {
-    '\n'
-}
-
 fn is_rule_line(line: &str) -> bool {
     !line.trim().is_empty() && !line.starts_with('!') && !line.starts_with('[')
 }
@@ -38,12 +51,10 @@ fn is_rule_line(line: &str) -> bool {
 fn css_rules(mut selectors: Vec<String>) -> String {
     selectors.sort();
     selectors.dedup();
-    let nl = newline();
     let mut style = String::new();
     for selector in &selectors {
         style.push_str(selector);
-        style.push_str("{display:none!important}");
-        style.push(nl);
+        style.push_str("{display:none!important}\n");
     }
     style
 }
@@ -55,11 +66,11 @@ pub struct AdblockEngine {
 
 impl AdblockEngine {
     pub fn from_lists(lists: &[String]) -> Result<Self, String> {
-        let nl = newline();
+        ensure_domain_resolver();
         let mut joined = String::new();
         for list in lists {
             joined.push_str(list.as_str());
-            joined.push(nl);
+            joined.push('\n');
         }
         let mut input_rules = 0usize;
         for l in joined.lines() {
@@ -185,5 +196,64 @@ mod tests {
             AdblockEngine::from_lists(&[String::from("||doubleclick.net^$xhr,redirect=noop.txt")])
                 .unwrap();
         assert!(engine.canary_blocks());
+    }
+
+    #[test]
+    fn custom_psl_handles_third_party_private_suffixes_and_cosmetics() {
+        let engine = AdblockEngine::from_lists(&[String::from(
+            "||tracker.co.uk^$third-party\n||shared.github.io^$third-party\nexample.co.uk##.ad-box\n",
+        )])
+        .unwrap();
+        // Third-party across different registrable domains on multi-level PSL
+        assert!(
+            engine
+                .check_network(
+                    "https://cdn.tracker.co.uk/t.js",
+                    "https://www.example.co.uk/",
+                    "script",
+                    "get"
+                )
+                .unwrap()
+                .matched
+        );
+        // First-party within same registrable domain on multi-level PSL
+        assert!(
+            !engine
+                .check_network(
+                    "https://cdn.tracker.co.uk/t.js",
+                    "https://app.tracker.co.uk/",
+                    "script",
+                    "get"
+                )
+                .unwrap()
+                .matched
+        );
+        // Private PSL suffix: two different github.io sites are third-party to each other
+        assert!(
+            engine
+                .check_network(
+                    "https://shared.github.io/x.js",
+                    "https://other.github.io/",
+                    "script",
+                    "get"
+                )
+                .unwrap()
+                .matched
+        );
+        // IP and localhost hosts never panic
+        assert!(
+            !engine
+                .check_network(
+                    "http://127.0.0.1:8080/a.js",
+                    "http://localhost:3000/",
+                    "script",
+                    "get"
+                )
+                .unwrap()
+                .matched
+        );
+        // Cosmetic rule matches subdomain of example.co.uk
+        let cos = engine.cosmetic("https://sub.example.co.uk/page");
+        assert!(cos.active && cos.style.contains(".ad-box"));
     }
 }

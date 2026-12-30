@@ -1,7 +1,5 @@
 import { decodeClientUrl } from "../codec";
 import type { ControlMessage } from "../control";
-import { ACTION } from "./action";
-import type { ActionKind } from "./action";
 import { bootInstalled, wakeExtension } from "./background";
 import { contentScriptMatches } from "./content-scripts";
 import { MESSENGER, getExtensionContext } from "./context";
@@ -13,6 +11,7 @@ import { NOTIFY } from "./notifications";
 import { normalizeExtensionPath } from "./origin";
 import { handleExtPageCall } from "./pageapi";
 import { attachPageEvents, closePageEvents, subscribePageEvent } from "./pageevents";
+import { REGISTRATIONS } from "./registrations";
 import { csAuthOk, EXT_ROUTE, extPageOpenUrl, mimeForPath, mintPageToken, pageClientOf } from "./serve";
 import type { ExtensionRecord } from "./types";
 import type { ExtensionStorageArea } from "./storage";
@@ -311,44 +310,6 @@ export async function dispatchExtControl(msg: ControlMessage, ctx: ExtCtx): Prom
       reply({ ok: true });
       break;
     }
-    case "zl:actionEvent": {
-
-      const ae = msg as { extId?: string; msg?: unknown };
-      const info = ae.msg as {
-        tabId?: unknown;
-        kind?: unknown;
-        button?: unknown;
-        modifiers?: unknown;
-        pageUrl?: unknown;
-      } | undefined;
-      const actExtId = typeof ae.extId === "string" ? ae.extId : "";
-      const kind: ActionKind | null =
-        info?.kind === "action" || info?.kind === "browser_action" || info?.kind === "page_action"
-          ? info.kind
-          : null;
-      if (!actExtId || !kind || typeof info?.tabId !== "number") {
-        reply({ ok: false, error: "bad actionEvent" });
-        break;
-      }
-      const arec = extensions.get(actExtId);
-      if (!arec || !arec.enabled) {
-        reply({ ok: false, error: "no such extension" });
-        break;
-      }
-      const tab = TABS.get(info.tabId) ?? TABS.list().find((t) => t.url === info.pageUrl) ?? null;
-      e.waitUntil(
-        wakeExtension(actExtId).then(() => {
-          ACTION.click(actExtId, kind, {
-            tabId: info.tabId as number,
-            ...(typeof info?.button === "number" ? { button: info.button } : {}),
-            ...(Array.isArray(info?.modifiers) ? { modifiers: info.modifiers.map(String) } : {}),
-            ...(tab ? { tab: tabView(arec, tab) } : {}),
-          });
-        }),
-      );
-      reply({ ok: true });
-      break;
-    }
     case "zl:extPage": {
 
       const ep = msg as { extId?: unknown; msg?: unknown };
@@ -500,9 +461,9 @@ export async function dispatchExtControl(msg: ControlMessage, ctx: ExtCtx): Prom
     }
     case "zl:openExtPage": {
 
-      const op = msg as { extId?: unknown; which?: unknown; tabId?: unknown };
+      const op = msg as { extId?: unknown; which?: unknown };
       const which =
-        op.which === "popup" || op.which === "devtools" || op.which === "options" || op.which === undefined
+        op.which === "popup" || op.which === "options" || op.which === undefined
           ? (op.which ?? "options")
           : null;
       if (!which) {
@@ -512,13 +473,7 @@ export async function dispatchExtControl(msg: ControlMessage, ctx: ExtCtx): Prom
       const extId = typeof op.extId === "string" ? op.extId : "";
       const orec = extId ? extensions.get(extId) : null;
 
-      const url = orec && orec.enabled
-        ? extPageOpenUrl(
-            orec,
-            which,
-            which === "devtools" && typeof op.tabId === "number" ? op.tabId : undefined,
-          )
-        : null;
+      const url = orec && orec.enabled ? extPageOpenUrl(orec, which) : null;
       if (!url) {
         reply({ ok: false, error: "no such " + which + " page" });
         break;
@@ -542,9 +497,13 @@ async function handleExtMessage(
   if (!dest) return { ok: false, error: "unknown sender page" };
   const rec = extensions.get(m.extId);
   if (!rec || !rec.enabled) return { ok: false, error: "no such extension" };
-  const matched = rec.contentScripts.some(
-    (s) => contentScriptMatches(s, dest, false) || contentScriptMatches(s, dest, true),
-  );
+  const matched =
+    rec.contentScripts.some(
+      (s) => contentScriptMatches(s, dest, false) || contentScriptMatches(s, dest, true),
+    ) ||
+    REGISTRATIONS.specsFor(rec.id).some(
+      (s) => contentScriptMatches(s, dest, false) || contentScriptMatches(s, dest, true),
+    );
   if (!matched) {
     return { ok: false, error: "extension content scripts do not match this page" };
   }
@@ -602,5 +561,5 @@ async function handleExtMessage(
 }
 
 export const EXT_CONTROL_TYPES: ReadonlySet<string> = new Set([
-  "zl:ext", "zl:tabs", "zl:listExt", "zl:extIcon", "zl:installExt", "zl:installExtFiles", "zl:extEnable", "zl:extInfo", "zl:extUninstall", "zl:menuClick", "zl:listMenus", "zl:notifyEvent", "zl:actionEvent", "zl:extPage", "zl:openExtPage", "zl:downloadState",
+  "zl:ext", "zl:tabs", "zl:listExt", "zl:extIcon", "zl:installExt", "zl:installExtFiles", "zl:extEnable", "zl:extInfo", "zl:extUninstall", "zl:menuClick", "zl:listMenus", "zl:notifyEvent", "zl:extPage", "zl:openExtPage", "zl:downloadState",
 ]);

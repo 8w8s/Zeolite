@@ -14,15 +14,12 @@ import { initSeamWasm } from "./seam";
 
 import { bootExtensionSubsystem, installLifecycle, raceBoot, wireDispatchers } from "./lifecycle";
 
-import { ensureSplitConfigSeeded, getFpScript, getRouteKey, getTopSite, isImageLazy, setEngineDegraded, setTopSite, siteProfileFor, ZEOLITE_VERSION } from "./swstate";
-import { decodePath, encodeDest, isEnginePath } from "./codec";
-import { ALARMS, MGMT, TABS, SCRIPTING, DOWNLOADS, NOTIFY, ACTION, DEVTOOLS, PERMS, bootEnabled, extensions, wakeExtension } from "./extensions";
+import { ensureSplitConfigSeeded, getFpScript, getRouteKey, isImageLazy, setEngineDegraded, siteProfileFor, ZEOLITE_VERSION } from "./swstate";
+import { ALARMS, TABS, SCRIPTING, DOWNLOADS, NOTIFY, bootEnabled, extensions, wakeExtension } from "./extensions";
 
 import { messageListener } from "./control";
 
 import { DIAG, installWorkerErrorTrap } from "./diag";
-
-import { startLoopLag } from "./looplag";
 
 import { ghosteryListFetch, handleFetch, initEngine, persistRoute, routeReady, syncCacheGeneration } from "./request";
 import { zlRwArm } from "./zlrw";
@@ -34,8 +31,6 @@ import { withCorp } from "./corp";
 import { broadcastEngineUpdate, startUpdateChecks } from "./updates";
 
 declare const self: ServiceWorkerGlobalScope;
-
-startLoopLag();
 
 try {
   if (new URL(self.location.href).searchParams.get("autoTune") === "1") {
@@ -111,18 +106,12 @@ const initReady = (async () => {
   DL.setResumeFetch((url, init) => wispTransport.fetch(url, { method: "GET", headers: init.headers }));
 
   let extWired = false;
-  const wireExtRuntime = () => {
+  const wireExtRuntime = async (): Promise<void> => {
     if (extWired) return;
     extWired = true;
     void DOWNLOADS.load();
-    wireDispatchers({ tabs: TABS, scripting: SCRIPTING, downloads: DOWNLOADS, notify: NOTIFY, action: ACTION, devtools: DEVTOOLS });
-    PERMS.setBackend(async (id, op, perms) => {
-      const rec =
-        op === "grant"
-          ? await extensions.grantOptional(id, perms)
-          : await extensions.revokeOptional(id, perms);
-      return rec ? { permissions: [...rec.permissions], origins: [...rec.hostPermissions] } : null;
-    });
+    wireDispatchers({ tabs: TABS, scripting: SCRIPTING, downloads: DOWNLOADS, notify: NOTIFY });
+    await ALARMS.hydrate();
   };
 
   await Promise.allSettled([
@@ -133,11 +122,10 @@ const initReady = (async () => {
       startup: () => extensions.startup(),
       hasExtensions: () => extensions.list().length > 0,
       boot: async () => {
-        wireExtRuntime();
+        await wireExtRuntime();
         await bootEnabled();
       },
       wireAlarm: () => ALARMS.setWake(wakeExtension),
-      wireMgmt: () => MGMT.wire(extensions),
     }),
   ]);
 
@@ -145,9 +133,8 @@ const initReady = (async () => {
     // Boot extension runtime on first user install.
     const stop = extensions.onLifecycle(() => {
       stop();
-      wireExtRuntime();
+      void wireExtRuntime();
       ALARMS.setWake(wakeExtension);
-      MGMT.wire(extensions);
     });
   }
 })();
@@ -204,45 +191,6 @@ self.addEventListener("fetch", (e) => {
     corpPath = parsedReqUrl.pathname;
     corpCoiSkip = mintedTopLevelNav(e, parsedReqUrl);
   } catch {
-  }
-
-  const ts = getTopSite();
-  if (ts !== null && e.request.mode === "navigate" && e.request.method === "GET" && e.request.destination === "document") {
-    try {
-      const tu = parsedReqUrl ?? new URL(e.request.url);
-      const scopePath = swScopePath();
-      const bare = tu.origin === self.location.origin && (tu.pathname === scopePath || tu.pathname === "/index.html") && !isEnginePath(tu.pathname);
-      if (bare) {
-        if (tu.searchParams.has("zlTopClear")) {
-          setTopSite(null);
-          e.respondWith(Response.redirect(new URL(scopePath, tu.origin).href, 302));
-          return;
-        }
-        // encodeDest already carries the prefix
-        const routeUrl = new URL(encodeDest(ts), tu.origin);
-        // navigate-mode requests cannot be cloned via ctor
-        const navReq = new Request(routeUrl.href, {
-          method: e.request.method,
-          headers: e.request.headers,
-          credentials: e.request.credentials,
-          redirect: e.request.redirect,
-          referrer: e.request.referrer,
-          integrity: e.request.integrity,
-          keepalive: e.request.keepalive,
-        } as RequestInit);
-        handleFetch(proxyEvent(e, { request: navReq }));
-        return;
-      }
-      if (tu.origin === self.location.origin && isEnginePath(tu.pathname)) {
-        const dest = decodePath(tu.pathname);
-        if (dest !== null) {
-          setTopSite(dest);
-          e.respondWith(Response.redirect(new URL(scopePath, tu.origin).href, 302));
-          return;
-        }
-      }
-    } catch {
-    }
   }
 
   if (zlRwArm(e, initReady)) return;

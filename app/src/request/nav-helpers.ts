@@ -29,8 +29,6 @@ export function reqDest(req: Request): string {
 export function classifyRtype(destHeader: string, contentType: string): string {
   const d = destHeader.toLowerCase();
   const ct = contentType.toLowerCase();
-  if (d === "document") return "DOCUMENT";
-
   if (DOC_DESTS.has(d)) return "DOCUMENT";
   if (d === "style" || ct.includes("text/css")) return "STYLE";
   if (d === "script" || /javascript|ecmascript/.test(ct)) return "SCRIPT";
@@ -49,6 +47,7 @@ export function classifyRtype(destHeader: string, contentType: string): string {
 
 
 export function isErrorBeaconUrl(url: string): boolean {
+  if (!url.includes("/jserror") && !url.includes("/gen_204")) return false;
   let u: URL;
   try {
     u = new URL(url);

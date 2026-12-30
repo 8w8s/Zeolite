@@ -253,14 +253,17 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
   function zlEventFor(key) {
     if (ZL_EVENT_STUBS[key]) return ZL_EVENT_STUBS[key];
     var ls = [];
+    var subbed = false;
     browser.__zlEvents[key] = ls;
     ZL_EVENT_STUBS[key] = {
-      addListener: function (l) { if (ls.indexOf(l) === -1) ls.push(l); },
+      addListener: function (l) {
+        if (!subbed) { subbed = true; evSend({ t: "sub", ev: key }); }
+        if (ls.indexOf(l) === -1) ls.push(l);
+      },
       removeListener: function (l) { var i = ls.indexOf(l); if (i !== -1) ls.splice(i, 1); },
       hasListener: function (l) { return ls.indexOf(l) !== -1; },
       hasListeners: function () { return ls.length > 0; }
     };
-    evSend({ t: "sub", ev: key });
     return ZL_EVENT_STUBS[key];
   }
   for (var ens in ZL_EVENT_NAMES) {

@@ -1,6 +1,6 @@
 use zeolite_cookies::{
-    parse_http_url, parse_set_cookie, Cookie, Jar, MergeRule, Origin, Profile, Reject,
-    StoreOutcome, COOKIE_MAX_PER_DOMAIN, COOKIE_MAX_TOTAL,
+    parse_http_url, parse_set_cookie, Cookie, MergeRule, Origin, Profile, Reject, StoreOutcome,
+    COOKIE_MAX_PER_DOMAIN, COOKIE_MAX_TOTAL,
 };
 
 const NOW: i64 = 1_735_689_600_000;
@@ -10,8 +10,8 @@ fn org(u: &str) -> Origin {
     parse_http_url(u).unwrap()
 }
 
-fn store(jar: &mut Jar, u: &str, header: &str) -> StoreOutcome {
-    jar.store(&org(u), header, false, NOW, NO_PS)
+fn store(p: &mut Profile, u: &str, header: &str) -> StoreOutcome {
+    p.store("b1", &org(u), header, false, NOW, NO_PS)
 }
 
 fn rejected(o: StoreOutcome) -> Reject {
@@ -45,7 +45,7 @@ fn loopback_secure_gate_accepts_only_real_loopback_hosts() {
         "http://sub.localhost/",
         "http://[::1]/",
     ] {
-        let mut jar = Jar::new();
+        let mut jar = Profile::new();
         assert!(
             matches!(
                 store(&mut jar, host, "k=1; Secure"),
@@ -60,7 +60,7 @@ fn loopback_secure_gate_accepts_only_real_loopback_hosts() {
         "http://127.example.com/",
         "http://127.0.0.1.localhost.evil.com/",
     ] {
-        let mut jar = Jar::new();
+        let mut jar = Profile::new();
         assert_eq!(
             rejected(store(&mut jar, host, "k=1; Secure")),
             Reject::SecureFromInsecureOrigin,
@@ -71,7 +71,7 @@ fn loopback_secure_gate_accepts_only_real_loopback_hosts() {
 
 #[test]
 fn secure_and_host_prefixes_match_case_insensitively() {
-    let mut jar = Jar::new();
+    let mut jar = Profile::new();
     assert_eq!(
         rejected(store(&mut jar, "http://a.example/", "__secure-k=1")),
         Reject::PrefixRequiresSecure

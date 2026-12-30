@@ -17,7 +17,7 @@ use axum::{
     Router,
 };
 use bytes::BytesMut;
-use futures::{SinkExt, StreamExt};
+use futures_util::{SinkExt, StreamExt};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -288,7 +288,7 @@ async fn race_connect(
     let mut refused = false;
     let mut network = false;
     while !attempts.is_empty() {
-        let (res, _idx, rest) = futures::future::select_all(attempts).await;
+        let (res, _idx, rest) = futures_util::future::select_all(attempts).await;
         attempts = rest;
         match res {
             Ok(s) => return Ok(s),

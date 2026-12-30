@@ -118,10 +118,10 @@ export class NavigationRegistry {
   }
 
   fire(kind: NavigationKind, url: string): void {
-    const tab = TABS.list().find((t) => t.url === url);
-    if (!tab) return;
     const set = this.listeners.get(kind);
     if (!set || set.size === 0) return;
+    const tab = TABS.list().find((t) => t.url === url);
+    if (!tab) return;
     const info: NavigationInfo = {
       tabId: tab.id,
       url,

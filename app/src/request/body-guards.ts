@@ -1,4 +1,4 @@
-import { boundedBody, rawFrom, type BoundedBody } from "../transform";
+import { boundedBody, type BoundedBody } from "../transform";
 import { DIAG } from "../diag";
 const BODY_STALL_POST_FIRST_MS = 120_000;
 
@@ -193,7 +193,15 @@ export function makeLargeBodyGate(
         resolveSlot = resolve;
       });
       waiters.push(entry);
-      await Promise.race([slot, sleep(waitBudgetMs)]);
+      let budgetTimer: ReturnType<typeof setTimeout> | undefined;
+      const budgetP =
+        sleep === defaultLargeBodySleep
+          ? new Promise<void>((resolve) => {
+              budgetTimer = setTimeout(resolve, waitBudgetMs);
+            })
+          : sleep(waitBudgetMs);
+      await Promise.race([slot, budgetP]);
+      if (budgetTimer !== undefined) clearTimeout(budgetTimer);
       if (!taken) {
         entry.alive = false;
         return () => undefined;
@@ -203,11 +211,12 @@ export function makeLargeBodyGate(
   };
 }
 
+const defaultLargeBodySleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const largeBodyGate = makeLargeBodyGate(
   LARGE_BODY_CONCURRENCY,
   LARGE_BODY_BYTES,
   LARGE_BODY_WAIT_BUDGET_MS,
-  (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+  defaultLargeBodySleep,
 );
 
 export function contentLengthOf(resp: Response): number | null {

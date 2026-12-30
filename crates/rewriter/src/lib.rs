@@ -1,5 +1,3 @@
-pub const VERSION: &str = "3.4.2 Ferrierite";
-
 pub mod config;
 pub mod encode;
 pub mod html;

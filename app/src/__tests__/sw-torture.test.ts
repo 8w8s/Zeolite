@@ -204,10 +204,10 @@ describe("composition root wiring (real sw.ts import)", () => {
     }
   });
 
-  it("the update poll ran once at module evaluation; the loop-lag sampler adds the only other live interval (C0)", () => {
+  it("the update poll ran once at module evaluation and holds the only live interval (C0)", () => {
     expect(workerWorld.registrationUpdateCalls).toBe(1);
 
-    expect(workerWorld.intervals.length).toBe(2);
+    expect(workerWorld.intervals.length).toBe(1);
   });
 });
 

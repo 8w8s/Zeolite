@@ -256,7 +256,10 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
         if (iconCache.size >= 32) { const old = iconCache.keys().next().value; if (old !== undefined) iconCache.delete(old); }
         iconCache.set(href, { mime, bytes });
       } catch {
-        if (!ac.signal.aborted) iconCache.set(href, null);
+        if (!ac.signal.aborted) {
+          if (iconCache.size >= 32) { const old = iconCache.keys().next().value; if (old !== undefined) iconCache.delete(old); }
+          iconCache.set(href, null);
+        }
       } finally {
         clearTimeout(timer);
         iconBusy = false;

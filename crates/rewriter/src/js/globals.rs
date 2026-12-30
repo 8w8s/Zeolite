@@ -304,17 +304,7 @@ pub(crate) fn rewrite_with_reason_frame(
     frame: bool,
     sentinel: bool,
 ) -> (String, &'static str) {
-    rewrite_with_reason_inner(js, cap, frame, sentinel, false)
-}
-
-pub(crate) fn rewrite_with_reason_inner(
-    js: &str,
-    cap: usize,
-    frame: bool,
-    sentinel: bool,
-    dynamic: bool,
-) -> (String, &'static str) {
-    rewrite_with_reason_full(js, cap, frame, sentinel, dynamic, false, false)
+    rewrite_with_reason_full(js, cap, frame, sentinel, false, false, false)
 }
 
 pub(crate) fn rewrite_with_reason_full(

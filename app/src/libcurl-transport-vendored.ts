@@ -313,7 +313,6 @@ export function uploadStreamingSupported(): boolean {
   return false;
 }
 import { setTransportState, transportState } from "./transport-lifecycle";
-import { beforeDispatchFailure } from "./delivery";
 import { decodeTransportResponse, stripDecodedFraming } from "./transport-body";
 
 const CONNECT_CLASS_RE =
@@ -532,48 +531,9 @@ interface CloseGuardGlobal {
   location?: { href: string };
 }
 
-function closeGuardBytes(d: unknown): Uint8Array | null {
-  if (d instanceof ArrayBuffer) return new Uint8Array(d);
-  if (ArrayBuffer.isView(d)) {
-    const v = d as ArrayBufferView;
-    return new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
-  }
-  return null;
+export function installWispCloseGuard(_g: CloseGuardGlobal = globalThis as CloseGuardGlobal): void {
+  // Stream 0 close handling is managed by epoxy-tls.
 }
-
-export function installWispCloseGuard(g: CloseGuardGlobal = globalThis as CloseGuardGlobal): void {
-  const Orig = g.WebSocket;
-  if (!Orig || (Orig as unknown as Record<string, unknown>)[CLOSE_GUARD_FLAG]) return;
-  class ZlWispCloseGuardWebSocket extends Orig {
-    constructor(url: string | URL, protocols?: string | string[]) {
-      super(url, protocols);
-      try {
-
-        return;
-        const base = g.location?.href ?? "https://localhost/";
-        const target = new URL(String(url), base);
-        const sameEndpoint = (raw: string | null): boolean => {
-          if (!raw) return false;
-          const p = new URL(raw, base);
-          return target.origin === p.origin && target.pathname === p.pathname;
-        };
-        if (!sameEndpoint(lastCfg?.websocket ?? null) && !sameEndpoint(altUrl)) return;
-
-        this.addEventListener("message", (ev: MessageEvent) => {
-          const bytes = closeGuardBytes(ev.data);
-          if (bytes !== null && isStreamZeroClose(bytes)) {
-            ev.stopImmediatePropagation();
-          }
-        });
-      } catch {
-      }
-    }
-  }
-  (ZlWispCloseGuardWebSocket as unknown as Record<string, unknown>)[CLOSE_GUARD_FLAG] = true;
-  g.WebSocket = ZlWispCloseGuardWebSocket as typeof WebSocket;
-}
-
-installWispCloseGuard();
 
 export async function init(cfg: { websocket: string }): Promise<void> {
   lastCfg = cfg;

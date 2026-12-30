@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::sync::Mutex;
 
+#[cfg(feature = "wasm")]
 use wasm_bindgen::prelude::*;
 
 use oxc_allocator::Allocator;
@@ -13,7 +14,7 @@ pub const MAX_BYTES: usize = crate::js::globals::MAX_BYTES;
 
 static IMPORT_META_DEST: Mutex<Option<String>> = Mutex::new(None);
 
-#[wasm_bindgen(js_name = "setImportMetaDest")]
+#[cfg_attr(feature = "wasm", wasm_bindgen(js_name = "setImportMetaDest"))]
 pub fn set_import_meta_dest(dest: Option<String>) {
     let Ok(mut g) = IMPORT_META_DEST.lock() else {
         return;

@@ -7,6 +7,7 @@ import {
   openDb,
   STORE_FILES,
   STORE_META,
+  STORE_STORAGE,
 } from "./idb";
 import { locateManifest, readZip, DEFAULT_ZIP_LIMITS } from "./package";
 import { parseManifest, resolveManifestI18n } from "./manifest";
@@ -14,11 +15,8 @@ import { normalizeExtensionPath } from "./origin";
 import { globToRegExp } from "./content-scripts";
 import { hostPatternsMatch } from "./permissions";
 import { ALARMS } from "./alarms";
-import { BOOKMARKS } from "./bookmarks";
 import { DNR } from "./dnr";
-import { TABS } from "./tabs";
-import { dropUninstallUrl, uninstallUrlOf } from "./uninstall-url";
-import { ACTION } from "./action";
+import { dropExtensionContext, MESSENGER } from "./context";
 import { dropSessionAccess } from "./storage";
 import { REGISTRATIONS } from "./registrations";
 import type { ExtensionId, ExtensionRecord } from "./types";
@@ -185,23 +183,25 @@ export class ExtensionManager {
     const rec = this.exts.get(id);
     if (!rec) throw new Error("zeolite: no such extension: " + id);
 
-    const bye = uninstallUrlOf(id);
-    if (bye) void TABS.create({ url: bye }).catch(() => undefined);
-    dropUninstallUrl(id);
     const db = await openDb();
     await idbDelete(db, STORE_META, id);
+    await idbDelete(db, STORE_META, "zl-boot:" + id).catch(() => undefined);
     const keys = await idbGetAllKeys(db, STORE_FILES);
     for (const k of keys) {
       if (k.startsWith(id + ":")) await idbDelete(db, STORE_FILES, k);
+    }
+    const skeys = await idbGetAllKeys(db, STORE_STORAGE);
+    for (const k of skeys) {
+      if (k.startsWith(id + ":")) await idbDelete(db, STORE_STORAGE, k);
     }
     rec.state = "uninstalled";
     rec.enabled = false;
 
     this.changed(id);
     this.exts.delete(id);
+    dropExtensionContext(id);
+    MESSENGER.clear(id);
     ALARMS.drop(id);
-    BOOKMARKS.drop(id);
-    ACTION.drop(id);
     REGISTRATIONS.dropAll(id);
 
     dropSessionAccess(id);
@@ -362,8 +362,8 @@ export class ExtensionManager {
     }
     const db = await openDb();
 
-    let val = await idbGet(db, STORE_FILES, id + ":" + norm);
-    if (val === undefined) val = await idbGet(db, STORE_FILES, id + ":" + norm.slice(1));
+    let val = await idbGet(db, STORE_FILES, id + ":" + norm.slice(1));
+    if (val === undefined) val = await idbGet(db, STORE_FILES, id + ":" + norm);
     return val instanceof Uint8Array ? val : null;
   }
 }

@@ -503,10 +503,25 @@ export function installRuntimeEvalHooks(
             enumerable: false,
           });
         }
+        const realmProtos = (() => {
+          if (natF !== Function && Function.prototype.toString.call(natF).includes("[native code]")) {
+            try {
+              return (natF(
+                "return [Object.getPrototypeOf(async function(){}),Object.getPrototypeOf(function*(){}),Object.getPrototypeOf(async function*(){})]",
+              ) as () => object[])();
+            } catch {
+            }
+          }
+          return [
+            Object.getPrototypeOf(async function () {}),
+            Object.getPrototypeOf(function* () {}),
+            Object.getPrototypeOf(async function* () {}),
+          ];
+        })();
         const subCtors: Array<[object, string]> = [
-          [Object.getPrototypeOf(async function () {}), "AsyncFunction"],
-          [Object.getPrototypeOf(function* () {}), "GeneratorFunction"],
-          [Object.getPrototypeOf(async function* () {}), "AsyncGeneratorFunction"],
+          [realmProtos[0], "AsyncFunction"],
+          [realmProtos[1], "GeneratorFunction"],
+          [realmProtos[2], "AsyncGeneratorFunction"],
         ];
         for (const [proto, cname] of subCtors) {
           const c = (proto as { constructor?: (...a: unknown[]) => unknown })?.constructor;

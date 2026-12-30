@@ -1,5 +1,4 @@
 import { MESSENGER, getExtensionContext } from "./context";
-import { DEVTOOLS } from "./devtools";
 import type { ExtensionRecord } from "./types";
 
 interface ExtPageCall {
@@ -11,7 +10,7 @@ function msgOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-export function pageCallList(rec: ExtensionRecord, isDevtoolsPage = false): string[] {
+export function pageCallList(rec: ExtensionRecord): string[] {
   const calls: string[] = ["runtime.getManifest", "runtime.sendMessage"];
   if (rec.permissions.includes("storage")) {
     for (const area of ["local", "sync", "session"]) {
@@ -55,10 +54,6 @@ export function pageCallList(rec: ExtensionRecord, isDevtoolsPage = false): stri
     ]) {
       calls.push("action." + op);
     }
-  }
-  if (isDevtoolsPage) {
-
-    calls.push("devtools.inspectedWindow.eval", "devtools.inspectedWindow.reload", "devtools.panels.create");
   }
   return calls;
 }
@@ -126,10 +121,6 @@ export async function handleExtPageCall(
     if (seg === "connect") {
       return { ok: false, error: "ports are not supported in extension pages" };
     }
-  }
-  if (path[0] === "devtools") {
-
-    return DEVTOOLS.handleDevtoolsCall(rec, senderClientId, path, args);
   }
   if (path[0] === "runtime" && path[1] === "sendMessage") {
     try {

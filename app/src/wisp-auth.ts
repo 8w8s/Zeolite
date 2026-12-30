@@ -378,11 +378,16 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
         return;
       }
       if (this.nativeV2 || this.ownHandshake || this.hs === "done") {
+        if (this.hs !== "done" && bytes.length >= 5 && bytes[0] === PKT_CONTINUE && u32le(bytes, 1) === 0) {
+          this.hs = "done";
+          if (this.timer !== null) clearTimeout(this.timer);
+          this.timer = null;
+        }
         this.maybeGrant(bytes);
         return;
       }
       if (this.hs === "wait-info") {
-        if (bytes[0] !== PKT_INFO || u32le(bytes, 1) !== 0) return;
+        if (bytes.length < 5 || bytes[0] !== PKT_INFO || u32le(bytes, 1) !== 0) return;
 
         this.hs = "wait-continue";
         const c = cred;
@@ -395,7 +400,7 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
         return;
       }
 
-      if (bytes[0] === PKT_CONTINUE && u32le(bytes, 1) === 0) {
+      if (bytes.length >= 5 && bytes[0] === PKT_CONTINUE && u32le(bytes, 1) === 0) {
         const c = cred;
         this.hs = "done";
         if (this.timer !== null) clearTimeout(this.timer);

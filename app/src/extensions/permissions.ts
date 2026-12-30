@@ -1,22 +1,3 @@
-const KNOWN_PERMISSIONS: ReadonlySet<string> = new Set([
-  "storage", "tabs", "scripting", "cookies", "webRequest",
-  "webRequestBlocking", "webRequestFilterResponse", "activeTab",
-  "notifications", "contextMenus", "menus", "downloads",
-  "downloads.open", "downloads.ui", "history", "bookmarks",
-  "management", "unlimitedStorage", "alarms", "idle", "privacy",
-  "nativeMessaging", "geolocation", "clipboardRead", "clipboardWrite",
-  "find", "browserSettings", "browsingData", "identity", "themes",
-  "topSites", "webNavigation", "devtools", "dns", "pkcs11", "proxy",
-
-  "declarativeNetRequest", "declarativeNetRequestWithHostAccess",
-  "declarativeNetRequestFeedback",
-  "sessions", "sidebarAction", "tabHide", "userScripts",
-]);
-
-function isKnownPermission(p: string): boolean {
-  return KNOWN_PERMISSIONS.has(p);
-}
-
 export function looksLikeHostPattern(p: string): boolean {
   return p === "<all_urls>" || p.includes("://") || p.startsWith("*.");
 }
@@ -47,15 +28,21 @@ export function parseHostPattern(p: string): HostPattern | null {
 }
 
 const PATH_SPECIAL = /[^\w\s]/g;
+const PATH_MATCH_CACHE = new Map<string, (p: string) => boolean>();
 function pathMatcher(pat: string): (p: string) => boolean {
   if (pat === "*" || pat === "/*") return () => true;
+  let fn = PATH_MATCH_CACHE.get(pat);
+  if (fn) return fn;
   let src = "^";
   for (const c of pat) {
     if (c === "*") src += "[\\s\\S]*";
     else src += c.replace(PATH_SPECIAL, "\\$&");
   }
   const re = new RegExp(src + "$");
-  return (p: string) => re.test(p);
+  fn = (p: string) => re.test(p);
+  if (PATH_MATCH_CACHE.size >= 256) PATH_MATCH_CACHE.clear();
+  PATH_MATCH_CACHE.set(pat, fn);
+  return fn;
 }
 
 const ALL_URLS_SCHEMES: ReadonlySet<string> =
@@ -96,42 +83,4 @@ export function hostPatternsMatch(patterns: string[], url: string): boolean {
     if (pat && hostPatternMatches(pat, url)) return true;
   }
   return false;
-}
-
-export class PermissionGate {
-  private readonly perms: ReadonlySet<string>;
-  private readonly hosts: string[];
-
-  constructor(permissions: string[], hostPermissions: string[]) {
-    this.perms = new Set(permissions);
-    this.hosts = hostPermissions;
-  }
-
-  has(p: string): boolean {
-    return this.perms.has(p);
-  }
-
-  hasHost(url: string): boolean {
-    return hostPatternsMatch(this.hosts, url);
-  }
-
-  require(p: string): void {
-    if (!this.perms.has(p)) {
-      throw new Error("zeolite: permission '" + p + "' not granted to this extension");
-    }
-  }
-
-  requireHost(url: string): void {
-    if (!this.hasHost(url)) {
-      throw new Error("zeolite: host permission for '" + url + "' not granted to this extension");
-    }
-  }
-
-  validate(requested: string[], diags: { warnings: string[] }): void {
-    for (const p of requested) {
-      if (!looksLikeHostPattern(p) && !isKnownPermission(p)) {
-        diags.warnings.push("unknown permission: " + p);
-      }
-    }
-  }
 }

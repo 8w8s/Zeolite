@@ -501,57 +501,6 @@ describe("D2. zl:fingerprint cache-drop", () => {
   });
 });
 
-describe("D3. session recording (/1.9)", () => {
-  afterEach(async () => {
-
-    const stop = hostEvent({ type: "zl:recordStop" });
-    try {
-      await handleControlEvent(stop.ev, mkDeps());
-    } catch {
-    }
-    setTracing(false);
-  });
-
-  it("refuses stop without a start, start without a stop, and double start", async () => {
-    const stop = hostEvent({ type: "zl:recordStop" });
-    await handleControlEvent(stop.ev, mkDeps());
-    expect(stop.posted).toEqual([{ ok: false, error: "no recording active" }]);
-
-    const start = hostEvent({ type: "zl:recordStart" });
-    await handleControlEvent(start.ev, mkDeps());
-    expect((start.posted[0] as { ok: boolean }).ok).toBe(true);
-
-    const again = hostEvent({ type: "zl:recordStart" });
-    await handleControlEvent(again.ev, mkDeps());
-    expect((again.posted[0] as { ok: false; error: string }).error).toMatch(/^recording already active/);
-  });
-
-  it("start forces tracing on and stop restores the prior choice", async () => {
-    expect(tracingSnapshot(0).enabled).toBe(false);
-    const start = hostEvent({ type: "zl:recordStart", recId: "sess-1" });
-    await handleControlEvent(start.ev, mkDeps());
-    expect((start.posted[0] as { record: { id: string } }).record.id).toBe("sess-1");
-    expect(tracingSnapshot(0).enabled).toBe(true);
-    const stop = hostEvent({ type: "zl:recordStop" });
-    await handleControlEvent(stop.ev, mkDeps());
-    const reply = stop.posted[0] as { ok: boolean; record: { id: string; netEntries: unknown[] } };
-    expect(reply.ok).toBe(true);
-    expect(reply.record.id).toBe("sess-1");
-    expect(tracingSnapshot(0).enabled).toBe(false);
-  });
-
-  it("a garbage recId degrades to the generated id, never an error", async () => {
-    const start = hostEvent({ type: "zl:recordStart", recId: 42 });
-    await handleControlEvent(start.ev, mkDeps());
-    const reply = start.posted[0] as { ok: boolean; record: { id: string } };
-    expect(reply.ok).toBe(true);
-    expect(reply.record.id).toMatch(/^rec-/);
-    const stop = hostEvent({ type: "zl:recordStop" });
-    await handleControlEvent(stop.ev, mkDeps());
-    expect((stop.posted[0] as { ok: boolean }).ok).toBe(true);
-  });
-});
-
 describe("D4. downloads registry", () => {
   it("answers the snapshot newest-first", async () => {
     const ev = hostEvent({ type: "zl:downloads" });
@@ -1024,20 +973,6 @@ describe("D12. diagnostics exports fail closed", () => {
   });
 });
 
-describe("D13. zl:domInspect validation", () => {
-  it.each([
-    ["empty clientId", { type: "zl:domInspect", op: "authorize", clientId: "" }],
-    ["oversized clientId", { type: "zl:domInspect", op: "authorize", clientId: "c".repeat(300) }],
-    ["bogus op", { type: "zl:domInspect", op: "bogus", clientId: "c1" }],
-    ["missing op", { type: "zl:domInspect", clientId: "c1" }],
-  ])("refuses %s", async (_name, msg) => {
-    const ev = hostEvent(msg);
-    await handleControlEvent(ev.ev, mkDeps());
-    expect((ev.posted[0] as { ok: boolean }).ok).toBe(false);
-    expect((ev.posted[0] as { error: string }).error).toMatch(/^bad zl:domInspect/);
-  });
-});
-
 describe("D14. zl:decodeRoutes bounds", () => {
   it("truncates to 64 routes, nulls oversized ones, and closes the port after the reply", async () => {
 
@@ -1096,141 +1031,6 @@ describe("D15b. zl:pageError", () => {
   });
 });
 
-describe("E0. finder bundle loader", () => {
-  it("retries after a miss instead of claiming the bundle unavailable forever", async () => {
-    const dest = "https://t.example/page";
-    fetchState.status = 404;
-    try {
-      const dead = hostEvent({ type: "zl:find", cmd: "find", dest, pattern: "x" });
-      await handleControlEvent(dead.ev, mkDeps());
-      for (const w of dead.waits) await w;
-      expect(dead.posted).toEqual([{ ok: false, error: "finder bundle unavailable" }]);
-
-      // the artifact lands later: the same worker must serve the next find
-      fetchState.status = 200;
-      const targetPosted: Array<{ msg: unknown; transfer: unknown[] }> = [];
-      stubGlobals({
-        clients: {
-          get: async () => undefined,
-          matchAll: async () => [
-            {
-              id: "tc9",
-              url: ORIGIN + encodeDest(dest),
-              postMessage: (m: unknown, t?: unknown[]) => targetPosted.push({ msg: m, transfer: t ?? [] }),
-            },
-          ],
-        },
-      });
-      const ev = hostEvent({ type: "zl:find", cmd: "find", dest, pattern: "x" });
-      await handleControlEvent(ev.ev, mkDeps());
-      for (const w of ev.waits) await w;
-      expect(targetPosted).toHaveLength(1);
-      expect((targetPosted[0]!.msg as { type: string }).type).toBe("zl:findLoad");
-    } finally {
-      fetchState.status = 200;
-    }
-  });
-});
-
-describe("E. zl:find", () => {
-  it.each([
-    ["bogus cmd", { cmd: "bogus", dest: "https://t.example/", pattern: "x" }],
-    ["find without pattern", { cmd: "find", dest: "https://t.example/" }],
-    ["missing dest", { cmd: "find", pattern: "x" }],
-  ])("refuses %s", async (_name, msg) => {
-    const ev = hostEvent({ type: "zl:find", ...msg });
-    await handleControlEvent(ev.ev, mkDeps());
-    expect(ev.posted).toEqual([{ ok: false, error: "bad zl:find" }]);
-  });
-
-  it("a portless find is refused silently (the reply rides the port)", async () => {
-    const ev = mkEvent(ORIGIN + "/", { type: "zl:find", cmd: "find", dest: "https://t.example/", pattern: "x" }, { withPort: false });
-    await expect(handleControlEvent(ev.ev, mkDeps())).resolves.toBeUndefined();
-    expect(ev.posted).toEqual([]);
-    expect(ev.waits).toHaveLength(0);
-  });
-
-  it("answers honestly when no proxied page sits at the destination", async () => {
-    const ev = hostEvent({ type: "zl:find", cmd: "find", dest: "https://t.example/", pattern: "x" });
-    await handleControlEvent(ev.ev, mkDeps());
-    for (const w of ev.waits) await w;
-    expect(ev.posted).toEqual([{ ok: false, error: "find: no proxied page at dest" }]);
-  });
-
-  it("relays the compiled finder and carries the page's answer back", async () => {
-    const dest = "https://t.example/page";
-    const targetPosted: Array<{ msg: unknown; transfer: unknown[] }> = [];
-    stubGlobals({
-      clients: {
-        get: async () => undefined,
-        matchAll: async () => [
-          { id: "tc1", url: ORIGIN + encodeDest(dest), postMessage: (m: unknown, t?: unknown[]) => targetPosted.push({ msg: m, transfer: t ?? [] }) },
-          { id: "tc2", url: ORIGIN + "/devtools.html" },
-        ],
-      },
-    });
-    const ev = hostEvent({ type: "zl:find", cmd: "find", dest, pattern: "needle" });
-    await handleControlEvent(ev.ev, mkDeps());
-    for (const w of ev.waits) await w;
-
-    expect(targetPosted).toHaveLength(1);
-    const load = targetPosted[0]!.msg as { type: string; cmd: string; pattern: string; code: string };
-    expect(load.type).toBe("zl:findLoad");
-    expect(load.cmd).toBe("find");
-    expect(load.pattern).toBe("needle");
-    expect(load.code).toBe("/* finder stub */");
-    const pagePort = targetPosted[0]!.transfer[0] as MessagePort;
-    pagePort.postMessage({ ok: true, matches: 3, ordinal: 2 });
-    await new Promise((r) => setTimeout(r, 20));
-    expect(ev.posted).toEqual([{ ok: true, matches: 3, ordinal: 2 }]);
-  });
-
-  it("a page that never answers fails on the bounded timeout, and a late answer never double-replies", async () => {
-    vi.useFakeTimers();
-    try {
-      const dest = "https://t.example/slow";
-      const targetPosted: Array<{ msg: unknown; transfer: unknown[] }> = [];
-      stubGlobals({
-        clients: {
-          get: async () => undefined,
-          matchAll: async () => [
-            { id: "tc3", url: ORIGIN + encodeDest(dest), postMessage: (m: unknown, t?: unknown[]) => targetPosted.push({ msg: m, transfer: t ?? [] }) },
-          ],
-        },
-      });
-      const ev = hostEvent({ type: "zl:find", cmd: "find", dest, pattern: "x" });
-      const done = handleControlEvent(ev.ev, mkDeps());
-      await done;
-      await vi.advanceTimersByTimeAsync(10_000);
-      expect(ev.posted).toEqual([{ ok: false, error: "find: page did not answer" }]);
-      const pagePort = targetPosted[0]!.transfer[0] as MessagePort;
-      pagePort.postMessage({ ok: true, matches: 9 });
-      await vi.advanceTimersByTimeAsync(5_000);
-      expect(ev.posted).toEqual([{ ok: false, error: "find: page did not answer" }]);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-});
-
-describe("E2. zl:find with an unavailable finder bundle", () => {
-
-  it("answers 'finder bundle unavailable' instead of pretending", async () => {
-    vi.resetModules();
-    fetchState.status = 404;
-    try {
-      const { handleControlEvent: fresh } = await import("../control");
-      const ev = hostEvent({ type: "zl:find", cmd: "find", dest: "https://t.example/", pattern: "x" });
-      await fresh(ev.ev, mkDeps());
-      for (const w of ev.waits) await w;
-      expect(ev.posted).toEqual([{ ok: false, error: "finder bundle unavailable" }]);
-    } finally {
-      fetchState.status = 200;
-    }
-  });
-
-});
-
 describe("F. seeded message-soup fuzz (seed 0x5ee17c)", () => {
   const rand = mulberry32(0x5ee17c);
   const pick = <T,>(arr: readonly T[]): T => arr[Math.floor(rand() * arr.length)]!;
@@ -1240,10 +1040,10 @@ describe("F. seeded message-soup fuzz (seed 0x5ee17c)", () => {
     "zl:adblock", "zl:rules", "zl:jarProfile", "zl:getJars", "zl:clearJar", "zl:transport",
     "zl:tracing", "zl:getTracing", "zl:siteRoute", "zl:wsOpen", "zl:docCookie", "zl:spa404", "zl:dlIntent",
     "zl:getVirtualOrigin", "zl:embedderOrigin", "zl:getEmbedder", "zl:fingerprint",
-    "zl:recordStart", "zl:recordStop", "zl:find", "zl:downloads", "zl:cancelDownload",
+    "zl:downloads", "zl:cancelDownload",
     "zl:pauseDownload", "zl:resumeDownload", "zl:saveDownload", "zl:exportSession",
     "zl:importSession", "zl:sameSite", "zl:teardown", "zl:getNetLog", "zl:getDiag",
-    "zl:doctor", "zl:exportDiagnostics", "zl:captchaTrace", "zl:domInspect", "zl:loadState",
+    "zl:doctor", "zl:exportDiagnostics", "zl:loadState",
     "zl:relayRegister", "zl:reloadBypass", "zl:navLoopBypass", "zl:wispRegister", "zl:wispPrimary", "zl:menuraPrimary",
     "zl:guestHost", "zl:guestSpawn", "zl:guestTerminate", "zl:guestRegister", "zl:guestUnregister",
     "zl:", "zl:nop", "", "ZL:PING", "zl:config ", "ping", undefined, 42, null,
@@ -1356,7 +1156,7 @@ describe("F. seeded message-soup fuzz (seed 0x5ee17c)", () => {
   it("100 seeded messages over the risky types: the defect classes cannot slip through unclassified", async () => {
 
     const RISKY = [
-      "zl:wsOpen", "zl:config", "zl:find", "zl:importSession", "zl:exportSession",
+      "zl:wsOpen", "zl:config", "zl:importSession", "zl:exportSession",
       "zl:guestRegister", "zl:exportDiagnostics", "zl:docCookie", "zl:decodeRoutes",
       "zl:navHandle", "zl:mint", "zl:teardown",
     ] as const;

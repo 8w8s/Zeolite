@@ -44,17 +44,6 @@ pub enum TranslationDecision {
     },
 }
 
-impl TranslationDecision {
-    pub fn marker(&self) -> String {
-        match self {
-            Self::Candidate { directives, .. } => {
-                format!("enforced {}", directives.join(","))
-            }
-            Self::Unsupported { reason } => format!("unsupported {}", reason.as_str()),
-        }
-    }
-}
-
 pub fn plan_translation(raw: &str, report_only: bool) -> TranslationDecision {
     use TranslationDecision::Unsupported;
     if report_only {
@@ -125,16 +114,6 @@ pub fn plan_translation(raw: &str, report_only: bool) -> TranslationDecision {
         policy,
         directives: names,
     }
-}
-
-pub fn plan_headers(
-    enforcing: Option<&str>,
-    report_only: Option<&str>,
-) -> (Option<TranslationDecision>, Option<TranslationDecision>) {
-    (
-        enforcing.map(|raw| plan_translation(raw, false)),
-        report_only.map(|raw| plan_translation(raw, true)),
-    )
 }
 
 pub(crate) fn valid_directive_name(name: &str) -> bool {

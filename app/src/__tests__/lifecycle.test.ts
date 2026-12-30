@@ -11,7 +11,7 @@ import {
 } from "../lifecycle";
 import { DIAG } from "../diag";
 import { b64uEncode, buildNavHandleUrl, setRouteKey, setScheme } from "../codec";
-import type { ActionOp, DevtoolsOp, DownloadOp, NotifyOp, ScriptingMessage, TabMessage, TabsOp } from "../extensions";
+import type { DownloadOp, NotifyOp, ScriptingMessage, TabMessage, TabsOp } from "../extensions";
 
 const ORIGIN = "https://engine.test";
 const KEY = b64uEncode(new Uint8Array(16).map((_, i) => i));
@@ -46,8 +46,6 @@ interface Captured {
   scripting: ((msg: ScriptingMessage, reply: MessagePort | null) => void) | null;
   downloadOp: ((op: DownloadOp) => void) | null;
   notifyOp: ((op: NotifyOp) => void) | null;
-  actionOp: ((op: ActionOp) => void) | null;
-  devtoolsOp: ((op: DevtoolsOp) => void) | null;
 }
 
 const capture = (): { captured: Captured; hosts: DispatchHosts } => {
@@ -57,8 +55,6 @@ const capture = (): { captured: Captured; hosts: DispatchHosts } => {
     scripting: null,
     downloadOp: null,
     notifyOp: null,
-    actionOp: null,
-    devtoolsOp: null,
   };
   const hosts: DispatchHosts = {
     tabs: {
@@ -82,16 +78,6 @@ const capture = (): { captured: Captured; hosts: DispatchHosts } => {
     notify: {
       setDispatch: (fn) => {
         captured.notifyOp = fn;
-      },
-    },
-    action: {
-      setDispatch: (fn) => {
-        captured.actionOp = fn;
-      },
-    },
-    devtools: {
-      setDispatch: (fn) => {
-        captured.devtoolsOp = fn;
       },
     },
   };
@@ -184,18 +170,15 @@ describe("phased extension boot", () => {
       wireAlarm: () => {
         ran.push("alarm");
       },
-      wireMgmt: () => {
-        ran.push("mgmt");
-      },
     });
-    expect(ran).toEqual(["startup", "boot", "alarm", "mgmt"]);
+    expect(ran).toEqual(["startup", "boot", "alarm"]);
     expect(emit).toHaveBeenCalledTimes(1);
     expect(emit.mock.calls[0][0].category).toBe("EXTENSION");
     expect(emit.mock.calls[0][0].severity).toBe("error");
     expect(String(emit.mock.calls[0][0].message)).toContain("registry restore failed");
   });
 
-  it("a failed enabled-extension boot does not skip alarm/mgmt wiring", async () => {
+  it("a failed enabled-extension boot does not skip alarm wiring", async () => {
     const emit = vi.spyOn(DIAG, "emit").mockImplementation(() => undefined);
     const ran: string[] = [];
     await bootExtensionSubsystem({
@@ -209,16 +192,13 @@ describe("phased extension boot", () => {
       wireAlarm: () => {
         ran.push("alarm");
       },
-      wireMgmt: () => {
-        ran.push("mgmt");
-      },
     });
-    expect(ran).toEqual(["startup", "boot", "alarm", "mgmt"]);
+    expect(ran).toEqual(["startup", "boot", "alarm"]);
     expect(emit).toHaveBeenCalledTimes(1);
     expect(String(emit.mock.calls[0][0].message)).toContain("enabled-extension boot failed");
   });
 
-  it("alarm wiring failure still wires management", async () => {
+  it("alarm wiring failure emits a diagnostic", async () => {
     const emit = vi.spyOn(DIAG, "emit").mockImplementation(() => undefined);
     const ran: string[] = [];
     await bootExtensionSubsystem({
@@ -232,11 +212,8 @@ describe("phased extension boot", () => {
         ran.push("alarm");
         throw new Error("alarms unavailable");
       },
-      wireMgmt: () => {
-        ran.push("mgmt");
-      },
     });
-    expect(ran).toEqual(["startup", "boot", "alarm", "mgmt"]);
+    expect(ran).toEqual(["startup", "boot", "alarm"]);
     expect(emit).toHaveBeenCalledTimes(1);
     expect(String(emit.mock.calls[0][0].message)).toContain("alarm wake wiring failed");
   });
@@ -247,7 +224,6 @@ describe("phased extension boot", () => {
       startup: () => undefined,
       boot: () => undefined,
       wireAlarm: () => undefined,
-      wireMgmt: () => undefined,
     });
     expect(emit).not.toHaveBeenCalled();
   });
@@ -381,30 +357,24 @@ describe("bounded boot gates", () => {
         wireAlarm: () => {
           ran.push("alarm");
         },
-        wireMgmt: () => {
-          ran.push("mgmt");
-        },
       },
       20,
     );
-    expect(ran).toEqual(["boot", "alarm", "mgmt"]);
+    expect(ran).toEqual(["boot", "alarm"]);
   });
 
   it("bootExtensionSubsystem skips boot and wiring when no extensions are installed", async () => {
     const startup = vi.fn();
     const boot = vi.fn();
     const wireAlarm = vi.fn();
-    const wireMgmt = vi.fn();
     await bootExtensionSubsystem({
       startup,
       hasExtensions: () => false,
       boot,
       wireAlarm,
-      wireMgmt,
     });
     expect(startup).toHaveBeenCalledTimes(1);
     expect(boot).not.toHaveBeenCalled();
     expect(wireAlarm).not.toHaveBeenCalled();
-    expect(wireMgmt).not.toHaveBeenCalled();
   });
 });

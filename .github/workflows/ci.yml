@@ -20,6 +20,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
       - name: clippy
         env:
@@ -57,6 +58,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
       - name: Install wasm-pack (pinned prebuilt)
         run: |
           curl -sSfL -o /tmp/wasm-pack.tar.gz https://github.com/rustwasm/wasm-pack/releases/download/v0.15.1/wasm-pack-v0.15.1-x86_64-unknown-linux-musl.tar.gz
@@ -165,7 +167,6 @@ jobs:
           test -f app/dist/epoxy/epoxy.wasm
           test -f app/dist/adblock_wasm_bg.wasm
           test -f app/dist/cookies_wasm_bg.wasm
-          test -f app/dist/cosmetics-runtime.js
       - name: Bootstrap size budget (must stay under 97 KiB minified)
         run: |
           SIZE=$(wc -c < app/dist/bootstrap.js)
@@ -176,25 +177,15 @@ jobs:
           # raised from 98304: the audit pass (single referrer owner, Request minting,
           # evalshim re-run guard, stack scrubbing, storage guards) is ~1.5 KiB minified
           if [ "$SIZE" -ge 99328 ]; then echo "::error::BOOTSTRAP $SIZE bytes (budget 99328)"; exit 1; fi
-      - name: Finder size budget (must stay under 4 KiB minified)
-        run: |
-          SIZE=$(wc -c < app/dist/finder.js)
-          echo "finder.js: $SIZE bytes"
-          if [ "$SIZE" -ge 4096 ]; then echo "::error::FINDER $SIZE bytes (budget 4096)"; exit 1; fi
       - name: Lazy-shims size budget (on-demand page payload)
         run: |
           SIZE=$(wc -c < app/dist/lazy-shims.js)
           echo "lazy-shims.js: $SIZE bytes"
           if [ "$SIZE" -ge 8192 ]; then echo "::error::LAZY-SHIMS $SIZE bytes (budget 8192)"; exit 1; fi
-      - name: Cosmetic-runtime size budget (must stay under 4 KiB minified)
-        run: |
-          SIZE=$(wc -c < app/dist/cosmetics-runtime.js)
-          echo "cosmetics-runtime.js: $SIZE bytes"
-          if [ "$SIZE" -ge 4096 ]; then echo "::error::COSMETIC-RUNTIME $SIZE bytes (budget 4096)"; exit 1; fi
       - name: Classic-artifact gate (browser-runtime bundle formats)
         run: |
           cd app
-          for f in dist/bootstrap.js dist/worker-prelude.js dist/finder.js dist/cosmetics-runtime.js; do
+          for f in dist/bootstrap.js dist/worker-prelude.js; do
             if [ ! -f "$f" ]; then echo "::error::CLASSIC missing artifact $f"; exit 1; fi
             BAD=$(grep -nE '(^|[;}])(import|export)[ { ]' "$f" | head -3 || true)
             if [ -n "$BAD" ]; then
@@ -207,7 +198,7 @@ jobs:
         # no origin-root asset URLs; resolution stays SW-relative
         run: |
           cd app
-          PAT=$'["\']/(zlsw/)?(rewriter_wasm|wisp_wasm|seam_wasm|adblock_wasm|cookies_wasm|prelude|libcurl)'
+          PAT=$'["\']/(zlsw/)?(rewriter_wasm|adblock_wasm|cookies_wasm|prelude)'
           BAD=$(grep -oE ".{0,40}$PAT.{0,50}" dist/sw.js || true)
           if [ -n "$BAD" ]; then
             echo "$BAD" | head -9 | while IFS= read -r l; do echo "::error::SUBPATH origin-root asset URL in sw.js: $l"; done
@@ -246,7 +237,7 @@ jobs:
           git commit -q -m "engine bundle: build ${GITHUB_RUN_ID}" -m "$PINLINE"
           git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/8w8s/Zeolite.git" HEAD:dist
 
-      - name: Extension subsystem unit tests
+      - name: App & extension unit tests
         continue-on-error: true
         run: |
           cd app
@@ -283,6 +274,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 26
+      - uses: Swatinem/rust-cache@v2
       - name: Build server, run probes locally
         run: |
           cargo build -p zeolite-server --release --locked
@@ -366,6 +358,7 @@ jobs:
           cd app
           npm install
           npm run build
+      - uses: Swatinem/rust-cache@v2
       - name: Build zeolite-server
         run: cargo build -p zeolite-server --release --locked
       - name: Install Playwright Chromium

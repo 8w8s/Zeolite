@@ -97,17 +97,6 @@ describe("lazy shim channel", () => {
     expect(sent).toHaveLength(1);
   });
 
-  it("loads findload lazily and forwards later find/domInspect messages directly", () => {
-    const { w, sent, fireSw } = mkWorld();
-    applyLazy(w);
-    fireSw({ type: "zl:findLoad", cmd: "find", code: "F" });
-    expect(sent).toEqual([{ type: "zl:wantLazy", name: "findload" }]);
-    fireSw({ type: "zl:lazy", name: "findload", code: "PAYLOAD" });
-    fireSw({ type: "zl:domInspectCtl", on: true, code: "D" });
-    expect(sent).toHaveLength(1);
-    expect(w.__findReplay).toHaveLength(2);
-  });
-
   it("ignores SW messages from another source", () => {
     const { w, sent, fireSw } = mkWorld();
     applyLazy(w);

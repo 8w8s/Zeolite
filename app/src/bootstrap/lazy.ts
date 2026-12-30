@@ -68,6 +68,10 @@ export function applyLazy(w: Record<string, unknown>): void {
           if (!reg()?.[m.name]) (nativeEval ?? (w.eval as (s: string) => unknown))(m.code);
           install(m.name);
         } catch {
+          asked.delete(m.name);
+          const list = waiters[m.name];
+          delete waiters[m.name];
+          if (list) for (const fn of list) try { fn(); } catch {}
         }
         return;
       }
@@ -77,7 +81,6 @@ export function applyLazy(w: Record<string, unknown>): void {
       };
       if (m.type === "zl:engineUpdate") route("update");
       else if (m.type === "zl:erudaCtl") route("eruda");
-      else if (m.type === "zl:findLoad" || m.type === "zl:domInspectCtl") route("findload");
     });
   }
   if (typeof addEvt === "function") {

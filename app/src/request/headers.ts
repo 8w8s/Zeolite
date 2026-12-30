@@ -3,42 +3,33 @@ declare const self: ServiceWorkerGlobalScope;
 
 import {
   b64uDecode,
-  decodeClientUrl,
   decodeLegacyRoute,
   decodeNavHandlePath,
   decodePath,
   decodeQueryHandle,
-  encodeDest,
   isWorkerDestination,
   NAVH,
   queryHandleToken,
   recoverPath,
-  referrerDest,
 } from "../codec";
 import { NAV } from "../nav-constants";
 import { enginePrecache } from "../engine-precache";
-import { navHitSync } from "../navstore";
 import { DIAG } from "../diag";
 import {
   nativeLanguages,
   PROXY_INJECTED_HEADERS,
   acceptLanguageValue,
-  applyAcceptedChUa,
-  applyChUa,
-  applyGlifFlowHeader,
   navigationAccept,
   refererForPolicy,
-  refererValue,
   secFetchHeaders,
   virtualOriginHeaders,
   virtualRefererFallback,
 } from "../origin";
 import { acceptEncodingValue } from "../transport-body";
-import { getFpProfile, getTopSite, siteProfileFor } from "../swstate";
+import { getFpProfile } from "../swstate";
 import { homeReferer } from "../homeanchor";
-import { siteUaFor } from "../rules";
-import { isCdnCgiUrl, originOf, rewriteRequiredDest } from "../transit";
-import { mergeRouteSearch } from "../request";
+import { rewriteRequiredDest } from "../transit";
+import { mergeRouteSearch } from "./nav-helpers";
 
 export function needsScriptBodyMask(dest: string, destination: string, contentType: string): boolean {
   if (dest !== "script" && !isWorkerDestination(destination)) return false;

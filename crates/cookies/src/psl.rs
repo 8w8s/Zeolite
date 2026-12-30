@@ -220,7 +220,41 @@ pub fn is_public_suffix(domain: &str) -> bool {
     if !domain.contains('.') {
         return false;
     }
-    get_public_suffix(domain, true).as_deref() == Some(domain)
+    get_public_suffix(domain, true).is_some_and(|s| s.eq_ignore_ascii_case(domain))
+}
+
+/// Return the `(start, end)` byte span of the registrable domain (eTLD+1)
+/// within `host` for `adblock::url_parser::ResolvesDomain`.
+pub fn host_domain_span(host: &str) -> (usize, usize) {
+    if host.is_empty() {
+        return (0, 0);
+    }
+    let trimmed = host.strip_suffix('.').unwrap_or(host);
+    if trimmed.is_empty()
+        || trimmed.starts_with('.')
+        || trimmed.starts_with('[')
+        || trimmed.contains("..")
+        || is_ip_literal(trimmed)
+    {
+        return (0, host.len());
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let Some(suffix) = lookup_suffix(&lower, true) else {
+        return (0, host.len());
+    };
+    if lower == suffix {
+        return (0, trimmed.len());
+    }
+    let suffix_len = suffix.len();
+    if trimmed.len() <= suffix_len + 1 {
+        return (0, trimmed.len());
+    }
+    let prefix = &trimmed[..trimmed.len() - suffix_len - 1];
+    let start = match prefix.rfind('.') {
+        Some(idx) => idx + 1,
+        None => 0,
+    };
+    (start, trimmed.len())
 }
 
 #[cfg(test)]
@@ -317,6 +351,29 @@ mod tests {
             get_domain("https://Sub.Example.Co.UK:8443/path?a=1", false).as_deref(),
             Some("example.co.uk")
         );
+    }
+
+    #[test]
+    fn host_domain_span_edge_cases() {
+        fn slice(h: &str) -> &str {
+            let (s, e) = host_domain_span(h);
+            assert!(s <= e && e <= h.len());
+            &h[s..e]
+        }
+        assert_eq!(slice(""), "");
+        assert_eq!(slice("localhost"), "localhost");
+        assert_eq!(slice("127.0.0.1"), "127.0.0.1");
+        assert_eq!(slice("[::1]"), "[::1]");
+        assert_eq!(slice("example.com"), "example.com");
+        assert_eq!(slice("a.b.example.com"), "example.com");
+        assert_eq!(slice("a.b.example.co.uk"), "example.co.uk");
+        assert_eq!(slice("Sub.Example.COM."), "Example.COM");
+        assert_eq!(slice("foo.github.io"), "foo.github.io");
+        assert_eq!(slice("bar.foo.github.io"), "foo.github.io");
+        assert_eq!(slice("co.uk"), "co.uk");
+        assert_eq!(slice("com"), "com");
+        assert_eq!(slice("..bad.."), "..bad..");
+        assert!(is_public_suffix("CO.UK"));
     }
 
     #[test]

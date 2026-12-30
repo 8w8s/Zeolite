@@ -169,8 +169,8 @@ describe("Zeolite Doctor explicit same-origin asset probes", () => {
       1500,
       "https://engine.example/",
     );
-    expect(r).toHaveLength(14);
-    expect(r.filter(x => x.code.startsWith("assets."))).toHaveLength(12);
+    expect(r).toHaveLength(11);
+    expect(r.filter(x => x.code.startsWith("assets."))).toHaveLength(9);
     expect(r.every(x => x.status === "pass")).toBe(true);
     expect(seen.map(x => x[0])).toEqual([
       "https://engine.example/zlsw/sw.js",
@@ -178,14 +178,10 @@ describe("Zeolite Doctor explicit same-origin asset probes", () => {
       "https://engine.example/zlsw/codec.js",
       "https://engine.example/zlsw/worker-prelude.js",
       "https://engine.example/zlsw/rewriter_wasm_bg.wasm",
-      "https://engine.example/zlsw/seam_wasm_bg.wasm",
       "https://engine.example/zlsw/adblock_wasm_bg.wasm",
       "https://engine.example/zlsw/cookies_wasm_bg.wasm",
-      "https://engine.example/zlsw/cosmetics-runtime.js",
-      "https://engine.example/libcurl/index.mjs",
       "https://engine.example/epoxy/epoxy.js",
       "https://engine.example/epoxy/epoxy.wasm",
-      "https://engine.example/zlsw/sw.js",
     ]);
     for (const [url, init] of seen) {
       expect(new URL(url).origin).toBe("https://engine.example");
@@ -208,7 +204,7 @@ describe("Zeolite Doctor explicit same-origin asset probes", () => {
       probeDoctorAssets("https://engine.example/zlsw/sw.js", fetcher as unknown as typeof fetch, 1500, "https://engine.example/"),
       probeDoctorAssets("https://engine.example/zlsw/sw.js", fetcher as unknown as typeof fetch, 1500, "https://engine.example/"),
     ]);
-    expect(fetcher).toHaveBeenCalledTimes(13);
+    expect(fetcher).toHaveBeenCalledTimes(9);
     expect(one).toEqual(two);
   });
 
@@ -246,7 +242,7 @@ describe("Zeolite Doctor explicit same-origin asset probes", () => {
       "https://engine.example/zlsw/",
     );
     const assets = r.filter(c => c.code.startsWith("assets."));
-    expect(assets).toHaveLength(12);
+    expect(assets).toHaveLength(9);
     expect(assets.every(c => c.status === "warn")).toBe(true);
     expect(assets.every(c => c.summary.includes("nosniff"))).toBe(true);
     expect(r.find(c => c.code === "worker.service-worker-allowed")?.status).toBe("pass");

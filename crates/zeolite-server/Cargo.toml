@@ -20,11 +20,11 @@ wisp-extensions = { workspace = true }
 
 
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "io-util", "macros", "sync", "signal"] }
-axum = { version = "0.8", features = ["ws"] }
+axum = { version = "0.8", default-features = false, features = ["ws", "http1", "tokio"] }
 tower-http = { version = "0.7", features = ["fs"] }
 bytes = { workspace = true }
-ed25519-dalek = { workspace = true, features = ["rand_core"] }
-futures = { version = "0.3" }
+ed25519-dalek = { workspace = true }
+futures-util = "0.3"
 zeolite-config = { path = "../config" }
 tracing = "0.1"
 thiserror = { workspace = true }
@@ -34,6 +34,7 @@ hickory-resolver = { version = "0.26", features = ["https-ring", "webpki-roots"]
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [dev-dependencies]
+ed25519-dalek = { workspace = true, features = ["rand_core"] }
 rand = { workspace = true }
 sha2 = { workspace = true }
 

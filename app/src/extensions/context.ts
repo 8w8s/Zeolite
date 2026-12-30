@@ -21,6 +21,10 @@ interface ExtensionContext {
 
 const contexts = new Map<ExtensionId, ExtensionContext>();
 
+export function dropExtensionContext(id: ExtensionId): void {
+  contexts.delete(id);
+}
+
 export async function getExtensionContext(ext: ExtensionRecord): Promise<ExtensionContext> {
   let ctx = contexts.get(ext.id);
   if (ctx) return ctx;

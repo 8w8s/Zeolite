@@ -1037,23 +1037,30 @@ impl Rewriter {
                     match matched {
                         Some((end, rewritten)) => {
                             let open = !buf.starts_with("</");
+                            let name = elem_name(&buf[..end]);
+                            let is_foreign = matches!(name.as_str(), "svg" | "math");
+                            let self_closed = open && tag_self_closed(&buf[..end]);
                             if open {
-                                self.cur_tag = elem_name(&buf[..end]);
-                                self.cur_script_js = script_type_is_js(&buf[..end]);
-                                self.cur_script_importmap = script_type_is_importmap(&buf[..end]);
+                                if name == "script" {
+                                    self.cur_script_js = script_type_is_js(&buf[..end]);
+                                    self.cur_script_importmap =
+                                        script_type_is_importmap(&buf[..end]);
+                                } else {
+                                    self.cur_script_js = false;
+                                    self.cur_script_importmap = false;
+                                }
+                                self.cur_tag = name;
                             } else {
                                 self.cur_tag.clear();
                             }
-                            let name = elem_name(&buf[..end]);
-                            if matches!(name.as_str(), "svg" | "math") {
-                                if open && !tag_self_closed(&buf[..end]) {
+                            if is_foreign {
+                                if open && !self_closed {
                                     self.foreign_depth += 1;
                                 } else if !open && self.foreign_depth > 0 {
                                     self.foreign_depth -= 1;
                                 }
                             }
-                            let foreign_self_closed =
-                                open && self.foreign_depth > 0 && tag_self_closed(&buf[..end]);
+                            let foreign_self_closed = open && self.foreign_depth > 0 && self_closed;
                             out.push_str(&rewritten);
                             buf.drain(..end);
                             self.buf = buf;

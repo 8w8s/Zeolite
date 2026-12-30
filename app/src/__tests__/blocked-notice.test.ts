@@ -19,7 +19,7 @@ describe("blockedPageNotice", () => {
     const deliver = (id: string) => { sent.push(id); };
     expect(blockedPageNotice("bn-c2", "https://x.test/a", "rules", deliver)).toBe(true);
     expect(blockedPageNotice("bn-c2", "https://x.test/b", "csp", deliver)).toBe(true);
-    expect(blockedPageNotice("bn-c3", "https://x.test/a", "intercept", deliver)).toBe(true);
+    expect(blockedPageNotice("bn-c3", "https://x.test/a", "rules", deliver)).toBe(true);
     expect(sent).toEqual(["bn-c2", "bn-c2", "bn-c3"]);
   });
 

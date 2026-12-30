@@ -612,10 +612,12 @@ class DnrRegistry {
   }
 
   applyRequestHeaders(f: DnrRequestFacts, headers: Headers): void {
+    if (!this.hasActiveRules()) return;
     for (const { ops } of this.walkHeaderOps(f, (r) => r.requestHeaders)) applyOps(headers, ops);
   }
 
   applyResponseHeaders(f: DnrRequestFacts, headers: Headers): void {
+    if (!this.hasActiveRules()) return;
     for (const { ops } of this.walkHeaderOps(f, (r) => r.responseHeaders)) applyOps(headers, ops);
   }
 

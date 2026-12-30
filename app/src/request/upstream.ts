@@ -165,8 +165,9 @@ export function makeSingleFlight() {
       const ctl = new AbortController();
       const created: Entry = { done: null as unknown as Promise<Response[]>, count: 0, aborted: 0, ctl };
       created.done = run(ctl.signal).then((resp) => {
-        const mk = (body: ReadableStream<Uint8Array> | null): Response => teeKeepRawHeaders(resp, body);
         const n = created.count;
+        if (n === 1) return [resp];
+        const mk = (body: ReadableStream<Uint8Array> | null): Response => teeKeepRawHeaders(resp, body);
         const out: Response[] = [];
         let master = resp.body;
         for (let i = 0; i < n; i++) {

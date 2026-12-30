@@ -90,9 +90,6 @@ pub fn parse_token(tok: &str) -> TokenVerdict {
             {
                 return TokenVerdict::Unverifiable;
             }
-            if host.contains('*') {
-                return TokenVerdict::Unverifiable;
-            }
             TokenVerdict::Parsed(SourceExpression::Host {
                 scheme: p.scheme.map(|s| s.to_ascii_lowercase()),
                 host,

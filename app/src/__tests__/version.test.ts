@@ -51,8 +51,8 @@ describe("engine build id", () => {
   });
 
   it("stamps the standalone rewrite worker with the build id", () => {
-    const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { scripts: { build: string } };
-    const command = pkg.scripts.build.split("&&").find((part) => part.includes("src/rewrite-worker.ts"));
-    expect(command).toContain("--define:import.meta.env.VITE_ZEOLITE_BUILD_ID=");
+    const script = readFileSync(new URL("../../scripts/build-bundles.mjs", import.meta.url), "utf8");
+    expect(script).toContain("src/rewrite-worker.ts");
+    expect(script).toContain('"import.meta.env.VITE_ZEOLITE_BUILD_ID"');
   });
 });

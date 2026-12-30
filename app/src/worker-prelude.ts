@@ -585,7 +585,7 @@ export function applyWorkerStorage(t: Record<string, unknown>, P: string): void 
       }
       if (typeof IDB.cmp === "function") {
         const CMP = IDB.cmp.bind(IDB);
-        shim.cmp = (a: string, b: string) => CMP(pre(a), pre(b));
+        shim.cmp = (a: unknown, b: unknown) => CMP(a, b);
       }
       try {
         Object.defineProperty(t, "indexedDB", { value: shim, configurable: true });
@@ -605,10 +605,15 @@ export function applyWorkerStorage(t: Record<string, unknown>, P: string): void 
         delete: (n: string) => DEL(pre(n)),
         has: (n: string) => HAS(pre(n)),
         keys: () => KEYS().then((ks) => ks.filter(own).map((n) => n.slice(P.length))),
-        match: async (rq: Request | string, o?: CacheQueryOptions) => {
+        match: async (rq: Request | string, o?: MultiCacheQueryOptions) => {
+          if (o && typeof o.cacheName === "string") {
+            const k = pre(o.cacheName);
+            if (!(await HAS(k))) return undefined;
+            return (await OPEN(k)).match(rq, o);
+          }
           for (const n of await KEYS()) {
             if (!own(n)) continue;
-            const hit = await (await CA.open(n)).match(rq, o);
+            const hit = await (await OPEN(n)).match(rq, o);
             if (hit) return hit;
           }
           return undefined;

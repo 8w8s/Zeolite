@@ -293,28 +293,15 @@ fn set_eval_mode(slot: &mut Option<EvalShimMode>, child: &KdlNode) {
     }
 }
 
-fn apply_eval_shim(rule: &mut SiteRule, child: &KdlNode) {
-    set_eval_mode(&mut rule.eval_shim, child);
-}
-
-fn apply_eval_shim_renamer(rule: &mut SiteRule, child: &KdlNode) {
-    set_eval_mode(&mut rule.eval_shim_renamer, child);
-}
-
-fn apply_eval_shim_proxy(rule: &mut SiteRule, child: &KdlNode) {
-    set_eval_mode(&mut rule.eval_shim_proxy, child);
-}
-
-fn apply_eval_rewrite(rule: &mut SiteRule, child: &KdlNode) {
-    set_eval_mode(&mut rule.eval_rewrite, child);
-}
-
-fn apply_js_literal_unescape(rule: &mut SiteRule, child: &KdlNode) {
-    set_eval_mode(&mut rule.literal_unescape, child);
-}
-
-fn apply_js_literal_split(rule: &mut SiteRule, child: &KdlNode) {
-    set_eval_mode(&mut rule.literal_split, child);
+fn child_strs(child: &KdlNode) -> Vec<String> {
+    child
+        .args
+        .iter()
+        .filter_map(|a| match a {
+            KdlValue::Str(s) => Some(s.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 pub fn rules_from_nodes(nodes: &[KdlNode]) -> SiteRules {
@@ -333,21 +320,13 @@ pub fn rules_from_nodes(nodes: &[KdlNode]) -> SiteRules {
         }
         let mut rule = SiteRule::default();
         for child in &node.children {
-            let strs: Vec<String> = child
-                .args
-                .iter()
-                .filter_map(|a| match a {
-                    KdlValue::Str(s) => Some(s.clone()),
-                    _ => None,
-                })
-                .collect();
             match child.name.as_str() {
                 "location-rewrite" => apply_location_rewrite(&mut rule, child),
                 "location-origin" => apply_location_origin(&mut rule, child),
-                "eval-shim" => apply_eval_shim(&mut rule, child),
-                "eval-shim-renamer" => apply_eval_shim_renamer(&mut rule, child),
-                "eval-shim-proxy" => apply_eval_shim_proxy(&mut rule, child),
-                "eval-rewrite" => apply_eval_rewrite(&mut rule, child),
+                "eval-shim" => set_eval_mode(&mut rule.eval_shim, child),
+                "eval-shim-renamer" => set_eval_mode(&mut rule.eval_shim_renamer, child),
+                "eval-shim-proxy" => set_eval_mode(&mut rule.eval_shim_proxy, child),
+                "eval-rewrite" => set_eval_mode(&mut rule.eval_rewrite, child),
                 "import-meta-origin" => {
                     if let Some(crate::KdlValue::Str(m)) = child.args.first() {
                         rule.import_meta_origin = match m.as_str() {
@@ -358,15 +337,15 @@ pub fn rules_from_nodes(nodes: &[KdlNode]) -> SiteRules {
                     }
                 }
                 "perf-stack" => set_eval_mode(&mut rule.perf_stack, child),
-                "js-literal-unescape" => apply_js_literal_unescape(&mut rule, child),
-                "js-literal-split" => apply_js_literal_split(&mut rule, child),
+                "js-literal-unescape" => set_eval_mode(&mut rule.literal_unescape, child),
+                "js-literal-split" => set_eval_mode(&mut rule.literal_split, child),
                 "antiframe-computed" => set_eval_mode(&mut rule.antiframe_computed, child),
                 "literal-rewrite" => set_eval_mode(&mut rule.literal_rewrite, child),
                 "raw-frame-identity" => set_eval_mode(&mut rule.raw_frame, child),
                 "rewrite-challenge" => set_eval_mode(&mut rule.rewrite_challenge, child),
-                "inject" => rule.inject = Some(strs),
-                "block" => rule.block = Some(strs),
-                "plugins" => rule.plugins = Some(strs),
+                "inject" => rule.inject = Some(child_strs(child)),
+                "block" => rule.block = Some(child_strs(child)),
+                "plugins" => rule.plugins = Some(child_strs(child)),
                 "fingerprint" => {
                     let v = kdl_node_value(child);
                     if v != KdlData::Null {

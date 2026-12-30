@@ -37,8 +37,6 @@ const LAZY_ASSETS = new Set([
   "adblock_wasm_bg.wasm",
   "devtools.html",
   "devtools.js",
-  "dominspect.js",
-  "finder.js",
   "bootstrap-embed.js",
   "bootstrap-swshim.js",
   "lazy-shims.js",
@@ -48,23 +46,15 @@ const LAZY_ASSETS = new Set([
 const EXTRA_ASSETS: readonly PrecacheAsset[] = [
   { path: "bootstrap-eval.js", resolve: "sibling" },
   { path: "bootstrap-postmsg.js", resolve: "sibling" },
-  { path: "bootstrap-embed.js", resolve: "sibling" },
-  { path: "bootstrap-swshim.js", resolve: "sibling" },
-  { path: "devtools.html", resolve: "sibling" },
-  { path: "devtools.js", resolve: "sibling" },
-  { path: "dominspect.js", resolve: "sibling" },
   { path: "evalrw.js", resolve: "sibling" },
-  { path: "finder.js", resolve: "sibling" },
   { path: "guest-host.html", resolve: "sibling" },
   { path: "index.html", resolve: "sibling" },
-  { path: "lazy-shims.js", resolve: "sibling" },
   { path: "main.js", resolve: "sibling" },
   { path: "policy.kdl", resolve: "sibling" },
   { path: "rewrite-worker.js", resolve: "sibling" },
   { path: "rewriter_wasm.js", resolve: "sibling" },
   { path: "rules.kdl", resolve: "sibling" },
   { path: "siteconfig.kdl", resolve: "sibling" },
-  { path: "hooks/x-passkey.js", resolve: "sibling" },
 ];
 
 export interface PrecacheReport {

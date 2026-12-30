@@ -418,6 +418,15 @@ export function applyReemit(
           },
         });
       }
+      const resolvedUrl = (() => {
+        const s = String(target0);
+        try {
+          const base = String((w.__zl as AnyRecord | undefined)?.href ?? (w.location as AnyRecord | undefined)?.href ?? "");
+          return base ? new NativeURL(s, base).href : new NativeURL(s).href;
+        } catch {
+          return s;
+        }
+      })();
       Object.defineProperties(es, {
         readyState: {
           get: () => (real ? (real as AnyRecord).readyState : closed ? 2 : 0),
@@ -425,7 +434,7 @@ export function applyReemit(
           enumerable: true,
         },
         url: {
-          get: () => (real ? (real as AnyRecord).url : target0),
+          get: () => resolvedUrl,
           configurable: true,
           enumerable: true,
         },

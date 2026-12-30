@@ -12,44 +12,37 @@ import { loadRouteHistory, saveRouteKey } from "./routekey";
 import { classifyForeign, preflightHeaders } from "./foreign";
 import { NAV, NAVP } from "./nav-constants";
 
-import { planRange, ZL_RANGE_MAX } from "./range";
 import { applyEngineCors } from "./cors";
 import { classifyFailure, errorPage, type ErrorCategory } from "./errorpage";
 import { rewriteModuleWorkerImports } from "./worker-imports";
-import { deferredDocumentHop, decideTransport, isCdnCgiUrl, planJsServeOutcome, planResponseTransit, reasonOf, sniffsAsHtml, transitRecord, relayRecord, wispRecord, DOC_DESTS, JS_TRANSFORM_DESTS, rewriteRequiredDest, isChallengeMitigated, originOf, relabelChallengeZone, spliceChallengeFirewall, spliceChallengeFingerprint, spliceChallengeWs, CHALLENGE_ZONE_PATCH_CAP, type TransitDecision } from "./transit";
-import { loadPolicy, behaviorMatch, transportMatch, type CompiledPolicy } from "./policy";
-import { relayAvailable, relayFetch, requestRelayReRegister } from "./relayfetch";
-import { boundedBody, cssRewriteStream, isCss, isHtml, isJs, originPinningRelaxed, passthroughStream, rawFrom, recaptchaReleaseScript, jsMayNeedRewrite, rewriteJsBody, rewriteStream, scriptPinsOrigins, workerPrelude, type BoundedBody } from "./transform";
+import { deferredDocumentHop, decideTransport, isCdnCgiUrl, planJsServeOutcome, planResponseTransit, reasonOf, sniffsAsHtml, transitRecord, DOC_DESTS, JS_TRANSFORM_DESTS, isChallengeMitigated, originOf, relabelChallengeZone, spliceChallengeFirewall, spliceChallengeFingerprint, spliceChallengeWs, CHALLENGE_ZONE_PATCH_CAP, type TransitDecision } from "./transit";
+import { loadPolicy, behaviorMatch } from "./policy";
+import { boundedBody, cssRewriteStream, isCss, isHtml, isJs, originPinningRelaxed, passthroughStream, rawFrom, jsMayNeedRewrite, rewriteJsBody, rewriteStream, scriptPinsOrigins, workerPrelude } from "./transform";
 import { ruleFor, siteRules } from "./siteconfig";
 import { applyRules, loadRules, siteUaFor, type GhosteryRedirect, type ResourceType } from "./rules";
 import { makePrefetchSink, type PrefetchSink } from "./prefetch";
 import { ghosteryLoadInProgress } from "./ghostery";
 import { ghosteryCosmeticsForDocument } from "./cosmetics";
-import { hasRequestInterceptors, runRequestInterception, runResponseInterception, BODY_LIMIT, type InterceptKind } from "./intercept";
 import { DIAG, classifyStageFailure, captureErrorBodyPrefix, redactSecrets, recordUpstreamEmptyAccepted, recordUpstreamStatus, type DiagStage } from "./diag";
 import { navLoopBlocked, navLoopBreakHtml, recordNavigation } from "./navloop";
 import { recordChallengeServe, type ChallengeProvider } from "./challengeloop";
 import { hintFromBody } from "./wisp-hints";
 import { isTelemetryBeaconUrl, scrubTelemetryBody, scrubTelemetryUrl } from "./telemetry-scrub";
 
-import { CAPTCHA_TRACE, outcomeOf, type CaptchaProvider } from "./captcha-trace";
-
 import { adoptResponse } from "./downloads";
 
 import { flatRed, NETLOG_RESP_BODY_CAP, netLogAnnotateRespBody, netLogAnnotateRewrite, netLogPush, netlogRawEnabled, type NetDetail } from "./netlog";
 import { traceDecision } from "./tracing";
 import { ancestorStringsEnabled, bscframeDoc, siteToken, vPath as hostlessPath } from "./pageload";
-import { GUEST_FETCH_BODY_MAX, guestDispatchFetchForUrl, guestWireClients, guestWireFetch } from "./kernel/guests/executor";
+import { GUEST_FETCH_BODY_MAX, guestDispatchFetchForUrl, guestWireClients, guestWireFetch, hasActiveGuests } from "./kernel/guests/executor";
 
-import { altConfigured, altEndpoint, altRegister, altWispFetch, canReplayAfterFailure, wispTransport } from "./transport";
+import { altEndpoint, altRegister, wispTransport } from "./transport";
 import { normalizeWispUrl, primaryWispOverrideValue, setPrimaryWispOverride, transportProfile } from "./config";
 import { configureTransportNegotiation } from "./wisp-auth";
 import { raceBoot } from "./lifecycle";
-import { isHostClient } from "./lifecycle";
 import { enginePrecache } from "./engine-precache";
 
-import {PROXY_INJECTED_HEADERS, acceptLanguageValue, nativeLanguages, applyAcceptedChUa, applyChUa, applyGlifFlowHeader, navigationAccept, noteUpstreamAcceptCh, refererForPolicy, refererValue, secFetchHeaders, virtualOriginHeaders, virtualRefererFallback} from "./origin";
-import { acceptEncodingValue } from "./transport-body";
+import { acceptLanguageValue, nativeLanguages, applyAcceptedChUa, applyChUa, applyGlifFlowHeader, noteUpstreamAcceptCh } from "./origin";
 import { primePhysicalFullVersion } from "./chentropy";
 import {
   capContexts,
@@ -64,11 +57,11 @@ import {
   VCTX_CAP,
   type VirtualContext,
 } from "./vctx";
-import { homeAnchorDest, homeReferer } from "./homeanchor";
-import { assetBaseCount, isFlagSurgeryPath, isRecoverableAssetDest, isRecoverableAssetPath, recordAssetBase, recoverFlatAsset, recordScriptUrl, recoverFlagSurgeryScript, type FlatFetch } from "./assetbases";
-import { anySessionProfileActive, applySetCookie, cookieHeaderFor, flushJarPersist, schedulePersist, inheritJarClient, isPassChallenge, jarClientHasRoot, jarHeaders, jarProfilesReady, jarProfileState, markJarClientUnbound, pruneJarClients, signInDiagHost, type CookieRequestContext } from "./cookies";
+import { homeAnchorDest } from "./homeanchor";
+import { assetBaseCount, isFlagSurgeryPath, isRecoverableAssetDest, isRecoverableAssetPath, recordAssetBase, recoverFlatAsset, recordScriptUrl, recoverFlagSurgeryScript } from "./assetbases";
+import { anySessionProfileActive, applySetCookie, cookieHeaderFor, schedulePersist, inheritJarClient, isPassChallenge, jarClientHasRoot, jarHeaders, jarProfilesReady, markJarClientUnbound, pruneJarClients, signInDiagHost, type CookieRequestContext } from "./cookies";
 
-import { bodyCaptureEnabled, coiEnabled, destUpgraded, getFpProfile, getFpScript, getFpWorkerScript, httpExemptAdd, httpExemptHas, isHttpsUpgrade, navHandlesEnabled, adaptiveTransitEnabled, pushDocCookieView, queryRoutesEnabled, reloadBypassArmed, recordRealmOrigin, getTopSite, setAdaptiveTransit, setCoi, setHttpsUpgrade, setNavHandles, setQueryRoutes, setReloadBypass, setRouteKey, siteDisabled, replayBodyCapBytes, siteProfileFor, spoolUploadsEnabled, setStrictOpacity, strictOpacityEnabled, VCTX, armVctxPending, awaitVctxPending, settleVctxPending, VCTX_PENDING_BUDGET_MS, ZEOLITE_BASE_VERSION, ZEOLITE_VERSION } from "./swstate";
+import { bodyCaptureEnabled, coiEnabled, destUpgraded, getFpProfile, getFpScript, getFpWorkerScript, httpExemptAdd, isHttpsUpgrade, navHandlesEnabled, adaptiveTransitEnabled, pushDocCookieView, queryRoutesEnabled, reloadBypassArmed, recordRealmOrigin, setAdaptiveTransit, setCoi, setHttpsUpgrade, setNavHandles, setQueryRoutes, setReloadBypass, setRouteKey, siteDisabled, siteProfileFor, spoolUploadsEnabled, setStrictOpacity, strictOpacityEnabled, VCTX, armVctxPending, awaitVctxPending, settleVctxPending, VCTX_PENDING_BUDGET_MS, ZEOLITE_VERSION } from "./swstate";
 import { newSriRegistry, SRI_VERIFY_BYTE_CAP, sriBlockedResponse, sriClearClient, sriExpectation, sriNote, sriVerifyBytes } from "./sri";
 import { newImportmapRegistry, importmapNote, importmapReset, resolveBareImportFor, pageKeyOf } from "./importmaps";
 
@@ -83,18 +76,18 @@ function setCookiesOf(h: Headers): string[] {
   return typeof gsc === "function" ? gsc.call(h) : [];
 }
 import { classifyServeFailure, isNativeCandidateHost, literalPassDemotion, noteDemotionServed, recordBodyPassFailure, recordJsServeOutcome, recordServeFailure } from "./adaptive-evidence";
-import { spoolBody, spoolFromReader, SpoolHandle, SpoolUnavailableError } from "./bodyspool";
+import { type SpoolHandle } from "./bodyspool";
 
-import { CS_ROUTE, EXT_ROUTE, WEBNAV, WEBREQ, wrTabFor, wrType, extensions, resolveContentScripts, rootedPageGrant, serveExtensionAsset, serveRootedExtPage, DNR, HISTORY } from "./extensions";
-import { memoClear, memoMatch, memoRemember } from "./memo";
-import { cacheReason, cacheServed, cacheReasonsClear } from "./cachereasons";
-import { BucketUsageIndex, ZL_PRETRANSFORMED, matchesPretransformed, pretransformedTag, streamRangeSlice } from "./stream-cache";
+import { CS_ROUTE, EXT_ROUTE, WEBNAV, WEBREQ, wrTabFor, wrType, extensions, resolveContentScripts, rootedPageGrant, serveExtensionAsset, serveRootedExtPage, DNR } from "./extensions";
+import { memoMatch, memoRemember } from "./memo";
+import { ZL_PRETRANSFORMED, matchesPretransformed } from "./stream-cache";
 import { warmRewritePool } from "./rewrite-pool";
 
 declare const self: ServiceWorkerGlobalScope;
 
 let engineReady: Promise<void> | null = null;
 let coldStartTimingRecorded = false;
+let legacyPageCacheDiscarded = false;
 
 export function initEngine(ready: Promise<void>): void {
   engineReady = ready;
@@ -186,7 +179,7 @@ function pushVbase(clientId: string, resultingClientId: string, vbase: string): 
   })();
 }
 
-type BlockedNoticeBy = "rules" | "intercept" | "csp";
+type BlockedNoticeBy = "rules" | "csp";
 
 const blockedNoticeSeen = new Map<string, true>();
 const BLOCKED_NOTICE_CAP = 256;
@@ -290,7 +283,7 @@ function runOriginRewrites(
   e: FetchEvent,
   initiator: string | undefined,
 ): string {
-  for (const { apply, message, challenge, captchaNote } of rewrites) {
+  for (const { apply, message, challenge } of rewrites) {
     const fixed = apply(target, e.request.referrer, self.location.origin, initiator);
     if (fixed === target) continue;
     const tid = DIAG.trace(e.resultingClientId || e.clientId);
@@ -303,9 +296,6 @@ function runOriginRewrites(
       message,
       url: target,
     });
-    if (captchaNote) {
-      CAPTCHA_TRACE.observe({ attemptId: tid, clientId: e.resultingClientId || e.clientId, stage: e.request.destination === "iframe" || e.request.destination === "frame" ? "FRAME_HANDSHAKE" : "ASSET_LOAD", url: target, note: captchaNote });
-    }
     target = fixed;
   }
   return target;
@@ -1447,17 +1437,8 @@ export function handleFetch(e: FetchEvent): void {
     }
   }
 
-  let releaseGhosteryHold!: () => void;
-  const ghosteryHold = new Promise<void>((resolve) => {
-    releaseGhosteryHold = resolve;
-  });
-
-  e.waitUntil(ghosteryHold);
-  const finishGhosteryHold = () => {
-    const pending = ghosteryLoadInProgress();
-    if (pending) void pending.then(releaseGhosteryHold, releaseGhosteryHold);
-    else releaseGhosteryHold();
-  };
+  const ghosteryHold = ghosteryLoadInProgress();
+  if (ghosteryHold) e.waitUntil(ghosteryHold.catch(() => {}));
   const responsePromise = (async () => {
       const bootTimes: string[] = [];
       const timeBoot = async <T>(name: string, task: Promise<T>): Promise<T> => {
@@ -1465,11 +1446,14 @@ export function handleFetch(e: FetchEvent): void {
         try {
           return await task;
         } finally {
-          bootTimes.push(name + "=" + (Date.now() - started) + "ms");
+          if (!coldStartTimingRecorded) bootTimes.push(name + "=" + (Date.now() - started) + "ms");
         }
       };
 
-      e.waitUntil(discardLegacyPageCache().catch(() => {}));
+      if (!legacyPageCacheDiscarded) {
+        legacyPageCacheDiscarded = true;
+        e.waitUntil(discardLegacyPageCache().catch(() => {}));
+      }
       const engineBootReady = engineReady
         ? timeBoot("engine", raceBoot(engineReady, "engine boot"))
         : Promise.resolve(undefined);
@@ -2270,23 +2254,7 @@ export function handleFetch(e: FetchEvent): void {
             ? referrerDest(e.request.referrer, url.pathname + url.search)
             : null;
           if (!refDest) {
-
-            const legacy = decodeLegacyRoute(url.pathname);
-            if (legacy) {
-              const ltid = DIAG.trace(e.resultingClientId || e.clientId);
-              DIAG.emit({
-                traceId: ltid,
-                requestId: ltid,
-                category: "REWRITE",
-                severity: "info",
-                stage: "REQUEST_INTERCEPTED",
-                message: "legacy route recovered at the escape seam (route shape not configured yet)",
-                url: legacy,
-              });
-              dest0 = unwrapDest(legacy);
-              routeCarriesQuery = true;
-              if (strictOpacityEnabled()) opacityDowngrade(e, "legacy route", legacy);
-            } else if (legacyRouteShaped(url.pathname)) {
+            if (legacyRouteShaped(url.pathname)) {
 
               return navOutcome(
                 e,
@@ -2332,7 +2300,7 @@ export function handleFetch(e: FetchEvent): void {
               } else {
                 const directHome = contextOf(VCTX, e.clientId)?.currentUrl;
                 let nestedHome: string | undefined;
-                if (!directHome && !getTopSite() && e.clientId) {
+                if (!directHome && e.clientId) {
                   try {
                     const c = await self.clients.get(e.clientId);
                     if (!c || c.type === "window") {
@@ -2344,7 +2312,7 @@ export function handleFetch(e: FetchEvent): void {
                 const homeDest = homeAnchorDest(
                   url.pathname,
                   url.search,
-                  [directHome, getTopSite(), nestedHome],
+                  [directHome, nestedHome],
                   self.location.origin,
                 );
                 if (homeDest) {
@@ -2458,8 +2426,6 @@ export function handleFetch(e: FetchEvent): void {
             message: "pass-challenge redir rewritten to the upstream page URL",
             url: target,
           });
-
-          CAPTCHA_TRACE.observe({ attemptId: ctid, clientId: e.resultingClientId || e.clientId, stage: "BOOTSTRAP_SEEN", url: target, note: "pass-challenge redir rewritten" });
           target = fixed;
 
           if (e.request.mode === "navigate" && e.request.method === "GET") {
@@ -2662,8 +2628,6 @@ export function handleFetch(e: FetchEvent): void {
           message: "recaptcha co= virtualized to the page origin",
           url: target,
         });
-
-        CAPTCHA_TRACE.observe({ attemptId: ctid, clientId: e.resultingClientId || e.clientId, stage: e.request.destination === "iframe" || e.request.destination === "frame" ? "FRAME_HANDSHAKE" : "ASSET_LOAD", url: target, note: "recaptcha co= virtualized" });
         target = coFixed;
       }
 
@@ -2849,21 +2813,6 @@ export function handleFetch(e: FetchEvent): void {
           message: "challenge widget frame engine-routed",
           url: target,
         });
-        CAPTCHA_TRACE.observe({ attemptId: rtid, clientId: e.resultingClientId || e.clientId, stage: "FRAME_HANDSHAKE", url: target, note: "challenge widget frame engine-routed" });
-      }
-
-      if (e.request.mode !== "navigate") {
-        const provider = challengeHostHint(target);
-        if (provider) {
-          const verify = isCaptchaVerifyUrl(target);
-          CAPTCHA_TRACE.observe({
-            clientId: e.resultingClientId || e.clientId,
-            provider,
-            stage: verify ? "SUBMISSION" : "ASSET_LOAD",
-            ...(verify ? {} : { url: target }),
-            note: verify ? "verify-family request observed" : "challenge asset request observed",
-          });
-        }
       }
 
       const shellEsc = await shellHijack(target);
@@ -2913,27 +2862,6 @@ export function handleFetch(e: FetchEvent): void {
         if (newClient) settleVctxPending(newClient, estCtx);
         if (estCtx) {
           capContexts(VCTX, VCTX_CAP);
-
-          if (e.request.mode === "navigate") {
-            try {
-              const tu = new URL(target);
-              const vo = tu.origin;
-              const clean = self.location.origin + tu.pathname + tu.search;
-
-              const voRoute = vo === "https://challenges.cloudflare.com" ? undefined : self.location.origin + encodeDest(vo);
-              void self
-                .clients.matchAll({ type: "window" })
-                .then((cs) => {
-                  for (const wc of cs) {
-                    if (!isHostClient(wc)) continue;
-                    try {
-                      wc.postMessage({ type: "zl:frameVO", keys: [e.request.url, clean], vo, voRoute });
-                    } catch {  }
-                  }
-                })
-                .catch(() => {  });
-            } catch {  }
-          }
         }
 
         if (e.request.mode === "navigate") {
@@ -2946,7 +2874,7 @@ export function handleFetch(e: FetchEvent): void {
         }
       }
 
-      if (!(e.request.signal && e.request.signal.aborted)) {
+      if (hasActiveGuests() && !(e.request.signal && e.request.signal.aborted)) {
         try {
           const gHeaders: Record<string, string> = {};
           for (const [hk, hv] of e.request.headers) gHeaders[hk] = hv;
@@ -3062,7 +2990,7 @@ export function handleFetch(e: FetchEvent): void {
           method: e.request.method,
           type: wrTypeOf,
 
-          tabId: wrTabFor(initiator, wrTypeOf === "main_frame" ? target : undefined),
+          tabId: (WEBREQ.hasListeners() || DNR.hasActiveRules()) ? wrTabFor(initiator, wrTypeOf === "main_frame" ? target : undefined) : -1,
           ...(wrTypeOf === "main_frame" ? { frameId: 0, parentFrameId: -1 } : {}),
           timeStamp: Date.now(),
         };
@@ -3176,39 +3104,17 @@ export function handleFetch(e: FetchEvent): void {
           });
         }
         const ruleDec = applyRules(engineRules, target, rtype, initiator, e.request.destination);
-        let ic: ReturnType<typeof runRequestInterception> = {};
-        let kinds: Exclude<InterceptKind, "response">[] | null = null;
-        let flatReq: Record<string, string> | null = null;
-        if (hasRequestInterceptors()) {
-          kinds = ["request"];
-          if (e.request.mode === "navigate") kinds.push("navigation");
-          if (rtype === "worker") kinds.push("worker");
-          if (rtype === "websocket") kinds.push("websocket");
-          if (rtype === "fetch") kinds.push("fetch");
-          flatReq = extensionRequestHeaders(e.request.headers);
-          ic = runRequestInterception(kinds, {
-            url: ruleDec.url ?? target,
-            method: e.request.method,
-            rtype,
-            headers: flatReq,
-          });
-        }
         const extraHeaders: Record<string, string> = {
           ...(ruleDec.headers ?? {}),
-          ...(ic.headers ?? {}),
         };
 
         if (ruleDec.action === "block")
           traceDecision({ subsystem: "rules", rule: ruleDec.matched, original: target, result: ruleDec.ghosteryRedirect ? "redirected" : "blocked", resource: rtype, traceId });
-        if (ic.block)
-          traceDecision({ subsystem: "intercept", original: target, result: "blocked", resource: rtype, traceId });
         if (ruleDec.url)
           traceDecision({ subsystem: "rules", rule: "rewrite", original: target, result: ruleDec.url, resource: rtype, traceId });
-        if (ic.url)
-          traceDecision({ subsystem: "intercept", original: target, result: ic.url, resource: rtype, traceId });
-        if (ruleDec.action === "block" || ic.block) {
+        if (ruleDec.action === "block") {
           const ghosteryResponse =
-            ruleDec.ghosteryRedirect && !ic.block
+            ruleDec.ghosteryRedirect
               ? ghosteryRedirectResponse(ruleDec.ghosteryRedirect, e.request.credentials, e.request.method)
               : null;
           DIAG.emit({
@@ -3218,17 +3124,14 @@ export function handleFetch(e: FetchEvent): void {
             message:
               ghosteryResponse
                 ? "request fulfilled by Ghostery redirect (" + (ruleDec.matched ?? "") + ")"
-                : "request blocked by " +
-                  (ruleDec.action === "block"
-                    ? "rules (" + (ruleDec.matched ?? "") + ")"
-                    : "intercept handler"),
+                : "request blocked by rules (" + (ruleDec.matched ?? "") + ")",
             stage: "REQUEST_INTERCEPTED",
             url: target,
             traceId,
             requestId: traceId,
           });
 
-          const blockDecision: TransitDecision = { mode: "Blocked", reason: ruleDec.action === "block" ? "BLOCKED_RULES" : "BLOCKED_INTERCEPT" };
+          const blockDecision: TransitDecision = { mode: "Blocked", reason: "BLOCKED_RULES" };
 
           netLogPush({
             method: e.request.method, traceId,
@@ -3240,9 +3143,7 @@ export function handleFetch(e: FetchEvent): void {
             bytes: -1,
             verdict: ghosteryResponse
               ? "redirect:ghostery"
-              : ruleDec.action === "block"
-                ? "blocked:rules"
-                : "blocked:intercept",
+              : "blocked:rules",
             transport: ghosteryResponse ? "engine" : blockDecision.mode,
             fallbackReason: ghosteryResponse ? undefined : reasonOf(blockDecision),
             detail: mkDetail(ghosteryResponse ?? undefined),
@@ -3251,7 +3152,6 @@ export function handleFetch(e: FetchEvent): void {
             WEBREQ.completed({ ...wrDetails, statusCode: 200 });
             if (e.request.mode === "navigate") {
               WEBNAV.committed(target);
-              HISTORY.noteVisit(target);
               WEBNAV.completed(target);
             }
             return ghosteryResponse;
@@ -3259,13 +3159,13 @@ export function handleFetch(e: FetchEvent): void {
 
           if (e.request.mode !== "navigate") {
 
-            blockedPageNotice(e.clientId, target, ruleDec.action === "block" ? "rules" : "intercept");
+            blockedPageNotice(e.clientId, target, "rules");
             return Response.error();
           }
           return navOutcome(e, url, 403, "blocked", "zeolite: request blocked");
         }
-        if (ruleDec.url || ic.url) {
-          target = destUpgraded(ic.url ?? ruleDec.url ?? target);
+        if (ruleDec.url) {
+          target = destUpgraded(ruleDec.url);
           policyRule = behaviorMatch(policy, target, rtype);
           if (policyRule && policyRule.route === "rewrite" && decision.mode === "NativeTransit") {
             decision = { mode: "RewriteFallback", reason: "POLICY_REWRITE", ruleId: policyRule.id };
@@ -3409,7 +3309,6 @@ export function handleFetch(e: FetchEvent): void {
               (hit.headers.get("content-type") ?? "").includes("text/html")
             ) {
               WEBNAV.committed(target);
-              HISTORY.noteVisit(target);
             }
             netLogPush({
               method: e.request.method, traceId,
@@ -3592,7 +3491,9 @@ export function handleFetch(e: FetchEvent): void {
               const afterSpecifiers = src;
               let literalOut: string | null = src;
 
-              if (hitRule.literalRewrite === "off" || skipStubLiterals) {
+              if (pinnedScript) {
+                literalOut = src;
+              } else if (hitRule.literalRewrite === "off" || skipStubLiterals) {
                 netLogAnnotateRewrite(traceId, "js-site-literal-off");
                 DIAG.stage(traceId, "SITE_LITERAL_OFF", { url: target, message: "literal pass skipped: siteconfig literal-rewrite \"off\"" });
                 literalOut = src;
@@ -3672,7 +3573,7 @@ export function handleFetch(e: FetchEvent): void {
             target,
             initiator,
             mainSurfaceNav,
-            contextOf(VCTX, e.clientId)?.currentUrl ?? getTopSite() ?? unambiguousWindowContext(VCTX, true)?.currentUrl ?? null,
+            contextOf(VCTX, e.clientId)?.currentUrl ?? unambiguousWindowContext(VCTX, true)?.currentUrl ?? null,
           );
 
           if (e.request.mode === "navigate" && bscframeDoc(target)) {
@@ -3689,7 +3590,7 @@ export function handleFetch(e: FetchEvent): void {
             });
           }
 
-          DNR.applyRequestHeaders({ ...wrDetails, initiator }, fwd);
+          if (DNR.hasActiveRules()) DNR.applyRequestHeaders({ ...wrDetails, initiator }, fwd);
 
           const replaced = WEBREQ.beforeSendHeaders(wrDetails, fwd);
           const sendHeaders = replaced ?? fwd;
@@ -3984,12 +3885,11 @@ export function handleFetch(e: FetchEvent): void {
 
             const hopRule = applyRules(engineRules, hopUrl, rtype, initiator, e.request.destination);
 
-            let hopBlockReason: "BLOCKED_RULES" | "BLOCKED_INTERCEPT" | "BLOCKED_WEBREQUEST" | null = null;
+            let hopBlockReason: "BLOCKED_RULES" | "BLOCKED_WEBREQUEST" | null = null;
             const hopDisabled = siteDisabled(hopUrl);
             if (hopDisabled) hopBlockReason = "BLOCKED_RULES";
             else if (hopRule.action === "block") hopBlockReason = "BLOCKED_RULES";
             else if (WEBREQ.beforeRequest({ ...wrDetails, url: hopUrl })) hopBlockReason = "BLOCKED_WEBREQUEST";
-            else if (kinds && flatReq && runRequestInterception(kinds, { url: hopRule.url ?? hopUrl, method: hopMethod, rtype, headers: flatReq }).block) hopBlockReason = "BLOCKED_INTERCEPT";
             if (hopBlockReason) {
               const ghosteryResponse =
                 hopBlockReason === "BLOCKED_RULES" && !hopDisabled && hopRule.ghosteryRedirect
@@ -4339,31 +4239,11 @@ export function handleFetch(e: FetchEvent): void {
               message: "challenge pass-through: cookies captured for " + target,
               url: target,
             });
-          if (isPassChallenge(target) || (hopUrl !== target && isPassChallenge(hopUrl)))
-            CAPTCHA_TRACE.observe({ attemptId: traceId, stage: "VERIFY_OUTCOME", outcome: outcomeOf(resp.status), url: target, note: "challenge pass-through response" });
-
-          {
-            const ctUrl = hopUrl !== target && challengeHostHint(hopUrl) ? hopUrl : target;
-            const provider = challengeHostHint(ctUrl);
-            if (provider) {
-              const verify = isCaptchaVerifyUrl(ctUrl);
-              const frame = e.request.destination === "iframe" || e.request.destination === "frame";
-              CAPTCHA_TRACE.observe({
-                attemptId: traceId,
-                clientId: e.resultingClientId || e.clientId,
-                provider,
-                stage: verify ? "VERIFY_OUTCOME" : frame ? "FRAME_HANDSHAKE" : "ASSET_LOAD",
-                outcome: outcomeOf(resp.status),
-                ...(verify ? {} : { url: ctUrl }),
-                note: verify ? "verify-family response outcome" : frame ? "challenge frame response outcome" : "challenge asset response outcome",
-              });
-            }
-          }
           const headers = stripHostile(resp.headers);
 
           applyEngineCors(headers, self.location.origin, e.request.credentials);
 
-          DNR.applyResponseHeaders({ ...wrDetailsFinal, initiator }, headers);
+          if (DNR.hasActiveRules()) DNR.applyResponseHeaders({ ...wrDetailsFinal, initiator }, headers);
 
           const rHeaders = WEBREQ.headersReceived(wrDetailsFinal, resp.status, headers);
           const outHeaders = rHeaders ?? headers;
@@ -4470,52 +4350,6 @@ export function handleFetch(e: FetchEvent): void {
             });
           }
 
-          const flatOut: Record<string, string> = {};
-          outHeaders.forEach((v, k) => (flatOut[k] = v));
-          const rIc = runResponseInterception({
-            url: target,
-            status: resp.status,
-            rtype,
-            headers: flatOut,
-          });
-          if (rIc.headers) {
-            for (const [k, v] of Object.entries(rIc.headers)) outHeaders.set(k, v);
-          }
-
-          if (
-            rIc.stream &&
-            !(DOC_DESTS.has(dest) && isHtml(resp)) &&
-            !isCss(resp) &&
-            resp.body
-          ) {
-            const st = rIc.stream;
-            const clen = Number(resp.headers.get("content-length") ?? -1);
-            if (!(clen >= 0 && clen > st.maxInputBytes)) {
-              const g = zlStreamGuards(st.maxInputBytes, st.firstOutputMs);
-              outHeaders.delete("content-length");
-              WEBREQ.completed({ ...wrDetailsFinal, statusCode: resp.status });
-              return new Response(
-                resp.body
-                  .pipeThrough(g.upstream)
-                  .pipeThrough(st.stream)
-                  .pipeThrough(g.downstream),
-                { status: resp.status, headers: outHeaders },
-              );
-            }
-          }
-          if (rIc.body && !(DOC_DESTS.has(dest) && isHtml(resp)) && !isCss(resp)) {
-            const clen = Number(resp.headers.get("content-length") ?? -1);
-            if (clen >= 0 && clen <= BODY_LIMIT) {
-
-              outHeaders.delete("content-length");
-              WEBREQ.completed({ ...wrDetailsFinal, statusCode: resp.status });
-              return new Response(rIc.body(await resp.text()), {
-                status: resp.status,
-                headers: outHeaders,
-              });
-            }
-          }
-
           const respCt = resp.headers.get("content-type") ?? "";
 
           if (
@@ -4585,7 +4419,6 @@ export function handleFetch(e: FetchEvent): void {
               message: "pass-challenge navigation re-anchored to the page handle",
               url: challengeReanchor,
             });
-            CAPTCHA_TRACE.observe({ attemptId: ratid, stage: "VERIFY_OUTCOME", outcome: outcomeOf(resp.status), url: target, note: "pass-challenge re-anchored" });
             if (resp.body) void resp.body.cancel().catch(() => {});
             return new Response(null, { status: 302, headers: { location: challengeReanchor } });
           }
@@ -4762,7 +4595,6 @@ export function handleFetch(e: FetchEvent): void {
 
             if (e.request.mode === "navigate") {
               WEBNAV.committed(target);
-              HISTORY.noteVisit(target);
             }
             const csInject = csInjectUrls(target, e.request, e.request.referrer);
 
@@ -4772,7 +4604,7 @@ export function handleFetch(e: FetchEvent): void {
               WEBNAV.completed(target);
               WEBREQ.completed({ ...wrDetailsFinal, statusCode: resp.status });
             };
-            const docFrame = isRealSubframe || (rule.rawFrame === "on" && (e.request.destination === "iframe" || e.request.destination === "frame"));
+            const docFrame = isRealSubframe || (effectiveRule.rawFrame === "on" && (e.request.destination === "iframe" || e.request.destination === "frame"));
             if (docFrame) {
               const dc = contextOf(VCTX, e.resultingClientId || e.clientId);
               if (dc) dc.subframe = true;
@@ -4782,7 +4614,7 @@ export function handleFetch(e: FetchEvent): void {
               outHeaders.set("content-type", utf8ContentType(respCt));
               return new Response(
                 rewriteStream(
-                  docBody, finalDest ?? target, rule, csInject, respCt, rewriteDone, true, docSri, docMap,
+                  docBody, finalDest ?? target, effectiveRule, csInject, respCt, rewriteDone, true, docSri, docMap,
                   (vb) => pushVbase(e.clientId ?? "", e.resultingClientId ?? "", vb),
                   traceId,
                   cosmeticStyle,
@@ -4817,7 +4649,7 @@ export function handleFetch(e: FetchEvent): void {
               }).getReader();
               return new Response(
                 rewriteStream(
-                  htmlWithHead, finalDest ?? target, rule, csInject, "text/html", rewriteDone,
+                  htmlWithHead, finalDest ?? target, effectiveRule, csInject, "text/html", rewriteDone,
                   true, docSri, docMap,
                   (vb) => pushVbase(e.clientId ?? "", e.resultingClientId ?? "", vb),
                   traceId,
@@ -4953,7 +4785,12 @@ export function handleFetch(e: FetchEvent): void {
               });
             }
             const jsRaw = decodeBody(bbS.bytes.buffer as ArrayBuffer, respCt);
-            let src = rewriteModuleWorkerImports(currentPrefix(), target, self.location.origin, jsRaw);
+            const refPageS = e.request.referrer ? referrerDest(e.request.referrer, "") : null;
+            const wrPkS = refPageS ? pageKeyOf(refPageS, self.location.origin) : null;
+            const wrBareS = wrPkS
+              ? (spec: string) => resolveBareImportFor(MAPS, wrPkS, finalDest ?? target, spec)
+              : undefined;
+            let src = rewriteModuleWorkerImports(currentPrefix(), finalDest ?? target, self.location.origin, jsRaw, wrBareS);
 
             const skipStubLiterals = RECAPTCHA_API_RE.test(target);
             const pinRelaxed = originPinningRelaxed(initiator);
@@ -4977,7 +4814,9 @@ export function handleFetch(e: FetchEvent): void {
             const afterSpecifiers = src;
             let literalOut: string | null = src;
 
-            if (effectiveRule.literalRewrite === "off" || skipStubLiterals || pinnedScript) {
+            if (pinnedScript) {
+              literalOut = src;
+            } else if (effectiveRule.literalRewrite === "off" || skipStubLiterals) {
               netLogAnnotateRewrite(traceId, "js-site-literal-off");
               traceDecision({ subsystem: "rewriter", rule: "site-literal-rewrite-off", original: target, result: "literal-skip", resource: rtype, traceId });
               DIAG.stage(traceId, "SITE_LITERAL_OFF", { url: target, message: "literal pass skipped: siteconfig literal-rewrite \"off\"" });
@@ -5247,7 +5086,6 @@ export function handleFetch(e: FetchEvent): void {
       });
     }),
   );
-  void responsePromise.then(finishGhosteryHold, finishGhosteryHold);
 }
 
 import {

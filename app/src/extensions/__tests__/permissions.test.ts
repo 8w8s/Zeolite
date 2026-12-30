@@ -3,7 +3,6 @@ import {
   hostPatternMatches,
   hostPatternsMatch,
   parseHostPattern,
-  PermissionGate,
 } from "../permissions";
 
 describe("host patterns", () => {
@@ -90,21 +89,5 @@ describe("host patterns", () => {
   it("hostPatternsMatch scans a list", () => {
     expect(hostPatternsMatch(["https://a.com/*", "https://b.com/*"], "https://b.com/x")).toBe(true);
     expect(hostPatternsMatch(["https://a.com/*"], "https://c.com/x")).toBe(false);
-  });
-});
-
-describe("PermissionGate", () => {
-  const gate = new PermissionGate(["tabs", "storage"], ["https://*.example.com/*"]);
-  it("reports granted permissions", () => {
-    expect(gate.has("tabs")).toBe(true);
-    expect(gate.has("cookies")).toBe(false);
-  });
-  it("require throws for missing permissions", () => {
-    expect(() => gate.require("tabs")).not.toThrow();
-    expect(() => gate.require("cookies")).toThrow(/permission/);
-  });
-  it("enforces host permissions", () => {
-    expect(gate.hasHost("https://a.example.com/")).toBe(true);
-    expect(() => gate.requireHost("https://other.site/")).toThrow(/host permission/);
   });
 });

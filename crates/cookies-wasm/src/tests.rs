@@ -1,4 +1,9 @@
 use super::*;
+use serde_json::{json, Value};
+
+fn empty_match_json() -> &'static str {
+    "{\"matched\":[],\"purged\":[]}"
+}
 
 const NOW: f64 = 1_000_000.0;
 const LATER: f64 = 2_000_000.0;

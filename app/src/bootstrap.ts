@@ -53,7 +53,7 @@ runShim("ancloc", applyAncLoc, w);
 
 runShim("locmap", applyLocMap, w);
 
-if (ZL.locationOrigin === "virtual" && (ZL.evalShim === "on" || ZL.evalShimRenamer === "on" || ZL.evalRewrite === "on" || ZL.perfStack === "on" || ZL.noEval === "on" || ZL.evalProxy === "on")) {
+if (ZL.locationOrigin === "virtual" && (ZL.evalShim === "on" || ZL.evalShimRenamer === "on" || ZL.evalRewrite === "on" || ZL.evalSentinel === "on" || ZL.perfStack === "on" || ZL.noEval === "on" || ZL.evalProxy === "on")) {
   try {
     Object.defineProperty(w, EVAL_BRIDGE, {
       value: { lookupMinted, anchorVirtual, NativeURL, markNative, nativeGetter },
@@ -90,7 +90,7 @@ if (ZL.locationOrigin === "virtual") {
     const cs = document.currentScript;
     for (const s of Array.from(document.scripts)) {
       if (s === cs) { s.remove(); break; }
-      if (/^window\.__ZL=|zl:(?:spa404|blockedNotice|dlIntent|envProbe)|data-zl-cosmetic-dyn/.test(s.textContent || "")) s.remove();
+      if (/^window\.__ZL=|zl:(?:spa404|blockedNotice|dlIntent|envProbe)/.test(s.textContent || "")) s.remove();
     }
   });
 }

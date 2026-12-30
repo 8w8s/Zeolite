@@ -31,7 +31,6 @@ import {
   netlogRawStatus,
   resetNetlogRawForTests,
 } from "../netlog";
-import { privacyResetForTests, setStrictPrivacy } from "../privacy";
 
 const ORIGIN = "https://w.example.org";
 
@@ -170,12 +169,10 @@ describe("raw netlog body mode control surface", () => {
   beforeEach(() => {
     stubSelf();
     resetNetlogRawForTests();
-    privacyResetForTests();
   });
   afterEach(() => {
     vi.unstubAllGlobals();
     resetNetlogRawForTests();
-    privacyResetForTests();
   });
 
   it("proxied pages cannot even reach zl:config", async () => {
@@ -219,17 +216,6 @@ describe("raw netlog body mode control surface", () => {
     await handleControlEvent(d.ev, deps);
     expect(d.posted[0]).toMatchObject({ ok: true });
     expect((d.posted[0] as any).netlogRaw.armed).toBe(false);
-    expect(netlogRawEnabled()).toBe(false);
-  });
-
-  it("refuses raw mode under strict privacy", async () => {
-    setStrictPrivacy(true);
-    const a = hostEvent({ type: "zl:config", netlogRawArm: true });
-    await handleControlEvent(a.ev, deps);
-    const b = hostEvent({ type: "zl:config", netlogRaw: true, netlogRawAck: NETLOG_RAW_ACK });
-    await handleControlEvent(b.ev, deps);
-    expect(b.posted[0]).toMatchObject({ ok: false });
-    expect(String((b.posted[0] as any).error)).toContain("strict privacy");
     expect(netlogRawEnabled()).toBe(false);
   });
 });

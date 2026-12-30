@@ -1,7 +1,8 @@
 import { b64uDecodeText, b64uEncode, decodeExpiredNavHandle, decodeLegacyRoute, decodeNavHandle, decodeNavHandlePath, decodePath, decodeQueryHandle, isEnginePath, NAVH, NAVQ_PARAM, queryHandleToken, recoverPath, currentPrefix } from "../codec";
 import { NAV, NAVP } from "../nav-constants";
-import { type CaptchaProvider } from "../captcha-trace";
 import { httpExemptHas, isHttpsUpgrade } from "../swstate";
+
+export type CaptchaProvider = "recaptcha" | "turnstile" | "hcaptcha";
 
 export function httpProceedHref(url: URL): string | null {
   if (!isHttpsUpgrade()) return null;
@@ -89,6 +90,13 @@ export function navhTailDest(
 }
 
 export function derefSelfRoute(target: string, engineOrigin: string): string {
+  const p = currentPrefix();
+  if (
+    !target.includes(NAVH + "/") &&
+    !target.includes(p) &&
+    !target.includes("/zl/")
+  )
+    return target;
   let u: URL;
   try {
     u = new URL(target);
@@ -108,7 +116,6 @@ export function derefSelfRoute(target: string, engineOrigin: string): string {
     if (!/^https?:$/.test(u.protocol)) return target;
   }
   if (!glued && u.origin === engineOrigin) return target;
-  const p = currentPrefix();
   if (
     !u.pathname.startsWith(NAVH + "/") &&
     !u.pathname.startsWith(p) &&
@@ -142,7 +149,7 @@ let cachedEngineOrigin = "";
 let cachedEngineHostname = "";
 let cachedEngineHost = "";
 function isEngineHostValue(v: string, engineOrigin: string, withHostPorts = true): boolean {
-  if (isEngineOriginValue(v, engineOrigin)) return true;
+  if (!engineOrigin) return false;
   if (engineOrigin !== cachedEngineOrigin) {
     try {
       const eo = new URL(engineOrigin);
@@ -153,6 +160,7 @@ function isEngineHostValue(v: string, engineOrigin: string, withHostPorts = true
       return false;
     }
   }
+  if (isEngineOriginValue(v, engineOrigin)) return true;
   if (v === cachedEngineHostname || v === cachedEngineHost) return true;
   return withHostPorts && (v === cachedEngineHost + ":443" || v === cachedEngineHost + ":80");
 }
@@ -253,6 +261,7 @@ export function virtualOgsOrigin(target: string, referrer: string, engineOrigin:
 }
 
 export function virtualTelegramOrigin(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
+  if (!target.includes("?") || !/oauth\.telegram\.org/i.test(target)) return target;
   let u: URL;
   try {
     u = new URL(target);
@@ -280,6 +289,7 @@ export function virtualTelegramOrigin(target: string, referrer: string, engineOr
 }
 
 export function virtualPersonaIframeOrigin(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
+  if (!target.includes("?") || !/bridge\.withpersona\.com/i.test(target)) return target;
   let u: URL;
   try {
     u = new URL(target);
@@ -309,6 +319,7 @@ export function virtualPersonaIframeOrigin(target: string, referrer: string, eng
 const BARE_HOST_KEYS = new Set(["host", "parent", "site", "embed_domain", "origin", "domain"]);
 
 export function virtualNavQueryEngineOrigins(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
+  if (!target.includes("?")) return target;
   let u: URL;
   try {
     u = new URL(target);
@@ -357,6 +368,7 @@ export function virtualNavQueryEngineOrigins(target: string, referrer: string, e
 }
 
 export function virtualGsiOrigin(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
+  if (!target.includes("?") || !/accounts\.google\.com/i.test(target)) return target;
   let u: URL;
   try {
     u = new URL(target);
@@ -383,6 +395,7 @@ export function virtualGsiOrigin(target: string, referrer: string, engineOrigin:
 }
 
 export function virtualGoogleFrameOrigin(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
+  if (!target.includes("?") || !/(?:pay|accounts|ogs)\.google\.com/i.test(target)) return target;
   let u: URL;
   try {
     u = new URL(target);
@@ -413,6 +426,7 @@ export function virtualGoogleFrameOrigin(target: string, referrer: string, engin
 }
 
 export function virtualHcaptchaHost(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
+  if (!target.includes("?") || !/hcaptcha\.com/i.test(target)) return target;
   let u: URL;
   try {
     u = new URL(target);
@@ -439,11 +453,6 @@ export function virtualHcaptchaHost(target: string, referrer: string, engineOrig
     return target;
   }
   
-  try {
-    new URL(engineOrigin);
-  } catch {
-    return target;
-  }
   if (!isEngineHostValue(dec, engineOrigin)) return target;
   
   const parent = referrerOrigin(referrer, initiator);
@@ -458,6 +467,7 @@ export function virtualHcaptchaHost(target: string, referrer: string, engineOrig
 }
 
 export function virtualTwitchParent(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
+  if (!target.includes("?") || !/twitch\.tv/i.test(target)) return target;
   let u: URL;
   try {
     u = new URL(target);
@@ -468,11 +478,6 @@ export function virtualTwitchParent(target: string, referrer: string, engineOrig
   const player = u.host === "player.twitch.tv" && u.pathname === "/";
   const embed = u.host === "embed.twitch.tv" && u.pathname.startsWith("/embed/");
   if (!player && !embed) return target;
-  try {
-    new URL(engineOrigin);
-  } catch {
-    return target;
-  }
   let home: string | null | undefined;
   const fixed = u.search.replace(/([?&])parent=([^&]*)/g, (full, sep: string, raw: string) => {
     let value: string;
@@ -496,6 +501,7 @@ export function virtualTwitchParent(target: string, referrer: string, engineOrig
 }
 
 export function virtualNeverminedParentOrigin(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
+  if (!target.includes("?") || !/embed\.nevermined\.app/i.test(target)) return target;
   let u: URL;
   try {
     u = new URL(target);
@@ -505,11 +511,6 @@ export function virtualNeverminedParentOrigin(target: string, referrer: string, 
   if (!/^https?:$/.test(u.protocol)) return target;
   if (u.host !== "embed.nevermined.app") return target;
   if (!/^\/(?:checkout\/(?:order|plan)\/|cards\/(?:setup|enroll|delegate)(?:[/?]|$))/.test(u.pathname)) return target;
-  try {
-    new URL(engineOrigin);
-  } catch {
-    return target;
-  }
   let home: string | null | undefined;
   const fixed = u.search.replace(/([?&])parentOrigin=([^&]*)/g, (full, sep: string, raw: string) => {
     let value: string;
@@ -527,6 +528,7 @@ export function virtualNeverminedParentOrigin(target: string, referrer: string, 
 }
 
 export function virtualYouTubeEmbedDomain(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
+  if (!target.includes("?") || !/(?:youtube\.com|calendly\.com)/i.test(target)) return target;
   let u: URL;
   try {
     u = new URL(target);
@@ -535,11 +537,6 @@ export function virtualYouTubeEmbedDomain(target: string, referrer: string, engi
   }
   if (!/^https?:$/.test(u.protocol)) return target;
   if (!(u.host === "www.youtube.com" && u.pathname === "/live_chat") && u.host !== "calendly.com") return target;
-  try {
-    new URL(engineOrigin);
-  } catch {
-    return target;
-  }
   let home: string | null | undefined;
   const fixed = u.search.replace(/([?&])embed_domain=([^&]*)/g, (full, sep: string, raw: string) => {
     let value: string;
@@ -578,6 +575,7 @@ function isMicrosoftAuthorizePath(pathname: string): boolean {
 }
 
 export function virtualAuthorizeRedirect(target: string, referrer: string, engineOrigin: string, initiator?: string, rootHome?: string | null): string {
+  if (!target.includes("?") || !/login\.(?:microsoftonline|microsoft|live)\.com/i.test(target)) return target;
   let u: URL;
   try {
     u = new URL(target);
@@ -714,6 +712,7 @@ export function virtualAuthorizeTokenBody(body: string, referrer: string, engine
 }
 
 export function dedupeMsAuthorizeIframeRequestId(target: string): string {
+  if (!target.includes("iframe-request-id=")) return target;
   let u: URL;
   try {
     u = new URL(target);
@@ -747,6 +746,7 @@ export function dedupeMsAuthorizeIframeRequestId(target: string): string {
 }
 
 export function isAuthorizeTokenEndpoint(target: string): boolean {
+  if (!/login\.(?:microsoftonline|microsoft|live)\.com/i.test(target)) return false;
   let u: URL;
   try {
     u = new URL(target);
@@ -804,6 +804,7 @@ function rewritePageParams(
 }
 
 export function virtualDisqusPageUrl(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
+  if (!target.includes("?") || !/disqus\.com/i.test(target)) return target;
   let u: URL;
   try {
     u = new URL(target);
@@ -826,6 +827,7 @@ export function virtualDisqusPageUrl(target: string, referrer: string, engineOri
 }
 
 export function virtualDiscourseEmbed(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
+  if (!target.includes("?") || (!target.includes("/embed/comments") && !target.includes("/embed/status"))) return target;
   let u: URL;
   try {
     u = new URL(target);
@@ -847,6 +849,7 @@ export function virtualDiscourseEmbed(target: string, referrer: string, engineOr
 }
 
 export function virtualGiscusOrigin(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
+  if (!target.includes("?") || !/giscus\.app/i.test(target)) return target;
   let u: URL;
   try {
     u = new URL(target);
@@ -870,6 +873,7 @@ export function virtualGiscusOrigin(target: string, referrer: string, engineOrig
 }
 
 export function virtualUtterancesOrigin(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
+  if (!target.includes("?") || !/utteranc\.es/i.test(target)) return target;
   let u: URL;
   try {
     u = new URL(target);
@@ -893,6 +897,7 @@ export function virtualUtterancesOrigin(target: string, referrer: string, engine
 }
 
 export function virtualCaptchafoxSite(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
+  if (!target.includes("?") || !/api\.captchafox\.com/i.test(target)) return target;
   let u: URL;
   try {
     u = new URL(target);
@@ -908,6 +913,7 @@ export function virtualCaptchafoxSite(target: string, referrer: string, engineOr
 }
 
 export function isCaptchafoxChallengeUrl(target: string): boolean {
+  if (!/api\.captchafox\.com/i.test(target)) return false;
   let u: URL;
   try {
     u = new URL(target);
@@ -967,6 +973,7 @@ export function virtualCaptchafoxChallengeBody(body: string, referrer: string, e
 }
 
 export function virtualVkWidgetUrl(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
+  if (!target.includes("?") || !/vk\.com/i.test(target)) return target;
   let u: URL;
   try {
     u = new URL(target);
@@ -1010,11 +1017,6 @@ export function virtualVkWidgetUrl(target: string, referrer: string, engineOrigi
       return target;
     }
     
-    try {
-      new URL(engineOrigin);
-    } catch {
-      return target;
-    }
     if (!isEngineHostValue(dec, engineOrigin, false)) return target;
     const parent = referrerPageUrl(referrer, initiator);
     if (!parent) return target;
@@ -1030,6 +1032,7 @@ export function virtualVkWidgetUrl(target: string, referrer: string, engineOrigi
 }
 
 export function virtualYandexCaptchaUrl(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
+  if (!target.includes("?") || !/(?:captcha-api\.yandex\.ru|smartcaptcha\.yandexcloud\.net)/i.test(target)) return target;
   let u: URL;
   try {
     u = new URL(target);
@@ -1045,11 +1048,6 @@ export function virtualYandexCaptchaUrl(target: string, referrer: string, engine
     !u.pathname.startsWith("/challenge-")
   )
     return target;
-  try {
-    new URL(engineOrigin);
-  } catch {
-    return target;
-  }
   let fixed = u.href;
   let changed = false;
 

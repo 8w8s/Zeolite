@@ -216,20 +216,6 @@ async function main() {
   );
 
   results.push(
-    await check("generic class rule hidden by the token loop", async () => {
-      const how = await waitFor("generic hide", 15000, () => hiddenWithStyle(opened.frame, ".zl-generic-ad"));
-      if (how !== "dyn") throw new Error("generic arm verdict: " + String(how));
-    }),
-  );
-
-  results.push(
-    await check("late-inserted element hidden by the observer loop", async () => {
-      const how = await waitFor("late hide", 15000, () => hiddenWithStyle(opened.frame, ".zl-late-ad"));
-      if (how !== "dyn") throw new Error("observer arm verdict: " + String(how));
-    }),
-  );
-
-  results.push(
     await check("scriptlets refused under the wasm arm", async () => {
       const constant = await opened.frame.evaluate(() => window.zlE2EConst === undefined);
       if (!constant) throw new Error("zlE2EConst was set: a scriptlet executed");
@@ -296,44 +282,6 @@ async function main() {
       );
       await host.close();
       if (!clean) throw new Error("host page carries cosmetic artifacts");
-    }),
-  );
-
-  results.push(
-    await check("oversized token queries are bounded and do not wedge the arm", async () => {
-      const verdict = await opened.frame.evaluate(
-        () =>
-          new Promise((resolve_) => {
-            const big = [];
-            for (let i = 0; i < 20000; i++) big.push("c" + i);
-            const ctl = (globalThis.__zlSwCtl||navigator.serviceWorker.controller);
-            const ch = new MessageChannel();
-            const timer = setTimeout(() => resolve_("timeout"), 8000);
-            ch.port1.onmessage = (e) => {
-              clearTimeout(timer);
-              resolve_(JSON.stringify({ ok: e.data && e.data.ok, styles: typeof (e.data && e.data.styles) }));
-            };
-            ctl.postMessage({ type: "zl:cosmeticTokens", classes: big, ids: big }, [ch.port2]);
-          }),
-      );
-      const parsed = JSON.parse(verdict);
-      if (parsed.ok !== true || parsed.styles !== "string") {
-        throw new Error("oversized query wedged: " + verdict);
-      }
-      const again = await opened.frame.evaluate(
-        () =>
-          new Promise((resolve_) => {
-            const ctl = (globalThis.__zlSwCtl||navigator.serviceWorker.controller);
-            const ch = new MessageChannel();
-            const timer = setTimeout(() => resolve_("timeout"), 8000);
-            ch.port1.onmessage = (e) => {
-              clearTimeout(timer);
-              resolve_(e.data && e.data.ok === true ? "ok" : "bad");
-            };
-            ctl.postMessage({ type: "zl:cosmeticTokens", classes: ["zl-ad-host"], ids: [] }, [ch.port2]);
-          }),
-      );
-      if (again !== "ok") throw new Error("arm wedged after the oversized query: " + again);
     }),
   );
 

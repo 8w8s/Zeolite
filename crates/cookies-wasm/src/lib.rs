@@ -1,33 +1,20 @@
-mod psl;
-mod psl_data;
 mod seam;
 mod seam_json;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
-use serde_json::{json, Map, Value};
 use wasm_bindgen::prelude::*;
 
+use seam_json::{jstr, parse_json, JVal};
 use zeolite_cookies::profile::{CookieIdentity, MergeRule, Profile};
+use zeolite_cookies::psl;
 use zeolite_cookies::url::parse_http_url;
 use zeolite_cookies::{Cookie, Reject, SameSite, StoreOutcome};
 
 thread_local! {
     static REGISTRY: RefCell<BTreeMap<String, Profile>> = const { RefCell::new(BTreeMap::new()) };
-    static PSL: RefCell<Option<js_sys::Function>> = const { RefCell::new(None) };
-}
-
-fn is_public_suffix(domain: &str) -> bool {
-    PSL.with(|cell| {
-        if let Some(f) = cell.borrow().clone() {
-            return match f.call1(&JsValue::NULL, &JsValue::from(domain)) {
-                Ok(v) => v.as_bool().unwrap_or(true),
-                Err(_) => true,
-            };
-        }
-        psl::is_public_suffix(domain)
-    })
 }
 
 fn with_ns<R>(ns: &str, init: bool, f: impl FnOnce(&mut Profile) -> R) -> Option<R> {
@@ -35,40 +22,53 @@ fn with_ns<R>(ns: &str, init: bool, f: impl FnOnce(&mut Profile) -> R) -> Option
         let mut reg = cell.borrow_mut();
         let p = match init {
             true => reg.entry(ns.to_string()).or_default(),
-            false => match reg.get_mut(ns) {
-                Some(p) => p,
-                None => return None,
-            },
+            false => reg.get_mut(ns)?,
         };
         Some(f(p))
     })
 }
 
-fn same_site_json(s: Option<SameSite>) -> Value {
-    match s {
-        Some(SameSite::Lax) => json!("lax"),
-        Some(SameSite::Strict) => json!("strict"),
-        Some(SameSite::None) => json!("none"),
-        None => Value::Null,
+fn write_cookie(c: &Cookie, out: &mut String) {
+    out.push_str("{\"name\":");
+    jstr(&c.name, out);
+    out.push_str(",\"value\":");
+    jstr(&c.value, out);
+    out.push_str(",\"domain\":");
+    jstr(&c.domain, out);
+    out.push_str(",\"hostOnly\":");
+    out.push_str(if c.host_only { "true" } else { "false" });
+    out.push_str(",\"path\":");
+    jstr(&c.path, out);
+    out.push_str(",\"secure\":");
+    out.push_str(if c.secure { "true" } else { "false" });
+    out.push_str(",\"httpOnly\":");
+    out.push_str(if c.http_only { "true" } else { "false" });
+    out.push_str(",\"sameSite\":");
+    match c.same_site {
+        Some(SameSite::Lax) => out.push_str("\"lax\""),
+        Some(SameSite::Strict) => out.push_str("\"strict\""),
+        Some(SameSite::None) => out.push_str("\"none\""),
+        None => out.push_str("null"),
     }
+    let _ = write!(
+        out,
+        ",\"expires\":{},\"created\":{}}}",
+        c.expires, c.created
+    );
 }
 
-fn cookie_json(c: &Cookie) -> Value {
-    json!({
-        "name": c.name,
-        "value": c.value,
-        "domain": c.domain,
-        "hostOnly": c.host_only,
-        "path": c.path,
-        "secure": c.secure,
-        "httpOnly": c.http_only,
-        "sameSite": same_site_json(c.same_site),
-        "expires": c.expires,
-        "created": c.created,
-    })
+fn write_cookie_list(list: &[Cookie], out: &mut String) {
+    out.push('[');
+    for (i, c) in list.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        write_cookie(c, out);
+    }
+    out.push(']');
 }
 
-fn cookie_from_json(v: &Value) -> Option<Cookie> {
+fn cookie_from_jval(v: &JVal) -> Option<Cookie> {
     let name = v.get("name")?.as_str()?;
     let value = v.get("value")?.as_str()?;
     let domain = v.get("domain")?.as_str()?;
@@ -79,8 +79,8 @@ fn cookie_from_json(v: &Value) -> Option<Cookie> {
     let expires = v.get("expires")?.as_i64()?;
     let created = v.get("created")?.as_i64()?;
     let same_site = match v.get("sameSite") {
-        None | Some(Value::Null) => None,
-        Some(Value::String(s)) => match s.as_str() {
+        None | Some(JVal::Null) => None,
+        Some(JVal::Str(s)) => match s.as_str() {
             "lax" => Some(SameSite::Lax),
             "strict" => Some(SameSite::Strict),
             "none" | "no_restriction" => Some(SameSite::None),
@@ -114,7 +114,6 @@ fn has_control_char(s: &str) -> bool {
     s.bytes().any(|b| b < 0x20 || b == 0x7f)
 }
 
-/// name so the TS arm can shape its SetCookieResult.
 fn header_name(header: &str) -> String {
     let first = header.split(';').next().unwrap_or("");
     let pair = first.trim();
@@ -143,58 +142,55 @@ fn reject_str(r: &Reject) -> &'static str {
     }
 }
 
-fn outcome_json(name: &str, out: &StoreOutcome, evicted: &[Cookie]) -> Value {
-    match out {
+fn write_outcome(name: &str, out_val: &StoreOutcome, evicted: &[Cookie], out: &mut String) {
+    out.push_str("{\"name\":");
+    jstr(name, out);
+    match out_val {
         StoreOutcome::Stored {
             cookie, replaced, ..
-        } => json!({
-            "name": name,
-            "stored": true,
-            "deleted": false,
-            "cookie": cookie_json(cookie),
-            "replaced": replaced,
-            "evicted": evicted.iter().map(cookie_json).collect::<Vec<_>>(),
-        }),
-        StoreOutcome::Deleted { cookie } => json!({
-            "name": name,
-            "stored": false,
-            "deleted": true,
-            "cookie": cookie.as_ref().map(cookie_json),
-            "replaced": true,
-        }),
-        StoreOutcome::Noop => json!({
-            "name": name,
-            "stored": false,
-            "deleted": false,
-        }),
-        StoreOutcome::Rejected(r) => json!({
-            "name": name,
-            "stored": false,
-            "deleted": false,
-            "rejected": reject_str(r),
-        }),
+        } => {
+            out.push_str(",\"stored\":true,\"deleted\":false,\"cookie\":");
+            write_cookie(cookie, out);
+            out.push_str(",\"replaced\":");
+            out.push_str(if *replaced { "true" } else { "false" });
+            out.push_str(",\"evicted\":");
+            write_cookie_list(evicted, out);
+            out.push('}');
+        }
+        StoreOutcome::Deleted { cookie } => {
+            out.push_str(",\"stored\":false,\"deleted\":true,\"cookie\":");
+            match cookie {
+                Some(c) => write_cookie(c, out),
+                None => out.push_str("null"),
+            }
+            out.push_str(",\"replaced\":true}");
+        }
+        StoreOutcome::Noop => {
+            out.push_str(",\"stored\":false,\"deleted\":false}");
+        }
+        StoreOutcome::Rejected(r) => {
+            out.push_str(",\"stored\":false,\"deleted\":false,\"rejected\":");
+            jstr(reject_str(r), out);
+            out.push('}');
+        }
     }
 }
 
-fn empty_match_json() -> String {
-    json!({"matched": [], "purged": []}).to_string()
-}
-
-fn empty_counts_json() -> String {
-    json!({"jars": 0, "cookies": 0, "conflicts": 0}).to_string()
-}
-
-fn profile_entries(p: &Profile) -> Value {
-    Value::Array(
-        p.buckets()
-            .map(|(id, list)| json!([id, list.iter().map(cookie_json).collect::<Vec<_>>(),]))
-            .collect::<Vec<_>>(),
-    )
-}
-
-#[wasm_bindgen(js_name = "setPsl")]
-pub fn set_psl(f: js_sys::Function) {
-    PSL.with(|cell| *cell.borrow_mut() = Some(f));
+fn write_profile_entries(p: &Profile, out: &mut String) {
+    out.push('[');
+    let mut first = true;
+    for (id, list) in p.buckets() {
+        if !first {
+            out.push(',');
+        }
+        first = false;
+        out.push('[');
+        jstr(id, out);
+        out.push(',');
+        write_cookie_list(list, out);
+        out.push(']');
+    }
+    out.push(']');
 }
 
 #[wasm_bindgen(js_name = "getPublicSuffix")]
@@ -219,16 +215,23 @@ pub fn store_batch(
     let Some(origin) = parse_http_url(origin_url) else {
         return "[]".to_string();
     };
-    let Ok(headers) = serde_json::from_str::<Vec<String>>(headers_json) else {
+    let Some(JVal::Arr(raw_headers)) = parse_json(headers_json) else {
         return "[]".to_string();
     };
+    let mut headers: Vec<String> = Vec::with_capacity(raw_headers.len());
+    for item in raw_headers {
+        let Some(s) = item.as_str() else {
+            return "[]".to_string();
+        };
+        headers.push(s.to_string());
+    }
     let now = now as i64;
     with_ns(ns, true, |p| {
         let mut stored_any = false;
         let mut items: Vec<(String, StoreOutcome)> = Vec::with_capacity(headers.len());
         for h in &headers {
             let name = header_name(h);
-            let out = p.store(bucket, &origin, h, from_script, now, is_public_suffix);
+            let out = p.store(bucket, &origin, h, from_script, now, psl::is_public_suffix);
             if matches!(&out, StoreOutcome::Stored { .. }) {
                 stored_any = true;
             }
@@ -242,21 +245,21 @@ pub fn store_batch(
         let last_stored = items
             .iter()
             .rposition(|(_, o)| matches!(o, StoreOutcome::Stored { .. }));
-        Value::Array(
-            items
-                .iter()
-                .enumerate()
-                .map(|(i, (name, out))| {
-                    let ev = if Some(i) == last_stored {
-                        evicted.as_slice()
-                    } else {
-                        &[]
-                    };
-                    outcome_json(name, out, ev)
-                })
-                .collect::<Vec<_>>(),
-        )
-        .to_string()
+        let mut out = String::with_capacity(items.len() * 128 + 2);
+        out.push('[');
+        for (i, (name, item)) in items.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            let ev = if Some(i) == last_stored {
+                evicted.as_slice()
+            } else {
+                &[]
+            };
+            write_outcome(name, item, ev, &mut out);
+        }
+        out.push(']');
+        out
     })
     .unwrap_or_else(|| "[]".to_string())
 }
@@ -264,17 +267,19 @@ pub fn store_batch(
 #[wasm_bindgen(js_name = "matchRequest")]
 pub fn match_request_js(ns: &str, request_url: &str, now: f64) -> String {
     let Some(origin) = parse_http_url(request_url) else {
-        return empty_match_json();
+        return "{\"matched\":[],\"purged\":[]}".to_string();
     };
     with_ns(ns, false, |p| {
         let (matched, purged) = p.match_request(&origin, now as i64);
-        json!({
-            "matched": matched.iter().map(cookie_json).collect::<Vec<_>>(),
-            "purged": purged.iter().map(cookie_json).collect::<Vec<_>>(),
-        })
-        .to_string()
+        let mut out = String::with_capacity((matched.len() + purged.len()) * 128 + 32);
+        out.push_str("{\"matched\":");
+        write_cookie_list(&matched, &mut out);
+        out.push_str(",\"purged\":");
+        write_cookie_list(&purged, &mut out);
+        out.push('}');
+        out
     })
-    .unwrap_or_else(empty_match_json)
+    .unwrap_or_else(|| "{\"matched\":[],\"purged\":[]}".to_string())
 }
 
 fn format_cookie_pairs(cookies: &[Cookie], same_site_mode: u8, out: &mut String) {
@@ -298,12 +303,6 @@ fn format_cookie_pairs(cookies: &[Cookie], same_site_mode: u8, out: &mut String)
     }
 }
 
-/// Hot-path alternative to `matchRequest`: avoids serde_json serialization and
-/// JS JSON.parse on every fetch. First byte is '1' if any expired cookie was
-/// purged (caller should persist), '0' otherwise; remainder is the formatted
-/// Cookie header value.
-/// `same_site_mode`: 0 = allow all, 1 = cross-site navigation (Lax/None/unset),
-/// 2 = cross-site subresource (None only).
 #[wasm_bindgen(js_name = "matchRequestHeader")]
 pub fn match_request_header_js(
     ns: &str,
@@ -324,8 +323,6 @@ pub fn match_request_header_js(
     .unwrap_or_else(|| "0".to_string())
 }
 
-/// Hot-path alternative to `matchDocument`: returns the formatted
-/// `document.cookie` string directly without JSON serialization.
 #[wasm_bindgen(js_name = "matchDocumentHeader")]
 pub fn match_document_header_js(ns: &str, page_url: &str, now: f64) -> String {
     let Some(origin) = parse_http_url(page_url) else {
@@ -353,33 +350,27 @@ pub fn match_document_js(ns: &str, page_url: &str, now: f64) -> String {
         let Some(p) = reg.get(ns) else {
             return "[]".to_string();
         };
-        Value::Array(
-            p.match_document(&origin, now as i64)
-                .iter()
-                .map(cookie_json)
-                .collect::<Vec<_>>(),
-        )
-        .to_string()
+        let matched = p.match_document(&origin, now as i64);
+        let mut out = String::with_capacity(matched.len() * 128 + 2);
+        write_cookie_list(&matched, &mut out);
+        out
     })
 }
 
 #[wasm_bindgen(js_name = "sweep")]
 pub fn sweep_js(ns: &str, now: f64) -> String {
     with_ns(ns, false, |p| {
-        Value::Array(
-            p.sweep(None, now as i64)
-                .iter()
-                .map(cookie_json)
-                .collect::<Vec<_>>(),
-        )
-        .to_string()
+        let evicted = p.sweep(None, now as i64);
+        let mut out = String::with_capacity(evicted.len() * 128 + 2);
+        write_cookie_list(&evicted, &mut out);
+        out
     })
     .unwrap_or_else(|| "[]".to_string())
 }
 
 #[wasm_bindgen(js_name = "removeIdentities")]
 pub fn remove_identities_js(ns: &str, ids_json: &str) -> usize {
-    let Ok(arr) = serde_json::from_str::<Vec<Value>>(ids_json) else {
+    let Some(JVal::Arr(arr)) = parse_json(ids_json) else {
         return 0;
     };
     let ids: Vec<CookieIdentity> = arr
@@ -403,7 +394,9 @@ pub fn export_ns_js(ns: &str) -> String {
         let Some(p) = reg.get(ns) else {
             return "[]".to_string();
         };
-        profile_entries(p).to_string()
+        let mut out = String::new();
+        write_profile_entries(p, &mut out);
+        out
     })
 }
 
@@ -411,17 +404,25 @@ pub fn export_ns_js(ns: &str) -> String {
 pub fn export_all_js() -> String {
     REGISTRY.with(|cell| {
         let reg = cell.borrow();
-        let mut m = Map::new();
+        let mut out = String::from("{");
+        let mut first = true;
         for (ns, p) in reg.iter() {
-            m.insert(ns.clone(), profile_entries(p));
+            if !first {
+                out.push(',');
+            }
+            first = false;
+            jstr(ns, &mut out);
+            out.push(':');
+            write_profile_entries(p, &mut out);
         }
-        Value::Object(m).to_string()
+        out.push('}');
+        out
     })
 }
 
 #[wasm_bindgen(js_name = "replaceNs")]
 pub fn replace_ns_js(ns: &str, entries_json: &str) -> usize {
-    let Ok(entries) = serde_json::from_str::<Vec<Value>>(entries_json) else {
+    let Some(JVal::Arr(entries)) = parse_json(entries_json) else {
         return 0;
     };
     with_ns(ns, true, |p| {
@@ -435,7 +436,7 @@ pub fn replace_ns_js(ns: &str, entries_json: &str) -> usize {
             let Some(list) = pair[1].as_array() else {
                 continue;
             };
-            let cookies: Vec<Cookie> = list.iter().filter_map(cookie_from_json).collect();
+            let cookies: Vec<Cookie> = list.iter().filter_map(cookie_from_jval).collect();
             p.set_bucket(id, cookies);
         }
         p.buckets().map(|(_, list)| list.len()).sum()
@@ -450,8 +451,8 @@ pub fn merge_ns_js(ns: &str, entries_json: &str, rule: &str) -> String {
         "keep-existing" => MergeRule::KeepExisting,
         _ => MergeRule::ImportWins,
     };
-    let Ok(entries) = serde_json::from_str::<Vec<Value>>(entries_json) else {
-        return empty_counts_json();
+    let Some(JVal::Arr(entries)) = parse_json(entries_json) else {
+        return "{\"jars\":0,\"cookies\":0,\"conflicts\":0}".to_string();
     };
     let parsed: Vec<(String, Vec<Cookie>)> = entries
         .iter()
@@ -462,23 +463,23 @@ pub fn merge_ns_js(ns: &str, entries_json: &str, rule: &str) -> String {
             }
             let id = pair[0].as_str()?.to_string();
             let list = pair[1].as_array()?;
-            Some((id, list.iter().filter_map(cookie_from_json).collect()))
+            Some((id, list.iter().filter_map(cookie_from_jval).collect()))
         })
         .collect();
     with_ns(ns, true, |p| {
         let (jars, cookies, conflicts) = p.merge(&parsed, rule);
-        json!({"jars": jars, "cookies": cookies, "conflicts": conflicts}).to_string()
+        format!("{{\"jars\":{jars},\"cookies\":{cookies},\"conflicts\":{conflicts}}}")
     })
-    .unwrap_or_else(empty_counts_json)
+    .unwrap_or_else(|| "{\"jars\":0,\"cookies\":0,\"conflicts\":0}".to_string())
 }
 
 #[wasm_bindgen(js_name = "clearNs")]
 pub fn clear_ns_js(ns: &str) -> String {
     with_ns(ns, false, |p| {
         let (jars, cookies) = p.clear();
-        json!({"jars": jars, "cookies": cookies}).to_string()
+        format!("{{\"jars\":{jars},\"cookies\":{cookies}}}")
     })
-    .unwrap_or_else(|| json!({"jars": 0, "cookies": 0}).to_string())
+    .unwrap_or_else(|| "{\"jars\":0,\"cookies\":0}".to_string())
 }
 
 #[wasm_bindgen(js_name = "clearBucket")]
@@ -490,9 +491,9 @@ pub fn clear_bucket_js(ns: &str, bucket: &str) -> usize {
 pub fn clear_scoped_js(ns: &str, host: &str) -> String {
     with_ns(ns, false, |p| {
         let (jars, cookies) = p.clear_scoped(host);
-        json!({"jars": jars, "cookies": cookies}).to_string()
+        format!("{{\"jars\":{jars},\"cookies\":{cookies}}}")
     })
-    .unwrap_or_else(|| json!({"jars": 0, "cookies": 0}).to_string())
+    .unwrap_or_else(|| "{\"jars\":0,\"cookies\":0}".to_string())
 }
 
 #[wasm_bindgen(js_name = "clearAll")]

@@ -161,6 +161,10 @@ interface ExtWrReg {
 export class WebRequestRegistry {
   private readonly exts = new Map<ExtensionId, ExtWrReg>();
 
+  hasListeners(): boolean {
+    return this.exts.size > 0;
+  }
+
   private reg(id: ExtensionId, perm: () => { hostPatterns: string[]; canBlock: boolean }): ExtWrReg {
     let r = this.exts.get(id);
     if (!r) {

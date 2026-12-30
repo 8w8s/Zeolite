@@ -198,11 +198,6 @@ pub fn rewrite_globals_frame_export(js: String) -> String {
     crate::js::globals::rewrite_globals_frame(&js)
 }
 
-#[wasm_bindgen(js_name = "rewriteGlobalsAncestor")]
-pub fn rewrite_globals_ancestor_export(js: String) -> String {
-    crate::js::globals::rewrite_globals_ancestor(&js)
-}
-
 #[wasm_bindgen(js_name = "rewriteGlobalsSentinel")]
 pub fn rewrite_globals_sentinel_export(js: String) -> String {
     crate::js::globals::rewrite_globals_sentinel(&js)

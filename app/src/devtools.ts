@@ -65,7 +65,6 @@ const requestKdlExport = document.getElementById("requestKdlExport") as HTMLButt
 const requestKdlStatus = document.getElementById("requestKdlStatus")!;
 const traceRows = document.getElementById("traceRows")!;
 const traceToggle = document.getElementById("traceToggle") as HTMLInputElement;
-const transportSelect = document.getElementById("transportSelect") as HTMLSelectElement;
 const diagRows = document.getElementById("diagRows")!;
 
 let entries: NetEntry[] = [];
@@ -256,13 +255,6 @@ traceToggle.addEventListener("change", () => {
   post({ type: "zl:tracing", enabled: traceToggle.checked }, () => undefined);
 });
 
-// Transport engine toggle: switch the TLS/HTTP engine. Takes
-
-// client keeps its engine until the service worker restarts.
-transportSelect.addEventListener("change", () => {
-  post({ type: "zl:transport", engine: transportSelect.value }, () => undefined);
-});
-
 function post(msg: unknown, onReply: (data: any) => void): boolean {
   const ctl = navigator.serviceWorker?.controller;
   if (!ctl) return false;
@@ -415,12 +407,6 @@ function tick(): void {
       diagEvents = [];
       traceLast = 0;
       traceEntries = [];
-
-      domClient = null;
-      domTreeEl.replaceChildren();
-      domConsoleEl.textContent = "";
-      domStylesEl.textContent = "no node selected";
-      domReset("worker restarted; select a request and authorize again");
       render();
       return;
     }
@@ -431,8 +417,6 @@ function tick(): void {
     lastSeq = seq ?? lastSeq;
   });
   post({ type: "zl:getDiag", since: diagLast }, (data) => {
-
-    (window as unknown as { __zlLoopLag?: unknown }).__zlLoopLag = (data as { loopLag?: unknown }).loopLag ?? null;
     const d = (data ?? {}) as { events?: DiagEvent[]; lastSeq?: number };
     if (d.events?.length) {
       diagEvents = [...diagEvents, ...d.events].slice(-300);
@@ -448,10 +432,6 @@ function tick(): void {
       renderTrace();
     }
     traceLast = d.lastSeq ?? traceLast;
-  });
-  post({ type: "zl:transport" }, (data) => {
-    const d = (data ?? {}) as { engine?: string };
-    if (d.engine && document.activeElement !== transportSelect) transportSelect.value = d.engine;
   });
   post({ type: "zl:ping" }, (data) => {
     const nr = (data ?? {}) as { netlogRaw?: { armed?: boolean } };
@@ -736,204 +716,6 @@ allKdlExport.addEventListener("click", () => {
     allKdlPending = false;
     saveExportAllKdl();
   }, 6000);
-});
-
-interface DomNode {
-  i: number;
-  tag: string;
-  id?: string;
-  class?: string;
-  attrs?: Record<string, string>;
-  children?: DomNode[];
-  truncated?: boolean;
-}
-interface DomConsoleEntry {
-  level: string;
-  ts: number;
-  args: string[];
-}
-const domStatus = document.getElementById("domStatus")!;
-const domAuthorizeBtn = document.getElementById("domAuthorize") as HTMLButtonElement;
-const domRevokeBtn = document.getElementById("domRevoke") as HTMLButtonElement;
-const domSnapshotBtn = document.getElementById("domSnapshot") as HTMLButtonElement;
-const domConsoleBtn = document.getElementById("domConsoleBtn") as HTMLButtonElement;
-const domStylesEl = document.getElementById("domStyles")!;
-const domTreeEl = document.getElementById("domTree")!;
-const domConsoleEl = document.getElementById("domConsoleList")!;
-const domStorageGrant = document.getElementById("domStorageGrant") as HTMLInputElement;
-const domStorageBtn = document.getElementById("domStorageBtn") as HTMLButtonElement;
-const domStorageEl = document.getElementById("domStorageList")!;
-let domClient: string | null = null;
-let domGen = -1;
-let domAuthorized = false;
-
-let domStorageGranted = false;
-
-function domApplyButtons(): void {
-  domAuthorizeBtn.disabled = !domClient || domAuthorized;
-  domRevokeBtn.disabled = !domAuthorized;
-  domSnapshotBtn.disabled = !domAuthorized;
-  domConsoleBtn.disabled = !domAuthorized;
-  domStorageBtn.disabled = !domAuthorized || !domStorageGranted;
-}
-
-function domReset(why: string): void {
-  domAuthorized = false;
-  domGen = -1;
-  domApplyButtons();
-  domStatus.textContent = why;
-}
-
-function domTargetFromSelection(): string | null {
-  return selectedRequest?.clientId ?? null;
-}
-
-domAuthorizeBtn.addEventListener("click", () => {
-  const clientId = domTargetFromSelection();
-  if (!clientId) {
-    domStatus.textContent = "No verified client: select a request row first.";
-    return;
-  }
-  domStatus.textContent = "authorizing...";
-  const storageGrant = domStorageGrant.checked;
-  post({ type: "zl:domInspect", op: "authorize", clientId, storage: storageGrant }, (data) => {
-    if (data?.ok && typeof data.gen === "number") {
-      domClient = clientId;
-      domGen = data.gen;
-      domAuthorized = true;
-      domStorageGranted = storageGrant;
-      domApplyButtons();
-      domStatus.textContent = "authorized for this document";
-    } else {
-      domClient = null;
-      domApplyButtons();
-      domStatus.textContent = "unavailable: " + (data?.error ?? "no answer");
-    }
-  });
-});
-
-domRevokeBtn.addEventListener("click", () => {
-  if (!domClient) return;
-  const clientId = domClient;
-  post({ type: "zl:domInspect", op: "revoke", clientId }, () => undefined);
-  domTreeEl.replaceChildren();
-  domStylesEl.textContent = "no node selected";
-  domConsoleEl.textContent = "";
-  domStorageEl.textContent = "";
-  domReset("session revoked");
-});
-
-domSnapshotBtn.addEventListener("click", () => {
-  if (!domAuthorized || !domClient) return;
-  domStatus.textContent = "snapshotting...";
-  post({ type: "zl:domInspect", op: "snapshot", clientId: domClient }, (data) => {
-    if (!data?.ok) {
-      domReset("unavailable: " + (data?.error ?? "no answer"));
-      return;
-    }
-    if (data.gen !== domGen) {
-      domTreeEl.replaceChildren();
-      domReset("stale document generation; authorize again");
-      return;
-    }
-    domTreeEl.replaceChildren();
-    renderDomTree(data.tree as DomNode, domTreeEl, 0);
-    domStatus.textContent =
-      "snapshot: " + (typeof data.nodes === "number" ? data.nodes : "?") + " nodes" +
-      (data.truncated ? " (truncated)" : "");
-  });
-});
-
-function renderDomTree(node: DomNode | undefined, parent: HTMLElement, depth: number): void {
-  if (!node || depth > 8) return;
-  const row = document.createElement("div");
-  row.className = "dn";
-  const label =
-    "<" + (node.tag ?? "?") + ">" +
-    (node.id ? " #" + node.id : "") +
-    (node.class ? " ." + node.class.split(/\s+/).slice(0, 3).join(".") : "") +
-    (node.truncated ? "...": "");
-  row.textContent = label;
-  if (typeof node.i === "number") {
-    row.addEventListener("click", () => {
-      domTreeEl.querySelectorAll(".dn.sel").forEach((x) => x.classList.remove("sel"));
-      row.classList.add("sel");
-      requestDomStyles(node.i);
-      requestDomHighlight(node.i);
-    });
-  }
-  parent.append(row);
-  for (const child of (node.children ?? []).slice(0, 40)) renderDomTree(child, parent, depth + 1);
-}
-
-function requestDomStyles(nodeId: number): void {
-  if (!domAuthorized || !domClient) return;
-  domStylesEl.textContent = "...";
-  post({ type: "zl:domInspect", op: "styles", clientId: domClient, nodeId }, (data) => {
-    if (!data?.ok) {
-      domStylesEl.textContent = "unavailable: " + (data?.error ?? "no answer");
-      if (data?.stale) domReset("stale document generation; authorize again");
-      return;
-    }
-    if (data.gen !== domGen) {
-      domStylesEl.textContent = "discarded: stale document generation";
-      return;
-    }
-    const styles = (data.styles ?? []) as Array<[string, string]>;
-    domStylesEl.textContent = styles.length
-      ? styles.map(([k, v]) => k + ": " + v).join("\n")
-      : "no computed styles reported";
-  });
-}
-
-domConsoleBtn.addEventListener("click", () => {
-  if (!domAuthorized || !domClient) return;
-  post({ type: "zl:domInspect", op: "console", clientId: domClient }, (data) => {
-    if (!data?.ok) {
-      domConsoleEl.textContent = "unavailable: " + (data?.error ?? "no answer");
-      if (data?.stale) domReset("stale document generation; authorize again");
-      return;
-    }
-    if (data.gen !== domGen) {
-      domConsoleEl.textContent = "discarded: stale document generation";
-      return;
-    }
-    const entries = (data.entries ?? []) as DomConsoleEntry[];
-    domConsoleEl.textContent = entries.length
-      ? entries
-          .map((e) => fmtTime(e.ts) + " " + e.level + ": " + e.args.join(" "))
-          .join("\n") + (data.dropped ? "\n(" + data.dropped + " older entries dropped)" : "")
-      : "console ring is empty";
-  });
-});
-
-function requestDomHighlight(nodeId: number): void {
-  if (!domAuthorized || !domClient) return;
-  post({ type: "zl:domInspect", op: "highlight", clientId: domClient, nodeId }, (data) => {
-    if (!data?.ok && data?.stale) domReset("stale document generation; authorize again");
-  });
-}
-domStorageBtn.addEventListener("click", () => {
-  if (!domAuthorized || !domClient || !domStorageGranted) return;
-  post({ type: "zl:domInspect", op: "storage", clientId: domClient }, (data) => {
-    if (!data?.ok) {
-      domStorageEl.textContent = "unavailable: " + (data?.error ?? "no answer");
-      if (data?.stale) domReset("stale document generation; authorize again");
-      return;
-    }
-    if (data.gen !== domGen) {
-      domStorageEl.textContent = "discarded: stale document generation";
-      return;
-    }
-    const render = (v: unknown, name: string): string => {
-      const view = (v ?? {}) as { entries?: Array<{ k: string; v: string }>; truncated?: boolean; unavailable?: boolean };
-      if (view.unavailable) return name + ": unavailable";
-      const rows = (view.entries ?? []).map((e) => "  " + e.k + " = " + e.v);
-      return name + ":" + (rows.length ? "\n" + rows.join("\n") : " (empty)") +
-        (view.truncated ? "\n  (truncated at 128 keys)" : "");
-    };
-    domStorageEl.textContent = render(data.local, "local") + "\n" + render(data.session, "session");
-  });
 });
 
 tick();

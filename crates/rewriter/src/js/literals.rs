@@ -302,12 +302,22 @@ fn rewrite_literals(
         let c = b[i];
         // Comments: skip verbatim (never rewrite inside comments).
         if c == b'/' && i + 1 < b.len() && b[i + 1] == b'/' {
-            if let Some(nl) = js[i..].find('\n') {
-                i += nl;
-                continue;
-            } else {
-                break;
+            i += 2;
+            while i < b.len() {
+                let x = b[i];
+                if x == b'\n' || x == b'\r' {
+                    break;
+                }
+                if x == 0xE2
+                    && i + 2 < b.len()
+                    && b[i + 1] == 0x80
+                    && (b[i + 2] == 0xA8 || b[i + 2] == 0xA9)
+                {
+                    break;
+                }
+                i += 1;
             }
+            continue;
         }
         if c == b'/' && i + 1 < b.len() && b[i + 1] == b'*' {
             if let Some(end) = js[i + 2..].find("*/") {

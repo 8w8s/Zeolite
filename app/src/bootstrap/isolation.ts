@@ -256,10 +256,14 @@ export function applyIsolation(
   } catch {
   }
   try {
-    const store = applyCookieStore(P.slice(3, -1), w);
-    if (store) {
+    const siteId = P.slice(3, -1);
+    if (siteId) {
+      let store: ReturnType<typeof applyCookieStore> = null;
       Object.defineProperty(w, "cookieStore", {
-        get: () => store,
+        get: () => {
+          if (!store) store = applyCookieStore(siteId, w);
+          return store ?? undefined;
+        },
         set: () => {
         },
         configurable: true,

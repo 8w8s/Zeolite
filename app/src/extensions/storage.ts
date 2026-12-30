@@ -1,5 +1,5 @@
 import type { ExtensionId } from "./types";
-import { idbGet, idbGetAllKeys, idbPut, openDb, STORE_STORAGE } from "./idb";
+import { idbDelete, idbGet, idbGetAllKeys, idbPut, openDb, STORE_STORAGE } from "./idb";
 
 type StorageAreaName = "local" | "sync" | "session";
 export type StorageValue = null | boolean | number | string | StorageValue[] | { [k: string]: StorageValue };
@@ -24,6 +24,11 @@ function sessionAccessLevelOf(id: ExtensionId): SessionAccessLevel {
 }
 
 export function setSessionAccessLevel(id: ExtensionId, arg: unknown): void {
+  if (typeof arg !== "string" && (typeof arg !== "object" || arg === null)) {
+    throw new TypeError(
+      "zeolite: storage.session.setAccessLevel: argument must be string | object",
+    );
+  }
   const level =
     arg === "TRUSTED_CONTEXTS_ONLY" || arg === "TRUSTED_AND_UNTRUSTED_CONTEXTS"
       ? arg
@@ -194,16 +199,20 @@ export class ExtensionStorageArea {
       const frozen = freeze(v);
       if (!frozen.ok) throw new Error("zeolite: storage.set: value for '" + k + "' is not serializable");
       if (this.area === "sync") this.syncLimiter.admit();
-      if (this.bytesInUse - (this.mem.get(k)?.length ?? 0) + frozen.json.length > this.quotaBytes) {
+      const old = this.mem.get(k);
+      const nextBytes = this.bytesInUse - (old?.length ?? 0) + frozen.json.length;
+      if (nextBytes > this.quotaBytes) {
         throw new Error("zeolite: storage." + this.name + " quota exceeded");
       }
-      const old = this.mem.get(k);
       this.mem.set(k, frozen.json);
+      this.bytesInUse = nextBytes;
       if (db) await idbPut(db, STORE_STORAGE, this.storageKey(k), frozen.json);
       changes[k] = { oldValue: old !== undefined ? thaw(old) : undefined, newValue: v as StorageValue };
     }
     this.recount();
-    for (const l of this.listeners) l(changes, this.name);
+    if (Object.keys(changes).length > 0) {
+      for (const l of this.listeners) l(changes, this.name);
+    }
   }
 
   async remove(keys: string | string[]): Promise<void> {
@@ -215,11 +224,13 @@ export class ExtensionStorageArea {
       const old = this.mem.get(k);
       if (old === undefined) continue;
       this.mem.delete(k);
-      if (db) await idbPut(db, STORE_STORAGE, this.storageKey(k), null);
+      if (db) await idbDelete(db, STORE_STORAGE, this.storageKey(k));
       changes[k] = { oldValue: thaw(old), newValue: undefined };
     }
     this.recount();
-    for (const l of this.listeners) l(changes, this.name);
+    if (Object.keys(changes).length > 0) {
+      for (const l of this.listeners) l(changes, this.name);
+    }
   }
 
   async clear(): Promise<void> {
