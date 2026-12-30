@@ -25,20 +25,81 @@ function navqStrip(search: string): [string, string] | null {
   return null;
 }
 
-const EMPTY_ANCESTOR_ORIGINS = ((): { length: number; item(i: number): string | null; contains(s: string): boolean; [Symbol.iterator](): Iterator<string> } => {
+type AncestorOriginsList = {
+  readonly length: number;
+  readonly [index: number]: string;
+  item(i: number): string | null;
+  contains(s: string): boolean;
+  [Symbol.iterator](): Iterator<string>;
+};
+
+const makeAncestorOrigins = (items: readonly string[]): AncestorOriginsList => {
   const DSL = (globalThis as { DOMStringList?: { prototype: object } }).DOMStringList;
-  const o = (DSL ? Object.create(DSL.prototype) : {}) as Record<string, unknown>;
-  const def = (k: string | symbol, v: unknown): void => {
-    Object.defineProperty(o, k, { value: v, enumerable: false, configurable: false, writable: false });
+  const o = (DSL ? Object.create(DSL.prototype) : {}) as Record<PropertyKey, unknown>;
+  const def = (k: PropertyKey, v: unknown, enumerable = false): void => {
+    Object.defineProperty(o, k, { value: v, enumerable, configurable: false, writable: false });
   };
-  const lg = nativeGetter("length", () => 0);
+  for (let i = 0; i < items.length; i++) def(i, items[i], true);
+  const lg = nativeGetter("length", () => items.length);
   if (lg) Object.defineProperty(o, "length", { get: lg, enumerable: false, configurable: false });
-  else def("length", 0);
-  def("item", nativeFn(function item(_index: number): string | null { return null; }, "item", 1));
-  def("contains", nativeFn(function contains(_s: string): boolean { return false; }, "contains", 1));
-  def(Symbol.iterator, nativeFn(function values(): Iterator<string> { return { next: () => ({ done: true as const, value: undefined }) }; }, "values", 0));
-  return Object.freeze(o) as never;
-})();
+  else def("length", items.length);
+  def("item", nativeFn(function item(index: number): string | null {
+    const i = Number(index);
+    return Number.isInteger(i) && i >= 0 && i < items.length ? items[i] : null;
+  }, "item", 1));
+  def("contains", nativeFn(function contains(s: string): boolean {
+    return items.indexOf(String(s)) >= 0;
+  }, "contains", 1));
+  def(Symbol.iterator, nativeFn(function values(): Iterator<string> {
+    let i = 0;
+    return {
+      next: () => i < items.length
+        ? { done: false as const, value: items[i++] }
+        : { done: true as const, value: undefined },
+    };
+  }, "values", 0));
+  return Object.freeze(o) as unknown as AncestorOriginsList;
+};
+
+const EMPTY_ANCESTOR_ORIGINS = makeAncestorOrigins([]);
+
+const ancestorOriginsFor = (w: Record<string, unknown>): (() => AncestorOriginsList) => {
+  let cacheKey = "";
+  let cacheVal: AncestorOriginsList = EMPTY_ANCESTOR_ORIGINS;
+  return (): AncestorOriginsList => {
+    const out: string[] = [];
+    let curWin: Record<string, unknown> = w;
+    const seen = new Set<unknown>([w]);
+    for (;;) {
+      let p: Record<string, unknown> | undefined;
+      try { p = curWin.parent as Record<string, unknown> | undefined; } catch { break; }
+      if (!p || typeof p !== "object" || (p as object) === (curWin as object) || seen.has(p)) break;
+      let hasZl = false;
+      try { hasZl = "__zl" in p; } catch { break; }
+      if (!hasZl) break;
+      seen.add(p);
+      let ao: string | null = null;
+      try {
+        const pvo = p.__zlVO;
+        if (typeof pvo === "string" && pvo) ao = pvo;
+        else {
+          const pz = p.__zl as { origin?: unknown } | undefined;
+          if (pz && typeof pz.origin === "string" && pz.origin) ao = pz.origin;
+        }
+      } catch {
+      }
+      if (ao) out.push(ao);
+      curWin = p;
+    }
+    if (out.length === 0) return EMPTY_ANCESTOR_ORIGINS;
+    const key = out.join("\0");
+    if (key !== cacheKey) {
+      cacheKey = key;
+      cacheVal = makeAncestorOrigins(out);
+    }
+    return cacheVal;
+  };
+};
 
 let vlocHook: ((virt: string) => void) | null = null;
 
@@ -215,6 +276,7 @@ function tellPageReload(url: string, n: number, allowed: boolean): void {
 }
 
 export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode?: "virtual", cleanRoutes?: boolean): void {
+  const vAncestorOrigins = ancestorOriginsFor(w);
   const nat = w.location as NativeLoc | undefined;
   if (!nat) return;
   if (w.__zl && !((w.__zl as { __zlAbout?: number }).__zlAbout === 1 && !String(nat.href).startsWith("about:"))) return;
@@ -291,7 +353,9 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
       get port(): string {
         return liveAboutUrl().port;
       },
-      ancestorOrigins: EMPTY_ANCESTOR_ORIGINS,
+      get ancestorOrigins(): AncestorOriginsList {
+        return vAncestorOrigins();
+      },
       assign(u: string): void {
         nat.assign(String(u));
       },
@@ -774,8 +838,8 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
       return voUrl()?.port ?? natUrl.port;
     },
 
-    get ancestorOrigins(): typeof EMPTY_ANCESTOR_ORIGINS {
-      return EMPTY_ANCESTOR_ORIGINS;
+    get ancestorOrigins(): AncestorOriginsList {
+      return vAncestorOrigins();
     },
     assign(u: string): void {
       go(u, false);

@@ -293,6 +293,33 @@ describe("applyVloc", () => {
 
     expect(l.ancestorOrigins).toBe(l.ancestorOrigins);
   });
+
+  it("reports virtual ancestorOrigins for proxied child iframes without leaking shell origin", () => {
+    const shell = { location: { origin: "https://shell.example" } };
+    const { w: parentWin } = makeWin(ENGINE + ENTRY);
+    parentWin.parent = shell;
+    parentWin.__zlVO = "https://accounts.google.com";
+    applyVloc(parentWin, "/v3/signin/identifier", "virtual");
+
+    const { w: childWin } = makeWin(ENGINE + ENTRY);
+    childWin.parent = parentWin;
+    childWin.__zlVO = "https://accounts.google.com";
+    applyVloc(childWin, "/_/bscframe", "virtual");
+
+    const pAnc = (zl(parentWin) as unknown as { ancestorOrigins: Iterable<string> & { length: number; [i: number]: string; item(i: number): string | null; contains(s: string): boolean } }).ancestorOrigins;
+    expect(pAnc.length).toBe(0);
+    expect([...pAnc]).toEqual([]);
+
+    const cAnc = (zl(childWin) as unknown as { ancestorOrigins: Iterable<string> & { length: number; [i: number]: string; item(i: number): string | null; contains(s: string): boolean } }).ancestorOrigins;
+    expect(cAnc.length).toBe(1);
+    expect(cAnc[0]).toBe("https://accounts.google.com");
+    expect(cAnc.item(0)).toBe("https://accounts.google.com");
+    expect(cAnc.item(1)).toBe(null);
+    expect(cAnc.contains("https://accounts.google.com")).toBe(true);
+    expect(cAnc.contains("https://shell.example")).toBe(false);
+    expect([...cAnc]).toEqual(["https://accounts.google.com"]);
+    expect((zl(childWin) as unknown as { ancestorOrigins: unknown }).ancestorOrigins).toBe(cAnc);
+  });
 });
 
 describe("route-shaped inputs decode, never stack (prel-of-prel mint)", () => {
