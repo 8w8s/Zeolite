@@ -358,12 +358,11 @@ export function installIEval(
 
   const NativeFunction = NATIVE_FUNCTION as unknown as (new (src: unknown) => unknown) | undefined;
   const compiles = (first: unknown, src: string): boolean => {
-    if (typeof NativeFunction !== "function") return true;
+    if (typeof NativeFunction !== "function" || typeof first !== "string") return true;
     try {
       // compile only, never run: a runtime SyntaxError thrown by the script
       // is not a parse failure and must not re-run it unrewritten.
-      const arg = typeof first === "string" || String(first) === src ? first : src;
-      Reflect.construct(NativeFunction, [arg]);
+      Reflect.construct(NativeFunction, [src]);
       return true;
     } catch (e) {
       return !(e instanceof SyntaxError);

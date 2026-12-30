@@ -863,20 +863,25 @@ function senderPm(
   let invoke: (t: AnyRecord, a: unknown[]) => void = (t, a) => { native.apply(t, a); };
   if (sender && sender !== globalThis) {
     try {
-      const Fn = sender.Function as ((...a: unknown[]) => (...x: unknown[]) => void) | undefined;
-      if (typeof Fn === "function") {
+      const sCfg = sender.__ZL as { noEval?: string } | undefined;
+      if (sCfg?.noEval !== "on") {
         const tt = sender.trustedTypes as { createPolicy?: (n: string, r: { createScript: (s: string) => string }) => { createScript: (s: string) => unknown } } | undefined;
         let tramp: ((...x: unknown[]) => void) | undefined;
         if (typeof tt?.createPolicy === "function") {
-          try {
-            const pol = (sender.__zlPmPol as { createScript: (s: string) => unknown } | undefined)
-              ?? tt.createPolicy("__zl_pm", { createScript: (s: string) => s });
-            sender.__zlPmPol = pol;
-            tramp = (Fn(pol.createScript("return function(n,t,a){return n.apply(t,a);}") ) as () => (...x: unknown[]) => void)();
-          } catch {}
+          const sEval = sender.eval as ((code: unknown) => unknown) | undefined;
+          if (typeof sEval === "function") {
+            try {
+              const pol = (sender.__zlPmPol as { createScript: (s: string) => unknown } | undefined)
+                ?? tt.createPolicy("__zl_pm", { createScript: (s: string) => s });
+              sender.__zlPmPol = pol;
+              tramp = sEval(pol.createScript("(function(n,t,a){return n.apply(t,a);})")) as ((...x: unknown[]) => void) | undefined;
+            } catch {}
+          }
+        } else {
+          const Fn = sender.Function as ((...a: unknown[]) => (...x: unknown[]) => void) | undefined;
+          if (typeof Fn === "function") tramp = Fn("n", "t", "a", "return n.apply(t, a);");
         }
-        if (!tramp && !tt) tramp = Fn("n", "t", "a", "return n.apply(t, a);");
-        if (tramp) {
+        if (typeof tramp === "function") {
           const run = tramp;
           invoke = (t, a) => { run(native, t, a); };
         }
