@@ -35,7 +35,11 @@ function loadCosmeticRuntime(): Promise<string | null> {
   runtimeSource ??= Promise.resolve()
     .then(() => fetch(new URL("cosmetics-runtime.js", self.location.href)))
     .then((r) => (r.ok ? r.text() : null))
-    .catch(() => null);
+    .catch(() => null)
+    .then((v) => {
+      if (v === null) runtimeSource = null;
+      return v;
+    });
   return runtimeSource;
 }
 
@@ -62,7 +66,8 @@ function wasmCosmeticOutcome(
   let styles = typeof dec.style === "string" ? dec.style : "";
   let truncated = false;
   if (styles.length > COSMETIC_STYLE_CAP) {
-    styles = styles.slice(0, COSMETIC_STYLE_CAP);
+    const cut = styles.lastIndexOf("\n", COSMETIC_STYLE_CAP);
+    styles = cut > 0 ? styles.slice(0, cut) : styles.slice(0, COSMETIC_STYLE_CAP);
     truncated = true;
   }
 
@@ -117,6 +122,7 @@ export async function ghosteryCosmeticsForDocument(
     });
   }
   const styleTag = cosmeticStyleTag(outcome.styles);
+  if (outcome.scriptlets.length === 0) return styleTag;
   const runtimeTag = await cosmeticRuntimeTag(outcome.scriptlets);
   return styleTag + runtimeTag;
 }

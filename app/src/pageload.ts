@@ -121,6 +121,10 @@ export function ancestorStringsEnabled(
   }
 }
 
+function safeJsonForScript(v: unknown): string {
+  return JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+}
+
 export function initScript(dest: string, fpScript: string | null, locationOrigin: "native" | "virtual" = "native", evalShim: "on" | "off" = "off", evalProxy: "on" | "off" = "off", queryRoutesOn = false, evalShimRenamer: "on" | "off" = "off", evalRewrite: "on" | "off" = "off", evalSentinel: "on" | "off" = "off", perfStack: "on" | "off" = "off", ancPath = "", rawFrame: "on" | "off" = "off", top: { js: string; url: string; origin: string } | null = null, noEval: "on" | "off" = "off"): string {
   const virtualPath = vPath(dest);
   let hash = "";
@@ -136,7 +140,7 @@ export function initScript(dest: string, fpScript: string | null, locationOrigin
   }
 
   const fragmentFix = hash
-    ? `<script>(function(h){try{if(location.hash!==h){history.replaceState(history.state,"",location.pathname+location.search+h);var scroll=function(){var id=h.slice(1);try{id=decodeURIComponent(id)}catch(e){}var target=document.getElementById(id);if(!target){var named=document.getElementsByName(id);target=named&&named[0]}if(target&&typeof target.scrollIntoView==="function")target.scrollIntoView()};if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",scroll,{once:true});else scroll()}}catch(e){}})(${JSON.stringify(hash)});</script>`
+    ? `<script>(function(h){try{if(location.hash!==h){history.replaceState(history.state,"",location.pathname+location.search+h);var scroll=function(){var id=h.slice(1);try{id=decodeURIComponent(id)}catch(e){}var target=document.getElementById(id);if(!target){var named=document.getElementsByName(id);target=named&&named[0]}if(target&&typeof target.scrollIntoView==="function")target.scrollIntoView()};if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",scroll,{once:true});else scroll()}}catch(e){}})(${safeJsonForScript(hash)});</script>`
     : "";
 
   const init: { site: string; vpath: string; voSeed?: string; locationOrigin?: "virtual"; evalShim?: "on"; evalProxy?: "on"; queryRoutes?: "on"; evalShimRenamer?: "on"; evalRewrite?: "on"; evalSentinel?: "on"; perfStack?: "on"; ancPath?: string; rawFrame?: "on"; noEval?: "on"; turn?: TurnRelayConfig } = {
@@ -180,7 +184,7 @@ export function initScript(dest: string, fpScript: string | null, locationOrigin
     }
   }
   const topScript = top
-    ? `<script>(function(){var o=${JSON.stringify(top.origin)},u=${JSON.stringify(top.url)};` +
+    ? `<script>(function(){var o=${safeJsonForScript(top.origin)},u=${safeJsonForScript(top.url)};` +
       `try{var d=Object.getOwnPropertyDescriptor(Location.prototype,"href"),s=d&&d.set;` +
       `window.__zlTopExit=function(){try{if(s){s.call(location,o+"/?zlTopClear=1")}else{location.replace(o+"/?zlTopClear=1")}}catch(e){}};` +
       `window.__zlTopUrl=u}catch(e){}` +
@@ -188,11 +192,11 @@ export function initScript(dest: string, fpScript: string | null, locationOrigin
       `})();</script>`
     : "";
   const turnScript = turn
-    ? `<script>(function(t){try{var P=window.RTCPeerConnection;if(typeof P!=="function")return;var s=[t],m=function(c){return Object.assign({},c,{iceServers:s,iceTransportPolicy:"relay"})};var W=new Proxy(P,{construct:function(fn,a,nt){var p=Reflect.construct(fn,[m(a[0])],nt),sc=p.setConfiguration;if(sc)p.setConfiguration=function(c){return sc.call(p,m(c))};return p}});window.RTCPeerConnection=window.webkitRTCPeerConnection=W}catch(e){}})(${JSON.stringify(turn)});</script>`
+    ? `<script>(function(t){try{var P=window.RTCPeerConnection;if(typeof P!=="function")return;var s=[t],m=function(c){return Object.assign({},c,{iceServers:s,iceTransportPolicy:"relay"})};var W=new Proxy(P,{construct:function(fn,a,nt){var p=Reflect.construct(fn,[m(a[0])],nt),sc=p.setConfiguration;if(sc)p.setConfiguration=function(c){return sc.call(p,m(c))};return p}});window.RTCPeerConnection=window.webkitRTCPeerConnection=W}catch(e){}})(${safeJsonForScript(turn)});</script>`
     : "";
   return (
     topScript +
-    `<script>window.__ZL=${JSON.stringify(init)};</script>` +
+    `<script>window.__ZL=${safeJsonForScript(init)};</script>` +
     turnScript +
     fragmentFix +
     `<script>${SPA404_WATCHER}</script>` +
@@ -227,7 +231,9 @@ export function initSplicePoint(head: string, eos = false): number | null {
       return gt + 1;
     }
 
-    const m = /^<![a-z]*/i.exec(head.slice(i));
+    const rem = head.slice(i);
+    if (!eos && (rem === "<" || rem === "<!" || rem === "<!-")) return null;
+    const m = /^<![a-z]*/i.exec(rem);
     if (m && "<!doctype".startsWith(m[0].toLowerCase())) return eos ? 0 : null;
     if (i >= head.length) return eos ? 0 : null;
     return 0;

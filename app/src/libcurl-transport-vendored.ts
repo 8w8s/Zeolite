@@ -173,18 +173,19 @@ export function epoxyWsHandle(
       errored = true;
       h.onerror(String(err));
     });
+  let sendChain: Promise<void> = Promise.resolve();
   return {
     send(data) {
-      void epoxyPayload(data)
-        .then((p) => {
+      if (closed) return;
+      const p = epoxyPayload(data);
+      sendChain = sendChain
+        .then(() => p)
+        .then((payload) => {
+          if (closed) return;
           if (sock) {
-            void sock.send(p).catch((err) => {
-              errored = true;
-              h.onerror(String(err));
-            });
-          } else if (!closed) {
-            pending.push(p);
+            return sock.send(payload);
           }
+          pending.push(payload);
         })
         .catch((err) => {
           errored = true;

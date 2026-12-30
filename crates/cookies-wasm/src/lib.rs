@@ -224,17 +224,35 @@ pub fn store_batch(
     };
     let now = now as i64;
     with_ns(ns, true, |p| {
+        let mut stored_any = false;
+        let mut items: Vec<(String, StoreOutcome)> = Vec::with_capacity(headers.len());
+        for h in &headers {
+            let name = header_name(h);
+            let out = p.store(bucket, &origin, h, from_script, now, is_public_suffix);
+            if matches!(&out, StoreOutcome::Stored { .. }) {
+                stored_any = true;
+            }
+            items.push((name, out));
+        }
+        let evicted = if stored_any {
+            p.sweep(None, now)
+        } else {
+            Vec::new()
+        };
+        let last_stored = items
+            .iter()
+            .rposition(|(_, o)| matches!(o, StoreOutcome::Stored { .. }));
         Value::Array(
-            headers
+            items
                 .iter()
-                .map(|h| {
-                    let name = header_name(h);
-                    let out = p.store(bucket, &origin, h, from_script, now, is_public_suffix);
-                    let evicted = match &out {
-                        StoreOutcome::Stored { cookie, .. } => p.sweep(Some(cookie), now),
-                        _ => Vec::new(),
+                .enumerate()
+                .map(|(i, (name, out))| {
+                    let ev = if Some(i) == last_stored {
+                        evicted.as_slice()
+                    } else {
+                        &[]
                     };
-                    outcome_json(&name, &out, &evicted)
+                    outcome_json(name, out, ev)
                 })
                 .collect::<Vec<_>>(),
         )

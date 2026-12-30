@@ -3,6 +3,7 @@
 declare const self: ServiceWorkerGlobalScope;
 
 import { DIAG } from "./diag";
+import { isHostClient } from "./lifecycle";
 import { ZEOLITE_VERSION } from "./swstate";
 
 const CHECK_MS = 5 * 60 * 1000;
@@ -29,7 +30,9 @@ export async function broadcastEngineUpdate(): Promise<void> {
   }
   const cs = await self.clients.matchAll({ type: "window" });
   for (const c of cs) {
-    c.postMessage({ type: "zl:engineUpdate", sha, version: ZEOLITE_VERSION });
+    if (isHostClient(c)) {
+      c.postMessage({ type: "zl:engineUpdate", sha, version: ZEOLITE_VERSION });
+    }
   }
 }
 
@@ -57,15 +60,5 @@ export function startUpdateChecks(): void {
     } catch {
     }
   };
-  check();
-  updateTimer = setInterval(check, CHECK_MS);
-}
-
-let updateTimer: ReturnType<typeof setInterval> | null = null;
-
-function stopUpdateChecks(): void {
-  if (updateTimer) {
-    clearInterval(updateTimer);
-    updateTimer = null;
-  }
+  setInterval(check, CHECK_MS);
 }

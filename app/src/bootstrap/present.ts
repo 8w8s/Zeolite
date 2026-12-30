@@ -33,7 +33,7 @@ function rows(w: Obj): Row[] {
   };
   const anc = "protocol host hostname port pathname search hash origin";
   const P = (n: string) => w[n]?.prototype;
-  add(w, "parent origin cookieStore localStorage sessionStorage indexedDB caches frameElement name onmessage onstorage", "postMessage fetch open addEventListener removeEventListener", "BroadcastChannel WebSocket EventSource Function URL Worker SharedWorker");
+  add(w, "parent origin cookieStore localStorage sessionStorage indexedDB caches frameElement name onmessage onstorage", "postMessage fetch open eval addEventListener removeEventListener", "BroadcastChannel WebSocket EventSource Function URL Worker SharedWorker");
   add(w.navigator, "", "sendBeacon");
   add(P("Window"), "", "addEventListener removeEventListener");
   add(P("Node"), "baseURI");

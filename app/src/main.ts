@@ -77,7 +77,7 @@ function startRewriteWorkerPool(): void {
 
 window.addEventListener("pagehide", stopRewriteWorkerPool);
 navigator.serviceWorker?.addEventListener("controllerchange", () => {
-  startRewriteWorkerPool();
+  if (target) startRewriteWorkerPool();
 });
 
 if (!target) {

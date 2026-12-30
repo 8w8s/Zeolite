@@ -958,6 +958,7 @@ export async function dispatchCore(msg: ControlMessage, ctx: CoreCtx): Promise<v
     case "zl:adblock":
 
       setRulesEnabled(msg.enabled !== false);
+      void pageCacheClear();
       reply({ ok: true });
       break;
     case "zl:rules":
@@ -1716,11 +1717,19 @@ case "zl:tracing":
       break;
     }
     case "zl:navLoopBypass": {
-
       const dest = String((msg as { dest?: unknown }).dest ?? "").slice(0, 2048);
       if (!/^https?:\/\//i.test(dest)) {
         reply({ ok: false, error: "bad dest" });
         break;
+      }
+      if (senderIsProxiedPage(e)) {
+        const sOrig = await senderSiteOrigin(e);
+        let dOrig = "";
+        try { dOrig = new URL(dest).origin; } catch {}
+        if (!sOrig || dOrig !== sOrig) {
+          reply({ ok: false, error: "origin mismatch" });
+          break;
+        }
       }
       armNavLoopBypass(dest);
       reply({ ok: true });

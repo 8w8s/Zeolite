@@ -51,7 +51,6 @@ fn css_rules(mut selectors: Vec<String>) -> String {
 pub struct AdblockEngine {
     engine: Engine,
     input_rules: usize,
-    scriptlet_rules: usize,
 }
 
 impl AdblockEngine {
@@ -63,13 +62,9 @@ impl AdblockEngine {
             joined.push(nl);
         }
         let mut input_rules = 0usize;
-        let mut scriptlet_rules = 0usize;
         for l in joined.lines() {
             if is_rule_line(l) {
                 input_rules += 1;
-                if l.contains("##+js(") || l.contains("#@#+js(") {
-                    scriptlet_rules += 1;
-                }
             }
         }
         let mut set = FilterSet::new(false);
@@ -79,7 +74,6 @@ impl AdblockEngine {
         Ok(Self {
             engine,
             input_rules,
-            scriptlet_rules,
         })
     }
 
@@ -101,10 +95,9 @@ impl AdblockEngine {
 
     pub fn cosmetic(&self, url: &str) -> CosmeticDecision {
         let found = self.engine.url_cosmetic_resources(url);
-        let style = css_rules(found.hide_selectors.iter().cloned().collect());
-        let unsupported = found.procedural_actions.len()
-            + self.scriptlet_rules
-            + usize::from(!found.injected_script.is_empty());
+        let style = css_rules(found.hide_selectors.into_iter().collect());
+        let unsupported =
+            found.procedural_actions.len() + usize::from(!found.injected_script.is_empty());
         CosmeticDecision {
             active: !style.is_empty() || unsupported > 0,
             style,

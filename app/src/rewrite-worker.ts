@@ -39,15 +39,20 @@ let modP: Promise<RewriterMod> | null = null;
 function ensureMod(wasmModule?: WebAssembly.Module): Promise<RewriterMod> {
   if (!modP) {
     modP = (async () => {
-      const mod = rewriterWasm as unknown as RewriterMod;
-      if (typeof mod.default === "function") {
-        if (wasmModule instanceof WebAssembly.Module) {
-          await mod.default({ module_or_path: wasmModule });
-        } else {
-          await mod.default({ module_or_path: await fetchWithPrecache(new URL("rewriter_wasm_bg.wasm", (self as any).location.href)) });
+      try {
+        const mod = rewriterWasm as unknown as RewriterMod;
+        if (typeof mod.default === "function") {
+          if (wasmModule instanceof WebAssembly.Module) {
+            await mod.default({ module_or_path: wasmModule });
+          } else {
+            await mod.default({ module_or_path: await fetchWithPrecache(new URL("rewriter_wasm_bg.wasm", (self as any).location.href)) });
+          }
         }
+        return mod;
+      } catch (e) {
+        modP = null;
+        throw e;
       }
-      return mod;
     })();
   }
   return modP;
@@ -57,8 +62,8 @@ type PostFn = (msg: unknown) => void;
 const directPost: PostFn = (msg: unknown) => (self as any).postMessage(msg);
 
 async function run(job: Job, post: PostFn): Promise<void> {
-  const mod = await ensureMod();
   try {
+    const mod = await ensureMod();
     const f = job.flags;
     const rw = new mod.JsRewriter(job.origin, job.base, job.prefix, job.scheme, job.key);
     const armMeta = typeof mod.setImportMetaDest === "function";

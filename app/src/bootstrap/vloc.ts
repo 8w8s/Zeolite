@@ -740,7 +740,8 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
 
     set search(v: string) {
       const c = new NativeURL("http://v" + cur);
-      const q = v === "" || v === "?" ? "" : v.startsWith("?") ? v : "?" + v;
+      const sv = String(v);
+      const q = sv === "" || sv === "?" ? "" : sv.startsWith("?") ? sv : "?" + sv;
       go(c.pathname + q + c.hash, false);
     },
     get hash(): string {

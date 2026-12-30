@@ -180,7 +180,7 @@ export class BucketUsageIndex {
     for (const row of this.entries.values()) {
       if (!excluded.has(row.identity)) candidates.push(row);
     }
-    candidates.sort((a, b) => a.lastUsed - b.lastUsed || a.key.url.localeCompare(b.key.url));
+    candidates.sort((a, b) => a.lastUsed - b.lastUsed || (a.key.url < b.key.url ? -1 : a.key.url > b.key.url ? 1 : 0));
 
     if (needsClientTrim && opts.clientId && typeof opts.clientCap === "number") {
       for (const row of candidates) {

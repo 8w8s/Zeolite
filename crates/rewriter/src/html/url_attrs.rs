@@ -3,10 +3,10 @@ pub fn is_url_attr(tag: &str, attr: &str) -> bool {
         // working page.
         "href" => matches!(
             tag,
-            "a" | "area" | "link" | "base" | "use" | "image" | "script"
+            "a" | "area" | "link" | "base" | "use" | "image" | "feimage" | "script"
         ),
         // SVG 1.1 spelling of the same references.
-        "xlink:href" => matches!(tag, "use" | "image" | "a" | "script"),
+        "xlink:href" => matches!(tag, "use" | "image" | "feimage" | "a" | "script"),
         "src" => matches!(
             tag,
             "img"
@@ -54,7 +54,11 @@ pub fn is_challenge_script_src(url: &str) -> bool {
         .map(|(_, rest)| rest)
         .or_else(|| trimmed.strip_prefix("//"))
         .unwrap_or(trimmed);
-    let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
+    let raw_auth = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
+    let authority = raw_auth
+        .rsplit_once('@')
+        .map(|(_, h)| h)
+        .unwrap_or(raw_auth);
     let host = authority
         .split_once(':')
         .map(|(h, _)| h)

@@ -112,7 +112,7 @@ export function railShape(doc: RailDoc | undefined | null): RailShape {
       const rect = el && typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : null;
       if (!rect) continue;
       measured++;
-      if (typeof rect.height === "number" && rect.height > 0) visible++;
+      if (typeof rect.height === "number" && rect.height > 0) { visible++; break; }
     }
     /* A document without layout (a fixture, a detached document) cannot
        measure, so there a present item counts as visible. */
@@ -253,6 +253,7 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
         if (!mime.startsWith("image/")) throw 0;
         const bytes = await res.arrayBuffer();
         if (bytes.byteLength === 0 || bytes.byteLength > 400000) throw 0;
+        if (iconCache.size >= 32) { const old = iconCache.keys().next().value; if (old !== undefined) iconCache.delete(old); }
         iconCache.set(href, { mime, bytes });
       } catch {
         if (!ac.signal.aborted) iconCache.set(href, null);
@@ -378,13 +379,15 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
      title or favicon change, so without this the poll would be armed dozens of
      times over one nav. */
   let railArmedKey = "";
+  let railGen = 0;
   const armRailFix = (): void => {
     const key = railWatchKey(cur, NativeURL);
     if (!key || key === railArmedKey) return;
     railArmedKey = key;
+    const gen = ++railGen;
     const ss = (w as { sessionStorage?: Storage }).sessionStorage;
     const t0 = Date.now();
-    setTimeout(() => railLook(key, ss, t0), RAIL_FIRST_MS);
+    setTimeout(() => { if (gen === railGen) railLook(key, ss, t0); }, RAIL_FIRST_MS);
   };
 
   const emit = (replace?: boolean): void => {

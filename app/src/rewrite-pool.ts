@@ -3,7 +3,7 @@
 import { DIAG } from "./diag";
 
 export const POOL_MAX_WORKERS = 4;
-export const POOL_SPAWN_RATIO = 5;
+export const POOL_SPAWN_RATIO = 1;
 export const POOL_MAX_INFLIGHT = POOL_MAX_WORKERS * POOL_SPAWN_RATIO;
 export const POOL_JOB_TIMEOUT_MS = 30000;
 

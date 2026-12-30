@@ -51,6 +51,9 @@ function chainOwner(root: Record<string, unknown>, chain: unknown, create: boole
   if (typeof chain !== "string" || chain.length < 1 || chain.length > TOKEN_LEN) return null;
   const parts = chain.split(".");
   if (parts.length > CHAIN_PARTS) return null;
+  for (const part of parts) {
+    if (part === "__proto__" || part === "constructor" || part === "prototype") return null;
+  }
   const key = parts[parts.length - 1];
   const idRe = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
   if (!key || !idRe.test(key)) return null;
@@ -229,6 +232,7 @@ export function applyCosmeticPage(w: Record<string, unknown>, payload: unknown):
 
   const teardown = (): void => {
     stopped = true;
+    if (state.style) state.style.textContent = "";
     if (observer) {
       try { observer.disconnect(); } catch {  }
       observer = null;

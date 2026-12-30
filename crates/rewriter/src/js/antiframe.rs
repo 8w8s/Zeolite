@@ -422,12 +422,23 @@ fn comment_end(bytes: &[u8], i: usize) -> Option<usize> {
         return None;
     }
     match bytes.get(i + 1) {
-        Some(b'/') => Some(
-            bytes[i..]
-                .iter()
-                .position(|&c| c == b'\n')
-                .map_or(bytes.len(), |p| i + p),
-        ),
+        Some(b'/') => {
+            let mut k = i + 2;
+            while k < bytes.len() {
+                if bytes[k] == b'\n' || bytes[k] == b'\r' {
+                    return Some(k);
+                }
+                if bytes[k] == 0xE2
+                    && k + 2 < bytes.len()
+                    && bytes[k + 1] == 0x80
+                    && (bytes[k + 2] == 0xA8 || bytes[k + 2] == 0xA9)
+                {
+                    return Some(k);
+                }
+                k += 1;
+            }
+            Some(bytes.len())
+        }
         Some(b'*') => {
             let mut k = i + 2;
             while k + 1 < bytes.len() {
@@ -585,7 +596,7 @@ fn scan_sink(
         }
         if k < bytes.len() && bytes[k] == b'=' && (k + 1 >= bytes.len() || bytes[k + 1] != b'=') {
             out.push_str("self.zl_antiframe");
-            *i += tlen + 5;
+            *i = j + 5;
             return;
         }
     }
@@ -595,7 +606,7 @@ fn scan_sink(
                 out.push_str("self.zl_antiframe?.");
                 out.push_str(&meth[1..]);
                 out.push_str("?.");
-                *i += tlen + wlen;
+                *i = j + wlen;
             } else {
                 out.push_str(if writes_only {
                     &s[*i..*i + tlen]

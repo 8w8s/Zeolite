@@ -22,8 +22,13 @@ export function attachSeamWasmForTests(core: Seam | null): void {
 export function initSeamWasm(): Promise<void> {
   if (!seamInit) {
     seamInit = (async () => {
-      const mod = (await initCookiesWasmGlue()) as unknown as Seam;
-      seam = mod;
+      try {
+        const mod = (await initCookiesWasmGlue()) as unknown as Seam;
+        seam = mod;
+      } catch (e) {
+        seamInit = null;
+        throw e;
+      }
     })();
   }
   return seamInit;

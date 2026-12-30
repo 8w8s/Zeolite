@@ -47,8 +47,12 @@ let liveSpooledBytes = 0;
 let inFlightSpooledBytes = 0;
 let spoolSeq = 0;
 
+let lastSpoolSweepAt = 0;
+
 async function sweepOrphans(dir: SpoolDir): Promise<void> {
   const now = Date.now();
+  if (now - lastSpoolSweepAt < 60_000) return;
+  lastSpoolSweepAt = now;
   const victims: string[] = [];
   try {
     for await (const [name, handle] of dir.entries()) {

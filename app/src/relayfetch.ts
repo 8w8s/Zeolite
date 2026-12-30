@@ -30,10 +30,11 @@ export function relaySubscribe(fn: (m: unknown) => void): void {
   wsSubscribers.push(fn);
 }
 
-export function relaySendWs(msg: unknown): boolean {
+export function relaySendWs(msg: unknown, transfer?: Transferable[]): boolean {
   if (!hostPort) return false;
   try {
-    hostPort.postMessage(msg);
+    if (transfer && transfer.length) hostPort.postMessage(msg, transfer);
+    else hostPort.postMessage(msg);
     return true;
   } catch {
     return false;
@@ -123,7 +124,7 @@ export function relayRegister(port: MessagePort, credits?: unknown): void {
   hostPort = port;
 
   pinnedPorts.push(port);
-  if (pinnedPorts.length > PINNED_PORT_LIMIT) pinnedPorts.shift();
+  if (pinnedPorts.length > PINNED_PORT_LIMIT) { const evicted = pinnedPorts.shift(); if (evicted) { evicted.onmessage = null; try { evicted.close(); } catch {} } }
 
   hostCredits = credits === 1;
 
@@ -176,7 +177,13 @@ export function relayHeaderDeadlineMs(init: { headers: Headers; body?: BodyInit 
 const RELAY_STALE_PROBE_MS = 6_000;
 const STALE_LOOKUP_BOUND_MS = 1_500;
 
+let hostAliveInFlight: Promise<boolean> | null = null;
 async function anyHostClientAlive(): Promise<boolean> {
+  if (hostAliveInFlight) return hostAliveInFlight;
+  hostAliveInFlight = anyHostClientAliveImpl().finally(() => { hostAliveInFlight = null; });
+  return hostAliveInFlight;
+}
+async function anyHostClientAliveImpl(): Promise<boolean> {
   const scope: {
     clients?: { matchAll(o: { type: string }): Promise<Array<{ url?: string }>> };
   } = typeof self !== "undefined" ? (self as unknown as typeof scope) : (globalThis as unknown as typeof scope);
@@ -359,6 +366,7 @@ async function relayFetchRaw(
   let aborted = false;
 
   let drainedChunks = 0;
+  let unackedCredit = 0;
   const RETAIN_BYTES = 32 * 1024 * 1024;
   const cancelUpstream = () => {
     try { port.postMessage({ type: "zl:relayCancel", rid }); } catch {  }
@@ -369,8 +377,9 @@ async function relayFetchRaw(
     const bytes = m.type === "zl:relayChunk" && !invalidChunk ? m.bytes.byteLength : 0;
     const liveDrain = drainedChunks > 0;
     const byteCeiling = liveDrain ? RETAIN_BYTES : RELAY_CREDIT_BYTES * 2;
-    const frameCeiling = liveDrain ? Infinity : 4096;
-    if (invalidChunk || queuedBytes + bytes > byteCeiling || queue.length >= frameCeiling) {
+    const frameCeiling = liveDrain ? 65536 : 4096;
+    const isTerminal = m.type === "zl:relayEnd" || m.type === "zl:relayError";
+    if (!isTerminal && (invalidChunk || queuedBytes + bytes > byteCeiling || queue.length >= frameCeiling)) {
       terminal = true;
       waiters.delete(rid);
       queue.length = 0;
@@ -579,8 +588,13 @@ async function relayFetchRaw(
           controller.enqueue(m.bytes);
 
           if (crediting) {
-            try { port.postMessage({ type: "zl:relayCredit", rid, bytes: m.bytes.byteLength }); }
-            catch (error) { cleanup(); cancelUpstream(); controller.error(error); }
+            unackedCredit += m.bytes.byteLength;
+            if (unackedCredit >= RELAY_CREDIT_BYTES >> 1) {
+              const sendBytes = unackedCredit;
+              unackedCredit = 0;
+              try { port.postMessage({ type: "zl:relayCredit", rid, bytes: sendBytes }); }
+              catch (error) { cleanup(); cancelUpstream(); controller.error(error); }
+            }
           }
           return;
         }

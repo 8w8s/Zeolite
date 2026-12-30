@@ -65,7 +65,7 @@ jobs:
           wasm-pack --version
       - name: Build rewriter wasm
         run: |
-          if ! wasm-pack build crates/rewriter --target web --release --out-name rewriter_wasm > wasm1.out 2>&1; then
+          if ! wasm-pack build crates/rewriter --target web --release --out-name rewriter_wasm -- --locked > wasm1.out 2>&1; then
             D=$(grep -m1 -A10 -i "error" wasm1.out | head -c 700 | sed ':a;N;$!ba;s/\n/%0A/g')
             echo "::error::REWASM%0A$D"
             exit 1
@@ -74,7 +74,7 @@ jobs:
           cp crates/rewriter/pkg/rewriter_wasm* app/src/rewriter_wasm/
       - name: Build adblock wasm
         run: |
-          if ! wasm-pack build crates/adblock --target web --release --out-name adblock_wasm > wasm4.out 2>&1; then
+          if ! wasm-pack build crates/adblock --target web --release --out-name adblock_wasm -- --locked > wasm4.out 2>&1; then
             D=$(grep -m1 -A10 -i "error" wasm4.out | head -c 700 | sed ':a;N;$!ba;s/\n/%0A/g')
             echo "::error::ADBFAIL%0A$D"
             exit 1
@@ -83,7 +83,7 @@ jobs:
           cp crates/adblock/pkg/adblock_wasm* app/src/adblock_wasm/
       - name: Build cookies wasm
         run: |
-          if ! wasm-pack build crates/cookies-wasm --target web --release --out-name cookies_wasm > wasm5.out 2>&1; then
+          if ! wasm-pack build crates/cookies-wasm --target web --release --out-name cookies_wasm -- --locked > wasm5.out 2>&1; then
             D=$(grep -m1 -A10 -i "error" wasm5.out | head -c 700 | sed ':a;N;$!ba;s/\n/%0A/g')
             echo "::error::CKWASM%0A$D"
             exit 1
@@ -494,7 +494,7 @@ jobs:
           node suite/e2e/vctx-restart.mjs 2>&1 | tee vctxr.out
           code=${PIPESTATUS[0]}
           if [ "$code" -ne 0 ]; then
-            grep -E "^\[FAIL\]|HARNESS-ERROR" vctxr.out | head -20 | while IFS= read -r l; do echo "::error::VTXR $l"; done
+            grep -E "^\[FAIL\]|HARNESS-ERROR" vctxr.out | head -20 | while IFS= read -r l; do echo "::error::VCTXR $l"; done
             exit 1
           fi
       - name: Blob worker suite (#537)

@@ -8,6 +8,9 @@ const HOSTILE = [
   "cross-origin-opener-policy",
   "cross-origin-embedder-policy",
   "cross-origin-resource-policy",
+  "origin-agent-cluster",
+  "document-policy",
+  "require-document-policy",
   "permissions-policy",
   "set-cookie",
   "set-cookie2",
@@ -33,7 +36,7 @@ const HOSTILE_SET = new Set(HOSTILE);
 export function stripHostile(headers: Headers): Headers {
   const out = new Headers();
   for (const [k, v] of headers) {
-    if (!HOSTILE_SET.has(k.toLowerCase())) out.append(k, v);
+    if (!HOSTILE_SET.has(k)) out.append(k, v);
   }
   return out;
 }
@@ -43,15 +46,12 @@ export function mapRefreshHeader(headers: Headers, dest: string): void {
   if (!refresh) return;
 
   // HTML refresh steps: delay, then ; , or space, then an optional url= before the target.
-  const d = /^\s*[\d.]+\s*[;,]?\s*/.exec(refresh);
+  const d = /^\s*[\d.]+(?:\s*[;,]|\s+)\s*/.exec(refresh);
   if (!d) return;
   let v = refresh.slice(d[0].length);
   const prefix = d[0].replace(/[;,]?\s*$/, "").trim();
-  if (/^url/i.test(v)) {
-    const u = /^url\s*=\s*/i.exec(v);
-    if (!u) return;
-    v = v.slice(u[0].length);
-  }
+  const u = /^url\s*=\s*/i.exec(v);
+  if (u) v = v.slice(u[0].length);
   v = v.trim();
   if (!v) return;
 
@@ -91,6 +91,7 @@ export function mapLocationHeader(headers: Headers, base: string): void {
     full.hash = "";
     headers.set("location", encodeDest(full.href) + hash);
   } catch {
+    headers.delete("location");
   }
 }
 
@@ -137,9 +138,9 @@ export function resolveCharset(contentType: string, head: Uint8Array | null, htm
 
 const UTF8_DECODER = new TextDecoder("utf-8");
 
-export function makeDecoder(label: string): TextDecoder {
+export function makeDecoder(label: string, streaming = true): TextDecoder {
   const norm = label.trim().toLowerCase();
-  if (norm === "utf-8" || norm === "utf8") return new TextDecoder("utf-8");
+  if (norm === "utf-8" || norm === "utf8") return streaming ? new TextDecoder("utf-8") : UTF8_DECODER;
   try {
     return new TextDecoder(label);
   } catch {
@@ -177,6 +178,6 @@ export function decodeBody(buf: ArrayBuffer, contentType: string): string {
 export function utf8ContentType(contentType: string): string {
   const ct = contentType.trim();
   if (!ct) return "text/html; charset=utf-8";
-  if (/charset\s*=/i.test(ct)) return ct.replace(/charset\s*=\s*[^;]*/i, "charset=utf-8");
+  if (/(?:^|;)\s*charset\s*=/i.test(ct)) return ct.replace(/((?:^|;)\s*)charset\s*=\s*[^;]*/i, "charset=utf-8");
   return ct + "; charset=utf-8";
 }

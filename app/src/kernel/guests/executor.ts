@@ -1182,7 +1182,9 @@ async function broadcastGuestHostLost(): Promise<boolean> {
     let reached = false;
     for (const c of cs) {
       try {
-        if (new URL(c.url ?? "").pathname === "/guest-host.html") {
+        const u = new URL(c.url ?? "");
+        const own = typeof self !== "undefined" && self.location ? u.origin === self.location.origin : true;
+        if (own && u.pathname === "/guest-host.html" && !u.searchParams.has("zlNavh")) {
           c.postMessage({ type: "zl:guestHostLost" });
           reached = true;
         }

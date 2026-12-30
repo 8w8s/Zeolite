@@ -18,7 +18,7 @@ export function updateNoticeHandler(w: Record<string, unknown>): (ev: MessageEve
     try {
       const de = (w as unknown as { dispatchEvent?: (e: Event) => boolean }).dispatchEvent;
       if (typeof de === "function") {
-        de(new CustomEvent("zl:engineUpdate", { detail: { sha: d.sha, version: d.version } }));
+        de.call(w, new CustomEvent("zl:engineUpdate", { detail: { sha: d.sha, version: d.version } }));
       }
     } catch {
     }

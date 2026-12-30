@@ -64,7 +64,7 @@ describe("relay ws factory", () => {
 
     expect(h.onclose).not.toHaveBeenCalled();
     port.deliver({ type: "zl:wsClose", rid: open.rid, code: 1000, reason: "" });
-    expect(h.onclose).toHaveBeenCalledWith(1000, "");
+    expect(h.onclose).toHaveBeenCalledWith(1000, "", true);
   });
 
   it("maps send payloads: text, binary views and Blob", async () => {
@@ -121,7 +121,7 @@ describe("relay ws factory", () => {
 
       expect(h.onclose).not.toHaveBeenCalled();
       vi.advanceTimersByTime(5000);
-      expect(h.onclose).toHaveBeenCalledWith(1000, "done");
+      expect(h.onclose).toHaveBeenCalledWith(1000, "done", false);
 
       port.deliver({ type: "zl:wsClose", rid, code: 1000, reason: "" });
       expect(h.onclose).toHaveBeenCalledTimes(1);

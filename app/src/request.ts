@@ -45,6 +45,7 @@ import { altConfigured, altEndpoint, altRegister, altWispFetch, canReplayAfterFa
 import { normalizeWispUrl, primaryWispOverrideValue, setPrimaryWispOverride, transportProfile } from "./config";
 import { configureTransportNegotiation } from "./wisp-auth";
 import { raceBoot } from "./lifecycle";
+import { isHostClient } from "./lifecycle";
 import { enginePrecache } from "./engine-precache";
 
 import {PROXY_INJECTED_HEADERS, acceptLanguageValue, nativeLanguages, applyAcceptedChUa, applyChUa, applyGlifFlowHeader, navigationAccept, noteUpstreamAcceptCh, refererForPolicy, refererValue, secFetchHeaders, virtualOriginHeaders, virtualRefererFallback} from "./origin";
@@ -65,7 +66,7 @@ import {
 } from "./vctx";
 import { homeAnchorDest, homeReferer } from "./homeanchor";
 import { assetBaseCount, isFlagSurgeryPath, isRecoverableAssetDest, isRecoverableAssetPath, recordAssetBase, recoverFlatAsset, recordScriptUrl, recoverFlagSurgeryScript, type FlatFetch } from "./assetbases";
-import { anySessionProfileActive, applySetCookie, cookieHeaderFor, flushJarPersist, inheritJarClient, isPassChallenge, jarClientHasRoot, jarHeaders, jarProfilesReady, jarProfileState, markJarClientUnbound, pruneJarClients, signInDiagHost, type CookieRequestContext } from "./cookies";
+import { anySessionProfileActive, applySetCookie, cookieHeaderFor, flushJarPersist, schedulePersist, inheritJarClient, isPassChallenge, jarClientHasRoot, jarHeaders, jarProfilesReady, jarProfileState, markJarClientUnbound, pruneJarClients, signInDiagHost, type CookieRequestContext } from "./cookies";
 
 import { bodyCaptureEnabled, coiEnabled, destUpgraded, getFpProfile, getFpScript, getFpWorkerScript, httpExemptAdd, httpExemptHas, isHttpsUpgrade, navHandlesEnabled, adaptiveTransitEnabled, pushDocCookieView, queryRoutesEnabled, reloadBypassArmed, recordRealmOrigin, getTopSite, setAdaptiveTransit, setCoi, setHttpsUpgrade, setNavHandles, setQueryRoutes, setReloadBypass, setRouteKey, siteDisabled, replayBodyCapBytes, siteProfileFor, spoolUploadsEnabled, setStrictOpacity, strictOpacityEnabled, VCTX, armVctxPending, awaitVctxPending, settleVctxPending, VCTX_PENDING_BUDGET_MS, ZEOLITE_BASE_VERSION, ZEOLITE_VERSION } from "./swstate";
 import { newSriRegistry, SRI_VERIFY_BYTE_CAP, sriBlockedResponse, sriClearClient, sriExpectation, sriNote, sriVerifyBytes } from "./sri";
@@ -1162,7 +1163,7 @@ function fetchEngineAsset(req: Request, pathname: string): Promise<Response> {
   }
   return p.then((hit) =>
     hit
-      ? new Response(hit.buf.slice(0), {
+      ? new Response(hit.buf, {
           status: 200,
           headers: { "content-type": hit.ct, "cache-control": "public, max-age=3600" },
         })
@@ -1468,10 +1469,7 @@ export function handleFetch(e: FetchEvent): void {
         }
       };
 
-      const legacyCacheReady = timeBoot(
-        "legacy-cache",
-        raceBoot(discardLegacyPageCache(), "legacy page cache discard", PRE_DEADLINE_BOUND_MS),
-      );
+      e.waitUntil(discardLegacyPageCache().catch(() => {}));
       const engineBootReady = engineReady
         ? timeBoot("engine", raceBoot(engineReady, "engine boot"))
         : Promise.resolve(undefined);
@@ -1494,7 +1492,6 @@ export function handleFetch(e: FetchEvent): void {
           "jar-root",
           raceBoot(recoverJarClientRoot(), "jar client root recovery", PRE_DEADLINE_BOUND_MS),
         ),
-        legacyCacheReady,
         engineBootReady,
       ]);
       if (!coldStartTimingRecorded) {
@@ -2928,6 +2925,7 @@ export function handleFetch(e: FetchEvent): void {
                 .clients.matchAll({ type: "window" })
                 .then((cs) => {
                   for (const wc of cs) {
+                    if (!isHostClient(wc)) continue;
                     try {
                       wc.postMessage({ type: "zl:frameVO", keys: [e.request.url, clean], vo, voRoute });
                     } catch {  }
@@ -3923,8 +3921,7 @@ export function handleFetch(e: FetchEvent): void {
             const hopAdmitted = credsEligible(hopUrl) ? applySetCookie(hopUrl, jarHeaders(resp), cookieClientId, traceId) : [];
             if (hopAdmitted.some((r) => r.stored || r.deleted)) {
               void pushDocCookieView(e.clientId);
-
-              e.waitUntil(flushJarPersist());
+              schedulePersist();
             }
             const loc = resp.headers.get("location");
             if (!loc) break;
@@ -3939,6 +3936,8 @@ export function handleFetch(e: FetchEvent): void {
 
             if (new URL(next).origin !== new URL(hopUrl).origin) {
               sendHeaders.delete("authorization");
+              if (sendHeaders.has("origin")) sendHeaders.set("origin", "null");
+              if (sendHeaders.has("sec-fetch-site")) sendHeaders.set("sec-fetch-site", "cross-site");
               stripCrossOriginHopHeaders(sendHeaders, injectedKeys, next, e.request.referrerPolicy, reqCtx.initiator);
               await applyAcceptedChUa(sendHeaders, next, wireUa, nativeIdentity);
               applyGlifFlowHeader(sendHeaders, next);
@@ -3953,6 +3952,9 @@ export function handleFetch(e: FetchEvent): void {
               sendHeaders.delete("content-type");
               sendHeaders.delete("content-length");
               sendHeaders.delete("transfer-encoding");
+              sendHeaders.delete("content-encoding");
+              sendHeaders.delete("content-language");
+              sendHeaders.delete("content-location");
             } else if (stillStream) {
               break;
             }
@@ -4038,7 +4040,7 @@ export function handleFetch(e: FetchEvent): void {
               }
             }
 
-            await new Promise((r) => setTimeout(r, 10));
+      
 
             WEBREQ.beforeRedirect({ ...wrDetails, url: redirectFrom }, next, resp.status, resp.headers);
 
@@ -4319,12 +4321,11 @@ export function handleFetch(e: FetchEvent): void {
             }
           }
 
-          const admitted = credsEligible(finalDest ?? hopUrl) ? applySetCookie(finalDest ?? hopUrl, jarHeaders(resp), cookieClientId, traceId) : [];
+          const admitted = !REDIRECT_STATUSES.has(resp.status) && credsEligible(finalDest ?? hopUrl) ? applySetCookie(finalDest ?? hopUrl, jarHeaders(resp), cookieClientId, traceId) : [];
 
           if (admitted.some((r) => r.stored || r.deleted)) {
             void pushDocCookieView(e.clientId);
-
-            e.waitUntil(flushJarPersist());
+            schedulePersist();
           }
 
           if (isPassChallenge(target) || (hopUrl !== target && isPassChallenge(hopUrl)))
@@ -4585,6 +4586,7 @@ export function handleFetch(e: FetchEvent): void {
               url: challengeReanchor,
             });
             CAPTCHA_TRACE.observe({ attemptId: ratid, stage: "VERIFY_OUTCOME", outcome: outcomeOf(resp.status), url: target, note: "pass-challenge re-anchored" });
+            if (resp.body) void resp.body.cancel().catch(() => {});
             return new Response(null, { status: 302, headers: { location: challengeReanchor } });
           }
 
@@ -4627,6 +4629,7 @@ export function handleFetch(e: FetchEvent): void {
                   transport: "engine",
                   detail: { internalUrl: navLoc, ttfb: 0 },
                 });
+                if (resp.body) void resp.body.cancel().catch(() => {});
                 return new Response(null, { status: 302, headers: { location: navLoc } });
               }
             }
@@ -4763,7 +4766,7 @@ export function handleFetch(e: FetchEvent): void {
             }
             const csInject = csInjectUrls(target, e.request, e.request.referrer);
 
-            const cosmeticStyle = await ghosteryCosmeticsForDocument(engineRules, target, dest, traceId);
+            const cosmeticStyle = await ghosteryCosmeticsForDocument(engineRules, finalDest ?? target, dest, traceId);
             const rewriteDone = () => {
 
               WEBNAV.completed(target);
@@ -4803,9 +4806,18 @@ export function handleFetch(e: FetchEvent): void {
             const { value: sniffHead } = await sniffReader.read();
             if (sniffHead && sniffsAsHtml(sniffHead)) {
               outHeaders.set("content-type", "text/html; charset=utf-8");
+              const htmlWithHead = new ReadableStream<Uint8Array>({
+                start(ctrl) { ctrl.enqueue(sniffHead); },
+                async pull(ctrl) {
+                  const { done, value } = await sniffReader.read();
+                  if (done) ctrl.close();
+                  else if (value) ctrl.enqueue(value);
+                },
+                cancel(r) { return sniffReader.cancel(r); },
+              }).getReader();
               return new Response(
                 rewriteStream(
-                  sniffReader, finalDest ?? target, rule, csInject, "text/html", rewriteDone,
+                  htmlWithHead, finalDest ?? target, rule, csInject, "text/html", rewriteDone,
                   true, docSri, docMap,
                   (vb) => pushVbase(e.clientId ?? "", e.resultingClientId ?? "", vb),
                   traceId,
@@ -4965,7 +4977,7 @@ export function handleFetch(e: FetchEvent): void {
             const afterSpecifiers = src;
             let literalOut: string | null = src;
 
-            if (effectiveRule.literalRewrite === "off" || skipStubLiterals) {
+            if (effectiveRule.literalRewrite === "off" || skipStubLiterals || pinnedScript) {
               netLogAnnotateRewrite(traceId, "js-site-literal-off");
               traceDecision({ subsystem: "rewriter", rule: "site-literal-rewrite-off", original: target, result: "literal-skip", resource: rtype, traceId });
               DIAG.stage(traceId, "SITE_LITERAL_OFF", { url: target, message: "literal pass skipped: siteconfig literal-rewrite \"off\"" });
@@ -5004,7 +5016,9 @@ export function handleFetch(e: FetchEvent): void {
               if (ancestorMode && src.includes("__zlAncStr(")) {
                 memoRemember(e.request, out.clone(), cookieClientId, finalDest, scriptMode);
               } else {
-                const jsCacheHeaders = new Headers(resp.headers);
+                const jsCacheHeaders = stripHostile(resp.headers);
+        jsCacheHeaders.delete("content-length");
+        jsCacheHeaders.delete("content-encoding");
                 jsCacheHeaders.set("content-type", utf8ContentType(respCt));
                 jsCacheHeaders.set(
                   ZL_PRETRANSFORMED,

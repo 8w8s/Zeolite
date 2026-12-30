@@ -103,10 +103,10 @@ export class ZeoliteEngine {
     if (ctl) {
       await new Promise<void>((resolve) => {
         const ch = new MessageChannel();
-        ch.port1.onmessage = () => resolve();
+        const done = () => { clearTimeout(t); ch.port1.onmessage = null; ch.port1.close(); resolve(); };
+        const t = setTimeout(done, 3000);
+        ch.port1.onmessage = done;
         ctl.postMessage({ type: "zl:teardown" }, [ch.port2]);
-
-        setTimeout(resolve, 3000);
       });
     }
     try {

@@ -221,9 +221,15 @@ interface SecFetchHeaderSet {
 // this module keeps the module graph it had before the fix.
 const SENTINEL_FRAME_PATH = "/_/bscframe";
 
+function isGoogleHost(host: string): boolean {
+  const h = host.toLowerCase();
+  return h === "google.com" || h.endsWith(".google.com") || h === "youtube.com" || h.endsWith(".youtube.com") || h === "gstatic.com" || h.endsWith(".gstatic.com");
+}
+
 function isSentinelFrameDoc(dest: string): boolean {
   try {
-    return new URL(dest).pathname === SENTINEL_FRAME_PATH;
+    const u = new URL(dest);
+    return u.pathname === SENTINEL_FRAME_PATH && isGoogleHost(u.hostname);
   } catch {
     return false;
   }
@@ -248,7 +254,7 @@ export function secFetchHeaders(
       // Sec-Fetch-User ?1) claims a user-typed tab load that never happened; Chrome
       // sends dest iframe, site same-origin and no Sec-Fetch-User for this nav.
       // mainSurface keeps the top-level claim: that path is not the main surface.
-      let isCrossSiteCheck = false; try { isCrossSiteCheck = new URL(target).pathname === "/accounts/CheckConnection"; } catch {} if ((isSentinelFrameDoc(target) || isCrossSiteCheck) && (dest === "iframe" || !mainSurface)) {
+      let isCrossSiteCheck = false; try { const tu = new URL(target); isCrossSiteCheck = tu.pathname === "/accounts/CheckConnection" && isGoogleHost(tu.hostname); } catch {} if ((isSentinelFrameDoc(target) || isCrossSiteCheck) && (dest === "iframe" || !mainSurface)) {
         return {
           site: isSentinelFrameDoc(target) ? "same-origin" : "cross-site",
           mode: "navigate",

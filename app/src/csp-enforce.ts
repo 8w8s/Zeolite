@@ -68,8 +68,8 @@ const SCHEME_DEFAULT_PORTS: Record<string, string> = { "http": "80", "https": "4
 export function schemeSourceMatches(source: string, urlScheme: string): boolean {
   if (source === urlScheme) return true;
   if (source === "http") return urlScheme === "https";
-  if (source === "ws") return urlScheme === "wss" || urlScheme === "http" || urlScheme === "https";
-  if (source === "wss") return urlScheme === "https";
+  if (source === "ws") return urlScheme === "wss";
+  if (source === "wss") return false;
   return false;
 }
 
@@ -93,7 +93,8 @@ export function sourceMatches(s: CspSource, u: URL, plan: CspEnginePlan): boolea
 
     if (u.port !== "") return false;
   } else if (s.port !== "*") {
-    const sp = s.port === SCHEME_DEFAULT_PORTS[s.scheme ?? plan.pageScheme.replace(/:$/, "")] ? "" : s.port;
+    const urlScheme = u.protocol.replace(/:$/, "");
+    const sp = s.port === SCHEME_DEFAULT_PORTS[urlScheme] || s.port === SCHEME_DEFAULT_PORTS[s.scheme ?? plan.pageScheme.replace(/:$/, "")] ? "" : s.port;
     if (u.port !== sp) return false;
   }
   if (s.path !== undefined) {
@@ -114,7 +115,8 @@ export function newCspRegistry(): CspRegistry {
 
 export function cspSetClient(reg: CspRegistry, clientId: string, plan: CspEnginePlan): void {
   if (!clientId) return;
-  if (reg.clients.size >= CLIENTS_CAP && !reg.clients.has(clientId)) {
+  if (reg.clients.has(clientId)) reg.clients.delete(clientId);
+  else if (reg.clients.size >= CLIENTS_CAP) {
     const oldest = reg.clients.keys().next().value;
     if (oldest !== undefined) reg.clients.delete(oldest);
   }
@@ -149,16 +151,16 @@ export function cspGate(
   }
   if (u.protocol !== "http:" && u.protocol !== "https:") return { blocked: false };
 
-  if (u.origin === plan.selfOrigin) return { blocked: false, directive };
-
-  if (u.pathname.startsWith("/cdn-cgi/")) return { blocked: false };
-  const explicit = plan.sources.get(directive);
+  if (u.origin === plan.selfOrigin && u.pathname.startsWith("/cdn-cgi/")) return { blocked: false };
+  const elemDir = dest === "script" ? "script-src-elem" : dest === "style" ? "style-src-elem" : null;
+  const effDir = elemDir && (plan.sources.has(elemDir) || plan.unsupported.includes(elemDir)) ? elemDir : directive;
+  const explicit = plan.sources.get(effDir);
   if (explicit) {
-    for (const s of explicit) if (sourceMatches(s, u, plan)) return { blocked: false, directive };
-    return { blocked: true, directive };
+    for (const s of explicit) if (sourceMatches(s, u, plan)) return { blocked: false, directive: effDir };
+    return { blocked: true, directive: effDir };
   }
 
-  if (plan.unsupported.includes(directive)) return { blocked: false, directive };
+  if (plan.unsupported.includes(effDir)) return { blocked: false, directive: effDir };
   if (plan.defaultSrc) {
     for (const s of plan.defaultSrc) if (sourceMatches(s, u, plan)) return { blocked: false, directive: "default-src" };
     return { blocked: true, directive: "default-src" };

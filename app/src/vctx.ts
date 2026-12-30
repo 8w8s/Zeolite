@@ -163,7 +163,7 @@ export async function vouchesBrowsingSurface(
     return false;
   }
 
-  if (!client) return !!rootClientId;
+  if (!client) return false;
 
   const c = client as { type?: string; url?: string };
   if (c.type !== "window" || typeof c.url !== "string") return false;

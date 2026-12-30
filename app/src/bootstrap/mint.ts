@@ -136,7 +136,16 @@ export function applyReemit(
         if (!req) return route as RequestInfo;
         try {
           const target = new NativeURL(route, loc.href).href;
-          return new Request(target, req as unknown as RequestInit);
+          const ri: RequestInit & { duplex?: string } = {
+            method: req.method, headers: req.headers, mode: req.mode,
+            credentials: req.credentials, cache: req.cache, redirect: req.redirect,
+            referrer: req.referrer, referrerPolicy: req.referrerPolicy, signal: req.signal,
+          };
+          if (req.body && req.method !== "GET" && req.method !== "HEAD") {
+            ri.body = req.body;
+            ri.duplex = "half";
+          }
+          return new Request(target, ri);
         } catch {
           return null;
         }

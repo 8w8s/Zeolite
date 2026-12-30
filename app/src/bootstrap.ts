@@ -17,7 +17,8 @@ import { EVAL_BRIDGE, installToString, markNative, nativeFn, nativeGetter } from
 
 const w = window as unknown as Record<string, unknown>;
 const loc = w.location as Location;
-const ZL = (w.__ZL as { site?: string; vpath?: string; locationOrigin?: "virtual"; evalShim?: "on"; evalProxy?: "on"; queryRoutes?: "on"; evalShimRenamer?: "on"; evalRewrite?: "on"; evalSentinel?: "on"; perfStack?: "on"; ancPath?: string; rawFrame?: "on" } | undefined) ?? {};
+const ZL = (w.__ZL as { site?: string; vpath?: string; locationOrigin?: "virtual"; evalShim?: "on"; evalProxy?: "on"; queryRoutes?: "on"; evalShimRenamer?: "on"; evalRewrite?: "on"; evalSentinel?: "on"; perfStack?: "on";
+  noEval?: "on"; ancPath?: string; rawFrame?: "on" } | undefined) ?? {};
 
 hideInitMark(w);
 if (ZL.locationOrigin === "virtual" && w.__zlVO === "null") { try { delete w.__zlVO; } catch {} }
@@ -52,7 +53,7 @@ runShim("ancloc", applyAncLoc, w);
 
 runShim("locmap", applyLocMap, w);
 
-if (ZL.locationOrigin === "virtual" && (ZL.evalShim === "on" || ZL.evalShimRenamer === "on" || ZL.evalRewrite === "on" || ZL.perfStack === "on")) {
+if (ZL.locationOrigin === "virtual" && (ZL.evalShim === "on" || ZL.evalShimRenamer === "on" || ZL.evalRewrite === "on" || ZL.perfStack === "on" || ZL.noEval === "on" || ZL.evalProxy === "on")) {
   try {
     Object.defineProperty(w, EVAL_BRIDGE, {
       value: { lookupMinted, anchorVirtual, NativeURL, markNative, nativeGetter },

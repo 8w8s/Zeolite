@@ -107,9 +107,9 @@ export const zlBwSetFetchForTests = (f: unknown): void => {
 };
 const zlBwPreludeCache = new Map<string, string>();
 const zlBwPreludeInflight = new Map<string, Promise<boolean>>();
-const ZL_BW_PRELUDE_CAP = 4;
+const ZL_BW_PRELUDE_CAP = 16;
 const zlBwPreludeStore = (preludeUrl: string, t: string): void => {
- if (zlBwPreludeCache.size >= ZL_BW_PRELUDE_CAP) zlBwPreludeCache.clear();
+ if (zlBwPreludeCache.size >= ZL_BW_PRELUDE_CAP) { const k = zlBwPreludeCache.keys().next().value; if (k !== undefined) zlBwPreludeCache.delete(k); }
  zlBwPreludeCache.set(preludeUrl, t);
 };
 export const zlBwPreludeWarm = (preludeUrl: string): Promise<boolean> => {
@@ -186,7 +186,9 @@ export const zlWrapWorkerUrl = (
  u: string,
  o?: { type?: string },
 ): string | null => {
- if (typeof u !== "string" || !u.startsWith("blob:")) return null;
+ const us = typeof u === "string" ? u : (u && typeof (u as { href?: unknown }).href === "string" ? (u as { href: string }).href : "");
+ if (!us.startsWith("blob:")) return null;
+ u = us;
  if (!site) return null;
 
  const ctl = swc();
@@ -309,11 +311,11 @@ addEventListener("message", windowRelay);
     typeof o === "string"
      ? o + suffix
      : { ...(o ?? {}), name: ((o && o.name) || "") + suffix };
-   const skey = u + "\u0000" + site + "\u0000" + mode;
+   const skey = u + "\u0000" + site + "\u0000" + mode + "\u0000" + credentials;
    let wrapped = swBlobWrapCache.get(skey) ?? null;
    if (!wrapped) {
     wrapped = zlWrapWorkerUrl(w, site, pageUrl, u, typeof o === "object" && o ? o : undefined);
-    if (wrapped) swBlobWrapCache.set(skey, wrapped);
+    if (wrapped) { if (swBlobWrapCache.size >= 32) { const ok = swBlobWrapCache.keys().next().value; if (ok !== undefined) { const ov = swBlobWrapCache.get(ok); swBlobWrapCache.delete(ok); if (ov) try { URL.revokeObjectURL(ov); } catch {} } } swBlobWrapCache.set(skey, wrapped); }
    }
    super((wrapped ?? zlRelativizeWorkerUrl(w, u)) as string, scoped);
    this.port.addEventListener("message", relay);
@@ -336,12 +338,6 @@ addEventListener("message", windowRelay);
    super((wrapped ?? zlRelativizeWorkerUrl(w, u)) as string, o);
    this.addEventListener("message", relay);
    tapChannel(this);
-
-   if (wrapped && (!o || o.type !== "module")) {
-    try {
-     URL.revokeObjectURL(wrapped);
-    } catch {  }
-   }
   }
  }
  try {
