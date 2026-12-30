@@ -191,9 +191,20 @@ export function applyLocMap(w: Record<string, unknown>): void {
         });
       }
     }
+    const isZlTarget = (o: unknown): boolean => {
+      if (o === w || o === doc) return true;
+      if (!o || typeof o !== "object") return false;
+      try {
+        if ("__zl" in o) return true;
+        const dv = (o as { defaultView?: unknown }).defaultView;
+        return !!dv && typeof dv === "object" && "__zl" in dv;
+      } catch {
+        return false;
+      }
+    };
     O.defineProperty(w, "__zlP", {
       value: function (k: unknown, o?: unknown): unknown {
-        if (arguments.length > 1 && o !== w && o !== doc) return k;
+        if (arguments.length > 1 && !isZlTarget(o)) return k;
         return k === "location" ? KEY : k === "top" ? KEY_TOP : k === "parent" ? KEY_PAR : k === "eval" ? KEY_EVAL : k;
       },
       configurable: true,

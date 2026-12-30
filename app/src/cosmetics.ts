@@ -93,7 +93,7 @@ export async function ghosteryCosmeticsForDocument(
   if (siteOverrideFor(docUrl)?.adblock === false) return "";
   try {
     const u = new URL(docUrl);
-    if (u.pathname === "/_/bscframe" || u.pathname === "/accounts/CheckConnection") return ""; // skip Google sign-in sentinels
+    if (u.hostname === "accounts.google.com" || u.pathname === "/_/bscframe" || u.pathname === "/accounts/CheckConnection") return ""; // skip Google sign-in surfaces
   } catch {}
   const wasm = wasmAdblockEngine();
   if (!wasm) return "";

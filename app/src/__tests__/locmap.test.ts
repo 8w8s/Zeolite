@@ -164,4 +164,17 @@ describe("locmap alias dispatch (residual wave)", () => {
     applyLocMap(g);
     expect(run("globalThis[__zlP('parent')].document.title")).toBe("Roblox");
   });
+
+  it("maps keys on same-origin Zeolite windows and documents via __zlP", () => {
+    const w: Record<string, unknown> = { Object, Reflect, document: {} };
+    applyLocMap(w);
+    const zlp = w.__zlP as (k: unknown, o?: unknown) => unknown;
+    const otherWin = { __zl: { href: "https://accounts.google.com/v3/signin/identifier" } };
+    const otherDoc = { defaultView: otherWin };
+    const plain = { location: "ok" };
+    expect(zlp("location", otherWin)).toBe(Symbol.for("__zlLocation"));
+    expect(zlp("top", otherWin)).toBe(Symbol.for("__zlTop"));
+    expect(zlp("location", otherDoc)).toBe(Symbol.for("__zlLocation"));
+    expect(zlp("location", plain)).toBe("location");
+  });
 });
