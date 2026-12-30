@@ -148,3 +148,40 @@ describe("refererForPolicy honors the request's own Referrer-Policy", () => {
     expect(f("no-referrer-when-downgrade", down)).toBeNull();
   });
 });
+
+describe("forwardedHeaders iframe fallback when bare engine-origin referrer omits route", () => {
+  const origSelf = (globalThis as Record<string, unknown>).self;
+  beforeEach(() => {
+    (globalThis as Record<string, unknown>).self = { location: new URL("https://engine.local/") };
+  });
+  afterEach(() => {
+    if (origSelf === undefined) delete (globalThis as Record<string, unknown>).self;
+    else (globalThis as Record<string, unknown>).self = origSelf;
+  });
+  const mkNav = (policy: ReferrerPolicy, referrer: string) => {
+    const req = new Request("https://engine.local/x", { referrerPolicy: policy });
+    Object.defineProperty(req, "referrer", { value: referrer });
+    Object.defineProperty(req, "destination", { value: "iframe" });
+    Object.defineProperty(req, "mode", { value: "navigate" });
+    return req;
+  };
+
+  it("restores same-origin Referer for /_/bscframe when initiator and paneHome are absent", () => {
+    const req = mkNav("origin", "https://engine.local/");
+    const out = forwardedHeaders(req, "https://accounts.google.com/_/bscframe", undefined, false, null);
+    expect(out.get("referer")).toBe("https://accounts.google.com/");
+  });
+
+  it("restores parent origin Referer from pmpo for CheckConnection", () => {
+    const req = mkNav("strict-origin-when-cross-origin", "https://engine.local/");
+    const target = "https://accounts.youtube.com/accounts/CheckConnection?pmpo=https%3A%2F%2Faccounts.google.com&v=123";
+    const out = forwardedHeaders(req, target, undefined, false, null);
+    expect(out.get("referer")).toBe("https://accounts.google.com/");
+  });
+
+  it("respects no-referrer on both /_/bscframe and CheckConnection", () => {
+    const req = mkNav("no-referrer", "https://engine.local/");
+    expect(forwardedHeaders(req, "https://accounts.google.com/_/bscframe", undefined, false, null).get("referer")).toBeNull();
+    expect(forwardedHeaders(req, "https://accounts.youtube.com/accounts/CheckConnection?pmpo=https%3A%2F%2Faccounts.google.com", undefined, false, null).get("referer")).toBeNull();
+  });
+});
