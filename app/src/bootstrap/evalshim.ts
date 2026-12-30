@@ -237,6 +237,8 @@ function installSentinelLocation(w: Record<string, unknown>): void {
         const impl = function (this: unknown) {
           const z = view();
           if (k === "ancestorOrigins") {
+            const ao = z?.ancestorOrigins as { length?: number } | undefined;
+            if (ao && typeof ao.length === "number" && ao.length > 0) return ao;
             const o = z && typeof z.origin === "string" ? z.origin : null;
             if (o) return ancList(o);
             return nat ? nat.call(this) : undefined;
