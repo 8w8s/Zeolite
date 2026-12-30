@@ -305,16 +305,11 @@ export function startFixture(port) {
           authorization: req.headers["authorization"] ?? "",
         }));
       } else if (path.startsWith("/api/redirbody/")) {
-        
         const code = Number(path.slice("/api/redirbody/".length));
         if ([301, 302, 303, 307, 308].includes(code)) {
           const to = new URL(req.url ?? "/", origin).searchParams.get("to");
-          const sendRedir = () => {
-            res.writeHead(code, { location: (to ?? origin) + "/api/echohash" });
-            res.end();
-          };
-          req.resume();
-          req.on("end", sendRedir);
+          res.writeHead(code, { location: (to ?? origin) + "/api/echohash", "content-length": "0" });
+          res.end();
         } else {
           res.writeHead(400, { "content-type": "text/plain" });
           res.end("bad redirect code");
