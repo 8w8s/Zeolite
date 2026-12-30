@@ -91,6 +91,18 @@ async function frameWith(pg, sel) {
 
 
 async function openProxied(target, sel = "#zl-marker") {
+  const ctlPage = context.pages().find((p) => !p.isClosed() && p.url().startsWith(ENGINE + "/"));
+  if (ctlPage) {
+    await ctlPage.evaluate((dest) => new Promise((resolve) => {
+      const ctl = globalThis.__zlSwCtl || navigator.serviceWorker?.controller;
+      if (!ctl) return resolve(false);
+      const ch = new MessageChannel();
+      const t = setTimeout(() => resolve(false), 3000);
+      ch.port1.onmessage = () => { clearTimeout(t); ch.port1.close(); resolve(true); };
+      try { ctl.postMessage({ type: "zl:navLoopBypass", dest }, [ch.port2]); }
+      catch { clearTimeout(t); resolve(false); }
+    }), target).catch(() => {});
+  }
   const pg = await context.newPage();
   
   await pg.goto(ENGINE + "/?url=" + encodeURIComponent(target) + "&ttfb=6000");
