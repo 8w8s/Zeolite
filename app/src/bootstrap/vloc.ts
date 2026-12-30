@@ -400,7 +400,7 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
     } catch {
 
     }
-    return vOrigin() + "/";
+    return "";
   };
 
   const fromNative = (u: URL): string | null => {

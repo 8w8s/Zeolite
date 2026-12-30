@@ -206,8 +206,8 @@ function ancList(origin: string): Record<string, unknown> {
   return {
     length: 1,
     0: origin,
-    item: (i: number): string | null => (i === 0 ? origin : null),
-    contains: (s: string): boolean => s === origin,
+    item: markNative((i: number): string | null => (i === 0 ? origin : null), "item"),
+    contains: markNative((s: string): boolean => s === origin, "contains"),
   };
 }
 
@@ -427,7 +427,7 @@ export function installRuntimeEvalHooks(
               if (cached !== undefined) return cached;
               const v = Reflect.get(pt, prop, pt);
               if (typeof v !== "function") return v;
-              const bound = (v as (...a: unknown[]) => unknown).bind(pt);
+              const bound = markNative((v as (...a: unknown[]) => unknown).bind(pt), String(prop));
               boundByProp.set(prop, bound);
               return bound;
             },
