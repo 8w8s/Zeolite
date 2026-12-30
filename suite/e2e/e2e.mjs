@@ -94,8 +94,13 @@ async function frameWith(pg, sel, prefix = ENGINE + "/j/") {
 }
 
 async function openProxied(target, marker = "#zl-marker", ctx = context, prefix = ENGINE + "/j/") {
-  const ctlPage = ctx.pages().find((p) => !p.isClosed() && (p.url() === ENGINE + "/" || p.url().startsWith(ENGINE + "/?")));
-  if (ctlPage) await hostControl(ctlPage, { type: "zl:navLoopBypass", dest: target }).catch(() => {});
+  for (const cp of ctx.pages().slice().reverse()) {
+    if (cp.isClosed()) continue;
+    const u = cp.url();
+    if (u !== ENGINE + "/" && !u.startsWith(ENGINE + "/?")) continue;
+    const br = await hostControl(cp, { type: "zl:navLoopBypass", dest: target }).catch(() => null);
+    if (br && br.ok) break;
+  }
   const pg = await ctx.newPage();
   const rec = attachRecorder(pg);
   await pg.goto(ENGINE + "/?url=" + encodeURIComponent(target));
