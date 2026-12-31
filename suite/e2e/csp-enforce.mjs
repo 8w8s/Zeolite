@@ -224,7 +224,7 @@ async function waitFor(label, timeoutMs, fn) {
 async function frameWith(pg, sel) {
   for (const f of pg.frames()) {
     try {
-      if (!f.url().startsWith(ENGINE + "/j/")) continue;
+      if (f === pg.mainFrame() || !f.url().startsWith(ENGINE + "/")) continue;
       if ((await f.locator(sel).count()) > 0) return f;
     } catch {}
   }
