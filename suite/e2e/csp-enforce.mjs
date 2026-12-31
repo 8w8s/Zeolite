@@ -230,11 +230,40 @@ async function frameWith(pg, sel) {
   }
   return null;
 }
+async function hostBypass(pg, dest) {
+  await pg.evaluate(async (d) => {
+    const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+    if (!sw) return false;
+    return await new Promise((res) => {
+      const ch = new MessageChannel();
+      ch.port1.onmessage = (e) => { ch.port1.close(); res(e.data); };
+      sw.postMessage({ type: "zl:navLoopBypass", dest: d }, [ch.port2]);
+      setTimeout(() => res(null), 5000);
+    });
+  }, dest).catch(() => null);
+}
 async function openProxied(target, sel) {
   const pg = await context.newPage();
+  await pg.goto(ENGINE + "/").catch(() => {});
+  await hostBypass(pg, target);
   await pg.goto(ENGINE + "/?url=" + encodeURIComponent(target));
   const frame = await waitFor("proxied frame for " + target, 45000, () => frameWith(pg, sel));
   return { page: pg, frame };
+}
+async function readFrameWin(pg, path) {
+  return await pg.evaluate((p) => {
+    const f = Array.from(document.querySelectorAll("iframe")).find((el) => {
+      try { return el.contentWindow && el.contentWindow.location && el.contentWindow.location.pathname.startsWith("/j/"); } catch { return false; }
+    });
+    if (!f || !f.contentWindow) return null;
+    if (p === "cspState") { const w = f.contentWindow; return JSON.stringify(w.__zlCsp ?? w.__zlCspLive ?? null); }
+    if (p === "cspDone") { const w = f.contentWindow; return (w.__zlCsp && w.__zlCsp.done === true) || (w.__zlCspLive && w.__zlCspLive.img === true); }
+    if (p === "srcSettled") { const w = f.contentWindow; return !!(w.__zlSrc && w.__zlSrc.settled === true); }
+    if (p === "src") { const w = f.contentWindow; return JSON.stringify(w.__zlSrc ?? null); }
+    if (p === "evilRan") return f.contentWindow.__zlEvilRan === true;
+    if (p === "evilImgLoaded") { const d = f.contentDocument; const i = d && d.getElementById("zl-evil-img"); return !!(i && i.complete && i.naturalWidth > 0); }
+    return null;
+  }, path);
 }
 async function evalIn(frame, label, js, timeoutMs = 30000) {
   return await Promise.race([
@@ -293,6 +322,7 @@ async function pushConfig(pg, fields) {
 async function topLevelHeaders(path) {
   const probe = await openProxied(ORIGIN + path, "#zl-csp-marker, #zl-csp-unsupported, #zl-csp-reportonly, #zl-csp-meta, #zl-csp-src, #zl-csp-def, #zl-csp-nonce");
   const route = probe.frame.url();
+  await hostBypass(probe.page, ORIGIN + path);
   await probe.page.close();
   const pg = await context.newPage();
   const resp = await pg.goto(route);
@@ -302,12 +332,12 @@ async function topLevelHeaders(path) {
   return { headers, body, route };
 }
 
-async function collectState(frame, label) {
+async function collectState(frame, label, hostPage) {
   await waitFor(label + " collection", 20000, async () => {
-    const st = await frame.evaluate(() => (window.__zlCsp && window.__zlCsp.done === true) || (window.__zlCspLive && window.__zlCspLive.img === true));
+    const st = hostPage ? await readFrameWin(hostPage, "cspDone") : await frame.evaluate(() => (window.__zlCsp && window.__zlCsp.done === true) || (window.__zlCspLive && window.__zlCspLive.img === true));
     return st === true;
   });
-  return frame.evaluate(() => JSON.stringify(window.__zlCsp ?? window.__zlCspLive ?? null));
+  return hostPage ? readFrameWin(hostPage, "cspState") : frame.evaluate(() => JSON.stringify(window.__zlCsp ?? window.__zlCspLive ?? null));
 }
 
 async function directPage(path) {
@@ -342,8 +372,8 @@ async function main() {
     eq(t.headers["x-zl-csp"], undefined, "flag off must not mark a decision");
     const probe = await openProxied(ORIGIN + "/csp/sources.html", "#zl-csp-src");
     await waitFor("flag-off sources settle", 30000, () =>
-      probe.frame.evaluate(() => !!(window.__zlSrc && window.__zlSrc.settled === true)));
-    const ran = await probe.frame.evaluate(() => window.__zlEvilRan === true);
+      readFrameWin(probe.page, "srcSettled"));
+    const ran = await readFrameWin(probe.page, "evilRan");
     eq(ran, true, "the engine must not gate source lists while the flag is off");
     await probe.page.close();
     return "cross-origin script loaded unenforced; no marker served";
@@ -372,7 +402,7 @@ async function main() {
 
   await check("enforced proxied: the same five violations as the direct oracle, allow side intact", async () => {
     const probe = await openProxied(ORIGIN + "/csp/candidate.html", "#zl-csp-marker");
-    const st = JSON.parse(await collectState(probe.frame, "proxied candidate"));
+    const st = JSON.parse(await collectState(probe.frame, "proxied candidate", probe.page));
     const v = [...st.violations].sort();
     eq(JSON.stringify(v), JSON.stringify([...directState.violations].sort()), "the proxied violation set diverged from the direct oracle");
     eq(JSON.stringify(v), JSON.stringify(EXPECTED_VIOLATIONS), "the proxied violation set is not the deny-only expectation");
@@ -403,7 +433,7 @@ async function main() {
     eq(t.headers["x-zl-csp"], "unsupported unsupported-directive; engine script-src,img-src",
       "the marker must compose the typed reason with the engine-enforced directives");
     const probe = await openProxied(ORIGIN + "/csp/unsupported.html", "#zl-csp-unsupported");
-    const st = JSON.parse(await collectState(probe.frame, "proxied unsupported"));
+    const st = JSON.parse(await collectState(probe.frame, "proxied unsupported", probe.page));
     eq(st.live, true, "the proxied page inline script did not run (the engine cannot honor script-src self, the page must not break)");
     eq(st.img, true, "the proxied page image did not load");
     await probe.page.close();
@@ -427,7 +457,7 @@ async function main() {
     eq(t.headers["content-security-policy-report-only"], undefined, "report-only must stay stripped");
     eq(t.headers["x-zl-csp"], undefined, "no enforcing policy means no decision marker");
     const probe = await openProxied(ORIGIN + "/csp/report-only.html", "#zl-csp-reportonly");
-    const st = JSON.parse(await collectState(probe.frame, "proxied report-only"));
+    const st = JSON.parse(await collectState(probe.frame, "proxied report-only", probe.page));
     eq(st.live, true, "the proxied report-only page inline script did not run");
     await probe.page.close();
     return "unforced and unmarked, as documented";
@@ -440,7 +470,7 @@ async function main() {
     eq(t.headers["x-zl-csp"], undefined, "no header policy means no decision marker");
     assert(!/http-equiv[^>]*content-security-policy/i.test(t.body), "a CSP meta tag survived the rewriter");
     const probe = await openProxied(ORIGIN + "/csp/meta.html", "#zl-csp-meta");
-    const st = JSON.parse(await collectState(probe.frame, "proxied meta"));
+    const st = JSON.parse(await collectState(probe.frame, "proxied meta", probe.page));
     eq(st.live, true, "the proxied page inline script did not run after meta removal");
     await probe.page.close();
     return "meta dropped, page functional, no marker";
@@ -481,17 +511,14 @@ async function main() {
       (HITS.get("/csp/evil.js") || 0) + (HITS.get("/csp/evil.png") || 0) + (HITS.get("/csp/evil-api") || 0);
     const probe = await openProxied(ORIGIN + "/csp/sources.html", "#zl-csp-src");
     await waitFor("proxied sources settle", 30000, () =>
-      probe.frame.evaluate(() => !!(window.__zlSrc && window.__zlSrc.settled === true)));
-    const st = JSON.parse(await probe.frame.evaluate(() => JSON.stringify(window.__zlSrc)));
+      readFrameWin(probe.page, "srcSettled"));
+    const st = JSON.parse(await readFrameWin(probe.page, "src"));
     eq(st.okImg, true, "the proxied allow-side image did not load (false block)");
     eq(st.okFetch, true, "the proxied allow-side fetch did not resolve (false block)");
     eq(st.badFetch, "blocked", "the engine did not block the cross-origin fetch (connect-src)");
-    const ran = await probe.frame.evaluate(() => window.__zlEvilRan === true);
+    const ran = await readFrameWin(probe.page, "evilRan");
     eq(ran, false, "the engine did not block the cross-origin script (script-src)");
-    const evilImg = await probe.frame.evaluate(() => {
-      const i = document.getElementById("zl-evil-img");
-      return !!(i && i.complete && i.naturalWidth > 0);
-    });
+    const evilImg = await readFrameWin(probe.page, "evilImgLoaded");
     eq(evilImg, false, "the engine did not block the cross-origin image (img-src)");
     const after =
       (HITS.get("/csp/evil.js") || 0) + (HITS.get("/csp/evil.png") || 0) + (HITS.get("/csp/evil-api") || 0);
@@ -514,17 +541,14 @@ async function main() {
       "the default-src marker diverged");
     const probe = await openProxied(ORIGIN + "/csp/default.html", "#zl-csp-def");
     await waitFor("proxied default settle", 30000, () =>
-      probe.frame.evaluate(() => !!(window.__zlSrc && window.__zlSrc.settled === true)));
-    const st = JSON.parse(await probe.frame.evaluate(() => JSON.stringify(window.__zlSrc)));
+      readFrameWin(probe.page, "srcSettled"));
+    const st = JSON.parse(await readFrameWin(probe.page, "src"));
     eq(st.okImg, true, "the allow-side image did not load under default-src self");
     eq(st.okFetch, true, "the allow-side fetch did not resolve under default-src self");
     eq(st.badFetch, "blocked", "the engine did not enforce the connect-src fallback");
-    const evilImg = await probe.frame.evaluate(() => {
-      const i = document.getElementById("zl-evil-img");
-      return !!(i && i.complete && i.naturalWidth > 0);
-    });
+    const evilImg = await readFrameWin(probe.page, "evilImgLoaded");
     eq(evilImg, false, "the engine did not enforce the img-src fallback");
-    const ran = await probe.frame.evaluate(() => window.__zlEvilRan === true);
+    const ran = await readFrameWin(probe.page, "evilRan");
     eq(ran, false, "the engine did not enforce the script-src fallback");
     await probe.page.close();
     return "fallback blocks all three classes; allow side intact";
@@ -556,14 +580,11 @@ async function main() {
     const before = HITS.get("/csp/evil.js") || 0;
     const probe = await openProxied(ORIGIN + "/csp/nonce.html", "#zl-csp-nonce");
     await waitFor("proxied nonce settle", 30000, () =>
-      probe.frame.evaluate(() => !!(window.__zlSrc && window.__zlSrc.settled === true)));
-    const ran = await probe.frame.evaluate(() => window.__zlEvilRan === true);
+      readFrameWin(probe.page, "srcSettled"));
+    const ran = await readFrameWin(probe.page, "evilRan");
     eq(ran, true, "the unverifiable script-src must degrade to a false allow (pinned divergence)");
     eq((HITS.get("/csp/evil.js") || 0), before + 1, "the false-allow script must have hit upstream");
-    const evilImg = await probe.frame.evaluate(() => {
-      const i = document.getElementById("zl-evil-img");
-      return !!(i && i.complete && i.naturalWidth > 0);
-    });
+    const evilImg = await readFrameWin(probe.page, "evilImgLoaded");
     eq(evilImg, false, "img-src self must stay enforced beside the degraded script-src");
     await probe.page.close();
     return "script-src false-allow pinned; img-src enforcement intact";
