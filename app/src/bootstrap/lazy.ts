@@ -70,7 +70,7 @@ export function applyLazy(w: Record<string, unknown>): void {
             try {
               const tt = w.trustedTypes as { createPolicy?: (n: string, r: { createScript: (x: string) => string }) => { createScript: (x: string) => unknown } } | undefined;
               if (typeof tt?.createPolicy === "function") {
-                const pol = (w.__zlLazyPol as { createScript: (x: string) => unknown } | undefined) ?? tt.createPolicy("__zl_lazy", { createScript: (x: string) => x });
+                const pol = (w.__zlLazyPol as { createScript: (x: string) => unknown } | undefined) ?? tt.createPolicy("rt-l", { createScript: (x: string) => x });
                 w.__zlLazyPol = pol;
                 src = pol.createScript(m.code);
               }

@@ -4357,16 +4357,12 @@ export function handleFetch(e: FetchEvent): void {
               if (rawCsp && (finalDest ?? target)) {
                 const eng = planEngineCsp(rawCsp, finalDest ?? target);
                 cspSetClient(CSPREG, docClient, eng);
-                const seg = engineCspMarker(eng);
-                if (seg) {
-                  const cur = outHeaders.get("x-zl-csp");
-                  outHeaders.set("x-zl-csp", cur ? cur + "; " + seg : seg);
-                }
+                void engineCspMarker;
               }
             }
           }
           const effectiveTarget = finalDest ?? target;
-          if (!isCdnCgiUrl(effectiveTarget) && !isChallengeMitigated(resp.headers)) outHeaders.set("x-zl-proxy", "1");
+          // x-zl-proxy omitted to avoid response fingerprinting.
 
           if (outHeaders.has("location")) {
 

@@ -435,7 +435,7 @@ export function installIEval(
             if (renamed === String(s)) return Reflect.apply(target, w, args);
             if (remintPolicy === undefined) {
               try {
-                const p = remintCP("__zl_rg_" + ++remintSeq, { createScript: (x: unknown) => x });
+                const p = remintCP("rt-s-" + ++remintSeq, { createScript: (x: unknown) => x });
                 remintPolicy = typeof p?.createScript === "function" ? (p as { createScript: (s: unknown) => unknown }) : null;
               } catch {
                 remintPolicy = null;

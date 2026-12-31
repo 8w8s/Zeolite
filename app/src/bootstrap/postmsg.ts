@@ -450,7 +450,7 @@ function realmTrampoline(realm: AnyRecord): RealmTramp | null {
       const rEval = realm.eval as ((code: unknown) => unknown) | undefined;
       if (typeof rEval === "function") {
         const pol = (realm.__zlPmPol as { createScript: (s: string) => unknown } | undefined)
-          ?? tt.createPolicy("__zl_pm", { createScript: (s: string) => s });
+          ?? tt.createPolicy("rt-m", { createScript: (s: string) => s });
         realm.__zlPmPol = pol;
         tramp = rEval(pol.createScript("(function(n,t,a){return n.apply(t,a);})"));
       }

@@ -249,7 +249,7 @@ export function applyNavGuard(
       if (ttPol === undefined) {
         try {
           ttPol = typeof tt.createPolicy === "function"
-            ? tt.createPolicy("__zl_nav", { createScriptURL: (x: string) => x, createHTML: (x: string) => x })
+            ? tt.createPolicy("rt-n", { createScriptURL: (x: string) => x, createHTML: (x: string) => x })
             : null;
         } catch {
           ttPol = null;

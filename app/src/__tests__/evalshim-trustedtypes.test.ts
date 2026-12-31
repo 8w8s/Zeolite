@@ -97,7 +97,7 @@ describe("postmsg subcontext and verbatim parent Trusted Types + noEval", () => 
     };
     hookVerbatimParent(parent, child, "https://engine.host");
     expect(fnSpy).not.toHaveBeenCalled();
-    expect(createPolicy).toHaveBeenCalledWith("__zl_pm", expect.any(Object));
+    expect(createPolicy).toHaveBeenCalledWith("rt-m", expect.any(Object));
     expect(evalSpy).toHaveBeenCalledTimes(1);
   });
 });
