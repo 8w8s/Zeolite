@@ -205,6 +205,7 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
   if (vo.origin) out.set("origin", vo.origin);
   const sf = secFetchHeaders(initiator, target, req.method, req.mode, req.destination, mainSurface, vo);
   const crossOrNone = sf.site === "cross-site" || sf.site === "none";
+  let omittedReferrer: string | null = null;
   if (req.referrer) {
     const r = referrerTarget(req.referrer);
     if (r) {
@@ -245,13 +246,16 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
             technicalReason: "referrer=" + req.referrer + " home=" + homeRefererValue,
             url: target,
           });
-        } else
-          DIAG.emit({
-            category: "TRANSPORT",
-            severity: "warning",
-            message: "engine-route referrer did not decode; Referer omitted",
-            url: req.referrer,
-          });
+        } else {
+          try {
+            const refU = new URL(req.referrer, self.location.origin);
+            if (refU.origin === self.location.origin && (refU.pathname !== "/" || refU.search !== "")) {
+              omittedReferrer = req.referrer;
+            }
+          } catch {
+            omittedReferrer = req.referrer;
+          }
+        }
       }
     }
   }
@@ -271,6 +275,14 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
     }
     const ref = fb ? refererForPolicy(req.referrerPolicy, initiator, target, fb) : null;
     if (ref) out.set("referer", ref);
+  }
+  if (omittedReferrer && !out.has("referer")) {
+    DIAG.emit({
+      category: "TRANSPORT",
+      severity: "warning",
+      message: "engine-route referrer did not decode; Referer omitted",
+      url: omittedReferrer,
+    });
   }
   if (sf.site) out.set("sec-fetch-site", sf.site);
   if (sf.mode) out.set("sec-fetch-mode", sf.mode);
