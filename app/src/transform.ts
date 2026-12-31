@@ -141,7 +141,7 @@ export function rewriter(): Promise<RewriterMod> {
 
       if (typeof mod.default === "function") {
         const url = new URL("rewriter_wasm_bg.wasm", self.location.href);
-        await mod.default(deps?.fetchAsset ? await deps.fetchAsset(url) : url);
+        await mod.default({ module_or_path: deps?.fetchAsset ? await deps.fetchAsset(url) : url });
       }
       return mod;
     })().catch((err) => {
