@@ -28,6 +28,7 @@ export interface BackgroundSpec {
 
   serviceWorker: string | null;
   persistent: boolean;
+  type?: "classic" | "module";
 }
 
 export interface ActionSpec {

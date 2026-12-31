@@ -117,7 +117,8 @@ function wrapArea(area: ExtensionStorageArea): Record<string, unknown> {
     set: (items: Record<string, unknown>) => area.set(items),
     remove: (keys: string | string[]) => area.remove(keys),
     clear: () => area.clear(),
-    getBytesInUse: (keys?: string | string[]) => area.getBytesInUse(keys),
+    getBytesInUse: (keys?: string | string[] | null) => area.getBytesInUse(keys),
+    getKeys: () => area.get(null).then((o) => Object.keys(o)),
   };
 }
 
@@ -995,7 +996,12 @@ export function buildApi(
           updateSessionRules: (u: unknown) => Promise.resolve(DNR.updateSessionRules(ext.id, u)),
           getSessionRules: () => Promise.resolve(DNR.getSessionRules(ext.id)),
           updateEnabledRulesets: (u: unknown) => DNR.updateEnabledRulesets(ext.id, u),
-          getEnabledRulesets: () => Promise.resolve(DNR.getEnabledRulesets(ext.id)),
+          getEnabledRulesets: () =>
+            Promise.resolve(
+              Object.entries(DNR.getEnabledRulesets(ext.id))
+                .filter(([, v]) => !v.disabled)
+                .map(([k]) => k),
+            ),
           getAvailableStaticRuleCount: () => DNR.getAvailableStaticRuleCount(ext.id),
 
           DYNAMIC_RULESET_ID,
@@ -1077,6 +1083,30 @@ export function buildApi(
     onDisabled: makeEvent<(info: unknown) => void>(),
   };
 
+  const privacyNs = ext.permissions.includes("privacy")
+    ? (() => {
+        const setting = (val: unknown) => ({
+          get: () => Promise.resolve({ value: val, levelOfControl: "not_controllable" }),
+          set: () => Promise.resolve(),
+          clear: () => Promise.resolve(),
+          onChange: makeEvent<(d: unknown) => void>(),
+        });
+        return {
+          network: {
+            networkPredictionEnabled: setting(true),
+            webRTCIPHandlingPolicy: setting("default"),
+            peerConnectionEnabled: setting(true),
+          },
+          websites: {
+            hyperlinkAuditingEnabled: setting(true),
+            thirdPartyCookiesAllowed: setting(true),
+            referrersEnabled: setting(true),
+          },
+          services: {},
+        };
+      })()
+    : undefined;
+
   const browser: Record<string, unknown> = {
     runtime,
     ...(extensionNs ? { extension: extensionNs } : {}),
@@ -1099,6 +1129,7 @@ export function buildApi(
     ...(browserActionNs ? { browserAction: browserActionNs } : {}),
     ...(pageActionNs ? { pageAction: pageActionNs } : {}),
     ...(notificationsNs ? { notifications: notificationsNs } : {}),
+    ...(privacyNs ? { privacy: privacyNs } : {}),
     ...(cookiesNs ? { cookies: cookiesNs } : {}),
   };
 

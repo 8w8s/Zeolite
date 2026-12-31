@@ -238,8 +238,8 @@ export class ExtensionStorageArea {
     await this.remove(keys);
   }
 
-  async getBytesInUse(keys?: string | string[]): Promise<number> {
-    if (keys === undefined) return this.bytesInUse;
+  async getBytesInUse(keys?: string | string[] | null): Promise<number> {
+    if (keys === undefined || keys === null) return this.bytesInUse;
     const list = typeof keys === "string" ? [keys] : keys;
     let n = 0;
     for (const k of list) n += this.mem.get(k)?.length ?? 0;

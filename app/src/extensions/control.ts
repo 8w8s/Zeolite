@@ -9,7 +9,7 @@ import { DOWNLOADS } from "./downloads";
 import { extensions } from "./manager";
 import { NOTIFY } from "./notifications";
 import { normalizeExtensionPath } from "./origin";
-import { handleExtPageCall } from "./pageapi";
+import { handleExtPageCall, sanitizedPageSenderUrl } from "./pageapi";
 import { attachPageEvents, closePageEvents, subscribePageEvent } from "./pageevents";
 import { REGISTRATIONS } from "./registrations";
 import { csAuthOk, EXT_ROUTE, extPageOpenUrl, mimeForPath, mintPageToken, pageClientOf } from "./serve";
@@ -398,7 +398,8 @@ export async function dispatchExtControl(msg: ControlMessage, ctx: ExtCtx): Prom
                 id: extId,
                 context: "extension-page",
 
-                url: null,
+                url: sanitizedPageSenderUrl(extId, srcUrl),
+                origin: "extension://" + extId,
               });
               inner.onMessage((m) => {
                 try {

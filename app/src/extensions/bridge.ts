@@ -36,12 +36,21 @@ export const BRIDGE_SOURCE = `(function (cfg, auth) {
       c.postMessage({ type: "zl:ext", extId: cfg.ext, auth: auth, msg: req }, [mc.port2]);
     });
   }
+  function withCb(p, cb) {
+    if (typeof cb === "function") {
+      p.then(function (r) { cb(r); }, function () { cb(undefined); });
+    }
+    return p;
+  }
   function storageArea(name) {
     return {
-      get: function (keys) { return chan({ __zlStorage: name, op: "get", keys: keys }); },
-      set: function (items) { return chan({ __zlStorage: name, op: "set", items: items }); },
-      remove: function (keys) { return chan({ __zlStorage: name, op: "remove", keys: keys }); },
-      clear: function () { return chan({ __zlStorage: name, op: "clear" }); },
+      get: function (keys, cb) {
+        if (typeof keys === "function") { cb = keys; keys = null; }
+        return withCb(chan({ __zlStorage: name, op: "get", keys: keys }), cb);
+      },
+      set: function (items, cb) { return withCb(chan({ __zlStorage: name, op: "set", items: items }), cb); },
+      remove: function (keys, cb) { return withCb(chan({ __zlStorage: name, op: "remove", keys: keys }), cb); },
+      clear: function (cb) { return withCb(chan({ __zlStorage: name, op: "clear" }), cb); },
     };
   }
   /* First reply wins: later sendResponse calls are dropped, matching
@@ -56,13 +65,16 @@ export const BRIDGE_SOURCE = `(function (cfg, auth) {
     };
   }
   function apiObject() {
+    function getURL(p) {
+      var s = typeof p === "string" ? p : "";
+      return origin + "/zl-ext/" + cfg.ext + (s.charAt(0) === "/" ? s : "/" + s);
+    }
     return {
       runtime: {
         id: cfg.ext,
-        getURL: function (p) {
-          return "/zl-ext/" + cfg.ext + (p.charAt(0) === "/" ? p : "/" + p);
-        },
-        sendMessage: function (m) { return chan(m); },
+        lastError: null,
+        getURL: getURL,
+        sendMessage: function (m, cb) { return withCb(chan(m), cb); },
         onMessage: {
           addListener: function (l) {
             if (csListeners.length >= 32) {
@@ -79,6 +91,11 @@ export const BRIDGE_SOURCE = `(function (cfg, auth) {
         connect: function () {
           throw new Error("zeolite: runtime.connect from content scripts is not supported yet");
         },
+      },
+      extension: {
+        getURL: getURL,
+        inIncognitoContext: false,
+        lastError: null,
       },
   /* session mounts alongside local; the SW-side gate refuses
      ops while the extension's session access level is the Firefox
@@ -115,7 +132,11 @@ export const BRIDGE_SOURCE = `(function (cfg, auth) {
           console.error("[zeolite cs " + cfg.ext + "]", e);
           continue;
         }
-        if (keepOpen !== true) send(undefined);
+        if (keepOpen && typeof keepOpen.then === "function") {
+          keepOpen.then(function (r) { send(r); }, function () { send(undefined); });
+        } else if (keepOpen !== true) {
+          send(undefined);
+        }
       }
     });
   }
@@ -148,7 +169,7 @@ export const BRIDGE_SOURCE = `(function (cfg, auth) {
       .then(function (code) {
         try {
           var browser = apiObject();
-          new Function("browser", "chrome", '"use strict";\\n' + code)(browser, browser);
+          new Function("browser", "chrome", '"use strict";\\n' + code).call(window, browser, browser);
         } catch (e) {
           console.error("[zeolite cs " + cfg.ext + "]", e);
         }

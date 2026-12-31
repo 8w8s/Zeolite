@@ -78,7 +78,7 @@ function setCookiesOf(h: Headers): string[] {
 import { classifyServeFailure, isNativeCandidateHost, literalPassDemotion, noteDemotionServed, recordBodyPassFailure, recordJsServeOutcome, recordServeFailure } from "./adaptive-evidence";
 import { type SpoolHandle } from "./bodyspool";
 
-import { CS_ROUTE, EXT_ROUTE, WEBNAV, WEBREQ, wrTabFor, wrType, extensions, resolveContentScripts, rootedPageGrant, serveExtensionAsset, serveRootedExtPage, DNR } from "./extensions";
+import { CS_ROUTE, EXT_ROUTE, WEBNAV, WEBREQ, wrTabFor, wrType, extensions, extIdFromPageReferrer, pageClientOf, resolveContentScripts, rootedPageGrant, serveExtensionAsset, serveRootedExtPage, DNR } from "./extensions";
 import { memoMatch, memoRemember } from "./memo";
 import { ZL_PRETRANSFORMED, matchesPretransformed } from "./stream-cache";
 import { warmRewritePool } from "./rewrite-pool";
@@ -1435,6 +1435,42 @@ export function handleFetch(e: FetchEvent): void {
         );
         return;
       }
+    }
+
+    const pageExtId =
+      (e.clientId ? pageClientOf(e.clientId) : null) ??
+      (reqDest(e.request) === "iframe" ? extIdFromPageReferrer(e.request.referrer, url.origin) : null);
+    const isTopDocNav = e.request.mode === "navigate" && reqDest(e.request) === "document";
+    if (
+      pageExtId &&
+      !isTopDocNav &&
+      url.pathname !== "/" &&
+      !isEnginePath(url.pathname) &&
+      !isEngineAsset(url.pathname) &&
+      (e.request.method === "GET" || e.request.method === "HEAD")
+    ) {
+      const mapped = new URL(EXT_ROUTE + pageExtId + url.pathname + url.search, url.origin);
+      e.respondWith(
+        (async () => {
+          if (engineReady) await raceBoot(engineReady, "extension subsystem boot");
+          return serveExtensionAsset(e.request, mapped, {
+            nav: e.request.mode === "navigate" || reqDest(e.request) === "document" || reqDest(e.request) === "iframe",
+            clientId: e.clientId || undefined,
+            resultingClientId: e.resultingClientId || undefined,
+            dest: reqDest(e.request),
+            pageUrl: null,
+          });
+        })().catch(
+          (err) => {
+            rowPreDispatchFail(e, url, "extension page asset", 500, err);
+            return new Response("zeolite: extension page asset failed: " + String(err), {
+              status: 500,
+              headers: { "content-type": "text/plain" },
+            });
+          },
+        ),
+      );
+      return;
     }
   }
 

@@ -1,10 +1,92 @@
 import { extensions } from "./manager";
 import { getExtensionContext, MESSENGER } from "./context";
 import { idbGet, idbPut, openDb, STORE_META } from "./idb";
+import { EsmModuleLoader, extractTopLevelFunctions } from "./esm";
+import { normalizeExtensionPath } from "./origin";
+import { EXT_ROUTE, mimeForPath } from "./serve";
 import type { ExtensionId, ExtensionRecord } from "./types";
 
 const BOOT_MARKER = "zl-boot:";
 const SW_IDLE_MS = 30_000;
+
+class BgElement {}
+class BgHtmlDivElement extends BgElement {}
+class BgHtmlDocument {}
+class BgXmlDocument {}
+
+const BG_DOM_CTORS: Record<string, unknown> = {
+  Element: BgElement,
+  HTMLElement: BgElement,
+  HTMLDivElement: BgHtmlDivElement,
+  HTMLDocument: BgHtmlDocument,
+  Document: BgHtmlDocument,
+  XMLDocument: BgXmlDocument,
+  CSS: {
+    supports: () => true,
+    escape: (s: unknown) => String(s).replace(/([^\w-])/g, "\\$1"),
+  },
+};
+
+function buildBackgroundFetch(extId: ExtensionId, baseDir: string): typeof fetch {
+  const normDir = baseDir.startsWith("/") ? baseDir : "/" + baseDir;
+  const baseUrl = new URL(normDir, "extension://" + extId + "/");
+  const routePrefix = EXT_ROUTE + extId + "/";
+  return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    let resolved: URL | null = null;
+    try {
+      resolved = new URL(raw, baseUrl);
+    } catch {
+      return globalThis.fetch(input, init);
+    }
+    let pkgPath: string | null = null;
+    if (
+      (resolved.protocol === "extension:" ||
+        resolved.protocol === "moz-extension:" ||
+        resolved.protocol === "chrome-extension:") &&
+      resolved.host === extId
+    ) {
+      pkgPath = normalizeExtensionPath(resolved.pathname);
+    } else if (resolved.pathname.startsWith(routePrefix)) {
+      pkgPath = normalizeExtensionPath(resolved.pathname.slice(routePrefix.length - 1));
+    }
+    if (pkgPath !== null) {
+      const bytes = await extensions.getResource(extId, pkgPath, { fromWeb: false });
+      if (!bytes) {
+        return new Response("Not Found", {
+          status: 404,
+          statusText: "Not Found",
+          headers: { "content-type": "text/plain" },
+        });
+      }
+      const copy = bytes.slice();
+      return new Response(copy.buffer as ArrayBuffer, {
+        status: 200,
+        headers: { "content-type": mimeForPath(pkgPath) },
+      });
+    }
+    return globalThis.fetch(input, init);
+  };
+}
+
+function buildBackgroundLocation(extId: ExtensionId, pagePath: string | null): Record<string, unknown> {
+  const pathname = pagePath ? (pagePath.startsWith("/") ? pagePath : "/" + pagePath) : "/";
+  const origin = "extension://" + extId;
+  return {
+    href: origin + pathname,
+    origin,
+    protocol: "extension:",
+    host: extId,
+    hostname: extId,
+    port: "",
+    pathname,
+    search: "",
+    hash: "",
+    toString() {
+      return origin + pathname;
+    },
+  };
+}
 
 export function buildBackgroundDocument(
   loadScript?: (src: string) => Promise<void>,
@@ -25,8 +107,12 @@ export function buildBackgroundDocument(
     );
   };
   const makeNode = (tag: string): Record<string, unknown> => {
-    const el: Record<string, unknown> = {
-      tagName: tag.toUpperCase(),
+    const upper = tag.toUpperCase();
+    const el: Record<string, unknown> = Object.create(
+      upper === "DIV" ? BgHtmlDivElement.prototype : BgElement.prototype,
+    );
+    Object.assign(el, {
+      tagName: upper,
       style: {},
       onload: null,
       onerror: null,
@@ -60,45 +146,108 @@ export function buildBackgroundDocument(
         }
         return c;
       },
-    };
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      getElementsByTagName: () => [],
+      getElementsByClassName: () => [],
+    });
     return el;
   };
   const head = makeNode("head");
-  return {
+  const doc = Object.create(BgHtmlDocument.prototype) as Record<string, unknown>;
+  Object.assign(doc, {
     readyState: "complete",
+    contentType: "text/html",
     currentScript: null,
     head,
     body: makeNode("body"),
     documentElement: makeNode("html"),
     createElement: (tag: unknown) => makeNode(String(tag)),
     createTextNode: (text: unknown) => ({ data: String(text), parentNode: null }),
+    querySelector: () => null,
+    querySelectorAll: () => [],
+    getElementById: () => null,
+    getElementsByTagName: () => [],
+    getElementsByClassName: () => [],
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
-  };
+  });
+  return doc;
 }
 
 export function buildBackgroundSelf(
   apiObj: Record<string, unknown>,
-  opts?: { document?: Record<string, unknown> },
+  opts?: {
+    document?: Record<string, unknown>;
+    chrome?: Record<string, unknown>;
+    fetch?: typeof fetch;
+    location?: Record<string, unknown>;
+    domCtors?: Record<string, unknown>;
+  },
 ): object {
 
   const workerGlobal = globalThis as Record<string, unknown>;
   const bag: Record<string, unknown> = {};
+  const boundGlobal = new Map<string, unknown>();
+  const noop = () => undefined;
   const self: object = new Proxy(
     {},
     {
-      get: (_t, prop) => {
+      has: (_t, prop) => {
+        if (typeof prop === "symbol") return false;
         const name = String(prop);
-        if (name === "addEventListener") return () => undefined;
+        if (
+          name === "window" ||
+          name === "self" ||
+          name === "top" ||
+          name === "parent" ||
+          name === "browser" ||
+          name === "chrome" ||
+          name === "addEventListener" ||
+          name === "removeEventListener"
+        ) {
+          return true;
+        }
+        if (name === "document") return opts?.document !== undefined;
+        if (name === "fetch") return opts?.fetch !== undefined;
+        if (name === "location") return opts?.location !== undefined;
+        if (opts?.domCtors && Object.prototype.hasOwnProperty.call(opts.domCtors, name)) {
+          return true;
+        }
+        if (Object.prototype.hasOwnProperty.call(bag, name)) return true;
+        return Object.prototype.hasOwnProperty.call(apiObj, name);
+      },
+      get: (_t, prop) => {
+        if (typeof prop === "symbol") return undefined;
+        const name = String(prop);
+        if (name === "addEventListener" || name === "removeEventListener") return noop;
         if (name === "window" || name === "self" || name === "top" || name === "parent") {
           return self;
         }
         if (name === "document") return opts?.document;
+        if (name === "location") return opts?.location ?? workerGlobal.location;
         if (Object.prototype.hasOwnProperty.call(bag, name)) return bag[name];
+        if (name === "browser") return apiObj;
+        if (name === "chrome") return opts?.chrome ?? apiObj;
+        if (name === "fetch") return opts?.fetch ?? workerGlobal.fetch;
+        if (opts?.domCtors && Object.prototype.hasOwnProperty.call(opts.domCtors, name)) {
+          return opts.domCtors[name];
+        }
         const v = apiObj[name];
-        return v === undefined ? workerGlobal[name] : v;
+        if (v !== undefined) return v;
+        const wv = workerGlobal[name];
+        if (typeof wv === "function" && (wv as { prototype?: unknown }).prototype === undefined) {
+          let b = boundGlobal.get(name);
+          if (!b) {
+            b = (wv as (...a: unknown[]) => unknown).bind(workerGlobal);
+            boundGlobal.set(name, b);
+          }
+          return b;
+        }
+        return wv;
       },
       set: (_t, prop, value) => {
+        if (typeof prop === "symbol") return true;
         const name = String(prop);
         if (
           name !== "location" && name !== "document" && name !== "window" &&
@@ -211,15 +360,22 @@ export async function bootExtension(
 
   extensions.setState(live.id, "starting", null);
   try {
-    const code: string[] = [];
+    type BgUnit =
+      | { kind: "classic"; code: string; src?: string }
+      | { kind: "module"; path: string };
+    const units: BgUnit[] = [];
     const bg = live.background;
+    const bgManifest = live.manifest.background as Record<string, unknown> | undefined;
+    const isModuleBg = bg?.type === "module" || bgManifest?.type === "module";
     if (bg && bg.serviceWorker && bg.scripts.length === 0 && !bg.page) {
-
-      const bytes = await extensions.getResource(live.id, bg.serviceWorker, { fromWeb: false });
-      if (!bytes) throw new Error("background service worker missing from package: " + bg.serviceWorker);
-      code.push(new TextDecoder().decode(bytes));
+      if (isModuleBg) {
+        units.push({ kind: "module", path: bg.serviceWorker });
+      } else {
+        const bytes = await extensions.getResource(live.id, bg.serviceWorker, { fromWeb: false });
+        if (!bytes) throw new Error("background service worker missing from package: " + bg.serviceWorker);
+        units.push({ kind: "classic", code: new TextDecoder().decode(bytes) });
+      }
     } else if (live.background?.page) {
-
       const pagePath = live.background.page;
       const pageBytes = await extensions.getResource(live.id, pagePath, { fromWeb: false });
       if (!pageBytes) {
@@ -231,37 +387,68 @@ export async function bootExtension(
       let m: RegExpExecArray | null;
       while ((m = scriptRe.exec(page)) !== null) {
         const attrs = m[1];
+        const typeMatch = /\btype\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
+        const type = (typeMatch?.[1] || typeMatch?.[2] || "").toLowerCase();
         const srcMatch = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
         if (srcMatch) {
           const raw = (srcMatch[1] || srcMatch[2] || "").split("?")[0].split("#")[0];
           if (!raw) continue;
           const target = raw.startsWith("/") ? raw : dir + raw;
-          const bytes = await extensions.getResource(live.id, target, { fromWeb: false });
-          if (!bytes) throw new Error("background script missing from package: " + raw);
-          code.push(new TextDecoder().decode(bytes));
+          if (type === "module") {
+            units.push({ kind: "module", path: target });
+          } else {
+            const bytes = await extensions.getResource(live.id, target, { fromWeb: false });
+            if (!bytes) throw new Error("background script missing from package: " + raw);
+            units.push({
+              kind: "classic",
+              code: new TextDecoder().decode(bytes),
+              src: "extension://" + live.id + (target.startsWith("/") ? target : "/" + target),
+            });
+          }
           continue;
         }
-
-        const typeMatch = /\btype\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attrs);
-        const type = (typeMatch?.[1] || typeMatch?.[2] || "").toLowerCase();
         if (type && type !== "text/javascript" && type !== "application/javascript") continue;
-        if (m[2].trim()) code.push(m[2]);
+        if (m[2].trim()) units.push({ kind: "classic", code: m[2] });
       }
     } else {
       for (const s of bg?.scripts ?? []) {
-        const bytes = await extensions.getResource(live.id, s, { fromWeb: false });
-        if (!bytes) throw new Error("background script missing from package: " + s);
-        code.push(new TextDecoder().decode(bytes));
+        if (isModuleBg) {
+          units.push({ kind: "module", path: s });
+        } else {
+          const bytes = await extensions.getResource(live.id, s, { fromWeb: false });
+          if (!bytes) throw new Error("background script missing from package: " + s);
+          units.push({ kind: "classic", code: new TextDecoder().decode(bytes) });
+        }
       }
     }
 
     const apiObj = ctx.api.browser as Record<string, unknown>;
-
     const isSwBg = backgroundIsServiceWorker(rec);
     const pageDir =
       bg?.page && bg.page.includes("/")
         ? bg.page.slice(0, bg.page.lastIndexOf("/") + 1)
         : "";
+    const bgFetch = buildBackgroundFetch(live.id, pageDir);
+    const bgLocation = buildBackgroundLocation(live.id, bg?.page ?? null);
+
+    const runClassicChunk = (joined: string): void => {
+      const fns = extractTopLevelFunctions(joined);
+      const exportFns = fns.length
+        ? "\n" +
+          fns
+            .map(
+              (f) =>
+                `if (typeof ${f} === "function" && window[${JSON.stringify(f)}] === undefined) window[${JSON.stringify(f)}] = ${f};`,
+            )
+            .join("\n")
+        : "";
+      const outer = new Function(
+        "__zl_self",
+        "with (__zl_self) { return function() {\n" + exportFns + "\n" + joined + "\n}; }",
+      ) as (s: object) => () => void;
+      outer(sandboxSelf).call(sandboxSelf);
+    };
+
     const docStub = isSwBg
       ? undefined
       : buildBackgroundDocument(
@@ -280,37 +467,39 @@ export async function bootExtension(
             if (!bytes) {
               throw new Error("background script missing from package: " + src);
             }
-            const evalFn = new Function(
-              "browser",
-              "chrome",
-              "self",
-              "document",
-              "window",
-              '"use strict";\n' +
-                new TextDecoder().decode(bytes),
-            );
-            evalFn.call(sandboxSelf, 
-              ctx.api.browser,
-              ctx.api.chrome,
-              sandboxSelf,
-              docStub,
-              sandboxSelf,
-            );
+            const fullSrc = "extension://" + live.id + (path.startsWith("/") ? path : "/" + path);
+            if (docStub) docStub.currentScript = { src: fullSrc };
+            try {
+              runClassicChunk(new TextDecoder().decode(bytes));
+            } finally {
+              if (docStub) docStub.currentScript = null;
+            }
           },
         );
     const sandboxSelf = isSwBg
-      ? buildBackgroundSelf(apiObj)
+      ? buildBackgroundSelf(apiObj, { chrome: ctx.api.chrome, fetch: bgFetch, location: bgLocation })
       : buildBackgroundSelf(apiObj, {
           document: docStub as Record<string, unknown>,
+          chrome: ctx.api.chrome,
+          fetch: bgFetch,
+          location: bgLocation,
+          domCtors: BG_DOM_CTORS,
         });
-    const fn = new Function(
-      "browser",
-      "chrome",
-      "self",
-      "document",
-      "window",
-      '"use strict";\n' + code.join("\n;\n"),
-    );
+
+    const esmLoader = units.some((u) => u.kind === "module")
+      ? new EsmModuleLoader({
+          sandboxSelf,
+          loadFile: async (p: string): Promise<string | null> => {
+            const bytes = await extensions.getResource(live.id, p, { fromWeb: false });
+            return bytes ? new TextDecoder().decode(bytes) : null;
+          },
+        })
+      : null;
+
+    if (esmLoader) {
+      const modEntries = units.filter((u): u is { kind: "module"; path: string } => u.kind === "module").map((u) => u.path);
+      await esmLoader.preload(modEntries);
+    }
 
     const g = globalThis as Record<string, unknown>;
     const prevBrowser = g.browser;
@@ -318,8 +507,33 @@ export async function bootExtension(
     g.browser = ctx.api.browser;
     g.chrome = ctx.api.chrome;
     try {
-      // top-level this must be the worker global
-      fn.call(sandboxSelf, ctx.api.browser, ctx.api.chrome, sandboxSelf, docStub, sandboxSelf);
+      // Group consecutive un-sourced classic scripts (background.scripts) so they share
+      // lexical/var scope, while running <script src="..."> page scripts with currentScript.src.
+      let pendingClassic: string[] = [];
+      const flushClassic = () => {
+        if (pendingClassic.length === 0) return;
+        runClassicChunk(pendingClassic.join("\n;\n"));
+        pendingClassic = [];
+      };
+      for (const u of units) {
+        if (u.kind === "classic") {
+          if (u.src && docStub) {
+            flushClassic();
+            docStub.currentScript = { src: u.src };
+            try {
+              runClassicChunk(u.code);
+            } finally {
+              docStub.currentScript = null;
+            }
+          } else {
+            pendingClassic.push(u.code);
+          }
+        } else {
+          flushClassic();
+          await esmLoader!.execute(u.path);
+        }
+      }
+      flushClassic();
     } finally {
       if (prevBrowser === undefined) delete g.browser;
       else g.browser = prevBrowser;

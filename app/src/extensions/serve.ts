@@ -97,11 +97,13 @@ function isHtmlPath(path: string): boolean {
   return /\.html?$/i.test(path);
 }
 
-function htmlWithPageScript(bytes: Uint8Array, id: string): Response {
+function htmlWithPageScript(bytes: Uint8Array, id: string, pagePath = "/"): Response {
   const html = new TextDecoder().decode(bytes);
+  const slash = pagePath.lastIndexOf("/");
+  const dir = slash >= 0 ? pagePath.slice(0, slash + 1) : "/";
 
   const tag =
-    '<base href="' + EXT_ROUTE + id + '/">' +
+    '<base href="' + EXT_ROUTE + id + dir + '">' +
     '<script src="' + EXT_ROUTE + id + '/__page.js"></script>';
 
   const start = html.search(/<head(?=[\s/>])/i);
@@ -170,6 +172,18 @@ export function checkPageToken(extId: string, path: string, token: string): bool
   return true;
 }
 
+function splitPageTarget(raw: string): { path: string; search: string; hash: string } | null {
+  const hashIdx = raw.indexOf("#");
+  const hash = hashIdx >= 0 ? raw.slice(hashIdx) : "";
+  const noHash = hashIdx >= 0 ? raw.slice(0, hashIdx) : raw;
+  const qIdx = noHash.indexOf("?");
+  const search = qIdx >= 0 ? noHash.slice(qIdx + 1) : "";
+  const pathRaw = qIdx >= 0 ? noHash.slice(0, qIdx) : noHash;
+  const path = normalizeExtensionPath(pathRaw.startsWith("/") ? pathRaw : "/" + pathRaw);
+  if (!path) return null;
+  return { path, search, hash };
+}
+
 export function extPageOpenUrl(
   rec: ExtensionRecord,
   which: "options" | "popup",
@@ -177,21 +191,23 @@ export function extPageOpenUrl(
   if (!rec.enabled) return null;
   const raw = which === "options" ? rec.options?.page : rec.action?.defaultPopup;
   if (!raw) return null;
-  const norm = normalizeExtensionPath(raw.startsWith("/") ? raw : "/" + raw);
-  if (!norm) return null;
-  return norm + "?zlExt=" + rec.id + "&zlPageTok=" + mintPageToken(rec.id, norm);
+  const target = splitPageTarget(raw);
+  if (!target) return null;
+  const qs = (target.search ? target.search + "&" : "") + "zlExt=" + rec.id + "&zlPageTok=" + mintPageToken(rec.id, target.path);
+  return target.path + "?" + qs + target.hash;
 }
 
 function bareRootNavRedirect(rec: ExtensionRecord, path: string): Response | null {
   if (path !== "/") return null;
   const raw = rec.options?.page;
   if (!raw) return null;
-  const norm = normalizeExtensionPath(raw.startsWith("/") ? raw : "/" + raw);
-  if (!norm || norm === "/") return null;
+  const target = splitPageTarget(raw);
+  if (!target || target.path === "/") return null;
+  const qs = (target.search ? target.search + "&" : "") + "zlExt=" + rec.id + "&zlPageTok=" + mintPageToken(rec.id, target.path);
   return new Response(null, {
     status: 302,
     headers: {
-      location: norm + "?zlExt=" + rec.id + "&zlPageTok=" + mintPageToken(rec.id, norm),
+      location: target.path + "?" + qs + target.hash,
       "cache-control": "no-store",
     },
   });
@@ -212,6 +228,24 @@ export function registerPageClient(clientId: string | undefined, extId: string):
 
 export function pageClientOf(clientId: string | undefined): string | null {
   return clientId ? (pageClients.get(clientId) ?? null) : null;
+}
+
+export function extIdFromPageReferrer(referrer: string, origin: string): string | null {
+  if (!referrer) return null;
+  try {
+    const u = new URL(referrer);
+    if (u.origin !== origin) return null;
+    const qId = u.searchParams.get("zlExt") ?? "";
+    if (EXT_ID_RE.test(qId) && pageClientsOf(qId).length > 0) return qId;
+    if (u.pathname.startsWith(EXT_ROUTE)) {
+      const rest = u.pathname.slice(EXT_ROUTE.length);
+      const slash = rest.indexOf("/");
+      const pId = slash === -1 ? rest : rest.slice(0, slash);
+      if (EXT_ID_RE.test(pId) && pageClientsOf(pId).length > 0) return pId;
+    }
+  } catch {
+  }
+  return null;
 }
 
 export function pageClientsOf(extId: string): string[] {
@@ -254,7 +288,7 @@ export async function serveRootedExtPage(
   registerPageClient(resultingClientId, grant.extId);
   const own = await extensions.getResource(grant.extId, grant.path, { fromWeb: false });
   if (!own) return notFound();
-  return htmlWithPageScript(own, grant.extId);
+  return htmlWithPageScript(own, grant.extId, grant.path);
 }
 
 const CS_AUTH_CAP = 512;
@@ -400,8 +434,11 @@ export async function serveExtensionAsset(req: Request, url: URL, ctx?: ServeCtx
     /* Values a page reads before any call (lastError, enums) cannot ride
        the call bridge, so they resolve here from the live api. */
     let consts: Record<string, unknown> = pageConstList({});
+    let liveNs: string[] | undefined;
     try {
-      consts = pageConstList((await getExtensionContext(rec)).api.browser);
+      const browserApi = (await getExtensionContext(rec)).api.browser;
+      consts = pageConstList(browserApi);
+      liveNs = Object.keys(browserApi);
     } catch {
 
     }
@@ -415,6 +452,7 @@ export async function serveExtensionAsset(req: Request, url: URL, ctx?: ServeCtx
         calls: pageCallList(rec),
         consts: consts,
         ns: pageNamespaceList(rec),
+        ...(liveNs ? { liveNs } : {}),
         i18n: { locale: i18n.locale, messages: i18n.messages },
       }) +
       ";\n" +
@@ -429,12 +467,17 @@ export async function serveExtensionAsset(req: Request, url: URL, ctx?: ServeCtx
 
   const nav = ctx?.nav === true;
   const pageExt = pageClientOf(ctx?.clientId);
-  if (nav && (checkPageToken(sr.id, sr.path, url.searchParams.get("zlPageTok") ?? "") || pageExt === sr.id)) {
+  const iframeFromOwnPage =
+    nav && ctx?.dest === "iframe" && extIdFromPageReferrer(req.referrer, url.origin) === sr.id;
+  if (nav && (checkPageToken(sr.id, sr.path, url.searchParams.get("zlPageTok") ?? "") || pageExt === sr.id || iframeFromOwnPage)) {
     registerPageClient(ctx?.resultingClientId, sr.id);
     const own = await extensions.getResource(sr.id, sr.path, { fromWeb: false });
 
-    if (!own) return bareRootNavRedirect(rec, sr.path) ?? notFound();
-    return isHtmlPath(sr.path) ? htmlWithPageScript(own, sr.id) : await cssAssetResponse(rec, own, sr.path);
+    if (!own) {
+      if (ctx?.dest === "iframe") return notFound();
+      return bareRootNavRedirect(rec, sr.path) ?? notFound();
+    }
+    return isHtmlPath(sr.path) ? htmlWithPageScript(own, sr.id, sr.path) : await cssAssetResponse(rec, own, sr.path);
   }
   if (!nav && pageExt === sr.id) {
 
@@ -460,5 +503,5 @@ export async function serveExtensionAsset(req: Request, url: URL, ctx?: ServeCtx
   });
 
   if (bytes) return await cssAssetResponse(rec, bytes, sr.path);
-  return ctx?.nav === true ? (bareRootNavRedirect(rec, sr.path) ?? notFound()) : notFound();
+  return ctx?.nav === true && ctx?.dest !== "iframe" ? (bareRootNavRedirect(rec, sr.path) ?? notFound()) : notFound();
 }

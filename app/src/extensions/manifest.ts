@@ -150,13 +150,14 @@ function parseBackground(
   const page = typeof v.page === "string" ? v.page : null;
   const sw = typeof v.service_worker === "string" ? v.service_worker : null;
   const persistent = v.persistent !== false;
+  const type: "classic" | "module" = v.type === "module" ? "module" : "classic";
   if (mv === 3 && sw && scripts.length === 0) {
     diags.warnings.push(
       "background: MV3 service_worker declared; Zeolite records it and boots it on demand with an idle-terminated lifecycle (see ./compat)"
     );
   }
   if (scripts.length === 0 && !page && !sw) return null;
-  return { scripts, page, serviceWorker: sw, persistent };
+  return { scripts, page, serviceWorker: sw, persistent, ...(type === "module" ? { type } : {}) };
 }
 
 function parseAction(

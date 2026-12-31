@@ -1,5 +1,21 @@
 import { MESSENGER, getExtensionContext } from "./context";
+import { normalizeExtensionPath } from "./origin";
 import type { ExtensionRecord } from "./types";
+
+export function sanitizedPageSenderUrl(extId: string, senderUrl: string | null): string | null {
+  if (!senderUrl) return null;
+  try {
+    const u = new URL(senderUrl);
+    const prefix = "/zl-ext/" + extId;
+    let rawPath = u.pathname;
+    if (rawPath === prefix) rawPath = "/";
+    else if (rawPath.startsWith(prefix + "/")) rawPath = rawPath.slice(prefix.length);
+    const norm = normalizeExtensionPath(rawPath);
+    return norm ? "extension://" + extId + norm : null;
+  } catch {
+    return null;
+  }
+}
 
 interface ExtPageCall {
   path?: unknown;
@@ -14,7 +30,7 @@ export function pageCallList(rec: ExtensionRecord): string[] {
   const calls: string[] = ["runtime.getManifest", "runtime.sendMessage"];
   if (rec.permissions.includes("storage")) {
     for (const area of ["local", "sync", "session"]) {
-      for (const op of ["get", "set", "remove", "clear", "getBytesInUse"]) {
+      for (const op of ["get", "set", "remove", "clear", "getBytesInUse", "getKeys"]) {
         calls.push("storage." + area + "." + op);
       }
     }
@@ -129,7 +145,8 @@ export async function handleExtPageCall(
         id: rec.id,
         context: "extension-page",
 
-        url: null,
+        url: sanitizedPageSenderUrl(rec.id, senderUrl),
+        origin: "extension://" + rec.id,
       }, args[0]);
       return { ok: true, response: reply };
     } catch (err) {

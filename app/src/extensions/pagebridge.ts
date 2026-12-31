@@ -32,6 +32,18 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
       try {
         c.postMessage({ type: "zl:extPage", extId: cfg.ext, msg: { path: path, args: args } }, [mc.port2]);
       } catch (err) {
+        var cloned = null;
+        try {
+          cloned = JSON.parse(JSON.stringify(args));
+        } catch (ignored) {}
+        if (cloned !== null) {
+          try {
+            c.postMessage({ type: "zl:extPage", extId: cfg.ext, msg: { path: path, args: cloned } }, [mc.port2]);
+            return;
+          } catch (err2) {
+            err = err2;
+          }
+        }
         finish(err);
         try { mc.port2.close(); } catch (ignored) {}
       }
@@ -109,15 +121,17 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
      also the <base href> injected into rooted pages, so both forms
      resolve to the same asset route. */
   browser.runtime.getURL = function (p) {
-    var norm = p.charAt(0) === "/" ? p : "/" + p;
+    var s = typeof p === "string" ? p : "";
+    var norm = s.charAt(0) === "/" ? s : "/" + s;
+    var orig = typeof location === "object" && location && location.origin && location.origin !== "null" ? location.origin : "";
     var dot = norm.lastIndexOf(".");
     if (dot !== -1) {
       var ext = norm.slice(dot + 1).toLowerCase();
       if (ext === "html" || ext === "htm") {
-        return norm + (norm.indexOf("?") === -1 ? "?" : "&") + "zlExt=" + cfg.ext;
+        return orig + norm + (norm.indexOf("?") === -1 ? "?" : "&") + "zlExt=" + cfg.ext;
       }
     }
-    return cfg.base + norm;
+    return orig + cfg.base + norm;
   };
   for (var n = 0; cfg.ns && n < cfg.ns.length; n++) {
     if (!browser[cfg.ns[n]]) browser[cfg.ns[n]] = {};
@@ -291,11 +305,17 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
     if (typeof Proxy !== "function") return fn;
     return new Proxy(fn, {
       get: function (t, key) {
-        if (typeof key !== "string" || key === "then") return undefined;
-        if (Object.prototype.hasOwnProperty.call(t, key)) return t[key];
+        if (typeof key !== "string" || key === "then" || key === "toJSON") return undefined;
+        if (key in t) return t[key];
         return zlNode(path.concat(key));
       }
     });
+  }
+  var ZL_LIVE_NS = null;
+  if (Array.isArray(cfg.liveNs)) {
+    ZL_LIVE_NS = Object.create(null);
+    for (var li = 0; li < cfg.liveNs.length; li++) ZL_LIVE_NS[cfg.liveNs[li]] = true;
+    if (cfg.devtoolsTabId !== undefined) ZL_LIVE_NS.devtools = true;
   }
   var ZL_WRAPS = typeof WeakMap === "function" ? new WeakMap() : null;
   function zlWrap(path, obj) {
@@ -303,10 +323,14 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
     if (ZL_WRAPS && ZL_WRAPS.has(obj)) return ZL_WRAPS.get(obj);
     var wrapped = new Proxy(obj, {
       get: function (t, key) {
-        if (typeof key !== "string" || key === "then") return undefined;
+        if (typeof key !== "string" || key === "then" || key === "toJSON") return undefined;
         if (Object.prototype.hasOwnProperty.call(t, key)) {
           var own = t[key];
           return own && typeof own === "object" ? zlWrap(path.concat(key), own) : own;
+        }
+        if (key in Object.prototype) return t[key];
+        if (path.length === 0 && ZL_LIVE_NS !== null && !ZL_LIVE_NS[key]) {
+          return undefined;
         }
         var made = zlNode(path.concat(key));
         t[key] = made;
@@ -354,7 +378,13 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
     };
     return {
       name: nm,
-      postMessage: function (m) { mc.port1.postMessage({ t: "p", msg: m }); },
+      postMessage: function (m) {
+        try {
+          mc.port1.postMessage({ t: "p", msg: m });
+        } catch (err) {
+          mc.port1.postMessage({ t: "p", msg: JSON.parse(JSON.stringify(m)) });
+        }
+      },
       disconnect: function () { mc.port1.postMessage({ t: "d" }); mc.port1.close(); },
       onMessage: evt(ml),
       onDisconnect: evt(dl),
@@ -374,6 +404,20 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
     document &&
     typeof document.addEventListener === "function"
   ) {
+    /* On rooted extension pages (not under /zl-ext/), drop the injected
+       <base href="/zl-ext/..."> once the static document has parsed so
+       fragment-only location.replace("#pane") stays on this document
+       instead of navigating to /zl-ext/<id>/#pane and looping. */
+    function dropRootedBase() {
+      try {
+        if (typeof location !== "object" || !location || !cfg.base) return;
+        if (String(location.pathname || "").indexOf("/zl-ext/") === 0) return;
+        var b = document.querySelector && document.querySelector("base[href]");
+        if (b && String(b.getAttribute("href") || "").indexOf(cfg.base) === 0) b.remove();
+      } catch (ignored) {}
+    }
+    if (document.readyState !== "loading") dropRootedBase();
+    else document.addEventListener("DOMContentLoaded", dropRootedBase, { once: true });
     document.addEventListener(
       "click",
       function (ev) {

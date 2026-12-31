@@ -165,7 +165,7 @@ export class ExtensionMessenger {
     );
     receiver = new ExtensionPort(
       name,
-      { extensionId: id, id, context: "background", url: null },
+      from,
       (m) => caller?.receive(m),
       () => caller?.notifyDisconnect()
     );
@@ -268,6 +268,7 @@ export class ExtensionMessenger {
         reject(e instanceof Error ? e : new Error(String(e)));
       };
       let keptOpen = false;
+      let sawFalse = false;
       let pending = 0;
       for (const l of set) {
         const sendResponse: SendResponse = respond;
@@ -276,15 +277,17 @@ export class ExtensionMessenger {
 
           pending++;
           Promise.resolve(ret).then(respond, fail);
-        } else if (ret !== undefined && ret !== null && ret !== true) {
+        } else if (ret !== undefined && ret !== null && typeof ret !== "boolean") {
 
           respond(ret);
         } else if (ret === true) {
           keptOpen = true;
+        } else if (ret === false) {
+          sawFalse = true;
         }
       }
 
-      if (!settled && pending === 0 && !keptOpen) respond(undefined);
+      if (!settled && pending === 0 && !keptOpen) respond(sawFalse ? false : undefined);
     });
     return reply;
   }

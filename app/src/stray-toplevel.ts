@@ -5,6 +5,7 @@ import { raceBoot } from "./lifecycle";
 import { navHitSync, navRootHitAllowed } from "./navstore";
 import { netLogPush } from "./netlog";
 import { classifyRtype, reqDest } from "./request";
+import { pageClientOf, rootedPageGrant } from "./extensions";
 import { embedderGateActive, embedderRegistered, embedderRestoreDone, ensureSplitConfigSeededDeep, getEmbedderOrigin, realmOriginFor, setEmbedderOrigin, VCTX } from "./swstate";
 import { contextOf, unambiguousWindowContext } from "./vctx";
 
@@ -141,6 +142,8 @@ export function mayRecaptureStrayTopLevelDeep(e: FetchEvent): boolean {
     return false;
   }
   if (url.origin !== self.location.origin) return false;
+  if (rootedPageGrant(e.request, url, e.clientId || undefined) !== null) return false;
+  if (e.clientId && pageClientOf(e.clientId) !== null) return false;
   return true;
 }
 
@@ -195,6 +198,8 @@ export function shouldRecaptureStrayTopLevel(e: FetchEvent): boolean {
     return false;
   }
   if (url.origin !== self.location.origin) return false;
+  if (rootedPageGrant(e.request, url, e.clientId || undefined) !== null) return false;
+  if (e.clientId && pageClientOf(e.clientId) !== null) return false;
   const scopeRoot = new URL(self.registration.scope).pathname;
   
   const minted = mintedTopLevelNav(e, url);

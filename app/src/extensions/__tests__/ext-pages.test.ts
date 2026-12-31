@@ -373,7 +373,9 @@ describe("extension pages", () => {
     expect((seen as unknown as { sender: { context: string } }).sender.context).toBe("extension-page");
 
     expect((seen as unknown as { sender: { id?: string } }).sender.id).toBe(rec.id);
-    expect((seen as unknown as { sender: { url?: string | null } }).sender.url).toBeNull();
+    expect((seen as unknown as { sender: { url?: string | null } }).sender.url).toBe(
+      "extension://" + rec.id + "/options.html",
+    );
   });
 
   it("enforces MV3 scoped web_accessible_resources against the page destination", async () => {
