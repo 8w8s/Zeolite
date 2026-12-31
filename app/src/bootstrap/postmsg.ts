@@ -435,6 +435,39 @@ export function pendingProxiedFrame(parent: AnyRecord, child: unknown): boolean 
   return false;
 }
 
+type RealmTramp = (fn: (...a: unknown[]) => void, tgt: unknown, args: unknown[]) => void;
+
+// Build a realm-local trampoline without violating noEval or Trusted Types.
+function realmTrampoline(realm: AnyRecord): RealmTramp | null {
+  try {
+    const cached = realm.__zlPmTramp;
+    if (typeof cached === "function") return cached as RealmTramp;
+    const cfg = realm.__ZL as { noEval?: string } | undefined;
+    if (cfg?.noEval === "on") return null;
+    const tt = realm.trustedTypes as { createPolicy?: (n: string, r: { createScript: (s: string) => string }) => { createScript: (s: string) => unknown } } | undefined;
+    let tramp: unknown;
+    if (typeof tt?.createPolicy === "function") {
+      const rEval = realm.eval as ((code: unknown) => unknown) | undefined;
+      if (typeof rEval === "function") {
+        const pol = (realm.__zlPmPol as { createScript: (s: string) => unknown } | undefined)
+          ?? tt.createPolicy("__zl_pm", { createScript: (s: string) => s });
+        realm.__zlPmPol = pol;
+        tramp = rEval(pol.createScript("(function(n,t,a){return n.apply(t,a);})"));
+      }
+    } else {
+      const Fn = realm.Function as ((...a: unknown[]) => unknown) | undefined;
+      if (typeof Fn === "function") tramp = Fn("n", "t", "a", "return n.apply(t, a);");
+    }
+    if (typeof tramp === "function") {
+      try { Object.defineProperty(realm, "__zlPmTramp", { value: tramp, configurable: true, enumerable: false }); } catch {}
+      return tramp as RealmTramp;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function hookVerbatimParent(parent: AnyRecord, child: AnyRecord, real: string): void {
   try {
     if (!child || child === parent || "__ZL" in child || "__zlP" in child || child.__zlVerbPar) return;
@@ -442,11 +475,7 @@ export function hookVerbatimParent(parent: AnyRecord, child: AnyRecord, real: st
     if (typeof href !== "string" || !href || href === "about:blank" || href === "about:srcdoc" || isChallengePath(href)) return;
     const npPar = parent.__zlNativePM as ((...a: unknown[]) => void) | undefined;
     if (typeof npPar !== "function" || !real) return;
-    type ChildInvoke = (fn: (...a: unknown[]) => void, tgt: unknown, args: unknown[]) => void;
-    let childInvoke: ChildInvoke | null = null;
-    if (typeof child.Function === "function") {
-      childInvoke = (child.Function as FunctionConstructor)("fn", "t", "a", "return fn.apply(t,a)") as unknown as ChildInvoke;
-    }
+    const childInvoke = realmTrampoline(child);
     if (!childInvoke) return;
     const inv = (...a: unknown[]) => childInvoke!(npPar, parent, a);
     const parentPx = proxyOf(parent, senderPm(parent, inv, real, child), real, child);
@@ -541,10 +570,14 @@ export function hookSubcontext(parent: AnyRecord, child: AnyRecord, opaque = fal
     }
     const rg = () => parent.__zlRG;
     Object.defineProperty(child, "__zlRG", { configurable: true, get: rg });
+    const parentNoEval = (parent.__ZL as { noEval?: string } | undefined)?.noEval === "on";
     const esub = evalSub(parent);
     if (esub) {
-      esub.installRuntimeEvalHooks(child, true, rg);
-      esub.installIEval(child, true, rg);
+      esub.installRuntimeEvalHooks(child, true, rg, parentNoEval);
+      const ie = esub.installIEval(child, true, rg, parentNoEval);
+      if (parentNoEval && ie) {
+        try { child.eval = ie; } catch {}
+      }
     }
     if (parentVirtual && !child.__zlSubMsg) {
       try {
@@ -561,13 +594,7 @@ export function hookSubcontext(parent: AnyRecord, child: AnyRecord, opaque = fal
       const npPar = parent.__zlNativePM as ((...a: unknown[]) => void) | undefined;
       let parentPx: AnyRecord | undefined;
       if (typeof npPar === "function" && realOrigin) {
-        type ChildInvoke = (fn: (...a: unknown[]) => void, tgt: unknown, args: unknown[]) => void;
-        let childInvoke: ChildInvoke | null = null;
-        try {
-          if (typeof child.Function === "function") {
-            childInvoke = (child.Function as FunctionConstructor)("fn", "t", "a", "return fn.apply(t,a)") as unknown as ChildInvoke;
-          }
-        } catch {}
+        const childInvoke = parentNoEval ? null : realmTrampoline(child);
         const inv = childInvoke
           ? (...a: unknown[]) => childInvoke!(npPar, parent, a)
           : (...a: unknown[]) => npPar.apply(parent, a);
@@ -862,31 +889,8 @@ function senderPm(
 ): (msg: unknown, a2: unknown, a3: unknown) => void {
   let invoke: (t: AnyRecord, a: unknown[]) => void = (t, a) => { native.apply(t, a); };
   if (sender && sender !== globalThis) {
-    try {
-      const sCfg = sender.__ZL as { noEval?: string } | undefined;
-      if (sCfg?.noEval !== "on") {
-        const tt = sender.trustedTypes as { createPolicy?: (n: string, r: { createScript: (s: string) => string }) => { createScript: (s: string) => unknown } } | undefined;
-        let tramp: ((...x: unknown[]) => void) | undefined;
-        if (typeof tt?.createPolicy === "function") {
-          const sEval = sender.eval as ((code: unknown) => unknown) | undefined;
-          if (typeof sEval === "function") {
-            try {
-              const pol = (sender.__zlPmPol as { createScript: (s: string) => unknown } | undefined)
-                ?? tt.createPolicy("__zl_pm", { createScript: (s: string) => s });
-              sender.__zlPmPol = pol;
-              tramp = sEval(pol.createScript("(function(n,t,a){return n.apply(t,a);})")) as ((...x: unknown[]) => void) | undefined;
-            } catch {}
-          }
-        } else {
-          const Fn = sender.Function as ((...a: unknown[]) => (...x: unknown[]) => void) | undefined;
-          if (typeof Fn === "function") tramp = Fn("n", "t", "a", "return n.apply(t, a);");
-        }
-        if (typeof tramp === "function") {
-          const run = tramp;
-          invoke = (t, a) => { run(native, t, a); };
-        }
-      }
-    } catch {}
+    const run = realmTrampoline(sender);
+    if (run) invoke = (t, a) => { run(native, t, a); };
   }
 
   const resolve = (origin: string | undefined, hasPorts: boolean, verified?: string): string | undefined | null => {
