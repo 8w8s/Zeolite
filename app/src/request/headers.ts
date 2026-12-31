@@ -251,15 +251,27 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
       }
     }
   }
-  if (!out.has("referer") && req.referrerPolicy !== "no-referrer" && (req.destination === "iframe" || req.destination === "frame")) {
-    const fb = virtualRefererFallback(initiator) ?? homeReferer(paneHome, target, self.location.origin);
-    const ref = fb ? refererForPolicy(req.referrerPolicy, initiator, target, fb) : null;
-    if (ref) out.set("referer", ref);
-  }
-
   const vo = virtualOriginHeaders(initiator, target, req.method, req.mode);
   if (vo.origin) out.set("origin", vo.origin);
   const sf = secFetchHeaders(initiator, target, req.method, req.mode, req.destination, mainSurface, vo);
+
+  if (!out.has("referer") && req.referrerPolicy !== "no-referrer" && (req.destination === "iframe" || req.destination === "frame")) {
+    let fb = virtualRefererFallback(initiator) ?? homeReferer(paneHome, target, self.location.origin);
+    if (!fb) {
+      try {
+        const tu = new URL(target);
+        if (tu.pathname === "/accounts/CheckConnection") {
+          const pmpo = tu.searchParams.get("pmpo");
+          if (pmpo && /^https?:\/\//i.test(pmpo)) fb = new URL(pmpo).origin + "/";
+        } else if (sf.site === "same-origin" && req.referrer) {
+          fb = tu.origin + "/";
+        }
+      } catch {
+      }
+    }
+    const ref = fb ? refererForPolicy(req.referrerPolicy, initiator, target, fb) : null;
+    if (ref) out.set("referer", ref);
+  }
   if (sf.site) out.set("sec-fetch-site", sf.site);
   if (sf.mode) out.set("sec-fetch-mode", sf.mode);
   if (sf.dest) out.set("sec-fetch-dest", sf.dest);

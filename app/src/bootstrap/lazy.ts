@@ -65,7 +65,18 @@ export function applyLazy(w: Record<string, unknown>): void {
       if (!m || typeof m.type !== "string") return;
       if (m.type === "zl:lazy" && typeof m.name === "string" && typeof m.code === "string") {
         try {
-          if (!reg()?.[m.name]) (nativeEval ?? (w.eval as (s: string) => unknown))(m.code);
+          if (!reg()?.[m.name]) {
+            let src: unknown = m.code;
+            try {
+              const tt = w.trustedTypes as { createPolicy?: (n: string, r: { createScript: (x: string) => string }) => { createScript: (x: string) => unknown } } | undefined;
+              if (typeof tt?.createPolicy === "function") {
+                const pol = (w.__zlLazyPol as { createScript: (x: string) => unknown } | undefined) ?? tt.createPolicy("__zl_lazy", { createScript: (x: string) => x });
+                w.__zlLazyPol = pol;
+                src = pol.createScript(m.code);
+              }
+            } catch {}
+            (nativeEval ?? (w.eval as (s: unknown) => unknown))(src as string);
+          }
           install(m.name);
         } catch {
           asked.delete(m.name);

@@ -138,7 +138,7 @@ fn sub_clamped(v: &AtomicU64, n: u64) -> u64 {
     }
 }
 
-const STREAM_QUEUE_BYTES: u64 = 1024 * 1024;
+const STREAM_QUEUE_BYTES: u64 = 16 * 1024 * 1024;
 const SERVER_QUEUE_BYTES: u64 = 128 * 1024 * 1024;
 
 const MAX_OPEN_STREAMS: usize = 4096;

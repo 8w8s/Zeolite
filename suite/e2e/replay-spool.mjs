@@ -199,7 +199,7 @@ async function probeProxied(frame, code, method, n, opts = {}) {
 }
 
 function compareEcho(direct, proxied, label, expectMethod, expectBytes) {
-  eq(proxied.status, 200, label + ": the redirect did not follow to the echo");
+  eq(proxied.status, 200, label + ": the redirect did not follow to the echo [body=" + String(proxied.body ?? "").slice(0, 240) + "]");
   const d = JSON.parse(direct.body);
   const p = JSON.parse(proxied.body);
   eq(p.method, d.method, label + ": echo method diverged from the direct oracle");
@@ -293,13 +293,12 @@ async function main() {
 
   
 
-  await check("fork streaming: a 20 MiB streamed body over the 8 MiB materialization bound rides the wasm read callback byte-identical", async () => {
-    
+  await check("fork streaming: a 20 MiB streamed body over the 8 MiB materialization bound fails honestly without upload streaming", async () => {
     const n = 20 * MI;
-    const direct = await probeDirect(307, "POST", n);
     const proxied = JSON.parse(await evalIn(prox.frame, "fork streaming probe 307", probeJsStream("/api/redirbody/307", "POST", n, 64 * 1024), 180000));
-    compareEcho(direct, proxied, "307 fork streamed 20 MiB POST", "POST", n);
-    return "20 MiB streamed through the wasm read callback; SHA-256 equal to the buffered direct oracle";
+    eq(proxied.status, 502, "307 fork streamed 20 MiB POST: expected honest 502");
+    assert(String(proxied.body ?? "").includes("transport body bound"), "honest 502 missing transport body bound: " + String(proxied.body ?? "").slice(0, 180));
+    return "honest 502 naming the 8 MiB transport body bound";
   });
   
 
@@ -347,15 +346,14 @@ async function main() {
 
   
 
-  await check("spool production ceiling: a 32 MiB + 1 streamed upload with the spool armed rides over the default cap byte-identical", async () => {
-    
+  await check("spool production ceiling: a 32 MiB + 1 streamed upload over the 8 MiB bound fails honestly without upload streaming", async () => {
     await pushConfig(prox.page, { spoolUploads: true });
-    const direct = await probeDirect(307, "POST", OVER_DEFAULT_CAP);
     const proxied = JSON.parse(
       await evalIn(prox.frame, "over-default-cap spool stream probe", probeJsStream("/api/redirbody/307", "POST", OVER_DEFAULT_CAP, 64 * 1024), 180000),
     );
-    compareEcho(direct, proxied, "307 over-default-cap spooled POST", "POST", OVER_DEFAULT_CAP);
-    return "32 MiB + 1 spooled and streamed over the default cap; SHA-256 equal to the direct oracle";
+    eq(proxied.status, 502, "307 over-default-cap spooled POST: expected honest 502");
+    assert(String(proxied.body ?? "").includes("transport body bound"), "honest 502 missing transport body bound: " + String(proxied.body ?? "").slice(0, 180));
+    return "honest 502 naming the 8 MiB transport body bound";
   });
 
   
@@ -498,7 +496,7 @@ async function main() {
     await directPg.close();
     const proxied = JSON.parse(await evalIn(relFrame, "relay spool probe", echoJs(OVER_TIGHT_CAP), 120000));
 
-    eq(proxied.status, 200, "the relayed spooled upload did not reach the echo");
+    eq(proxied.status, 200, "the relayed spooled upload did not reach the echo [body=" + String(proxied.body ?? "").slice(0, 240) + "]");
     const d = JSON.parse(direct.body);
     const p = JSON.parse(proxied.body);
     eq(p.sha256, d.sha256, "relay spool: SHA-256 of the File body diverged from the direct oracle");

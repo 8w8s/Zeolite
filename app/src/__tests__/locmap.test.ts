@@ -74,6 +74,9 @@ describe("locmap alias dispatch (residual wave)", () => {
     // non-window targets keep their exact native answer, marks included.
     expect(run("Object.getOwnPropertyNames({__zl: 1, a: 2}).join()")).toBe("__zl,a");
     expect(run("Reflect.ownKeys({__ZL: 1}).join()")).toBe("__ZL");
+    // cross-realm proxied window (self === window === target) still hides __zl*/__ZL* marks
+    expect(run("(function(){var cw={__zl:{},__ZL:{},__zlRG:1,real:2};cw.self=cw;cw.window=cw;return Object.getOwnPropertyNames(cw).filter(function(k){return k.startsWith('__zl')||k.startsWith('__ZL')}).join()})()")).toBe("");
+    expect(run("(function(){var cw={__zl:{},__ZL:{},__zlP:1,real:2};cw.self=cw;cw.window=cw;return Reflect.ownKeys(cw).join()})()")).toBe("real,self,window");
   });
 
   it("installs non-enumerable, non-deletable, native-named", () => {
@@ -163,5 +166,18 @@ describe("locmap alias dispatch (residual wave)", () => {
     });
     applyLocMap(g);
     expect(run("globalThis[__zlP('parent')].document.title")).toBe("Roblox");
+  });
+
+  it("maps keys on same-origin Zeolite windows and documents via __zlP", () => {
+    const w: Record<string, unknown> = { Object, Reflect, document: {} };
+    applyLocMap(w);
+    const zlp = w.__zlP as (k: unknown, o?: unknown) => unknown;
+    const otherWin = { __zl: { href: "https://accounts.google.com/v3/signin/identifier" } };
+    const otherDoc = { defaultView: otherWin };
+    const plain = { location: "ok" };
+    expect(zlp("location", otherWin)).toBe(Symbol.for("__zlLocation"));
+    expect(zlp("top", otherWin)).toBe(Symbol.for("__zlTop"));
+    expect(zlp("location", otherDoc)).toBe(Symbol.for("__zlLocation"));
+    expect(zlp("location", plain)).toBe("location");
   });
 });

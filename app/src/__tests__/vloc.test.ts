@@ -293,6 +293,33 @@ describe("applyVloc", () => {
 
     expect(l.ancestorOrigins).toBe(l.ancestorOrigins);
   });
+
+  it("reports virtual ancestorOrigins for proxied child iframes without leaking shell origin", () => {
+    const shell = { location: { origin: "https://shell.example" } };
+    const { w: parentWin } = makeWin(ENGINE + ENTRY);
+    parentWin.parent = shell;
+    parentWin.__zlVO = "https://accounts.google.com";
+    applyVloc(parentWin, "/v3/signin/identifier", "virtual");
+
+    const { w: childWin } = makeWin(ENGINE + ENTRY);
+    childWin.parent = parentWin;
+    childWin.__zlVO = "https://accounts.google.com";
+    applyVloc(childWin, "/_/bscframe", "virtual");
+
+    const pAnc = (zl(parentWin) as unknown as { ancestorOrigins: Iterable<string> & { length: number; [i: number]: string; item(i: number): string | null; contains(s: string): boolean } }).ancestorOrigins;
+    expect(pAnc.length).toBe(0);
+    expect([...pAnc]).toEqual([]);
+
+    const cAnc = (zl(childWin) as unknown as { ancestorOrigins: Iterable<string> & { length: number; [i: number]: string; item(i: number): string | null; contains(s: string): boolean } }).ancestorOrigins;
+    expect(cAnc.length).toBe(1);
+    expect(cAnc[0]).toBe("https://accounts.google.com");
+    expect(cAnc.item(0)).toBe("https://accounts.google.com");
+    expect(cAnc.item(1)).toBe(null);
+    expect(cAnc.contains("https://accounts.google.com")).toBe(true);
+    expect(cAnc.contains("https://shell.example")).toBe(false);
+    expect([...cAnc]).toEqual(["https://accounts.google.com"]);
+    expect((zl(childWin) as unknown as { ancestorOrigins: unknown }).ancestorOrigins).toBe(cAnc);
+  });
 });
 
 describe("route-shaped inputs decode, never stack (prel-of-prel mint)", () => {
@@ -1197,5 +1224,36 @@ describe("site-absolute URLs", () => {
     expect(topLoc.href).toBe("https://accounts.google.com/v3/signin/identifier");
     expect(topLoc.origin).toBe("https://accounts.google.com");
     expect(String(topLoc)).toBe("https://accounts.google.com/v3/signin/identifier");
+  });
+});
+
+describe("applyVloc synchronous voSeed", () => {
+  it("seeds __zlVO before bootstrap-postmsg loads so __zl.origin never leaks proxy origin", () => {
+    const w: Record<string, any> = {
+      location: {
+        href: "https://xylene-content.example/v3/signin/identifier",
+        origin: "https://xylene-content.example",
+        host: "xylene-content.example",
+        hostname: "xylene-content.example",
+        protocol: "https:",
+        port: "",
+        pathname: "/v3/signin/identifier",
+        search: "",
+        hash: "",
+        assign() {},
+        replace() {},
+        reload() {},
+      },
+      __ZL: {
+        locationOrigin: "virtual",
+        voSeed: "/j/aHR0cHM6Ly9hY2NvdW50cy5nb29nbGUuY29t",
+      },
+    };
+    w.parent = w;
+    applyVloc(w, "/v3/signin/identifier", "virtual", true);
+    expect(w.__zlVO).toBe("https://accounts.google.com");
+    expect(w.__zl.origin).toBe("https://accounts.google.com");
+    expect(w.__zl.host).toBe("accounts.google.com");
+    expect(w.__ZL.voSeed).toBeUndefined();
   });
 });

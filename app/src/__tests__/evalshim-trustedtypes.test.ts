@@ -51,3 +51,53 @@ describe("applyEvalShim trusted-types policy proxy (pin 353)", () => {
     expect(wrapped.createHTML).toBe(wrapped.createHTML);
   });
 });
+
+import { installIEval, installRuntimeEvalHooks } from "../bootstrap/evalshim";
+import { EVAL_SUB } from "../bootstrap/native";
+import { hookSubcontext, hookVerbatimParent } from "../bootstrap/postmsg";
+
+describe("postmsg subcontext and verbatim parent Trusted Types + noEval", () => {
+  it("avoids child.Function under parent noEval without poisoning child Function/eval", () => {
+    const fnSpy = vi.fn(() => () => 1);
+    const evalSpy = vi.fn((code: unknown) => code);
+    const parent: Record<string, unknown> = {
+      __ZL: { noEval: "on" },
+      __zlVO: "https://accounts.google.com",
+      __zlNativePM: vi.fn(),
+      __zlRG: (js: string) => js,
+      location: { origin: "https://engine.host", href: "https://engine.host/v3/signin/identifier" },
+    };
+    Object.defineProperty(parent, EVAL_SUB, {
+      value: { installIEval, installRuntimeEvalHooks, applyPerfStackShim: () => {} },
+      configurable: true,
+    });
+    const child: Record<string, unknown> = {
+      location: { origin: "https://engine.host", href: "about:blank" },
+      Function: fnSpy,
+      eval: evalSpy,
+      trustedTypes: { createPolicy: vi.fn() },
+    };
+    hookSubcontext(parent, child);
+    expect(fnSpy).not.toHaveBeenCalled();
+    expect(() => (child.Function as (...a: unknown[]) => unknown)("return 1")).not.toThrow();
+    expect((child.eval as (s: string) => unknown)("1")).toBe("1");
+  });
+
+  it("uses trustedTypes policy + eval in hookVerbatimParent instead of child.Function", () => {
+    const fnSpy = vi.fn(() => { throw new Error("TrustedScript required"); });
+    const evalSpy = vi.fn(() => (fn: (...a: unknown[]) => void, t: unknown, a: unknown[]) => fn.apply(t, a));
+    const createScript = vi.fn((x: string) => ({ __ts: x }));
+    const createPolicy = vi.fn(() => ({ createScript }));
+    const parent: Record<string, unknown> = { __zlNativePM: vi.fn() };
+    const child: Record<string, unknown> = {
+      location: { href: "https://engine.host/frame" },
+      Function: fnSpy,
+      eval: evalSpy,
+      trustedTypes: { createPolicy },
+    };
+    hookVerbatimParent(parent, child, "https://engine.host");
+    expect(fnSpy).not.toHaveBeenCalled();
+    expect(createPolicy).toHaveBeenCalledWith("__zl_pm", expect.any(Object));
+    expect(evalSpy).toHaveBeenCalledTimes(1);
+  });
+});

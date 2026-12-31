@@ -195,6 +195,7 @@ async function main() {
   for (let i = 0; i < 20; i++) {
     if (await hiddenWithStyle(opened.frame, ".zl-ad-host")) break;
     await sleep(2500);
+    await hostControl(opened.page, { type: "zl:navLoopBypass", dest: FXA + "/cos/page.html" });
     await opened.page.reload();
     opened.frame = await waitFor("proxied frame after reload", 45000, async () => {
       const f = opened.page.frames().find((fr) => fr.url().startsWith(ENGINE + "/j/"));
@@ -239,6 +240,7 @@ async function main() {
   results.push(
     await check("per-site adblock:false override disables both arms; restore re-enables", async () => {
       await hostControl(opened.page, { type: "zl:rules", rules: [{ host: "127.0.0.1", adblock: false }] });
+      await hostControl(opened.page, { type: "zl:navLoopBypass", dest: FXA + "/cos/page.html" });
       const over = await openProxied(ctx, FXA + "/cos/page.html");
       const noStatic = await over.frame.evaluate(() => {
         const styles = document.querySelectorAll("style[data-zl-cosmetic]").length;
@@ -250,6 +252,7 @@ async function main() {
       if (!visible) throw new Error("static ad hidden despite adblock:false");
       await over.page.close();
       await hostControl(opened.page, { type: "zl:rules", rules: [] });
+      await hostControl(opened.page, { type: "zl:navLoopBypass", dest: FXA + "/cos/page.html" });
       const back = await openProxied(ctx, FXA + "/cos/page.html");
       const how = await waitFor("restored static arm", 15000, () => hiddenWithStyle(back.frame, ".zl-ad-host"));
       if (how !== "static") throw new Error("static arm did not return after restore: " + String(how));

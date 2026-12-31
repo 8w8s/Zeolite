@@ -4,7 +4,7 @@ const KEY = Symbol.for("__zlLocation");
 const KEY_TOP = Symbol.for("__zlTop");
 const KEY_PAR = Symbol.for("__zlParent");
 const KEY_EVAL = Symbol.for("__zlEval");
-const HIDDEN_SYMS = new Set<unknown>([KEY, KEY_TOP, KEY_PAR, KEY_EVAL]);
+const HIDDEN_SYMS = new Set<unknown>([KEY, KEY_TOP, KEY_PAR, KEY_EVAL, Symbol.for("__zlNativeNames"), Symbol.for("__zlTTOrig")]);
 
 export function applyLocMap(w: Record<string, unknown>): void {
   const O = w.Object as unknown as (ObjectConstructor & Record<string, unknown>) | undefined;
@@ -191,9 +191,20 @@ export function applyLocMap(w: Record<string, unknown>): void {
         });
       }
     }
+    const isZlTarget = (o: unknown): boolean => {
+      if (o === w || o === doc) return true;
+      if (!o || typeof o !== "object") return false;
+      try {
+        if ("__zl" in o) return true;
+        const dv = (o as { defaultView?: unknown }).defaultView;
+        return !!dv && typeof dv === "object" && "__zl" in dv;
+      } catch {
+        return false;
+      }
+    };
     O.defineProperty(w, "__zlP", {
       value: function (k: unknown, o?: unknown): unknown {
-        if (arguments.length > 1 && o !== w && o !== doc) return k;
+        if (arguments.length > 1 && !isZlTarget(o)) return k;
         return k === "location" ? KEY : k === "top" ? KEY_TOP : k === "parent" ? KEY_PAR : k === "eval" ? KEY_EVAL : k;
       },
       configurable: true,
@@ -205,7 +216,17 @@ export function applyLocMap(w: Record<string, unknown>): void {
   const isZlMark = (v: unknown): boolean =>
     typeof v !== "string" || (!v.startsWith("__zl") && !v.startsWith("__ZL"));
   const hide = (v: unknown): boolean => !HIDDEN_SYMS.has(v) && isZlMark(v);
-  const filtered = (t: unknown): boolean => t === OP || t === w;
+  const filtered = (t: unknown): boolean => {
+    if (t === OP || t === w) return true;
+    if (!t || typeof t !== "object") return false;
+    try {
+      const hop = O.prototype.hasOwnProperty;
+      const r = t as Record<string, unknown>;
+      return hop.call(t, KEY) || (r.self === t && r.window === t && (hop.call(t, "__zl") || hop.call(t, "__ZL") || hop.call(t, "__zlP")));
+    } catch {
+      return false;
+    }
+  };
   const wrapList = (holder: Record<string, unknown> | undefined, name: string): void => {
     try {
       const native = holder?.[name] as ((t: unknown) => unknown) | undefined;

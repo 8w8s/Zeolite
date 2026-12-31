@@ -36,6 +36,7 @@ async function startFixture(port) {
     res.setHeader("content-type", "text/html");
     res.end(spaPage());
   });
+  srv.keepAliveTimeout = 600_000;
   await new Promise((r2) => srv.listen(port, "127.0.0.1", r2));
   return srv;
 }
@@ -86,6 +87,8 @@ async function proxiedFrame(pg) {
 }
 
 async function openProxied(target, ctx) {
+  const ctlPage = ctx.pages().find((p) => !p.isClosed() && p.url().startsWith(ENGINE + "/"));
+  if (ctlPage) await hostControl(ctlPage, { type: "zl:navLoopBypass", dest: target }).catch(() => {});
   const pg = await ctx.newPage();
   await pg.goto(ENGINE + "/?url=" + encodeURIComponent(target));
   const frame = await proxiedFrame(pg);

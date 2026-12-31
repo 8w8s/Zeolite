@@ -1255,5 +1255,89 @@ describe("applyEvalShim cross-origin pane realm", () => {
     F("return location.hostname");
     expect(nativeFun).toHaveBeenCalledWith("return __zl.hostname");
   });
+
+  it("delegates same-origin parent document and exposes ancestorOrigins on __zlAnc", () => {
+    const fakeDoc = { URL: "https://accounts.google.com/v3/signin/identifier" };
+    const parentZl = {
+      href: "https://accounts.google.com/v3/signin/identifier",
+      pathname: "/v3/signin/identifier",
+      search: "",
+      hash: "",
+      ancestorOrigins: [],
+    };
+    const parentWin: Record<string, unknown> = {
+      location: { href: "https://proxy.test/v3/signin/identifier", origin: "https://proxy.test", protocol: "https:", host: "proxy.test", hostname: "proxy.test", port: "", pathname: "/v3/signin/identifier", search: "", hash: "" },
+      __zl: parentZl,
+      document: fakeDoc,
+      length: 1,
+    };
+    const w: Record<string, unknown> = {
+      __zlVO: "https://accounts.google.com",
+      parent: parentWin,
+      top: parentWin,
+      location: { href: "https://proxy.test/_/bscframe", origin: "https://proxy.test" },
+      eval: (c: string) => c,
+      Function,
+      document: { currentScript: { src: "https://proxy.test/bootstrap-eval.js" } },
+    };
+    applyEvalShim(w, "virtual", "off", "on", () => Promise.resolve(), "on", "on", "on");
+    const anc = w.__zlAnc as Record<string, unknown>;
+    expect(anc.document).toBe(fakeDoc);
+    expect(anc.length).toBe(1);
+    expect((anc.location as Record<string, unknown>).ancestorOrigins).toEqual([]);
+    expect(anc.top).toBe(anc);
+  });
 });
 
+
+describe("cross-realm TrustedScript re-rewriting for bscframe sentinel", () => {
+  it("re-rewrites a parent-minted TrustedScript from original source with sentinel flags", () => {
+    const mkTS = (code: string) => ({
+      __ts: true,
+      toString() { return code; },
+    });
+    const rg = (js: string, frame?: boolean, sentinel?: boolean) => {
+      if (sentinel) return js.replace(/\btop\b/g, "__zlAnc");
+      if (!frame) return js.replace(/\btop\b/g, "self");
+      return js;
+    };
+    const parentWin: Record<string, unknown> = {
+      __zl: { href: "https://accounts.google.com/v3/signin/identifier" },
+      __zlRG: rg,
+      eval: vi.fn(),
+      trustedTypes: {
+        isScript: (v: unknown) => !!(v && typeof v === "object" && "__ts" in v),
+        createPolicy: (_n: string, rules: { createScript?: (s: string) => string }) => ({
+          createScript: (s: string) => mkTS(rules.createScript ? rules.createScript(s) : s),
+        }),
+      },
+      document: { currentScript: { src: "https://engine.host/bootstrap.js" } },
+      location: { origin: "https://engine.host", href: "https://engine.host/v3/signin/identifier" },
+    };
+    applyEvalShim(parentWin, "virtual", "off", "off", () => Promise.resolve(), "on", "on", "off", undefined, "on");
+    parentWin.__zlRG = rg;
+    const pol = (parentWin.trustedTypes as { createPolicy: (n: string, r: unknown) => { createScript: (s: string) => unknown } })
+      .createPolicy("AccountsSignInUi#html", { createScript: (x: string) => x });
+    const ts = pol.createScript("top.location.href");
+    expect(String(ts)).toBe("self.location.href");
+
+    const childNativeEval = vi.fn((arg: unknown) => String(arg));
+    const childWin: Record<string, unknown> = {
+      parent: parentWin,
+      __zl: { href: "https://accounts.google.com/_/bscframe", origin: "https://accounts.google.com" },
+      __zlVO: "https://accounts.google.com",
+      eval: childNativeEval,
+      trustedTypes: {
+        isScript: (v: unknown) => !!(v && typeof v === "object" && "__ts" in v),
+        createPolicy: (_n: string, rules: { createScript?: (s: string) => string }) => ({
+          createScript: (s: string) => mkTS(rules.createScript ? rules.createScript(s) : s),
+        }),
+      },
+      document: { currentScript: { src: "https://engine.host/bootstrap.js" } },
+      location: { origin: "https://engine.host", href: "https://engine.host/_/bscframe" },
+    };
+    applyEvalShim(childWin, "virtual", "off", "on", () => Promise.resolve(), "on", "on", "on");
+    const out = (childWin.eval as (a: unknown) => unknown)(ts);
+    expect(out).toBe("__zlAnc.location.href");
+  });
+});

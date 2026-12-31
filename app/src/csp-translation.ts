@@ -41,6 +41,10 @@ export function applyExperimentalCsp(
   const plan = planCspTranslation(raw);
   if (plan.kind !== "candidate") {
     downstream.set("x-zl-csp", "unsupported " + plan.reason);
+    if (cspRequiresTrustedScript(raw)) {
+      downstream.set("content-security-policy", "require-trusted-types-for 'script'");
+      return true;
+    }
     return false;
   }
   downstream.set("content-security-policy", plan.policy);
@@ -65,4 +69,22 @@ export function cspBlocksEval(raw: string | null): boolean {
     if (eff && !eff.some((t) => t.toLowerCase() === "'unsafe-eval'")) return true;
   }
   return false;
+}
+
+// Preserve require-trusted-types-for 'script' when full CSP translation is unsupported
+// and no restrictive trusted-types allowlist blocks engine policies.
+export function cspRequiresTrustedScript(raw: string | null): boolean {
+  if (!raw) return false;
+  let reqScript = false;
+  for (const policy of raw.split(",")) {
+    for (const part of policy.split(";")) {
+      const tokens = part.trim().split(/\s+/);
+      const name = tokens[0]?.toLowerCase();
+      if (name === "trusted-types") return false;
+      if (name === "require-trusted-types-for" && tokens.slice(1).some((t) => t.toLowerCase() === "'script'")) {
+        reqScript = true;
+      }
+    }
+  }
+  return reqScript;
 }

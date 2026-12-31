@@ -69,21 +69,22 @@ if (ZL.locationOrigin === "virtual") {
     const fd = Object.getOwnPropertyDescriptor(w, "frameElement");
     if (fd?.configurable && typeof fd.get === "function") {
       const nat = fd.get;
+      const feGet = function (this: unknown): Element | null {
+        const el = nat.call(this) as Element | null;
+        if (!el) return null;
+        try {
+          const emb = el.ownerDocument?.defaultView as Record<string, unknown> | null;
+          if (!emb || !("__zl" in emb)) return null;
+          if (typeof w.__zlVO === "string" && typeof emb.__zlVO === "string" && w.__zlVO !== emb.__zlVO) return null;
+          return el;
+        } catch {
+          return null;
+        }
+      };
       Object.defineProperty(w, "frameElement", {
         configurable: true,
         enumerable: fd.enumerable,
-        get(this: unknown): Element | null {
-          const el = nat.call(this) as Element | null;
-          if (!el) return null;
-          try {
-            const emb = el.ownerDocument?.defaultView as Record<string, unknown> | null;
-            if (!emb || !("__zl" in emb)) return null;
-            if (typeof w.__zlVO === "string" && typeof emb.__zlVO === "string" && w.__zlVO !== emb.__zlVO) return null;
-            return el;
-          } catch {
-            return null;
-          }
-        },
+        get: nativeGetter("frameElement", feGet) ?? feGet,
       });
     }
     inertServiceWorker(w);

@@ -94,7 +94,19 @@ async function frameWith(pg, sel, prefix = ENGINE + "/j/") {
 }
 
 async function openProxied(target, marker = "#zl-marker", ctx = context, prefix = ENGINE + "/j/") {
+  let bypassed = false;
+  for (const cp of ctx.pages().slice().reverse()) {
+    if (cp.isClosed()) continue;
+    const u = cp.url();
+    if (u !== ENGINE + "/" && !u.startsWith(ENGINE + "/?")) continue;
+    const br = await hostControl(cp, { type: "zl:navLoopBypass", dest: target }).catch(() => null);
+    if (br && br.ok) { bypassed = true; break; }
+  }
   const pg = await ctx.newPage();
+  if (!bypassed) {
+    await pg.goto(ENGINE + "/").catch(() => {});
+    await hostControl(pg, { type: "zl:navLoopBypass", dest: target }).catch(() => {});
+  }
   const rec = attachRecorder(pg);
   await pg.goto(ENGINE + "/?url=" + encodeURIComponent(target));
   let frame = null;
@@ -128,12 +140,16 @@ async function openProxied(target, marker = "#zl-marker", ctx = context, prefix 
         ctrl: navigator.serviceWorker?.controller?.state ?? null,
         ifr: document.querySelector("iframe")?.getAttribute("src") ?? null,
         ifrCount: document.querySelectorAll("iframe").length,
+        frameUrls: Array.from(document.querySelectorAll("iframe")).map((f) => (f.contentWindow?.location?.href ?? f.getAttribute("src") ?? "").slice(-40)),
+        ifrHtml: (document.querySelector("iframe")?.contentDocument?.documentElement?.outerHTML ?? "(no doc)").slice(0, 200),
         statusStyle: document.getElementById("zl-status")?.style?.display ?? null,
       }))
       .catch(() => null);
     const tail = rec.requests.slice(-5).map((r) => `${r.fromSW ? "sw" : "net"}:${r.status}:${r.failed ? "FAIL" : "ok"}:${r.url.slice(-40)}`);
+    const swDiag = await hostControl(pg, { type: "zl:getDiag" }).catch(() => null);
+    const swTail = Array.isArray(swDiag?.entries) ? swDiag.entries.slice(-5).map((d) => `${d.stage ?? ""}:${d.message ?? ""}`) : swDiag;
     throw new Error(
-      e.message + "; embedder status: " + status + "; diag: " + JSON.stringify(diag) + "; reqs: " + JSON.stringify(tail) + "; registration probe: " + JSON.stringify(probe) + "; url: " + pg.url(),
+      e.message + "; embedder status: " + status + "; diag: " + JSON.stringify(diag) + "; reqs: " + JSON.stringify(tail) + "; sw: " + JSON.stringify(swTail) + "; url: " + pg.url(),
     );
   }
   return { page: pg, frame, rec };
@@ -303,12 +319,9 @@ async function main() {
   });
 
   await check("doctor: verifies live proxied client and rejects fake identity", async () => {
-    const { page } = await openProxied(ORIGIN_A + "/dir/page.html");
-    const logs = await hostControl(page, { type: "zl:getNetLog", since: 0 });
-    assert(Array.isArray(logs?.entries), "netlog unavailable");
-    const row = logs.entries.find((e) => typeof e.clientId === "string" && e.clientId.length > 0);
-    assert(row, "no worker-attributed proxied client in netlog");
-    const live = await hostControl(page, { type: "zl:doctor", clientId: row.clientId });
+    const { page, frame } = await openProxied(ORIGIN_A + "/dir/page.html");
+    const cid = await probeClientId(page, frame);
+    const live = await hostControl(page, { type: "zl:doctor", clientId: cid });
     eq(live?.checks?.find((c) => c.code === "worker.client-control")?.status, "pass", "live selected client");
     const fake = await hostControl(page, { type: "zl:doctor", clientId: "not-a-real-client" });
     eq(fake?.checks?.find((c) => c.code === "worker.client-control")?.status, "fail", "fake selected client");
@@ -597,6 +610,7 @@ async function main() {
 
   await check("routing: reload keeps the page proxied", async () => {
     const { page } = await openProxied(ORIGIN_A + "/dir/page.html");
+    await hostControl(page, { type: "zl:navLoopBypass", dest: ORIGIN_A + "/dir/page.html" }).catch(() => {});
     await page.reload();
     const frame = await waitFor("frame after reload", 45000, () => frameWith(page, "#zl-marker"));
     eq(await frame.locator("#zl-marker").textContent(), "zl-fixture-page", "marker after reload");
@@ -1766,9 +1780,11 @@ async function main() {
       return window.name;
     }`);
     eq(n1, "zl-name-a", "window.name round-trips on the same site");
+    await hostControl(a.page, { type: "zl:navLoopBypass", dest: ORIGIN_A + "/dir/page.html" }).catch(() => {});
     await a.page.reload();
     const fa = await waitFor("frame after reload", 45000, () => frameWith(a.page, "#zl-marker"));
     eq(await evalIn(fa, "name after reload", `() => window.name`), "zl-name-a", "name survives a reload on the same site");
+    await hostControl(a.page, { type: "zl:navLoopBypass", dest: ORIGIN_B + "/dir/page.html" }).catch(() => {});
     await a.page.goto(ENGINE + "/?url=" + encodeURIComponent(ORIGIN_B + "/dir/page.html"));
     const fb = await waitFor("B frame", 45000, () => frameWith(a.page, "#zl-marker"));
     eq(await evalIn(fb, "name on B", `() => window.name`), "", "another virtual site starts from an empty name");
@@ -1777,6 +1793,7 @@ async function main() {
       return window.name;
     }`);
     eq(n2, "zl-name-b", "B round-trips its own name");
+    await hostControl(a.page, { type: "zl:navLoopBypass", dest: ORIGIN_A + "/dir/page.html" }).catch(() => {});
     await a.page.goto(ENGINE + "/?url=" + encodeURIComponent(ORIGIN_A + "/dir/page.html"));
     const fa2 = await waitFor("A frame again", 45000, () => frameWith(a.page, "#zl-marker"));
     eq(await evalIn(fa2, "name back on A", `() => window.name`), "zl-name-a", "site A keeps its name across the B visit");
