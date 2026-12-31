@@ -944,13 +944,13 @@ function proxyOf(
           if (zl && typeof zl === "object") return zl;
         } catch {}
       }
-      if (p === "top") {
-        const zlTop = (t as Record<PropertyKey, unknown>)[Symbol.for("__zlTop")];
-        if (zlTop) return zlTop;
-      }
-      if (p === "parent") {
-        const zlPar = (t as Record<PropertyKey, unknown>)[Symbol.for("__zlParent")];
-        if (zlPar) return zlPar;
+      if (p === "top" || p === "parent") {
+        const zlAnc = (t as Record<PropertyKey, unknown>)[Symbol.for(p === "top" ? "__zlTop" : "__zlParent")];
+        if (zlAnc) return zlAnc;
+        try {
+          const rawAnc = Reflect.get(t, p, t);
+          if (rawAnc && rawAnc !== t && !("__zl" in (rawAnc as object))) return px;
+        } catch {}
       }
       const v = Reflect.get(t, p, t);
       if ((p === "frames" || p === "self" || p === "window") && v === t) return px;
