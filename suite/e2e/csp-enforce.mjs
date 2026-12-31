@@ -347,16 +347,29 @@ async function pushConfig(pg, fields) {
 
 
 async function topLevelHeaders(path) {
-  const probe = await openProxied(ORIGIN + path, "#zl-csp-marker, #zl-csp-unsupported, #zl-csp-reportonly, #zl-csp-meta, #zl-csp-src, #zl-csp-def, #zl-csp-nonce");
-  const route = probe.frame.url();
-  await hostBypass(probe.page, ORIGIN + path);
-  await probe.page.close();
+  const target = ORIGIN + path;
   const pg = await context.newPage();
-  const resp = await pg.goto(route);
-  const headers = resp ? resp.headers() : {};
-  const body = resp ? await resp.text() : "";
-  await pg.close();
-  return { headers, body, route };
+  let route = "";
+  let headers = {};
+  const onResp = (resp) => {
+    try {
+      const req = resp.request();
+      const u = resp.url();
+      if (route || !u.startsWith(ENGINE + "/j/")) return;
+      if (req.resourceType() !== "document" && req.resourceType() !== "iframe") return;
+      route = u;
+      headers = resp.headers();
+    } catch {}
+  };
+  pg.on("response", onResp);
+  await pg.goto(ENGINE + "/?url=" + encodeURIComponent(target));
+  try {
+    await waitFor("document headers for " + target, 45000, () => !!route);
+  } finally {
+    pg.off("response", onResp);
+    await pg.close().catch(() => {});
+  }
+  return { headers, body: "", route };
 }
 
 async function collectState(frame, label, hostPage) {
