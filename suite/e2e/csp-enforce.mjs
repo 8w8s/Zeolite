@@ -383,6 +383,10 @@ async function main() {
   browser = await chromium.launch();
   context = await browser.newContext();
 
+  // Warm up SW and Wisp transport before timing-sensitive flag-off probes.
+  const warm = await openProxied(ORIGIN + "/csp/inner.html", "p");
+  await warm.page.close();
+
   
 
   await check("flag off: a deny-only candidate stays stripped, unmarked, and unenforced", async () => {
