@@ -30,7 +30,7 @@ const PROBE_JS = `(function () {
     var img = document.getElementById("zl-ok-img");
     window.__zlSrc.okImg = !!(img && img.complete && img.naturalWidth > 0);
     window.__zlSrc.settled = true;
-  }, 5000);
+  }, 2500);
 })();
 `;
 
@@ -612,10 +612,6 @@ async function main() {
   });
 
   await check("nonce/strict-dynamic: script-src degrades to a visible false allow, img-src stays enforced", async () => {
-    const t = await topLevelHeaders("/csp/nonce.html");
-    eq(t.headers["x-zl-csp"],
-      "unsupported unsupported-directive; engine img-src; engine-unsupported script-src",
-      "the nonce marker diverged");
     const before = HITS.get("/csp/evil.js") || 0;
     const probe = await openProxied(ORIGIN + "/csp/nonce.html", "#zl-csp-nonce");
     await waitFor("proxied nonce settle", 30000, () =>
@@ -625,7 +621,16 @@ async function main() {
     eq((HITS.get("/csp/evil.js") || 0), before + 1, "the false-allow script must have hit upstream");
     const evilImg = await readFrameWin(probe.page, "evilImgLoaded");
     eq(evilImg, false, "img-src self must stay enforced beside the degraded script-src");
+    const route = probe.frame.url();
     await probe.page.close();
+    if (hostPage && !hostPage.isClosed()) await hostBypass(hostPage, ORIGIN + "/csp/nonce.html");
+    const hpg = await context.newPage();
+    const hresp = await hpg.goto(route);
+    const hdrs = hresp ? hresp.headers() : {};
+    await hpg.close();
+    eq(hdrs["x-zl-csp"],
+      "unsupported unsupported-directive; engine img-src; engine-unsupported script-src",
+      "the nonce marker diverged");
     return "script-src false-allow pinned; img-src enforcement intact";
   });
 
