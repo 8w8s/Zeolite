@@ -13,6 +13,29 @@ class BgElement {}
 class BgHtmlDivElement extends BgElement {}
 class BgHtmlDocument {}
 class BgXmlDocument {}
+class BgMutationObserver {
+  observe(): void {}
+  disconnect(): void {}
+  takeRecords(): unknown[] {
+    return [];
+  }
+}
+class BgImage {
+  width = 16;
+  height = 16;
+  onload: ((e: { target: BgImage }) => void) | null = null;
+  onerror: ((e: unknown) => void) | null = null;
+  private _src = "";
+  get src(): string {
+    return this._src;
+  }
+  set src(v: string) {
+    this._src = String(v);
+    queueMicrotask(() => {
+      if (typeof this.onload === "function") this.onload({ target: this });
+    });
+  }
+}
 
 const BG_DOM_CTORS: Record<string, unknown> = {
   Element: BgElement,
@@ -21,10 +44,22 @@ const BG_DOM_CTORS: Record<string, unknown> = {
   HTMLDocument: BgHtmlDocument,
   Document: BgHtmlDocument,
   XMLDocument: BgXmlDocument,
+  MutationObserver: BgMutationObserver,
+  Image: BgImage,
   CSS: {
     supports: () => true,
     escape: (s: unknown) => String(s).replace(/([^\w-])/g, "\\$1"),
   },
+  matchMedia: (query: unknown) => ({
+    matches: false,
+    media: String(query ?? ""),
+    onchange: null,
+    addListener: () => undefined,
+    removeListener: () => undefined,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    dispatchEvent: () => false,
+  }),
 };
 
 function buildBackgroundFetch(extId: ExtensionId, baseDir: string): typeof fetch {
@@ -151,6 +186,20 @@ export function buildBackgroundDocument(
       getElementsByTagName: () => [],
       getElementsByClassName: () => [],
     });
+    if (upper === "CANVAS") {
+      el.width = 0;
+      el.height = 0;
+      el.getContext = () => ({
+        drawImage: () => undefined,
+        fillRect: () => undefined,
+        clearRect: () => undefined,
+        getImageData: (_x: unknown, _y: unknown, w: unknown, h: unknown) => {
+          const cw = Math.max(1, Number(w) || 1);
+          const ch = Math.max(1, Number(h) || 1);
+          return { width: cw, height: ch, data: new Uint8ClampedArray(cw * ch * 4).fill(255) };
+        },
+      });
+    }
     return el;
   };
   const head = makeNode("head");
@@ -175,6 +224,30 @@ export function buildBackgroundDocument(
   return doc;
 }
 
+function createMemoryStorage(): Storage {
+  const data = new Map<string, string>();
+  return {
+    get length() {
+      return data.size;
+    },
+    clear() {
+      data.clear();
+    },
+    getItem(key: string) {
+      return data.has(String(key)) ? (data.get(String(key)) ?? null) : null;
+    },
+    key(index: number) {
+      return [...data.keys()][index] ?? null;
+    },
+    removeItem(key: string) {
+      data.delete(String(key));
+    },
+    setItem(key: string, value: string) {
+      data.set(String(key), String(value));
+    },
+  };
+}
+
 export function buildBackgroundSelf(
   apiObj: Record<string, unknown>,
   opts?: {
@@ -183,6 +256,8 @@ export function buildBackgroundSelf(
     fetch?: typeof fetch;
     location?: Record<string, unknown>;
     domCtors?: Record<string, unknown>;
+    localStorage?: Storage;
+    sessionStorage?: Storage;
   },
 ): object {
 
@@ -190,6 +265,8 @@ export function buildBackgroundSelf(
   const bag: Record<string, unknown> = {};
   const boundGlobal = new Map<string, unknown>();
   const noop = () => undefined;
+  const localStore = opts?.localStorage ?? (workerGlobal.localStorage as Storage | undefined) ?? createMemoryStorage();
+  const sessionStore = opts?.sessionStorage ?? (workerGlobal.sessionStorage as Storage | undefined) ?? createMemoryStorage();
   const self: object = new Proxy(
     {},
     {
@@ -204,7 +281,9 @@ export function buildBackgroundSelf(
           name === "browser" ||
           name === "chrome" ||
           name === "addEventListener" ||
-          name === "removeEventListener"
+          name === "removeEventListener" ||
+          name === "localStorage" ||
+          name === "sessionStorage"
         ) {
           return true;
         }
@@ -227,6 +306,8 @@ export function buildBackgroundSelf(
         if (name === "document") return opts?.document;
         if (name === "location") return opts?.location ?? workerGlobal.location;
         if (Object.prototype.hasOwnProperty.call(bag, name)) return bag[name];
+        if (name === "localStorage") return localStore;
+        if (name === "sessionStorage") return sessionStore;
         if (name === "browser") return apiObj;
         if (name === "chrome") return opts?.chrome ?? apiObj;
         if (name === "fetch") return opts?.fetch ?? workerGlobal.fetch;
@@ -254,6 +335,14 @@ export function buildBackgroundSelf(
           name !== "self" && name !== "top" && name !== "parent"
         ) {
           bag[name] = value;
+        }
+        return true;
+      },
+      deleteProperty: (_t, prop) => {
+        if (typeof prop === "symbol") return true;
+        const name = String(prop);
+        if (Object.prototype.hasOwnProperty.call(bag, name)) {
+          delete bag[name];
         }
         return true;
       },
@@ -393,7 +482,9 @@ export async function bootExtension(
         if (srcMatch) {
           const raw = (srcMatch[1] || srcMatch[2] || "").split("?")[0].split("#")[0];
           if (!raw) continue;
-          const target = raw.startsWith("/") ? raw : dir + raw;
+          const base = new URL(dir.startsWith("/") ? dir : "/" + dir, "https://zl.ext/");
+          const target = normalizeExtensionPath(new URL(raw, base).pathname);
+          if (!target) throw new Error("background script path escapes package: " + raw);
           if (type === "module") {
             units.push({ kind: "module", path: target });
           } else {
@@ -402,7 +493,7 @@ export async function bootExtension(
             units.push({
               kind: "classic",
               code: new TextDecoder().decode(bytes),
-              src: "extension://" + live.id + (target.startsWith("/") ? target : "/" + target),
+              src: "extension://" + live.id + target,
             });
           }
           continue;
@@ -485,6 +576,10 @@ export async function bootExtension(
           location: bgLocation,
           domCtors: BG_DOM_CTORS,
         });
+    if (docStub) {
+      docStub.location = bgLocation;
+      docStub.defaultView = sandboxSelf;
+    }
 
     const esmLoader = units.some((u) => u.kind === "module")
       ? new EsmModuleLoader({
@@ -504,30 +599,45 @@ export async function bootExtension(
     const g = globalThis as Record<string, unknown>;
     const prevBrowser = g.browser;
     const prevChrome = g.chrome;
+    const prevWindow = g.window;
+    const prevDocument = g.document;
+    const prevDocCtor = g.Document;
+    const prevMutationObserver = g.MutationObserver;
+    const prevImage = g.Image;
     g.browser = ctx.api.browser;
     g.chrome = ctx.api.chrome;
+    if (!isSwBg) {
+      if (g.window === undefined) g.window = sandboxSelf;
+      if (g.document === undefined && docStub !== undefined) g.document = docStub;
+      if (g.Document === undefined) g.Document = BG_DOM_CTORS.Document;
+      if (g.MutationObserver === undefined) g.MutationObserver = BG_DOM_CTORS.MutationObserver;
+      if (g.Image === undefined) g.Image = BG_DOM_CTORS.Image;
+    }
     try {
-      // Group consecutive un-sourced classic scripts (background.scripts) so they share
-      // lexical/var scope, while running <script src="..."> page scripts with currentScript.src.
-      let pendingClassic: string[] = [];
+      // Group consecutive classic scripts into one shared lexical/var scope
+      // (so const/let/class in earlier scripts remain visible to later ones)
+      // while updating document.currentScript.src before each sourced script.
+      let pendingClassic: Array<{ code: string; src?: string }> = [];
       const flushClassic = () => {
         if (pendingClassic.length === 0) return;
-        runClassicChunk(pendingClassic.join("\n;\n"));
+        const hasSrc = pendingClassic.some((u) => u.src !== undefined);
+        const joined = pendingClassic
+          .map((u) =>
+            docStub && hasSrc
+              ? `document.currentScript = ${u.src ? JSON.stringify({ src: u.src }) : "null"};\n` + u.code
+              : u.code,
+          )
+          .join("\n;\n");
+        try {
+          runClassicChunk(joined);
+        } finally {
+          if (docStub && hasSrc) docStub.currentScript = null;
+        }
         pendingClassic = [];
       };
       for (const u of units) {
         if (u.kind === "classic") {
-          if (u.src && docStub) {
-            flushClassic();
-            docStub.currentScript = { src: u.src };
-            try {
-              runClassicChunk(u.code);
-            } finally {
-              docStub.currentScript = null;
-            }
-          } else {
-            pendingClassic.push(u.code);
-          }
+          pendingClassic.push({ code: u.code, src: u.src });
         } else {
           flushClassic();
           await esmLoader!.execute(u.path);
@@ -539,6 +649,16 @@ export async function bootExtension(
       else g.browser = prevBrowser;
       if (prevChrome === undefined) delete g.chrome;
       else g.chrome = prevChrome;
+      if (prevWindow === undefined) delete g.window;
+      else g.window = prevWindow;
+      if (prevDocument === undefined) delete g.document;
+      else g.document = prevDocument;
+      if (prevDocCtor === undefined) delete g.Document;
+      else g.Document = prevDocCtor;
+      if (prevMutationObserver === undefined) delete g.MutationObserver;
+      else g.MutationObserver = prevMutationObserver;
+      if (prevImage === undefined) delete g.Image;
+      else g.Image = prevImage;
     }
     extensions.setState(live.id, "running", null);
   } catch (e) {

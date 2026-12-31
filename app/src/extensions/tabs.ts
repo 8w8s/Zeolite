@@ -420,6 +420,7 @@ export function tabView(ext: ExtensionRecord, tab: UiTab): Record<string, unknow
     active: tab.active,
     pinned: !!(tab.pinned ?? false),
     incognito: !!(tab.incognito ?? false),
+    cookieStoreId: "firefox-default",
     ...(allowed ? { url: tab.url, title: tab.title } : {}),
   };
 }

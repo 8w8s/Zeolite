@@ -112,6 +112,7 @@ function chromePortShape(p: ExtensionPort): {
 }
 
 function wrapArea(area: ExtensionStorageArea): Record<string, unknown> {
+  const offs = new Map<unknown, () => void>();
   return {
     get: (keys?: string | string[] | Record<string, StorageValue> | null) => area.get(keys),
     set: (items: Record<string, unknown>) => area.set(items),
@@ -119,6 +120,25 @@ function wrapArea(area: ExtensionStorageArea): Record<string, unknown> {
     clear: () => area.clear(),
     getBytesInUse: (keys?: string | string[] | null) => area.getBytesInUse(keys),
     getKeys: () => area.get(null).then((o) => Object.keys(o)),
+    onChanged: {
+      addListener: (l: (changes: Record<string, unknown>) => void) => {
+        if (offs.has(l)) return;
+        offs.set(
+          l,
+          area.addListener((changes) => {
+            try {
+              l(changes);
+            } catch {
+            }
+          }),
+        );
+      },
+      removeListener: (l: unknown) => {
+        offs.get(l)?.();
+        offs.delete(l);
+      },
+      hasListener: (l: unknown) => offs.has(l),
+    },
   };
 }
 
@@ -699,6 +719,12 @@ export function buildApi(
     onUpdated: makeTabsEvent(ext, "updated"),
     onActivated: makeTabsEvent(ext, "activated"),
     onRemoved: makeTabsEvent(ext, "removed"),
+    onReplaced: makeEvent<(...a: unknown[]) => void>(),
+    onAttached: makeEvent<(...a: unknown[]) => void>(),
+    onDetached: makeEvent<(...a: unknown[]) => void>(),
+    onMoved: makeEvent<(...a: unknown[]) => void>(),
+    onHighlighted: makeEvent<(...a: unknown[]) => void>(),
+    onZoomChange: makeEvent<(...a: unknown[]) => void>(),
   };
 
   const win = (populate: boolean) => ({
@@ -719,6 +745,8 @@ export function buildApi(
     getCurrent: (opts?: { populate?: boolean }) => Promise.resolve(win(!!opts?.populate)),
     getLastFocused: (opts?: { populate?: boolean }) => Promise.resolve(win(!!opts?.populate)),
     getAll: (opts?: { populate?: boolean }) => Promise.resolve([win(!!opts?.populate)]),
+    onCreated: makeEvent<(window: unknown) => void>(),
+    onRemoved: makeEvent<(windowId: number) => void>(),
     onFocusChanged: makeEvent<(windowId: number) => void>(),
   };
 
@@ -752,6 +780,10 @@ export function buildApi(
     onCommitted: makeWebNavEvent(ext, "committed"),
     onCompleted: makeWebNavEvent(ext, "completed"),
     onDOMContentLoaded: makeWebNavEvent(ext, "domcontentloaded"),
+    onErrorOccurred: makeEvent<(...a: unknown[]) => void>(),
+    onHistoryStateUpdated: makeEvent<(...a: unknown[]) => void>(),
+    onReferenceFragmentUpdated: makeEvent<(...a: unknown[]) => void>(),
+    onCreatedNavigationTarget: makeEvent<(...a: unknown[]) => void>(),
   };
 
   const contextMenusNs = {
@@ -820,6 +852,7 @@ export function buildApi(
     setPopup: async () => {},
     getPopup: async () => ext.action?.defaultPopup ?? "",
     setIcon: async () => {},
+    getUserSettings: async () => ({ isOnToolbar: true }),
     onClicked: makeEvent<(...a: unknown[]) => void>(),
   });
   const actionNs = ext.action?.kind === "action" ? noopAction(false) : undefined;
@@ -900,7 +933,7 @@ export function buildApi(
         const reg = (kind: WrKind) => {
           const offs = new Map<unknown, () => void>();
           return {
-            addListener: (l: unknown, filter?: { urls?: unknown }, extraInfoSpec?: unknown) => {
+            addListener: (l: unknown, filter?: { urls?: unknown; types?: unknown }, extraInfoSpec?: unknown) => {
               let spec: string[] | undefined;
               if (extraInfoSpec !== undefined) {
                 if (!Array.isArray(extraInfoSpec)) {
@@ -933,6 +966,7 @@ export function buildApi(
                     canBlock: ext.permissions.includes("webRequestBlocking"),
                   }),
                   urls: (Array.isArray(filter?.urls) ? filter!.urls : []).map(String),
+                  ...(Array.isArray(filter?.types) ? { types: filter!.types.map(String) } : {}),
                   spec,
                 }),
               );
@@ -955,6 +989,7 @@ export function buildApi(
           onResponseStarted: reg("responseStarted"),
           onCompleted: reg("completed"),
           onErrorOccurred: reg("errorOccurred"),
+          onAuthRequired: makeEvent<(...a: unknown[]) => void>(),
           // On*Options enums; VM reads EXTRA_HEADERS top-level
           OnBeforeRequestOptions: { BLOCKING: "blocking", REQUEST_BODY: "requestBody", EXTRA_HEADERS: "extraHeaders" },
           OnBeforeSendHeadersOptions: { REQUEST_HEADERS: "requestHeaders", BLOCKING: "blocking", EXTRA_HEADERS: "extraHeaders" },
@@ -1102,9 +1137,125 @@ export function buildApi(
             thirdPartyCookiesAllowed: setting(true),
             referrersEnabled: setting(true),
           },
-          services: {},
+          services: {
+            passwordSavingEnabled: setting(false),
+            autofillEnabled: setting(false),
+            autofillAddressEnabled: setting(false),
+            autofillCreditCardEnabled: setting(false),
+            safeBrowsingEnabled: setting(false),
+            searchSuggestEnabled: setting(false),
+          },
         };
       })()
+    : undefined;
+
+  const idleNs = ext.permissions.includes("idle")
+    ? {
+        queryState: async () => "active" as const,
+        setDetectionInterval: () => undefined,
+        onStateChanged: makeEvent<(state: string) => void>(),
+      }
+    : undefined;
+
+  const browsingDataNs = ext.permissions.includes("browsingData")
+    ? {
+        settings: async () => ({ options: {}, dataToRemove: {}, dataRemovalPermitted: {} }),
+        remove: async () => {},
+        removeCache: async () => {},
+        removeCookies: async () => {},
+        removeDownloads: async () => {},
+        removeFormData: async () => {},
+        removeHistory: async () => {},
+        removeIndexedDB: async () => {},
+        removeLocalStorage: async () => {},
+        removePasswords: async () => {},
+        removePluginData: async () => {},
+        removeServiceWorkers: async () => {},
+      }
+    : undefined;
+
+  const contextualIdentitiesNs = ext.permissions.includes("contextualIdentities")
+    ? {
+        query: async () => [],
+        get: async () => null,
+        onCreated: makeEvent<(...a: unknown[]) => void>(),
+        onRemoved: makeEvent<(...a: unknown[]) => void>(),
+        onUpdated: makeEvent<(...a: unknown[]) => void>(),
+      }
+    : undefined;
+
+  const bookmarksNs = ext.permissions.includes("bookmarks")
+    ? {
+        get: async () => [],
+        getTree: async () => [],
+        getChildren: async () => [],
+        getSubTree: async () => [],
+        search: async () => [],
+        getRecent: async () => [],
+        onCreated: makeEvent<(...a: unknown[]) => void>(),
+        onChanged: makeEvent<(...a: unknown[]) => void>(),
+        onMoved: makeEvent<(...a: unknown[]) => void>(),
+        onRemoved: makeEvent<(...a: unknown[]) => void>(),
+      }
+    : undefined;
+
+  const historyNs = ext.permissions.includes("history")
+    ? {
+        search: async () => [],
+        getVisits: async () => [],
+        addUrl: async () => {},
+        deleteUrl: async () => {},
+        deleteAll: async () => {},
+        onVisited: makeEvent<(...a: unknown[]) => void>(),
+        onVisitRemoved: makeEvent<(...a: unknown[]) => void>(),
+      }
+    : undefined;
+
+  const sessionsNs = ext.permissions.includes("sessions")
+    ? {
+        MAX_SESSION_RESULTS: 25,
+        getRecentlyClosed: async () => [],
+        restore: async () => ({}),
+        getTabValue: async () => undefined,
+        setTabValue: async () => {},
+        removeTabValue: async () => {},
+        onChanged: makeEvent<(...a: unknown[]) => void>(),
+      }
+    : undefined;
+
+  const searchNs = ext.permissions.includes("search")
+    ? {
+        get: async () => [],
+        query: async () => {},
+        search: async () => {},
+      }
+    : undefined;
+
+  const identityNs = ext.permissions.includes("identity")
+    ? {
+        getRedirectURL: (p = "") => "extension://" + ext.id + "/" + String(p).replace(/^\//, ""),
+        getAuthToken: async () => {
+          throw new Error("zeolite: identity.getAuthToken is not supported");
+        },
+        removeCachedAuthToken: async () => {},
+        launchWebAuthFlow: async () => {
+          throw new Error("zeolite: identity.launchWebAuthFlow is not supported");
+        },
+      }
+    : undefined;
+
+  const sidebarActionNs = ext.sidebarAction
+    ? {
+        setPanel: async () => {},
+        getPanel: async () => ext.sidebarAction?.defaultPanel ?? "",
+        setTitle: async () => {},
+        getTitle: async () => ext.sidebarAction?.defaultTitle ?? "",
+        setIcon: async () => {},
+        open: async () => {},
+        close: async () => {},
+        toggle: async () => {},
+        isOpen: async () => false,
+      }
     : undefined;
 
   const browser: Record<string, unknown> = {
@@ -1130,6 +1281,15 @@ export function buildApi(
     ...(pageActionNs ? { pageAction: pageActionNs } : {}),
     ...(notificationsNs ? { notifications: notificationsNs } : {}),
     ...(privacyNs ? { privacy: privacyNs } : {}),
+    ...(idleNs ? { idle: idleNs } : {}),
+    ...(browsingDataNs ? { browsingData: browsingDataNs } : {}),
+    ...(contextualIdentitiesNs ? { contextualIdentities: contextualIdentitiesNs } : {}),
+    ...(bookmarksNs ? { bookmarks: bookmarksNs } : {}),
+    ...(historyNs ? { history: historyNs } : {}),
+    ...(sessionsNs ? { sessions: sessionsNs } : {}),
+    ...(searchNs ? { search: searchNs } : {}),
+    ...(identityNs ? { identity: identityNs } : {}),
+    ...(sidebarActionNs ? { sidebarAction: sidebarActionNs } : {}),
     ...(cookiesNs ? { cookies: cookiesNs } : {}),
   };
 

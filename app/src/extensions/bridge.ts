@@ -102,7 +102,22 @@ export const BRIDGE_SOURCE = `(function (cfg, auth) {
      default (trusted contexts only), and setAccessLevel opens it.
      The area object exists either way so the error is honest - the
      gate is the boundary, not feature detection. */
-      storage: { local: storageArea("local"), session: storageArea("session") },
+      storage: {
+        local: storageArea("local"),
+        sync: storageArea("sync"),
+        session: storageArea("session"),
+        onChanged: {
+          addListener: function () {},
+          removeListener: function () {},
+          hasListener: function () { return false; },
+        },
+      },
+      i18n: {
+        getMessage: function () { return ""; },
+        getUILanguage: function () {
+          return (typeof navigator === "object" && navigator && navigator.language) || "en";
+        },
+      },
     };
   }
   /* tabs.sendMessage delivery: verify the message is from the

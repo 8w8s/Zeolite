@@ -52,8 +52,10 @@ export async function resolvePackageI18n(
   const candidates: string[] = [];
   if (nav) {
     candidates.push(nav);
-    const primary = nav.split("-")[0];
-    if (primary && primary !== nav) candidates.push(primary);
+    const underscored = nav.replace("-", "_");
+    if (underscored !== nav) candidates.push(underscored);
+    const primary = nav.split(/[-_]/)[0];
+    if (primary && primary !== nav && primary !== underscored) candidates.push(primary);
   }
   if (defaultLocale) candidates.push(defaultLocale);
   const catalog = async (lc: string): Promise<Record<string, I18nEntry> | null> => {

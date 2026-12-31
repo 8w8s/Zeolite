@@ -154,9 +154,17 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
      shape through chromeApi. */
   if (cfg.i18n) {
     var msgs = cfg.i18n.messages || {};
+    var RTL = { ar: 1, he: 1, fa: 1, ur: 1, ps: 1, yi: 1, ckb: 1, sd: 1, ug: 1 };
     browser.i18n = browser.i18n || {};
     browser.i18n.getMessage = function (name, subs) {
       if (typeof name !== "string") return "";
+      if (name === "@@extension_id") return cfg.ext;
+      if (name === "@@ui_locale") return cfg.i18n.locale;
+      var rtl = !!RTL[String(cfg.i18n.locale || "en").split(/[-_]/)[0].toLowerCase()];
+      if (name === "@@bidi_dir") return rtl ? "rtl" : "ltr";
+      if (name === "@@bidi_reversed_dir") return rtl ? "ltr" : "rtl";
+      if (name === "@@bidi_start_edge") return rtl ? "right" : "left";
+      if (name === "@@bidi_end_edge") return rtl ? "left" : "right";
       var e = msgs[name.toLowerCase()];
       if (!e || typeof e.message !== "string") return "";
       var arr = Array.isArray(subs)
@@ -192,12 +200,16 @@ export const PAGE_BRIDGE_SOURCE = `(function () {
       return fin;
     };
     browser.i18n.getUILanguage = function () { return cfg.i18n.locale; };
-    browser.i18n.getAcceptLanguages = function () {
-      return Promise.resolve(
+    browser.i18n.getAcceptLanguages = function (cb) {
+      var p = Promise.resolve(
         navigator.languages && navigator.languages.length
           ? Array.prototype.slice.call(navigator.languages)
           : [cfg.i18n.locale],
       );
+      if (typeof cb === "function") {
+        p.then(function (r) { cb(r); }, function () { cb(undefined); });
+      }
+      return p;
     };
   }
   /* events reach the page over one long-lived port. The page names

@@ -43,7 +43,7 @@ const MENU_STRING_FIELDS = [
   "documentUrl",
 ] as const;
 
-const MAX_ITEMS = 64;
+const MAX_ITEMS = 256;
 
 class ContextMenusHost {
   private readonly items = new Map<ExtensionId, MenuItem[]>();

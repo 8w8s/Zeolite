@@ -1,7 +1,8 @@
 export { extensions } from "./manager";
 export { resolveContentScripts } from "./content-scripts";
 export { bootEnabled, wakeExtension } from "./background";
-export { extIdFromPageReferrer, pageClientOf, rootedPageGrant, serveExtensionAsset, serveRootedExtPage, EXT_ROUTE, CS_ROUTE } from "./serve";
+export { extIdFromPageReferrer, mimeForPath, pageClientOf, rootedPageGrant, serveExtensionAsset, serveRootedExtPage, EXT_ROUTE, CS_ROUTE } from "./serve";
+export { parseExtensionUrl } from "./origin";
 export { TABS } from "./tabs";
 export type { TabsOp, TabMessage } from "./tabs";
 export { SCRIPTING } from "./scripting";

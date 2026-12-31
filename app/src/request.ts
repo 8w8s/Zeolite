@@ -78,7 +78,7 @@ function setCookiesOf(h: Headers): string[] {
 import { classifyServeFailure, isNativeCandidateHost, literalPassDemotion, noteDemotionServed, recordBodyPassFailure, recordJsServeOutcome, recordServeFailure } from "./adaptive-evidence";
 import { type SpoolHandle } from "./bodyspool";
 
-import { CS_ROUTE, EXT_ROUTE, WEBNAV, WEBREQ, wrTabFor, wrType, extensions, extIdFromPageReferrer, pageClientOf, resolveContentScripts, rootedPageGrant, serveExtensionAsset, serveRootedExtPage, DNR } from "./extensions";
+import { CS_ROUTE, EXT_ROUTE, WEBNAV, WEBREQ, wrTabFor, wrType, extensions, extIdFromPageReferrer, mimeForPath, pageClientOf, parseExtensionUrl, resolveContentScripts, rootedPageGrant, serveExtensionAsset, serveRootedExtPage, DNR } from "./extensions";
 import { memoMatch, memoRemember } from "./memo";
 import { ZL_PRETRANSFORMED, matchesPretransformed } from "./stream-cache";
 import { warmRewritePool } from "./rewrite-pool";
@@ -3100,7 +3100,8 @@ export function handleFetch(e: FetchEvent): void {
           decision = decideTransport(target, dest);
         }
 
-        if (WEBREQ.beforeRequest(wrDetails)) {
+        const wrBefore = WEBREQ.beforeRequestVerdict(wrDetails);
+        if (wrBefore?.cancel) {
           DIAG.emit({
             category: "BLOCKED",
             cause: "blocked",
@@ -3127,6 +3128,28 @@ export function handleFetch(e: FetchEvent): void {
             detail: mkDetail(),
           });
           return navOutcome(e, url, 403, "blocked", "zeolite: request blocked by extension");
+        }
+        if (wrBefore?.redirectUrl) {
+          const extTarget = parseExtensionUrl(wrBefore.redirectUrl);
+          if (extTarget) {
+            const bytes = await extensions.getResource(extTarget.id, extTarget.path, { fromWeb: false });
+            if (bytes) {
+              const copy = bytes.slice();
+              return new Response(copy.buffer as ArrayBuffer, {
+                status: 200,
+                headers: {
+                  "content-type": mimeForPath(extTarget.path),
+                  "cache-control": "no-store",
+                },
+              });
+            }
+          } else if (
+            /^https?:\/\//i.test(wrBefore.redirectUrl) &&
+            wrBefore.redirectUrl !== target
+          ) {
+            target = wrBefore.redirectUrl;
+            decision = decideTransport(target, dest);
+          }
         }
 
         const [engineRules, policy] = await Promise.all([loadRules(), loadPolicy()]);
@@ -3951,7 +3974,13 @@ export function handleFetch(e: FetchEvent): void {
             const hopDisabled = siteDisabled(hopUrl);
             if (hopDisabled) hopBlockReason = "BLOCKED_RULES";
             else if (hopRule.action === "block") hopBlockReason = "BLOCKED_RULES";
-            else if (WEBREQ.beforeRequest({ ...wrDetails, url: hopUrl })) hopBlockReason = "BLOCKED_WEBREQUEST";
+            else {
+              const hopWr = WEBREQ.beforeRequestVerdict({ ...wrDetails, url: hopUrl });
+              if (hopWr?.cancel) hopBlockReason = "BLOCKED_WEBREQUEST";
+              else if (hopWr?.redirectUrl && /^https?:\/\//i.test(hopWr.redirectUrl)) {
+                lastHopUrl = hopWr.redirectUrl;
+              }
+            }
             if (hopBlockReason) {
               const ghosteryResponse =
                 hopBlockReason === "BLOCKED_RULES" && !hopDisabled && hopRule.ghosteryRedirect

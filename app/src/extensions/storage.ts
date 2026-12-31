@@ -69,6 +69,11 @@ export function makeManagedArea(): Record<string, unknown> {
     set: readOnly,
     remove: readOnly,
     clear: readOnly,
+    onChanged: {
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      hasListener: () => false,
+    },
   };
 }
 

@@ -35,6 +35,7 @@ function objArr(v: unknown): Record<string, unknown>[] {
 }
 
 function iconMap(v: unknown): Record<string, string> {
+  if (typeof v === "string" && v.length > 0) return { default: v };
   if (!isObj(v)) return {};
   const out: Record<string, string> = {};
   for (const [k, val] of Object.entries(v)) {
@@ -391,7 +392,10 @@ export function parseManifest(
     dictionaries,
     permissions,
     hostPermissions,
-    optionalPermissions: strArr(raw.optional_permissions),
+    optionalPermissions: [
+      ...strArr(raw.optional_permissions),
+      ...strArr(raw.optional_host_permissions),
+    ],
     contentScripts: parseContentScripts(raw.content_scripts, diags),
     background: parseBackground(raw.background, mv, diags),
     action: parseAction(raw, mv),

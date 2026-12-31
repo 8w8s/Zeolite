@@ -58,7 +58,7 @@ export interface WrResponseStartedDetails extends WrDetails {
   statusCode: number;
 }
 
-type BeforeRequestListener = (d: WrDetails) => void | { cancel?: boolean };
+type BeforeRequestListener = (d: WrDetails) => void | { cancel?: boolean; redirectUrl?: string };
 type BeforeSendHeadersListener = (d: WrSendDetails) => void | { requestHeaders?: WrHeaderPair[] };
 type HeadersReceivedListener = (d: WrReceiveDetails) => void | { responseHeaders?: WrHeaderPair[] };
 type CompletedListener = (d: WrCompletedDetails) => void;
@@ -156,6 +156,7 @@ interface ExtWrReg {
 
   specs: Map<AnyWrListener, string[]>;
   filters: Map<AnyWrListener, string[]>;
+  typeFilters: Map<AnyWrListener, Set<string>>;
 }
 
 export class WebRequestRegistry {
@@ -180,6 +181,7 @@ export class WebRequestRegistry {
         responseStarted: new Set(),
         specs: new Map(),
         filters: new Map(),
+        typeFilters: new Map(),
       };
       this.exts.set(id, r);
     } else {
@@ -193,7 +195,7 @@ export class WebRequestRegistry {
     id: ExtensionId,
     kind: WrKind,
     listener: AnyWrListener,
-    opts: { perm: () => { hostPatterns: string[]; canBlock: boolean }; urls: string[]; spec?: string[] },
+    opts: { perm: () => { hostPatterns: string[]; canBlock: boolean }; urls: string[]; types?: string[]; spec?: string[] },
   ): () => void {
     const r = this.reg(id, opts.perm);
     switch (kind) {
@@ -224,6 +226,7 @@ export class WebRequestRegistry {
     }
     if (opts.spec && opts.spec.length > 0) r.specs.set(listener, [...opts.spec]);
     if (opts.urls.length > 0) r.filters.set(listener, opts.urls);
+    if (opts.types && opts.types.length > 0) r.typeFilters.set(listener, new Set(opts.types));
     return () => {
       switch (kind) {
         case "beforeRequest":
@@ -253,13 +256,17 @@ export class WebRequestRegistry {
       }
       r.specs.delete(listener);
       r.filters.delete(listener);
+      r.typeFilters.delete(listener);
     };
   }
 
-  private visible(r: ExtWrReg, listener: AnyWrListener, url: string): boolean {
+  private visible(r: ExtWrReg, listener: AnyWrListener, url: string, type?: string): boolean {
     if (!hostPatternsMatch(r.perm().hostPatterns, url)) return false;
     const f = r.filters.get(listener);
-    return !f || hostPatternsMatch(f, url);
+    if (f && !hostPatternsMatch(f, url)) return false;
+    const tf = r.typeFilters.get(listener);
+    if (tf && type !== undefined && !tf.has(type)) return false;
+    return true;
   }
 
   private specOf(r: ExtWrReg, listener: AnyWrListener): string[] | null {
@@ -288,27 +295,36 @@ export class WebRequestRegistry {
     );
   }
 
-  beforeRequest(d: WrDetails): boolean {
+  beforeRequestVerdict(d: WrDetails): { cancel?: boolean; redirectUrl?: string } | null {
     for (const r of this.exts.values()) {
       for (const l of [...r.beforeRequest]) {
-        if (!this.visible(r, l, d.url)) continue;
-        let res: void | { cancel?: boolean };
+        if (!this.visible(r, l, d.url, d.type)) continue;
+        let res: void | { cancel?: boolean; redirectUrl?: string };
         try {
           res = l({ ...d });
         } catch {
           continue;
         }
-        if (this.mayModify(r, l) && res && res.cancel === true) return true;
+        if (this.mayModify(r, l) && res) {
+          if (res.cancel === true) return { cancel: true };
+          if (typeof res.redirectUrl === "string" && res.redirectUrl.length > 0) {
+            return { redirectUrl: res.redirectUrl };
+          }
+        }
       }
     }
-    return false;
+    return null;
+  }
+
+  beforeRequest(d: WrDetails): boolean {
+    return this.beforeRequestVerdict(d)?.cancel === true;
   }
 
   beforeSendHeaders(d: WrDetails, headers: Headers): Headers | null {
     let out: Headers | null = null;
     for (const r of this.exts.values()) {
       for (const l of [...r.beforeSendHeaders]) {
-        if (!this.visible(r, l, d.url)) continue;
+        if (!this.visible(r, l, d.url, d.type)) continue;
         if (!this.invited(r, l, "beforeSendHeaders")) continue;
         const mayModify = this.mayModify(r, l);
         const wantsHeaders = this.wantsField(r, l, "requestHeaders");
@@ -332,7 +348,7 @@ export class WebRequestRegistry {
     let out: Headers | null = null;
     for (const r of this.exts.values()) {
       for (const l of [...r.headersReceived]) {
-        if (!this.visible(r, l, d.url)) continue;
+        if (!this.visible(r, l, d.url, d.type)) continue;
         if (!this.invited(r, l, "headersReceived")) continue;
         const mayModify = this.mayModify(r, l);
         const wantsHeaders = this.wantsField(r, l, "responseHeaders");
@@ -355,7 +371,7 @@ export class WebRequestRegistry {
   completed(d: WrCompletedDetails): void {
     for (const r of this.exts.values()) {
       for (const l of [...r.completed]) {
-        if (!this.visible(r, l, d.url)) continue;
+        if (!this.visible(r, l, d.url, d.type)) continue;
         try {
           l({ ...d });
         } catch {
@@ -367,7 +383,7 @@ export class WebRequestRegistry {
   errorOccurred(d: WrErrorDetails): void {
     for (const r of this.exts.values()) {
       for (const l of [...r.errorOccurred]) {
-        if (!this.visible(r, l, d.url)) continue;
+        if (!this.visible(r, l, d.url, d.type)) continue;
         try {
           l({ ...d });
         } catch {
@@ -379,7 +395,7 @@ export class WebRequestRegistry {
   sendHeaders(d: WrDetails, headers: Headers): void {
     for (const r of this.exts.values()) {
       for (const l of [...r.sendHeaders]) {
-        if (!this.visible(r, l, d.url)) continue;
+        if (!this.visible(r, l, d.url, d.type)) continue;
         try {
           const wantsHeaders = this.specOf(r, l) === null || this.wantsField(r, l, "requestHeaders");
           l(wantsHeaders ? { ...d, requestHeaders: headersToPairs(headers) } : { ...d });
@@ -392,7 +408,7 @@ export class WebRequestRegistry {
   beforeRedirect(d: WrDetails, redirectUrl: string, statusCode: number, headers?: Headers): void {
     for (const r of this.exts.values()) {
       for (const l of [...r.beforeRedirect]) {
-        if (!this.visible(r, l, d.url)) continue;
+        if (!this.visible(r, l, d.url, d.type)) continue;
         try {
           const wantsHeaders = headers !== undefined && this.wantsField(r, l, "responseHeaders");
           l(wantsHeaders ? { ...d, redirectUrl, statusCode, responseHeaders: headersToPairs(headers) } : { ...d, redirectUrl, statusCode });
@@ -405,7 +421,7 @@ export class WebRequestRegistry {
   responseStarted(d: WrDetails, statusCode: number): void {
     for (const r of this.exts.values()) {
       for (const l of [...r.responseStarted]) {
-        if (!this.visible(r, l, d.url)) continue;
+        if (!this.visible(r, l, d.url, d.type)) continue;
         try {
           l({ ...d, statusCode });
         } catch {
