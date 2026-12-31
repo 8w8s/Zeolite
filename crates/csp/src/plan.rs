@@ -67,43 +67,43 @@ pub fn plan_engine(raw: &str, doc_url: &str) -> EnginePlan {
         }
         let mut seen: BTreeSet<String> = BTreeSet::new();
         for part in parts {
-        let directive = part.trim();
-        if directive.is_empty() {
-            continue;
-        }
-        let tokens: Vec<&str> = directive.split_whitespace().collect();
-        let name = tokens[0].to_ascii_lowercase();
-        if !valid_directive_name(&name) || !seen.insert(name.clone()) {
-            return EnginePlan {
-                self_origin: plan.self_origin.clone(),
-                page_scheme: plan.page_scheme.clone(),
-                ..EnginePlan::default()
-            };
-        }
+            let directive = part.trim();
+            if directive.is_empty() {
+                continue;
+            }
+            let tokens: Vec<&str> = directive.split_whitespace().collect();
+            let name = tokens[0].to_ascii_lowercase();
+            if !valid_directive_name(&name) || !seen.insert(name.clone()) {
+                return EnginePlan {
+                    self_origin: plan.self_origin.clone(),
+                    page_scheme: plan.page_scheme.clone(),
+                    ..EnginePlan::default()
+                };
+            }
 
-        if tokens.len() < 2 {
-            continue;
-        }
+            if tokens.len() < 2 {
+                continue;
+            }
 
-        if tokens.len() - 1 > MAX_SOURCES {
-            plan.unsupported.push(name);
-            continue;
-        }
-        if !FETCH_DIRECTIVES.contains(&name.as_str()) && name != "default-src" {
-            continue;
-        }
-        match parse_source_list(&tokens[1..]) {
-            None => plan.unsupported.push(name),
-            Some(list) => {
-                if name == "default-src" {
-                    plan.default_src = Some(list);
-                } else {
-                    plan.sources.insert(name.clone(), list);
-                    plan.enforced.push(name);
+            if tokens.len() - 1 > MAX_SOURCES {
+                plan.unsupported.push(name);
+                continue;
+            }
+            if !FETCH_DIRECTIVES.contains(&name.as_str()) && name != "default-src" {
+                continue;
+            }
+            match parse_source_list(&tokens[1..]) {
+                None => plan.unsupported.push(name),
+                Some(list) => {
+                    if name == "default-src" {
+                        plan.default_src = Some(list);
+                    } else {
+                        plan.sources.insert(name.clone(), list);
+                        plan.enforced.push(name);
+                    }
                 }
             }
         }
-    }
     }
     plan
 }

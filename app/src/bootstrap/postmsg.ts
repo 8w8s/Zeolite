@@ -1263,8 +1263,11 @@ export function applySenderShim(w: AnyRecord, rawIdentity = false, realOverride?
     const b = pw.__zlVO;
     if (typeof a === "string" && a.length > 0 && a === b) {
       // Same virtual origin: parent already owns ownPm on postMessage, so keep
-      // w.parent native so child.parent === parent and child.top === child.parent.
-      return;
+      // w.parent native when parent is already top. When parent sits inside
+      // the Zeolite shell, native parent.parent escapes to the shell.
+      let pwp: unknown;
+      try { pwp = pw.parent; } catch { pwp = undefined; }
+      if (!pwp || pwp === pw) return;
     }
   } catch {
   }

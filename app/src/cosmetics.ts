@@ -82,6 +82,7 @@ export async function ghosteryCosmeticsForDocument(
         "adblock wasm cosmetic styles for " + rtype + ": " +
         outcome.applied + " applied, " +
         outcome.unsupported + " unsupported, " +
+        "0 allowlisted scriptlets (wasm arm refuses scriptlets), " +
         outcome.styles.length + " bytes" +
         (outcome.truncated ? ", truncated at " + COSMETIC_STYLE_CAP + " bytes" : ""),
       url: docUrl,

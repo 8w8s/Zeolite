@@ -55,7 +55,7 @@ function childBody(pageId) {
 '  var t0 = Date.now();' +
 '  (function poll() {' +
 '    var vo = window.__zlVO;' +
-'    if ((typeof vo === "string" && vo) || Date.now() - t0 > 8000) run(typeof vo === "string" && vo ? vo : location.origin);' +
+'    if ((typeof vo === "string" && vo && window.__zlPostHooks && !window.__zlPostBridge) || Date.now() - t0 > 8000) run(typeof vo === "string" && vo ? vo : location.origin);' +
 '    else setTimeout(poll, 100);' +
 '  })();' +
 '  function run(vo) {' +
@@ -104,7 +104,7 @@ function midBody() {
 '  var t0 = Date.now();' +
 '  (function poll() {' +
 '    var vo = window.__zlVO;' +
-'    if ((typeof vo === "string" && vo) || Date.now() - t0 > 8000) run(typeof vo === "string" && vo ? vo : location.origin);' +
+'    if ((typeof vo === "string" && vo && window.__zlPostHooks && !window.__zlPostBridge) || Date.now() - t0 > 8000) run(typeof vo === "string" && vo ? vo : location.origin);' +
 '    else setTimeout(poll, 100);' +
 '  })();' +
 '  function run(vo) { M.vo = vo; M.realOrigin = location.origin; M.started = true; }' +
@@ -128,7 +128,7 @@ function leafBody() {
 '  var t0 = Date.now();' +
 '  (function poll() {' +
 '    var vo = window.__zlVO;' +
-'    if ((typeof vo === "string" && vo) || Date.now() - t0 > 8000) run(typeof vo === "string" && vo ? vo : location.origin);' +
+'    if ((typeof vo === "string" && vo && window.__zlPostHooks && !window.__zlPostBridge) || Date.now() - t0 > 8000) run(typeof vo === "string" && vo ? vo : location.origin);' +
 '    else setTimeout(poll, 100);' +
 '  })();' +
 '  function run(vo) { window.__zlLeafRun = true; L.vo = vo; L.realOrigin = location.origin; try { window.parent.postMessage({ kind: "leafUp" }, vo); L.leafUp = "ok"; } catch (e) { L.leafUp = "throw:" + String(e); } L.started = true; }' +
@@ -166,7 +166,7 @@ function parentBody() {
 '  var t0 = Date.now();' +
 '  (function voPoll() {' +
 '    var vo = window.__zlVO;' +
-'    if ((typeof vo === "string" && vo) || Date.now() - t0 > 8000) { pm.vo = (typeof vo === "string" && vo) ? vo : location.origin; afterVo(); }' +
+'    if ((typeof vo === "string" && vo && window.__zlPostHooks && !window.__zlPostBridge) || Date.now() - t0 > 8000) { pm.vo = (typeof vo === "string" && vo) ? vo : location.origin; afterVo(); }' +
 '    else setTimeout(voPoll, 100);' +
 '  })();' +
 '  function afterVo() {' +
