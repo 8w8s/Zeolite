@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planCspTranslation, planCspHeaders, applyExperimentalCsp, cspBlocksEval } from "../csp-translation";
+import { splitCspPolicies } from "../csp-translation";
 import { stripHostile } from "../headers";
 
 describe("CSP deny-only translation safety subset", () => {
@@ -226,5 +227,15 @@ describe("cspBlocksEval multi-policy intersection", () => {
     expect(cspBlocksEval("default-src 'none'; script-src 'self' 'unsafe-eval'")).toBe(false);
     expect(cspBlocksEval("require-trusted-types-for 'script'")).toBe(false);
     expect(cspBlocksEval(null)).toBe(false);
+  });
+  it("splits CSP policies on unquoted commas only", () => {
+    expect(splitCspPolicies("script-src 'none', object-src 'none'")).toEqual([
+      "script-src 'none'",
+      " object-src 'none'",
+    ]);
+    expect(splitCspPolicies("report-to 'a,b', require-trusted-types-for 'script'")).toEqual([
+      "report-to 'a,b'",
+      " require-trusted-types-for 'script'",
+    ]);
   });
 });

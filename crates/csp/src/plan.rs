@@ -53,17 +53,20 @@ pub fn plan_engine(raw: &str, doc_url: &str) -> EnginePlan {
         ..EnginePlan::default()
     };
     if raw.trim().is_empty()
-        || raw.bytes().any(|b| b < 0x20 || b == 0x7f || b == b',')
+        || raw.bytes().any(|b| b < 0x20 || b == 0x7f)
         || utf16_len(raw) > MAX_POLICY_BYTES
     {
         return plan;
     }
-    let parts: Vec<&str> = raw.split(';').collect();
-    if parts.len() > MAX_DIRECTIVES + 1 {
-        return plan;
-    }
-    let mut seen: BTreeSet<String> = BTreeSet::new();
-    for part in parts {
+    let mut total_parts = 0usize;
+    for raw_policy in crate::translate::split_policies(raw) {
+        let parts: Vec<&str> = raw_policy.split(';').collect();
+        total_parts += parts.len();
+        if total_parts > MAX_DIRECTIVES + 1 {
+            return plan;
+        }
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        for part in parts {
         let directive = part.trim();
         if directive.is_empty() {
             continue;
@@ -100,6 +103,7 @@ pub fn plan_engine(raw: &str, doc_url: &str) -> EnginePlan {
                 }
             }
         }
+    }
     }
     plan
 }

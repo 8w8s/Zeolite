@@ -44,6 +44,38 @@ pub enum TranslationDecision {
     },
 }
 
+// Split CSP header on unquoted commas into separate policies.
+pub(crate) fn split_policies(raw: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut quote: Option<u8> = None;
+    let mut escaped = false;
+    for (i, b) in raw.bytes().enumerate() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if quote.is_some() && b == b'\\' {
+            escaped = true;
+            continue;
+        }
+        if let Some(q) = quote {
+            if b == q {
+                quote = None;
+            }
+            continue;
+        }
+        if b == b'\'' || b == b'"' {
+            quote = Some(b);
+        } else if b == b',' {
+            out.push(&raw[start..i]);
+            start = i + 1;
+        }
+    }
+    out.push(&raw[start..]);
+    out
+}
+
 pub fn plan_translation(raw: &str, report_only: bool) -> TranslationDecision {
     use TranslationDecision::Unsupported;
     if report_only {
@@ -56,63 +88,80 @@ pub fn plan_translation(raw: &str, report_only: bool) -> TranslationDecision {
             reason: UnsupportedReason::Oversize,
         };
     }
-
-    if raw.trim().is_empty() || raw.bytes().any(|b| b < 0x20 || b == 0x7f || b == b',') {
+    if raw.trim().is_empty() || raw.bytes().any(|b| b < 0x20 || b == 0x7f) {
         return Unsupported {
             reason: UnsupportedReason::InvalidSyntax,
         };
     }
-    let parts: Vec<&str> = raw.split(';').collect();
-    if parts.len() > MAX_DIRECTIVES + 1 {
-        return Unsupported {
-            reason: UnsupportedReason::Oversize,
-        };
-    }
-    let mut seen = BTreeSet::new();
-    let mut names: Vec<String> = Vec::new();
-    for part in parts {
-        let directive = part.trim();
-        if directive.is_empty() {
+    let mut total_parts = 0usize;
+    let mut all_names: Vec<String> = Vec::new();
+    let mut rendered_policies: Vec<String> = Vec::new();
+    for raw_policy in split_policies(raw) {
+        let p = raw_policy.trim();
+        if p.is_empty() {
             continue;
         }
-        let tokens: Vec<&str> = directive.split_whitespace().collect();
-        let name = tokens[0].to_ascii_lowercase();
-        if !valid_directive_name(&name) {
+        let parts: Vec<&str> = p.split(';').collect();
+        total_parts += parts.len();
+        if total_parts > MAX_DIRECTIVES + 1 {
             return Unsupported {
-                reason: UnsupportedReason::InvalidSyntax,
+                reason: UnsupportedReason::Oversize,
             };
         }
-        if !seen.insert(name.clone()) {
-            return Unsupported {
-                reason: UnsupportedReason::DuplicateDirective,
-            };
+        let mut seen = BTreeSet::new();
+        let mut clauses: Vec<String> = Vec::new();
+        for part in parts {
+            let directive = part.trim();
+            if directive.is_empty() {
+                continue;
+            }
+            let tokens: Vec<&str> = directive.split_whitespace().collect();
+            let name = tokens[0].to_ascii_lowercase();
+            if !valid_directive_name(&name) {
+                return Unsupported {
+                    reason: UnsupportedReason::InvalidSyntax,
+                };
+            }
+            if !seen.insert(name.clone()) {
+                return Unsupported {
+                    reason: UnsupportedReason::DuplicateDirective,
+                };
+            }
+            if name == "require-trusted-types-for" {
+                if tokens.len() != 2 || !tokens[1].eq_ignore_ascii_case("'script'") {
+                    return Unsupported {
+                        reason: UnsupportedReason::UnsupportedSource,
+                    };
+                }
+                clauses.push("require-trusted-types-for 'script'".to_string());
+                all_names.push(name);
+                continue;
+            }
+            if !DENY_ONLY.contains(&name.as_str()) {
+                return Unsupported {
+                    reason: UnsupportedReason::UnsupportedDirective,
+                };
+            }
+            if tokens.len() != 2 || !tokens[1].eq_ignore_ascii_case("'none'") {
+                return Unsupported {
+                    reason: UnsupportedReason::UnsupportedSource,
+                };
+            }
+            clauses.push(format!("{} 'none'", name));
+            all_names.push(name);
         }
-        if !DENY_ONLY.contains(&name.as_str()) {
-            return Unsupported {
-                reason: UnsupportedReason::UnsupportedDirective,
-            };
+        if !clauses.is_empty() {
+            rendered_policies.push(clauses.join("; "));
         }
-
-        if tokens.len() != 2 || !tokens[1].eq_ignore_ascii_case("'none'") {
-            return Unsupported {
-                reason: UnsupportedReason::UnsupportedSource,
-            };
-        }
-        names.push(name);
     }
-    if names.is_empty() {
+    if all_names.is_empty() {
         return Unsupported {
             reason: UnsupportedReason::InvalidSyntax,
         };
     }
-    let policy = names
-        .iter()
-        .map(|d| format!("{} 'none'", d))
-        .collect::<Vec<_>>()
-        .join("; ");
     TranslationDecision::Candidate {
-        policy,
-        directives: names,
+        policy: rendered_policies.join(", "),
+        directives: all_names,
     }
 }
 

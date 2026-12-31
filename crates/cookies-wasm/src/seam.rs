@@ -48,6 +48,10 @@ mod tests {
         );
         assert_eq!(
             plan_translation_js("img-src a.com,b", false),
+            "{\"kind\":\"unsupported\",\"reason\":\"unsupported-directive\"}"
+        );
+        assert_eq!(
+            plan_translation_js("img-src a.com\nb", false),
             "{\"kind\":\"unsupported\",\"reason\":\"invalid-syntax\"}"
         );
     }

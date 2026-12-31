@@ -189,6 +189,13 @@ self.addEventListener("fetch", (e) => {
   try {
     parsedReqUrl = new URL(e.request.url);
     if (isOuterAnubisPath(e, parsedReqUrl)) return;
+    if (parsedReqUrl.origin === self.location.origin && parsedReqUrl.pathname === "/zlsw-register") {
+      // Bypass orchestration so local fetch failure avoids synthetic 502.
+      e.respondWith(
+        fetch(e.request).catch(() => new Response("", { status: 204, headers: { "cache-control": "no-store" } })),
+      );
+      return;
+    }
     corpPath = parsedReqUrl.pathname;
     corpCoiSkip = mintedTopLevelNav(e, parsedReqUrl);
   } catch {

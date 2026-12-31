@@ -57,7 +57,7 @@ import { EVAL_SUB } from "../bootstrap/native";
 import { hookSubcontext, hookVerbatimParent } from "../bootstrap/postmsg";
 
 describe("postmsg subcontext and verbatim parent Trusted Types + noEval", () => {
-  it("avoids child.Function under parent noEval without poisoning child Function/eval", () => {
+  it("propagates parent noEval to child Function/eval without calling child.Function during install", () => {
     const fnSpy = vi.fn(() => () => 1);
     const evalSpy = vi.fn((code: unknown) => code);
     const parent: Record<string, unknown> = {
@@ -79,7 +79,7 @@ describe("postmsg subcontext and verbatim parent Trusted Types + noEval", () => 
     };
     hookSubcontext(parent, child);
     expect(fnSpy).not.toHaveBeenCalled();
-    expect(() => (child.Function as (...a: unknown[]) => unknown)("return 1")).not.toThrow();
+    expect(() => (child.Function as (...a: unknown[]) => unknown)("return 1")).toThrow(EvalError);
     expect((child.eval as (s: string) => unknown)("1")).toBe("1");
   });
 
