@@ -559,21 +559,24 @@ async function main() {
     const before =
       (HITS.get("/csp/evil.js") || 0) + (HITS.get("/csp/evil.png") || 0) + (HITS.get("/csp/evil-api") || 0);
     const probe = await openProxied(ORIGIN + "/csp/sources.html", "#zl-csp-src");
-    await waitFor("proxied sources settle", 30000, () =>
-      readFrameWin(probe.page, "srcSettled"));
-    const st = JSON.parse(await readFrameWin(probe.page, "src"));
-    if (!st.okImg) st.okImg = await waitFor("proxied allow-side image", 8000, () => readFrameWin(probe.page, "okImgLoaded")).catch(() => false);
-    eq(st.okImg, true, "the proxied allow-side image did not load (false block)");
-    eq(st.okFetch, true, "the proxied allow-side fetch did not resolve (false block)");
-    eq(st.badFetch, "blocked", "the engine did not block the cross-origin fetch (connect-src)");
-    const ran = await readFrameWin(probe.page, "evilRan");
-    eq(ran, false, "the engine did not block the cross-origin script (script-src)");
-    const evilImg = await readFrameWin(probe.page, "evilImgLoaded");
-    eq(evilImg, false, "the engine did not block the cross-origin image (img-src)");
-    const after =
-      (HITS.get("/csp/evil.js") || 0) + (HITS.get("/csp/evil.png") || 0) + (HITS.get("/csp/evil-api") || 0);
-    eq(after, before, "a blocked load reached the upstream fixture (the gate must decide before transport)");
-    await probe.page.close();
+    try {
+      await waitFor("proxied sources settle", 30000, () =>
+        readFrameWin(probe.page, "srcSettled"));
+      const st = JSON.parse(await readFrameWin(probe.page, "src"));
+      if (!st.okImg) st.okImg = await waitFor("proxied allow-side image", 8000, () => readFrameWin(probe.page, "okImgLoaded")).catch(() => false);
+      eq(st.okImg, true, "the proxied allow-side image did not load (false block)");
+      eq(st.okFetch, true, "the proxied allow-side fetch did not resolve (false block)");
+      eq(st.badFetch, "blocked", "the engine did not block the cross-origin fetch (connect-src)");
+      const ran = await readFrameWin(probe.page, "evilRan");
+      eq(ran, false, "the engine did not block the cross-origin script (script-src)");
+      const evilImg = await readFrameWin(probe.page, "evilImgLoaded");
+      eq(evilImg, false, "the engine did not block the cross-origin image (img-src)");
+      const after =
+        (HITS.get("/csp/evil.js") || 0) + (HITS.get("/csp/evil.png") || 0) + (HITS.get("/csp/evil-api") || 0);
+      eq(after, before, "a blocked load reached the upstream fixture (the gate must decide before transport)");
+    } finally {
+      await probe.page.close().catch(() => {});
+    }
     return "script, image and fetch blocked at the seam; zero upstream hits";
   });
 
@@ -590,18 +593,21 @@ async function main() {
     eq(t.headers["x-zl-csp"], "unsupported unsupported-directive; engine default-src",
       "the default-src marker diverged");
     const probe = await openProxied(ORIGIN + "/csp/default.html", "#zl-csp-def");
-    await waitFor("proxied default settle", 30000, () =>
-      readFrameWin(probe.page, "srcSettled"));
-    const st = JSON.parse(await readFrameWin(probe.page, "src"));
-    if (!st.okImg) st.okImg = await waitFor("proxied default allow-side image", 8000, () => readFrameWin(probe.page, "okImgLoaded")).catch(() => false);
-    eq(st.okImg, true, "the allow-side image did not load under default-src self");
-    eq(st.okFetch, true, "the allow-side fetch did not resolve under default-src self");
-    eq(st.badFetch, "blocked", "the engine did not enforce the connect-src fallback");
-    const evilImg = await readFrameWin(probe.page, "evilImgLoaded");
-    eq(evilImg, false, "the engine did not enforce the img-src fallback");
-    const ran = await readFrameWin(probe.page, "evilRan");
-    eq(ran, false, "the engine did not enforce the script-src fallback");
-    await probe.page.close();
+    try {
+      await waitFor("proxied default settle", 30000, () =>
+        readFrameWin(probe.page, "srcSettled"));
+      const st = JSON.parse(await readFrameWin(probe.page, "src"));
+      if (!st.okImg) st.okImg = await waitFor("proxied default allow-side image", 8000, () => readFrameWin(probe.page, "okImgLoaded")).catch(() => false);
+      eq(st.okImg, true, "the allow-side image did not load under default-src self");
+      eq(st.okFetch, true, "the allow-side fetch did not resolve under default-src self");
+      eq(st.badFetch, "blocked", "the engine did not enforce the connect-src fallback");
+      const evilImg = await readFrameWin(probe.page, "evilImgLoaded");
+      eq(evilImg, false, "the engine did not enforce the img-src fallback");
+      const ran = await readFrameWin(probe.page, "evilRan");
+      eq(ran, false, "the engine did not enforce the script-src fallback");
+    } finally {
+      await probe.page.close().catch(() => {});
+    }
     return "fallback blocks all three classes; allow side intact";
   });
 

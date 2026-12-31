@@ -111,7 +111,9 @@ function noteSentinelRealm(...ids: (string | undefined)[]): void {
   if (SENTINEL_REALMS.size > SENTINEL_REALMS_CAP) SENTINEL_REALMS.clear();
 }
 
-const NAV_TTFB_DEADLINE_MS = 30_000;
+// Must exceed WISP_TTFB_DEADLINE_MS (30s) so wispFetch can reset a stalled
+// Wisp connection and complete its one-shot retry before navigation aborts.
+const NAV_TTFB_DEADLINE_MS = 40_000;
 
 const PRE_DEADLINE_BOUND_MS = 1_500;
 
