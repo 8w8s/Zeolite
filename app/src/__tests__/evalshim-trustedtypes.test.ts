@@ -57,8 +57,8 @@ import { EVAL_SUB } from "../bootstrap/native";
 import { hookSubcontext, hookVerbatimParent } from "../bootstrap/postmsg";
 
 describe("postmsg subcontext and verbatim parent Trusted Types + noEval", () => {
-  it("inherits parent noEval on child subcontext without calling child.Function", () => {
-    const fnSpy = vi.fn(() => { throw new Error("TrustedScript required"); });
+  it("avoids child.Function under parent noEval without poisoning child Function/eval", () => {
+    const fnSpy = vi.fn(() => () => 1);
     const evalSpy = vi.fn((code: unknown) => code);
     const parent: Record<string, unknown> = {
       __ZL: { noEval: "on" },
@@ -79,8 +79,8 @@ describe("postmsg subcontext and verbatim parent Trusted Types + noEval", () => 
     };
     hookSubcontext(parent, child);
     expect(fnSpy).not.toHaveBeenCalled();
-    expect(() => (child.Function as (...a: unknown[]) => unknown)("return 1")).toThrow(EvalError);
-    expect(() => (child.eval as (s: string) => unknown)("1")).toThrow(EvalError);
+    expect(() => (child.Function as (...a: unknown[]) => unknown)("return 1")).not.toThrow();
+    expect((child.eval as (s: string) => unknown)("1")).toBe("1");
   });
 
   it("uses trustedTypes policy + eval in hookVerbatimParent instead of child.Function", () => {
