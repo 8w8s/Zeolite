@@ -231,9 +231,15 @@ async function frameWith(pg, sel) {
   return null;
 }
 async function hostBypass(pg, dest) {
-  await pg.evaluate(async (d) => {
-    const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
-    if (!sw) return false;
+  const r = await pg.evaluate(async (d) => {
+    const swc = navigator.serviceWorker;
+    if (!swc) return null;
+    let sw = swc.controller;
+    if (!sw) {
+      const reg = await Promise.race([swc.ready, new Promise((r) => setTimeout(() => r(null), 5000))]);
+      sw = swc.controller || (reg && reg.active);
+    }
+    if (!sw) return null;
     return await new Promise((res) => {
       const ch = new MessageChannel();
       ch.port1.onmessage = (e) => { ch.port1.close(); res(e.data); };
@@ -241,13 +247,35 @@ async function hostBypass(pg, dest) {
       setTimeout(() => res(null), 5000);
     });
   }, dest).catch(() => null);
+  return !!(r && r.ok);
 }
 async function openProxied(target, sel) {
+  let bypassed = false;
+  for (const cp of context.pages().slice().reverse()) {
+    if (cp.isClosed()) continue;
+    const u = cp.url();
+    if (u !== ENGINE + "/" && !u.startsWith(ENGINE + "/?")) continue;
+    if (await hostBypass(cp, target)) { bypassed = true; break; }
+  }
   const pg = await context.newPage();
-  await pg.goto(ENGINE + "/").catch(() => {});
-  await hostBypass(pg, target);
+  if (!bypassed) {
+    await pg.goto(ENGINE + "/").catch(() => {});
+    await hostBypass(pg, target);
+  }
   await pg.goto(ENGINE + "/?url=" + encodeURIComponent(target));
-  const frame = await waitFor("proxied frame for " + target, 45000, () => frameWith(pg, sel));
+  let frame;
+  try {
+    frame = await waitFor("proxied frame for " + target, 45000, () => frameWith(pg, sel));
+  } catch (e) {
+    const diag = await pg.evaluate(() => {
+      const f = document.querySelector("iframe");
+      let t = "";
+      try { t = f && f.contentDocument ? f.contentDocument.title : ""; } catch {}
+      return JSON.stringify({ status: document.getElementById("zl-status")?.textContent, ifr: f?.getAttribute("src")?.slice(0, 60), title: t });
+    }).catch(() => "");
+    await pg.close().catch(() => {});
+    throw new Error(String(e.message || e) + (diag ? "; diag: " + diag : ""));
+  }
   return { page: pg, frame };
 }
 async function readFrameWin(pg, path) {
@@ -363,6 +391,7 @@ async function main() {
     eq(t.headers["content-security-policy"], undefined, "flag off must not serve a policy");
     eq(t.headers["x-zl-csp"], undefined, "flag off must not mark a decision");
     const probe = await openProxied(ORIGIN + "/csp/candidate.html", "#zl-csp-form-landed");
+    await probe.page.close();
     return "the unblocked form attempt landed, proving no enforcement";
   });
 
