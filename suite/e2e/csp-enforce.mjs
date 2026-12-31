@@ -616,6 +616,8 @@ async function main() {
     const probe = await openProxied(ORIGIN + "/csp/nonce.html", "#zl-csp-nonce");
     await waitFor("proxied nonce settle", 30000, () =>
       readFrameWin(probe.page, "srcSettled"));
+    await waitFor("proxied nonce evil.js", 15000, () =>
+      readFrameWin(probe.page, "evilRan")).catch(() => {});
     const ran = await readFrameWin(probe.page, "evilRan");
     eq(ran, true, "the unverifiable script-src must degrade to a false allow (pinned divergence)");
     eq((HITS.get("/csp/evil.js") || 0), before + 1, "the false-allow script must have hit upstream");
