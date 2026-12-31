@@ -1226,3 +1226,34 @@ describe("site-absolute URLs", () => {
     expect(String(topLoc)).toBe("https://accounts.google.com/v3/signin/identifier");
   });
 });
+
+describe("applyVloc synchronous voSeed", () => {
+  it("seeds __zlVO before bootstrap-postmsg loads so __zl.origin never leaks proxy origin", () => {
+    const w: Record<string, any> = {
+      location: {
+        href: "https://xylene-content.example/v3/signin/identifier",
+        origin: "https://xylene-content.example",
+        host: "xylene-content.example",
+        hostname: "xylene-content.example",
+        protocol: "https:",
+        port: "",
+        pathname: "/v3/signin/identifier",
+        search: "",
+        hash: "",
+        assign() {},
+        replace() {},
+        reload() {},
+      },
+      __ZL: {
+        locationOrigin: "virtual",
+        voSeed: "/j/aHR0cHM6Ly9hY2NvdW50cy5nb29nbGUuY29t",
+      },
+    };
+    w.parent = w;
+    applyVloc(w, "/v3/signin/identifier", "virtual", true);
+    expect(w.__zlVO).toBe("https://accounts.google.com");
+    expect(w.__zl.origin).toBe("https://accounts.google.com");
+    expect(w.__zl.host).toBe("accounts.google.com");
+    expect(w.__ZL.voSeed).toBeUndefined();
+  });
+});
