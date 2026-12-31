@@ -394,7 +394,7 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
     for (const prop of "protocol host hostname port pathname search hash origin".split(" ")) {
       const d = Object.getOwnPropertyDescriptor(hp, prop);
       if (!d || !d.get) continue;
-      Object.defineProperty(hp, prop, { ...d, get: nativeGetter(prop, function (this: AnyRecord) {
+      Object.defineProperty(hp, prop, { ...d, get: (nativeGetter(prop, function (this: AnyRecord) {
         try {
           const href = String(this.href ?? "");
           if (!href) return d.get!.call(this);
@@ -409,7 +409,7 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
           return (u as unknown as AnyRecord)[prop];
         }
         catch { return d.get!.call(this); }
-      }) });
+      }) ?? undefined) });
     }
     if (Object.getOwnPropertyDescriptor(hp, "toString")?.value) hp.toString = markNative(function(this: AnyRecord) { return String(this.href); }, "toString");
   }
@@ -422,7 +422,7 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
       Object.defineProperty(SAE.prototype, "href", {
         configurable: true,
         enumerable: true,
-        get: nativeGetter("href", function (this: AnyRecord) {
+        get: (nativeGetter("href", function (this: AnyRecord) {
           const raw = nativeSvgGet.call(this);
           const b = raw && typeof raw.baseVal === "string" ? raw.baseVal : "";
           const v = b ? anchorVirtual(b) : undefined;
@@ -441,7 +441,7 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
               return v;
             },
           };
-        }),
+        }) ?? undefined),
       });
     }
   }
