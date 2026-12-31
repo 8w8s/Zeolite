@@ -505,6 +505,7 @@ export function installRuntimeEvalHooks(
         } catch {
           return args;
         }
+        if (renamed === body) return args;
         return args.slice(0, -1).concat(renamed);
       };
       const mn = evalBridge(w)?.markNative ?? markNative;

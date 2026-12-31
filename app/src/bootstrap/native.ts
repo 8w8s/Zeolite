@@ -13,8 +13,8 @@ interface EvalBridge {
 export const EVAL_SUB = Symbol.for("__zlEvalSub");
 
 interface EvalSub {
-  installIEval: (w: Record<string, unknown>, frame: boolean, rgOf?: () => unknown) => unknown;
-  installRuntimeEvalHooks: (w: Record<string, unknown>, frame: boolean, rgOf?: () => unknown) => void;
+  installIEval: (w: Record<string, unknown>, frame: boolean, rgOf?: () => unknown, noEval?: boolean) => unknown;
+  installRuntimeEvalHooks: (w: Record<string, unknown>, frame: boolean, rgOf?: () => unknown, noEval?: boolean) => void;
   applyPerfStackShim: (w: Record<string, unknown>) => void;
 }
 
