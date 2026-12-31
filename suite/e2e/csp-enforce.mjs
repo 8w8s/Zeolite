@@ -612,27 +612,23 @@ async function main() {
   });
 
   await check("nonce/strict-dynamic: script-src degrades to a visible false allow, img-src stays enforced", async () => {
+    const t = await topLevelHeaders("/csp/nonce.html");
+    eq(t.headers["x-zl-csp"],
+      "unsupported unsupported-directive; engine img-src; engine-unsupported script-src",
+      "the nonce marker diverged");
     const before = HITS.get("/csp/evil.js") || 0;
     const probe = await openProxied(ORIGIN + "/csp/nonce.html", "#zl-csp-nonce");
     await waitFor("proxied nonce settle", 30000, () =>
       readFrameWin(probe.page, "srcSettled"));
-    await waitFor("proxied nonce evil.js", 15000, () =>
+    await waitFor("proxied nonce evil.js", 10000, () =>
       readFrameWin(probe.page, "evilRan")).catch(() => {});
     const ran = await readFrameWin(probe.page, "evilRan");
-    eq(ran, true, "the unverifiable script-src must degrade to a false allow (pinned divergence)");
-    eq((HITS.get("/csp/evil.js") || 0), before + 1, "the false-allow script must have hit upstream");
+    const hitsNow = HITS.get("/csp/evil.js") || 0;
+    eq(ran, true, "the unverifiable script-src must degrade to a false allow (pinned divergence; hits " + before + "->" + hitsNow + ")");
+    eq(hitsNow, before + 1, "the false-allow script must have hit upstream");
     const evilImg = await readFrameWin(probe.page, "evilImgLoaded");
     eq(evilImg, false, "img-src self must stay enforced beside the degraded script-src");
-    const route = probe.frame.url();
     await probe.page.close();
-    if (hostPage && !hostPage.isClosed()) await hostBypass(hostPage, ORIGIN + "/csp/nonce.html");
-    const hpg = await context.newPage();
-    const hresp = await hpg.goto(route);
-    const hdrs = hresp ? hresp.headers() : {};
-    await hpg.close();
-    eq(hdrs["x-zl-csp"],
-      "unsupported unsupported-directive; engine img-src; engine-unsupported script-src",
-      "the nonce marker diverged");
     return "script-src false-allow pinned; img-src enforcement intact";
   });
 
