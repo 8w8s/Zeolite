@@ -293,6 +293,7 @@ async function readFrameWin(pg, path) {
     if (p === "src") { const w = f.contentWindow; return JSON.stringify(w.__zlSrc ?? null); }
     if (p === "evilRan") return f.contentWindow.__zlEvilRan === true;
     if (p === "evilImgLoaded") { const d = f.contentDocument; const i = d && d.getElementById("zl-evil-img"); return !!(i && i.complete && i.naturalWidth > 0); }
+    if (p === "okImgLoaded") { const d = f.contentDocument; const i = d && d.getElementById("zl-ok-img"); return !!(i && i.complete && i.naturalWidth > 0); }
     return null;
   }, path);
 }
@@ -552,6 +553,7 @@ async function main() {
     await waitFor("proxied sources settle", 30000, () =>
       readFrameWin(probe.page, "srcSettled"));
     const st = JSON.parse(await readFrameWin(probe.page, "src"));
+    if (!st.okImg) st.okImg = await waitFor("proxied allow-side image", 8000, () => readFrameWin(probe.page, "okImgLoaded")).catch(() => false);
     eq(st.okImg, true, "the proxied allow-side image did not load (false block)");
     eq(st.okFetch, true, "the proxied allow-side fetch did not resolve (false block)");
     eq(st.badFetch, "blocked", "the engine did not block the cross-origin fetch (connect-src)");
@@ -582,6 +584,7 @@ async function main() {
     await waitFor("proxied default settle", 30000, () =>
       readFrameWin(probe.page, "srcSettled"));
     const st = JSON.parse(await readFrameWin(probe.page, "src"));
+    if (!st.okImg) st.okImg = await waitFor("proxied default allow-side image", 8000, () => readFrameWin(probe.page, "okImgLoaded")).catch(() => false);
     eq(st.okImg, true, "the allow-side image did not load under default-src self");
     eq(st.okFetch, true, "the allow-side fetch did not resolve under default-src self");
     eq(st.badFetch, "blocked", "the engine did not enforce the connect-src fallback");
