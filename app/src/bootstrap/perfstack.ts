@@ -80,7 +80,7 @@ function makeRelabel(w: Record<string, unknown>): {
     const km = /^\/(?:zl|j)\/[A-Za-z0-9_-]{16,}(\/.*)?$/.exec(rest);
     return km ? km[1] || "/" : rest;
   };
-  const frameOf = (u: string): string => core(u) ?? swap(stripKeyed(u.slice(engineOrigin().length)));
+  const frameOf = (u: string): string | null => core(u);
 
   const stackText = (rendered: string): string => {
     const eo = engineOrigin();
@@ -94,6 +94,7 @@ function makeRelabel(w: Record<string, unknown>): {
       }
       let rebuilt = "";
       let cursor = 0;
+      let drop = false;
       while (at >= 0) {
         let end = at;
         while (end < line.length && !/\s/.test(line[end])) end++;
@@ -110,11 +111,15 @@ function makeRelabel(w: Record<string, unknown>): {
           token = token.slice(0, token.length - pos.length);
         }
         const mapped = frameOf(token);
+        if (mapped === null) {
+          drop = true;
+          break;
+        }
         rebuilt += line.slice(cursor, at) + mapped + pos + suffix;
         cursor = end;
         at = line.indexOf(eo, cursor);
       }
-      out.push(rebuilt + line.slice(cursor));
+      if (!drop) out.push(rebuilt + line.slice(cursor));
     }
     return out.join("\n");
   };
@@ -128,7 +133,7 @@ function makeRelabel(w: Record<string, unknown>): {
   };
   return {
     entry: core,
-    frame: frameOf,
+    frame: (u: string): string => core(u) ?? swap(stripKeyed(u.slice(engineOrigin().length))),
     navHref,
     text,
     stack: stackText,
@@ -219,17 +224,18 @@ export function applyPerfStackShim(w: Record<string, unknown>): void {
   const { entry: relabel, frame, navHref, text: scrubText, stack: scrubStack } = makeRelabel(w);
 
   const perf = w.performance as Record<string, unknown> | undefined;
-  if (perf) {
-    const natGetEntries = perf.getEntries;
-    const natGetEntriesByType = perf.getEntriesByType;
-    const natGetEntriesByName = perf.getEntriesByName;
+  const perfProto = (w.Performance as { prototype?: Record<string, unknown> } | undefined)?.prototype;
+  const patchPerf = (target: Record<string, unknown>): void => {
+    const natGetEntries = target.getEntries;
+    const natGetEntriesByType = target.getEntriesByType;
+    const natGetEntriesByName = target.getEntriesByName;
     for (const [m, nat] of [
       ["getEntries", natGetEntries],
       ["getEntriesByType", natGetEntriesByType],
     ] as const) {
       if (typeof nat !== "function") continue;
       try {
-        Object.defineProperty(perf, m, {
+        Object.defineProperty(target, m, {
           value: (evalBridge(w)?.markNative ?? markNative)(function (this: unknown, ...args: unknown[]) {
             const out = Reflect.apply(nat as (...a: unknown[]) => unknown, this, args);
             return Array.isArray(out)
@@ -239,12 +245,11 @@ export function applyPerfStackShim(w: Record<string, unknown>): void {
           writable: true,
           configurable: true,
         });
-      } catch {
-      }
+      } catch {}
     }
     if (typeof natGetEntriesByName === "function") {
       try {
-        Object.defineProperty(perf, "getEntriesByName", {
+        Object.defineProperty(target, "getEntriesByName", {
           value: (evalBridge(w)?.markNative ?? markNative)(function (this: unknown, name: unknown, type?: unknown) {
             const raw =
               type !== undefined && typeof natGetEntriesByType === "function"
@@ -261,10 +266,11 @@ export function applyPerfStackShim(w: Record<string, unknown>): void {
           writable: true,
           configurable: true,
         });
-      } catch {
-      }
+      } catch {}
     }
-  }
+  };
+  if (perfProto && typeof perfProto.getEntries === "function") patchPerf(perfProto);
+  if (perf && perf !== perfProto && (!perfProto || Object.hasOwn(perf, "getEntries") || Object.hasOwn(perf, "getEntriesByType") || Object.hasOwn(perf, "getEntriesByName"))) patchPerf(perf);
 
   const PO = w.PerformanceObserver;
   if (typeof PO === "function") {
@@ -315,7 +321,7 @@ export function applyPerfStackShim(w: Record<string, unknown>): void {
           set: stackDesc.set,
         });
       } else {
-      E.prepareStackTrace = (err: Error, sites: CallSiteLike[]): string => {
+      E.prepareStackTrace = (evalBridge(w)?.markNative ?? markNative)((err: Error, sites: CallSiteLike[]): string => {
         let changed = false;
         const mapped = sites.map((cs) => {
           let f: unknown;
@@ -325,7 +331,7 @@ export function applyPerfStackShim(w: Record<string, unknown>): void {
             return cs;
           }
           const r = typeof f === "string" ? frame(f) : f;
-          if (r === f) return cs;
+          if (r === null || r === f) return cs;
           changed = true;
           return new Proxy(cs, {
             get(t, p) {
@@ -343,7 +349,7 @@ export function applyPerfStackShim(w: Record<string, unknown>): void {
         const rendered =
           typeof natPrep === "function" ? natPrep(err, frames) : defaultStack(err, frames);
         return scrubText(scrubStack(rendered));
-      };
+      }, "prepareStackTrace");
       }
     } catch {
     }

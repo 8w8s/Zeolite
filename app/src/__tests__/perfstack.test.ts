@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { applyPerfStackShim } from "../bootstrap/perfstack";
+import { isNativeMarked } from "../bootstrap/native";
 import { recordMinted } from "../bootstrap/mint";
 import { b64uEncode } from "../codec";
 
@@ -261,5 +262,41 @@ describe("getEntriesByName and keyed minted cross-origin routes", () => {
       "https://ic.px-cloud.net/bd/auditor.js?v=1",
       crossDest,
     ]);
+  });
+
+  it("drops engine-owned frames from Error.stack instead of rewriting to virtual origin", () => {
+    const raw = `Error: boom\n    at boot (${ENGINE}/bootstrap.js:10:2)\n    at app (${ENGINE}/j/${b64uEncode(new TextEncoder().encode("https://accounts.google.com/app.js"))}:5:1)`;
+    const { w } = makeWin();
+    class FakeError {
+      constructor(public message: string) {}
+    }
+    Object.defineProperty(FakeError.prototype, "stack", {
+      get: () => raw,
+      configurable: true,
+    });
+    w.Error = FakeError;
+    applyPerfStackShim(w);
+    const out = Object.getOwnPropertyDescriptor(FakeError.prototype, "stack")!.get!.call(new FakeError("x"));
+    expect(String(out)).not.toContain("bootstrap.js");
+    expect(String(out)).toContain("https://accounts.google.com/app.js:5:1");
+  });
+
+  it("masks Error.prepareStackTrace and patches Performance.prototype", () => {
+    const { w } = makeWin();
+    class FakeError {}
+    (FakeError as unknown as { prepareStackTrace?: unknown }).prepareStackTrace = (_e: Error, _s: unknown[]) => "custom";
+    w.Error = FakeError;
+    const perfProto: Record<string, unknown> = {
+      getEntries: () => [{ name: `${ENGINE}/bootstrap.js`, entryType: "resource" }],
+      getEntriesByType: () => [],
+      getEntriesByName: () => [],
+    };
+    w.Performance = { prototype: perfProto };
+    w.performance = Object.create(perfProto);
+    applyPerfStackShim(w);
+    const prep = (FakeError as unknown as { prepareStackTrace?: unknown }).prepareStackTrace;
+    expect(isNativeMarked(prep)).toBe(true);
+    const entries = (perfProto.getEntries as () => unknown[]).call(w.performance);
+    expect(entries).toEqual([]);
   });
 });

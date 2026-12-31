@@ -741,6 +741,7 @@ export function applyEvalShim(
         | undefined;
       const head = doc?.head;
       const mk = doc?.createElement;
+      let preloadEl: { remove?: () => void } | null = null;
       if (
         head &&
         typeof head.appendChild === "function" &&
@@ -753,12 +754,17 @@ export function applyEvalShim(
           link.setAttribute("crossorigin", "anonymous");
           link.setAttribute("href", new NativeURL("rewriter_wasm_bg.wasm", src).href);
           head.appendChild(link);
+          preloadEl = link as { remove?: () => void };
         }
       }
-    } catch {
-    }
-    try {
-      load(new NativeURL("evalrw.js", src).href).catch(() => {});
+      try {
+        load(new NativeURL("evalrw.js", src).href)
+          .catch(() => {})
+          .finally(() => { try { preloadEl?.remove?.(); } catch {} });
+      } catch {
+        try { preloadEl?.remove?.(); } catch {}
+        return;
+      }
     } catch {
       return;
     }

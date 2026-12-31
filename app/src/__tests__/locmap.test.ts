@@ -77,6 +77,8 @@ describe("locmap alias dispatch (residual wave)", () => {
     // cross-realm proxied window (self === window === target) still hides __zl*/__ZL* marks
     expect(run("(function(){var cw={__zl:{},__ZL:{},__zlRG:1,real:2};cw.self=cw;cw.window=cw;return Object.getOwnPropertyNames(cw).filter(function(k){return k.startsWith('__zl')||k.startsWith('__ZL')}).join()})()")).toBe("");
     expect(run("(function(){var cw={__zl:{},__ZL:{},__zlP:1,real:2};cw.self=cw;cw.window=cw;return Reflect.ownKeys(cw).join()})()")).toBe("real,self,window");
+    expect(run("(function(){var cw={__zl:{},__ZL:{},__zlP:1,real:2};cw.self=cw;cw.window=cw;var d=Object.getOwnPropertyDescriptors(cw);return Object.keys(d).sort().join()})()")).toBe("real,self,window");
+    expect(run("(function(){var cw={__zl:{},__ZL:{},__zlP:1,real:2};cw.self=cw;cw.window=cw;return [Object.getOwnPropertyDescriptor(cw,'__zl'),Reflect.getOwnPropertyDescriptor(cw,'__ZL'),Object.hasOwn(cw,'__zlP'),Object.hasOwn(cw,'real')].join(',')})()")).toBe(",,false,true");
   });
 
   it("installs non-enumerable, non-deletable, native-named", () => {

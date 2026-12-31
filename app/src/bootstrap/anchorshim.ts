@@ -1,5 +1,6 @@
 const ANCHOR_TD = new TextDecoder();
 import { controlQuery } from "./controlquery";
+import { markNative, nativeGetter } from "./native";
 
 type AnyRecord = Record<string, any>;
 
@@ -332,7 +333,7 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
     const natGet = sd.get as (this: AnyRecord) => string;
     Object.defineProperty(sp, "src", {
       ...sd,
-      get(this: AnyRecord): string {
+      get: nativeGetter("src", function (this: AnyRecord): string {
         const raw = natGet.call(this);
         if (!raw) return raw;
         const d = elMemo.get(this)?.dest || anchorVirtual(raw);
@@ -342,7 +343,7 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
         return typeof vo === "string" && vo && orig && raw.startsWith(orig + "/") && !routeShaped(raw)
           ? vo + raw.slice(orig.length)
           : raw;
-      },
+      }),
     });
   }
 
@@ -352,7 +353,7 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
     const natHref = llDesc.get as (this: AnyRecord) => string;
     Object.defineProperty(llProto, "href", {
       ...llDesc,
-      get(this: AnyRecord): string {
+      get: nativeGetter("href", function (this: AnyRecord): string {
         const raw = natHref.call(this);
         if (!raw) return raw;
         const d = elMemo.get(this)?.dest || anchorVirtual(raw);
@@ -362,7 +363,7 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
         return typeof vo === "string" && vo && orig && raw.startsWith(orig + "/") && !routeShaped(raw)
           ? vo + raw.slice(orig.length)
           : raw;
-      },
+      }),
     });
   }
 
@@ -372,7 +373,7 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
     const natHref = ssDesc.get as (this: AnyRecord) => string | null;
     Object.defineProperty(ssProto, "href", {
       ...ssDesc,
-      get(this: AnyRecord): string | null {
+      get: nativeGetter("href", function (this: AnyRecord): string | null {
         const raw = natHref.call(this);
         if (!raw) return raw;
         const owner = this.ownerNode as AnyRecord | null | undefined;
@@ -383,7 +384,7 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
         return typeof vo === "string" && vo && orig && raw.startsWith(orig + "/") && !routeShaped(raw)
           ? vo + raw.slice(orig.length)
           : raw;
-      },
+      }),
     });
   }
 
@@ -393,7 +394,7 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
     for (const prop of "protocol host hostname port pathname search hash origin".split(" ")) {
       const d = Object.getOwnPropertyDescriptor(hp, prop);
       if (!d || !d.get) continue;
-      Object.defineProperty(hp, prop, { ...d, get(this: AnyRecord) {
+      Object.defineProperty(hp, prop, { ...d, get: nativeGetter(prop, function (this: AnyRecord) {
         try {
           const href = String(this.href ?? "");
           if (!href) return d.get!.call(this);
@@ -408,9 +409,9 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
           return (u as unknown as AnyRecord)[prop];
         }
         catch { return d.get!.call(this); }
-      } });
+      }) });
     }
-    if (Object.getOwnPropertyDescriptor(hp, "toString")?.value) hp.toString = function(this: AnyRecord) { return String(this.href); };
+    if (Object.getOwnPropertyDescriptor(hp, "toString")?.value) hp.toString = markNative(function(this: AnyRecord) { return String(this.href); }, "toString");
   }
 
   const SAE = (w as AnyRecord).SVGAElement as AnyRecord | undefined;
@@ -421,7 +422,7 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
       Object.defineProperty(SAE.prototype, "href", {
         configurable: true,
         enumerable: true,
-        get(this: AnyRecord) {
+        get: nativeGetter("href", function (this: AnyRecord) {
           const raw = nativeSvgGet.call(this);
           const b = raw && typeof raw.baseVal === "string" ? raw.baseVal : "";
           const v = b ? anchorVirtual(b) : undefined;
@@ -440,7 +441,7 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
               return v;
             },
           };
-        },
+        }),
       });
     }
   }

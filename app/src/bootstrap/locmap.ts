@@ -277,9 +277,7 @@ export function applyLocMap(w: Record<string, unknown>): void {
           const out = Reflect.apply(t, undefined, args);
           if (out && typeof out === "object" && filtered(args[0])) {
             for (const s of HIDDEN_SYMS) delete out[s as symbol];
-            if (args[0] === w) {
-              for (const k of Object.keys(out)) if (!isZlMark(k)) delete out[k];
-            }
+            for (const k of Object.keys(out)) if (!isZlMark(k)) delete out[k];
           }
           return out;
         },
@@ -288,4 +286,31 @@ export function applyLocMap(w: Record<string, unknown>): void {
     }
   } catch {
   }
+  const wrapDesc = (holder: Record<string, unknown> | undefined, name: string): void => {
+    try {
+      const nat = holder?.[name] as ((t: unknown, k: PropertyKey) => unknown) | undefined;
+      if (typeof nat !== "function") return;
+      const p = markNative(new Proxy(nat, {
+        apply(t, _th, args) {
+          if (args[0] !== OP && filtered(args[0]) && !hide(args[1])) return undefined;
+          return Reflect.apply(t, undefined, args);
+        },
+      }), name);
+      O.defineProperty(holder!, name, { value: p, writable: true, configurable: true });
+    } catch {}
+  };
+  wrapDesc(O as unknown as Record<string, unknown>, "getOwnPropertyDescriptor");
+  wrapDesc(w.Reflect as unknown as Record<string, unknown> | undefined, "getOwnPropertyDescriptor");
+  try {
+    const natHasOwn = (O as Record<string, unknown>).hasOwn as ((t: unknown, k: PropertyKey) => boolean) | undefined;
+    if (typeof natHasOwn === "function") {
+      const p = markNative(new Proxy(natHasOwn, {
+        apply(t, _th, args) {
+          if (args[0] !== OP && filtered(args[0]) && !hide(args[1])) return false;
+          return Reflect.apply(t, undefined, args);
+        },
+      }), "hasOwn");
+      O.defineProperty(O, "hasOwn", { value: p, writable: true, configurable: true });
+    }
+  } catch {}
 }
