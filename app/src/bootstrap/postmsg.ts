@@ -571,10 +571,12 @@ export function hookSubcontext(parent: AnyRecord, child: AnyRecord, opaque = fal
     const rg = () => parent.__zlRG;
     Object.defineProperty(child, "__zlRG", { configurable: true, get: rg });
     const parentNoEval = (parent.__ZL as { noEval?: string } | undefined)?.noEval === "on";
+    const isBlankSubframe = href === "about:blank" || href === "about:srcdoc" || href === "";
+    const childNoEval = parentNoEval && isBlankSubframe;
     const esub = evalSub(parent);
     if (esub) {
-      esub.installRuntimeEvalHooks(child, true, rg, parentNoEval);
-      esub.installIEval(child, true, rg, parentNoEval);
+      esub.installRuntimeEvalHooks(child, true, rg, childNoEval);
+      esub.installIEval(child, true, rg, childNoEval);
     }
     if (parentVirtual && !child.__zlSubMsg) {
       try {
@@ -591,7 +593,7 @@ export function hookSubcontext(parent: AnyRecord, child: AnyRecord, opaque = fal
       const npPar = parent.__zlNativePM as ((...a: unknown[]) => void) | undefined;
       let parentPx: AnyRecord | undefined;
       if (typeof npPar === "function" && realOrigin) {
-        const childInvoke = parentNoEval ? null : realmTrampoline(child);
+        const childInvoke = childNoEval ? null : realmTrampoline(child);
         const inv = childInvoke
           ? (...a: unknown[]) => childInvoke!(npPar, parent, a)
           : (...a: unknown[]) => npPar.apply(parent, a);
