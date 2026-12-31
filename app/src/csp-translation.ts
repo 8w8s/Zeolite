@@ -55,9 +55,27 @@ export function applyExperimentalCsp(
 }
 
 // Multi-policy CSP3 intersection for unsafe-eval.
+// Split CSP header on unquoted commas into policies.
+export function splitCspPolicies(raw: string): string[] {
+  const out: string[] = [];
+  let start = 0;
+  let quote: string | null = null;
+  let esc = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (esc) { esc = false; continue; }
+    if (quote && ch === "\\") { esc = true; continue; }
+    if (quote) { if (ch === quote) quote = null; continue; }
+    if (ch === "'" || ch === '"') quote = ch;
+    else if (ch === ",") { out.push(raw.slice(start, i)); start = i + 1; }
+  }
+  out.push(raw.slice(start));
+  return out;
+}
+
 export function cspBlocksEval(raw: string | null): boolean {
   if (!raw) return false;
-  for (const policy of raw.split(",")) {
+  for (const policy of splitCspPolicies(raw)) {
     let scriptTokens: string[] | null = null;
     let defaultTokens: string[] | null = null;
     for (const part of policy.split(";")) {
@@ -77,7 +95,7 @@ export function cspBlocksEval(raw: string | null): boolean {
 export function cspRequiresTrustedScript(raw: string | null): boolean {
   if (!raw) return false;
   let reqScript = false;
-  for (const policy of raw.split(",")) {
+  for (const policy of splitCspPolicies(raw)) {
     for (const part of policy.split(";")) {
       const tokens = part.trim().split(/\s+/);
       const name = tokens[0]?.toLowerCase();

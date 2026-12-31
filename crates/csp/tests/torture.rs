@@ -99,7 +99,17 @@ fn rejects_duplicates_commas_control_and_bad_names() {
     );
     assert_eq!(
         plan_translation("object-src 'none', base-uri 'none'", false),
-        unsupported(UnsupportedReason::InvalidSyntax)
+        TranslationDecision::Candidate {
+            policy: "object-src 'none', base-uri 'none'".to_string(),
+            directives: vec!["object-src".to_string(), "base-uri".to_string()],
+        }
+    );
+    assert_eq!(
+        plan_translation("object-src 'none', require-trusted-types-for 'script'", false),
+        TranslationDecision::Candidate {
+            policy: "object-src 'none', require-trusted-types-for 'script'".to_string(),
+            directives: vec!["object-src".to_string(), "require-trusted-types-for".to_string()],
+        }
     );
     assert_eq!(
         plan_translation(
