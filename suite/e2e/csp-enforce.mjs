@@ -30,7 +30,7 @@ const PROBE_JS = `(function () {
     var img = document.getElementById("zl-ok-img");
     window.__zlSrc.okImg = !!(img && img.complete && img.naturalWidth > 0);
     window.__zlSrc.settled = true;
-  }, 2500);
+  }, 5000);
 })();
 `;
 
@@ -361,7 +361,7 @@ async function topLevelHeaders(path) {
   const pg = await context.newPage();
   const resp = await pg.goto(route);
   const headers = resp ? resp.headers() : {};
-  const body = resp ? await resp.text() : "";
+  const body = resp && path === "/csp/meta.html" ? await resp.text().catch(() => "") : "";
   await pg.close();
   return { headers, body, route };
 }

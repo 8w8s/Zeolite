@@ -92,7 +92,7 @@ async function check(name, fn) {
     console.log("  [OK] " + name + (info ? " :: " + info : ""));
   } catch (e) {
     results.push({ ok: false, name, info: String(e?.message ?? e) });
-    console.log("  [FAIL] " + name + " :: " + String(e?.message ?? e));
+    console.log("[FAIL] " + name + " :: " + String(e?.message ?? e));
   }
 }
 
