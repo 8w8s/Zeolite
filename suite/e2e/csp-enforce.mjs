@@ -186,6 +186,7 @@ let engineProc = null;
 let engineErr = [];
 let browser = null;
 let context = null;
+let hostPage = null;
 let fixture = null;
 let fixture2 = null;
 
@@ -250,6 +251,9 @@ async function hostBypass(pg, dest) {
   return !!(r && r.ok);
 }
 async function openProxied(target, sel) {
+  if (hostPage && !hostPage.isClosed()) {
+    await hostBypass(hostPage, target);
+  }
   const pg = await context.newPage();
   await pg.goto(ENGINE + "/?url=" + encodeURIComponent(target));
   let frame;
@@ -348,28 +352,18 @@ async function pushConfig(pg, fields) {
 
 async function topLevelHeaders(path) {
   const target = ORIGIN + path;
-  const pg = await context.newPage();
-  let route = "";
-  let headers = {};
-  const onResp = (resp) => {
-    try {
-      const req = resp.request();
-      const u = resp.url();
-      if (route || !u.startsWith(ENGINE + "/j/")) return;
-      if (req.resourceType() !== "document" && req.resourceType() !== "iframe") return;
-      route = u;
-      headers = resp.headers();
-    } catch {}
-  };
-  pg.on("response", onResp);
-  await pg.goto(ENGINE + "/?url=" + encodeURIComponent(target));
-  try {
-    await waitFor("document headers for " + target, 45000, () => !!route);
-  } finally {
-    pg.off("response", onResp);
-    await pg.close().catch(() => {});
+  const probe = await openProxied(target, "#zl-csp-marker, #zl-csp-unsupported, #zl-csp-reportonly, #zl-csp-meta, #zl-csp-src, #zl-csp-def, #zl-csp-nonce");
+  const route = probe.frame.url();
+  await probe.page.close();
+  if (hostPage && !hostPage.isClosed()) {
+    await hostBypass(hostPage, target);
   }
-  return { headers, body: "", route };
+  const pg = await context.newPage();
+  const resp = await pg.goto(route);
+  const headers = resp ? resp.headers() : {};
+  const body = resp ? await resp.text() : "";
+  await pg.close();
+  return { headers, body, route };
 }
 
 async function collectState(frame, label, hostPage) {
@@ -396,9 +390,9 @@ async function main() {
   browser = await chromium.launch();
   context = await browser.newContext();
 
-  // Warm up SW and Wisp transport before timing-sensitive flag-off probes.
+  // Warm up SW and Wisp transport; keep hostPage open to arm zl:navLoopBypass.
   const warm = await openProxied(ORIGIN + "/csp/inner.html", "p");
-  await warm.page.close();
+  hostPage = warm.page;
 
   
 
@@ -663,6 +657,9 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
+    try {
+      if (hostPage && !hostPage.isClosed()) await hostPage.close();
+    } catch {}
     try {
       if (browser) await browser.close();
     } catch {}
