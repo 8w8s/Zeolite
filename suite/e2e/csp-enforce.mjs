@@ -250,18 +250,7 @@ async function hostBypass(pg, dest) {
   return !!(r && r.ok);
 }
 async function openProxied(target, sel) {
-  let bypassed = false;
-  for (const cp of context.pages().slice().reverse()) {
-    if (cp.isClosed()) continue;
-    const u = cp.url();
-    if (u !== ENGINE + "/" && !u.startsWith(ENGINE + "/?")) continue;
-    if (await hostBypass(cp, target)) { bypassed = true; break; }
-  }
   const pg = await context.newPage();
-  if (!bypassed) {
-    await pg.goto(ENGINE + "/").catch(() => {});
-    await hostBypass(pg, target);
-  }
   await pg.goto(ENGINE + "/?url=" + encodeURIComponent(target));
   let frame;
   try {
@@ -269,9 +258,19 @@ async function openProxied(target, sel) {
   } catch (e) {
     const diag = await pg.evaluate(() => {
       const f = document.querySelector("iframe");
-      let t = "";
-      try { t = f && f.contentDocument ? f.contentDocument.title : ""; } catch {}
-      return JSON.stringify({ status: document.getElementById("zl-status")?.textContent, ifr: f?.getAttribute("src")?.slice(0, 60), title: t });
+      let t = "", body = "";
+      try {
+        t = f && f.contentDocument ? f.contentDocument.title : "";
+        body = f && f.contentDocument && f.contentDocument.body
+          ? (f.contentDocument.body.innerText || "").replace(/\s+/g, " ").slice(0, 200)
+          : "";
+      } catch {}
+      return JSON.stringify({
+        status: document.getElementById("zl-status")?.textContent,
+        ifr: f?.getAttribute("src")?.slice(0, 60),
+        title: t,
+        body,
+      });
     }).catch(() => "");
     await pg.close().catch(() => {});
     throw new Error(String(e.message || e) + (diag ? "; diag: " + diag : ""));
