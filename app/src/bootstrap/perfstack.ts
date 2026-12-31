@@ -1,7 +1,7 @@
 import { b64uDecodeText, decodePath, engineOwnedPath } from "../codec";
 import { anchorVirtual } from "./anchorshim";
 import { lookupMinted } from "./mint";
-import { evalBridge, markNative } from "./native";
+import { evalBridge, markNative, nativeGetter } from "./native";
 
 type Relabel = (u: string) => string | null;
 
@@ -300,6 +300,21 @@ export function applyPerfStackShim(w: Record<string, unknown>): void {
       const natPrep = E.prepareStackTrace as
         | ((err: Error, sites: CallSiteLike[]) => string)
         | undefined;
+      const stackDesc = E.prototype ? Object.getOwnPropertyDescriptor(E.prototype, "stack") : undefined;
+      if (natPrep === undefined && stackDesc && typeof stackDesc.get === "function") {
+        const natGet = stackDesc.get;
+        const impl = function (this: unknown): unknown {
+          const raw = Reflect.apply(natGet, this, []);
+          return typeof raw === "string" ? scrubText(scrubStack(raw)) : raw;
+        };
+        const ng = (evalBridge(w)?.nativeGetter ?? nativeGetter)("stack", impl) ?? impl;
+        Object.defineProperty(E.prototype, "stack", {
+          configurable: stackDesc.configurable ?? true,
+          enumerable: stackDesc.enumerable ?? false,
+          get: ng,
+          set: stackDesc.set,
+        });
+      } else {
       E.prepareStackTrace = (err: Error, sites: CallSiteLike[]): string => {
         let changed = false;
         const mapped = sites.map((cs) => {
@@ -329,6 +344,7 @@ export function applyPerfStackShim(w: Record<string, unknown>): void {
           typeof natPrep === "function" ? natPrep(err, frames) : defaultStack(err, frames);
         return scrubText(scrubStack(rendered));
       };
+      }
     } catch {
     }
   }

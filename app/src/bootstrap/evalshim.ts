@@ -247,13 +247,16 @@ function installAncestorStandIn(w: Record<string, unknown>, ancPath?: string): v
   }
 }
 
-function ancList(origin: string): Record<string, unknown> {
-  return {
-    length: 1,
-    0: origin,
-    item: markNative((i: number): string | null => (i === 0 ? origin : null), "item"),
-    contains: markNative((s: string): boolean => s === origin, "contains"),
-  };
+function ancList(w: Record<string, unknown>, origin: string): Record<string, unknown> {
+  const proto = (w as { DOMStringList?: { prototype?: object } }).DOMStringList?.prototype;
+  const obj = (proto && typeof proto === "object" ? Object.create(proto) : {}) as Record<string, unknown>;
+  Object.defineProperties(obj, {
+    0: { value: origin, enumerable: true, configurable: true },
+    length: { value: 1, enumerable: false, configurable: true },
+    item: { value: markNative((i: number): string | null => (i === 0 ? origin : null), "item"), enumerable: false, configurable: true },
+    contains: { value: markNative((s: string): boolean => s === origin, "contains"), enumerable: false, configurable: true },
+  });
+  return obj;
 }
 
 function installSentinelLocation(w: Record<string, unknown>): void {
@@ -285,7 +288,7 @@ function installSentinelLocation(w: Record<string, unknown>): void {
             const ao = z?.ancestorOrigins as { length?: number } | undefined;
             if (ao && typeof ao.length === "number" && ao.length > 0) return ao;
             const o = z && typeof z.origin === "string" ? z.origin : null;
-            if (o) return ancList(o);
+            if (o) return ancList(w, o);
             return nat ? nat.call(this) : undefined;
           }
           if ((this === w.location || (this && Object.getPrototypeOf(this) === LP)) && z && Object.prototype.hasOwnProperty.call(z, k)) {
@@ -312,7 +315,7 @@ function installSentinelNative(w: Record<string, unknown>): void {
   try {
     const NP = (w as { Navigator?: { prototype?: Record<string, unknown> } }).Navigator
       ?.prototype;
-    if (NP) {
+    if (NP && (w as { navigator?: { webdriver?: unknown } }).navigator?.webdriver === true) {
       try {
         const wdGet = () => false;
         Object.defineProperty(NP, "webdriver", { configurable: true, enumerable: true, get: (evalBridge(w)?.nativeGetter ?? nativeGetter)("webdriver", wdGet) ?? wdGet });
@@ -337,6 +340,37 @@ const RENAME_TOKENS =
   /\b(?:location|window|self|globalThis|document|top|parent|URL|documentURI|baseURI)\b/;
 
 const rewrittenTT = new WeakSet<object>();
+interface TTOrigEntry {
+  src: string;
+  frame: boolean;
+  sentinel: boolean;
+}
+const TT_ORIG_SYM = Symbol.for("__zlTTOrig");
+function getTTOrig(w: Record<string, unknown>): WeakMap<object, TTOrigEntry> {
+  try {
+    let cur: Record<PropertyKey, unknown> = w as unknown as Record<PropertyKey, unknown>;
+    for (let i = 0; i < 8; i++) {
+      const par = cur.parent as Record<PropertyKey, unknown> | undefined;
+      if (!par || par === cur) break;
+      try {
+        if (TT_ORIG_SYM in par || "__zl" in par || "__ZL" in par) {
+          cur = par;
+          continue;
+        }
+      } catch {
+        break;
+      }
+      break;
+    }
+    const existing = cur[TT_ORIG_SYM];
+    if (existing instanceof WeakMap) return existing as WeakMap<object, TTOrigEntry>;
+    const wm = new WeakMap<object, TTOrigEntry>();
+    Object.defineProperty(cur, TT_ORIG_SYM, { value: wm, configurable: true, enumerable: false });
+    return wm;
+  } catch {
+    return new WeakMap<object, TTOrigEntry>();
+  }
+}
 const CSP_EVAL_ERR = "Evaluating a string as JavaScript violates this document's Content Security Policy.";
 
 export function installIEval(
@@ -384,14 +418,21 @@ export function installIEval(
         return Reflect.apply(target, w, args);
       }
       if (typeof s !== "string") {
-        if (s && typeof s === "object" && rewrittenTT.has(s as object)) return Reflect.apply(target, w, args);
+        const mySentinel = w.__zlAnc !== undefined;
+        const orig = s && typeof s === "object" ? getTTOrig(w).get(s as object) : undefined;
+        if (orig && orig.frame === frame && orig.sentinel === mySentinel) {
+          return Reflect.apply(target, w, args);
+        }
+        if (!orig && s && typeof s === "object" && rewrittenTT.has(s as object)) {
+          return Reflect.apply(target, w, args);
+        }
         try {
           const tt = (w as { trustedTypes?: { isScript?: (v: unknown) => boolean } }).trustedTypes;
-          if (tt?.isScript?.(s) && typeof rg === "function" && remintCP) {
-            const src = String(s);
-            if (src.indexOf("__zlP((") >= 0) return Reflect.apply(target, w, args);
-            const renamed = rg(src, frame, w.__zlAnc !== undefined);
-            if (renamed === src) return Reflect.apply(target, w, args);
+          if ((orig || tt?.isScript?.(s)) && typeof rg === "function" && remintCP) {
+            const src = orig ? orig.src : String(s);
+            if (!orig && src.indexOf("__zlP((") >= 0) return Reflect.apply(target, w, args);
+            const renamed = rg(src, frame, mySentinel);
+            if (renamed === String(s)) return Reflect.apply(target, w, args);
             if (remintPolicy === undefined) {
               try {
                 const p = remintCP("__zl_rg_" + ++remintSeq, { createScript: (x: unknown) => x });
@@ -456,6 +497,7 @@ export function installRuntimeEvalHooks(
                 const res = Reflect.apply(natCS, policy, [renamed, ...csArgs.slice(1)]);
                 if (res && typeof res === "object" && !(rg as { __zlStub?: boolean }).__zlStub) {
                   rewrittenTT.add(res as object);
+                  getTTOrig(w).set(res as object, { src, frame, sentinel: w.__zlAnc !== undefined });
                 }
                 return res;
               } catch (e) {

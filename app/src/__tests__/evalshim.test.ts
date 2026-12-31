@@ -1289,3 +1289,55 @@ describe("applyEvalShim cross-origin pane realm", () => {
   });
 });
 
+
+describe("cross-realm TrustedScript re-rewriting for bscframe sentinel", () => {
+  it("re-rewrites a parent-minted TrustedScript from original source with sentinel flags", () => {
+    const mkTS = (code: string) => ({
+      __ts: true,
+      toString() { return code; },
+    });
+    const rg = (js: string, frame?: boolean, sentinel?: boolean) => {
+      if (sentinel) return js.replace(/\btop\b/g, "__zlAnc");
+      if (!frame) return js.replace(/\btop\b/g, "self");
+      return js;
+    };
+    const parentWin: Record<string, unknown> = {
+      __zl: { href: "https://accounts.google.com/v3/signin/identifier" },
+      __zlRG: rg,
+      eval: vi.fn(),
+      trustedTypes: {
+        isScript: (v: unknown) => !!(v && typeof v === "object" && "__ts" in v),
+        createPolicy: (_n: string, rules: { createScript?: (s: string) => string }) => ({
+          createScript: (s: string) => mkTS(rules.createScript ? rules.createScript(s) : s),
+        }),
+      },
+      document: { currentScript: { src: "https://engine.host/bootstrap.js" } },
+      location: { origin: "https://engine.host", href: "https://engine.host/v3/signin/identifier" },
+    };
+    applyEvalShim(parentWin, "virtual", "off", "off", () => Promise.resolve(), "on", "on", "off", undefined, "on");
+    parentWin.__zlRG = rg;
+    const pol = (parentWin.trustedTypes as { createPolicy: (n: string, r: unknown) => { createScript: (s: string) => unknown } })
+      .createPolicy("AccountsSignInUi#html", { createScript: (x: string) => x });
+    const ts = pol.createScript("top.location.href");
+    expect(String(ts)).toBe("self.location.href");
+
+    const childNativeEval = vi.fn((arg: unknown) => String(arg));
+    const childWin: Record<string, unknown> = {
+      parent: parentWin,
+      __zl: { href: "https://accounts.google.com/_/bscframe", origin: "https://accounts.google.com" },
+      __zlVO: "https://accounts.google.com",
+      eval: childNativeEval,
+      trustedTypes: {
+        isScript: (v: unknown) => !!(v && typeof v === "object" && "__ts" in v),
+        createPolicy: (_n: string, rules: { createScript?: (s: string) => string }) => ({
+          createScript: (s: string) => mkTS(rules.createScript ? rules.createScript(s) : s),
+        }),
+      },
+      document: { currentScript: { src: "https://engine.host/bootstrap.js" } },
+      location: { origin: "https://engine.host", href: "https://engine.host/_/bscframe" },
+    };
+    applyEvalShim(childWin, "virtual", "off", "on", () => Promise.resolve(), "on", "on", "on");
+    const out = (childWin.eval as (a: unknown) => unknown)(ts);
+    expect(out).toBe("__zlAnc.location.href");
+  });
+});

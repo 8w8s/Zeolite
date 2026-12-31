@@ -26,7 +26,33 @@ export function evalSub(w: unknown): EvalSub | undefined {
   return (w as Record<symbol, EvalSub | undefined> | null | undefined)?.[EVAL_SUB];
 }
 
-const nativeNames = new WeakMap<object, string>();
+const NATIVE_NAMES_SYM = Symbol.for("__zlNativeNames");
+function sharedWeakMap<V>(sym: symbol): WeakMap<object, V> {
+  try {
+    let cur: Record<PropertyKey, unknown> = globalThis as unknown as Record<PropertyKey, unknown>;
+    for (let i = 0; i < 8; i++) {
+      const par = cur.parent as Record<PropertyKey, unknown> | undefined;
+      if (!par || par === cur) break;
+      try {
+        if (sym in par || "__zl" in par || "__ZL" in par) {
+          cur = par;
+          continue;
+        }
+      } catch {
+        break;
+      }
+      break;
+    }
+    const existing = cur[sym];
+    if (existing instanceof WeakMap) return existing as WeakMap<object, V>;
+    const wm = new WeakMap<object, V>();
+    Object.defineProperty(cur, sym, { value: wm, configurable: true, enumerable: false });
+    return wm;
+  } catch {
+    return new WeakMap<object, V>();
+  }
+}
+const nativeNames = sharedWeakMap<string>(NATIVE_NAMES_SYM);
 const patchedFnProto = new WeakSet<object>();
 
 export function markNative<T extends object>(fn: T, name: string): T {

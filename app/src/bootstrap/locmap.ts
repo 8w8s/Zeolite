@@ -4,7 +4,7 @@ const KEY = Symbol.for("__zlLocation");
 const KEY_TOP = Symbol.for("__zlTop");
 const KEY_PAR = Symbol.for("__zlParent");
 const KEY_EVAL = Symbol.for("__zlEval");
-const HIDDEN_SYMS = new Set<unknown>([KEY, KEY_TOP, KEY_PAR, KEY_EVAL]);
+const HIDDEN_SYMS = new Set<unknown>([KEY, KEY_TOP, KEY_PAR, KEY_EVAL, Symbol.for("__zlNativeNames"), Symbol.for("__zlTTOrig")]);
 
 export function applyLocMap(w: Record<string, unknown>): void {
   const O = w.Object as unknown as (ObjectConstructor & Record<string, unknown>) | undefined;
