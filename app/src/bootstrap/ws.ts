@@ -2,6 +2,7 @@ import { swc } from "./siteid";
 import { validateWsClose } from "../ws-close";
 import { wsPayload } from "../ws-payload";
 import { NativeURL } from "./anchorshim";
+import { nativeGetter, nativeSetter } from "./native";
 
 function wsProtocolsList(protocols: unknown): string[] {
   let list: unknown[];
@@ -37,19 +38,19 @@ export function applyWs(w: Record<string, unknown>): void {
         Object.defineProperty(OWS.prototype, h, {
           configurable: true,
           enumerable: desc?.enumerable ?? true,
-          get(this: object) {
+          get: (nativeGetter(h, function (this: object) {
             const bag = wsHandlers.get(this);
             if (bag) return bag[h] ?? null;
             return desc?.get ? desc.get.call(this) : null;
-          },
-          set(this: object, v: unknown) {
+          }) ?? undefined),
+          set: (nativeSetter(h, function (this: object, v: unknown) {
             const bag = wsHandlers.get(this);
             if (bag) {
               bag[h] = typeof v === "function" ? v : null;
               return;
             }
             if (desc?.set) desc.set.call(this, v);
-          },
+          }) ?? undefined),
         });
       }
     }

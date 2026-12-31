@@ -33,6 +33,7 @@ export function applyExperimentalCsp(
   upstream: { get(name: string): string | null },
   contentType: string,
   isDocument: boolean,
+  debug = false,
 ): boolean {
   if (!isDocument || !/^(?:text\/html|application\/xhtml\+xml)(?:\s*;|\s*$)/i.test(contentType.trim()))
     return false;
@@ -40,7 +41,7 @@ export function applyExperimentalCsp(
   if (!raw) return false;
   const plan = planCspTranslation(raw);
   if (plan.kind !== "candidate") {
-    downstream.set("x-zl-csp", "unsupported " + plan.reason);
+    if (debug) downstream.set("x-zl-csp", "unsupported " + plan.reason);
     if (cspRequiresTrustedScript(raw)) {
       downstream.set("content-security-policy", "require-trusted-types-for 'script'");
       return true;
@@ -48,7 +49,7 @@ export function applyExperimentalCsp(
     return false;
   }
   downstream.set("content-security-policy", plan.policy);
-  downstream.set("x-zl-csp", "enforced " + plan.directives.join(","));
+  if (debug) downstream.set("x-zl-csp", "enforced " + plan.directives.join(","));
   downstream.delete("content-security-policy-report-only");
   return true;
 }

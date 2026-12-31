@@ -435,7 +435,7 @@ export function installIEval(
             if (renamed === String(s)) return Reflect.apply(target, w, args);
             if (remintPolicy === undefined) {
               try {
-                const p = remintCP("__zl_rg_" + ++remintSeq, { createScript: (x: unknown) => x });
+                const p = remintCP("rt-s-" + ++remintSeq, { createScript: (x: unknown) => x });
                 remintPolicy = typeof p?.createScript === "function" ? (p as { createScript: (s: unknown) => unknown }) : null;
               } catch {
                 remintPolicy = null;
@@ -760,6 +760,7 @@ export function applyEvalShim(
         | undefined;
       const head = doc?.head;
       const mk = doc?.createElement;
+      let preloadEl: { remove?: () => void } | null = null;
       if (
         head &&
         typeof head.appendChild === "function" &&
@@ -772,12 +773,17 @@ export function applyEvalShim(
           link.setAttribute("crossorigin", "anonymous");
           link.setAttribute("href", new NativeURL("rewriter_wasm_bg.wasm", src).href);
           head.appendChild(link);
+          preloadEl = link as { remove?: () => void };
         }
       }
-    } catch {
-    }
-    try {
-      load(new NativeURL("evalrw.js", src).href).catch(() => {});
+      try {
+        load(new NativeURL("evalrw.js", src).href)
+          .catch(() => {})
+          .finally(() => { try { preloadEl?.remove?.(); } catch {} });
+      } catch {
+        try { preloadEl?.remove?.(); } catch {}
+        return;
+      }
     } catch {
       return;
     }

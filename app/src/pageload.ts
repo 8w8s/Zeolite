@@ -19,7 +19,7 @@ export function vPath(dest: string): string {
 }
 
 export const SPA404_WATCHER =
-  "(function(){if(window.top!==window)return;function q(){try{var m=/\\b404\\b|\\bnot found\\b/i;" +
+  "(function(){function q(){try{var m=/\\b404\\b|\\bnot found\\b/i;" +
   'var t=document.title||"";var h=document.querySelector("h1,h2");' +
   'if(m.test(t)||(h&&m.test(h.textContent||"")))' +
   '(globalThis.__zlSwCtl||navigator.serviceWorker.controller).postMessage({type:"zl:spa404"})}catch(e){}}' +

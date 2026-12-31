@@ -425,6 +425,15 @@ async function main() {
   const ack = await pushConfig(gate.page, { experimental: { cspTranslation: true } });
   eq(ack.experimental.effective.cspTranslation, true, "the ack did not report the flag effective");
   eq(ack.experimental.status.cspTranslation, "deny-only+engine-source-lists", "the ack did not report the deny-only+engine status");
+  const traceAck = await gate.page.evaluate(() => new Promise((res, rej) => {
+    const ctl = (globalThis.__zlSwCtl||navigator.serviceWorker.controller);
+    if (!ctl) return rej(new Error("no controller"));
+    const ch = new MessageChannel();
+    ch.port1.onmessage = (e) => { ch.port1.close(); res(e.data); };
+    ctl.postMessage({ type: "zl:tracing", enabled: true }, [ch.port2]);
+    setTimeout(() => rej(new Error("tracing ack timeout")), 8000);
+  }));
+  assert(traceAck && traceAck.ok === true, "zl:tracing rejected: " + JSON.stringify(traceAck));
   await gate.page.close();
 
   

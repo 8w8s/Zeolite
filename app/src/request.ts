@@ -32,7 +32,7 @@ import { isTelemetryBeaconUrl, scrubTelemetryBody, scrubTelemetryUrl } from "./t
 import { adoptResponse } from "./downloads";
 
 import { flatRed, NETLOG_RESP_BODY_CAP, netLogAnnotateRespBody, netLogAnnotateRewrite, netLogPush, netlogRawEnabled, type NetDetail } from "./netlog";
-import { traceDecision } from "./tracing";
+import { traceDecision, tracingEnabled } from "./tracing";
 import { ancestorStringsEnabled, bscframeDoc, siteToken, vPath as hostlessPath } from "./pageload";
 import { GUEST_FETCH_BODY_MAX, guestDispatchFetchForUrl, guestWireClients, guestWireFetch, hasActiveGuests } from "./kernel/guests/executor";
 
@@ -4344,8 +4344,9 @@ export function handleFetch(e: FetchEvent): void {
           if (experimentalEnabled("cspTranslation")) {
             const cspDoc = DOC_DESTS.has(dest.toLowerCase());
             const docClient = e.resultingClientId || e.clientId;
+            const cspDebug = tracingEnabled();
             applyExperimentalCsp(outHeaders, resp.headers,
-              resp.headers.get("content-type") ?? "", cspDoc);
+              resp.headers.get("content-type") ?? "", cspDoc, cspDebug);
 
             if (
               cspDoc &&
@@ -4357,16 +4358,18 @@ export function handleFetch(e: FetchEvent): void {
               if (rawCsp && (finalDest ?? target)) {
                 const eng = planEngineCsp(rawCsp, finalDest ?? target);
                 cspSetClient(CSPREG, docClient, eng);
-                const seg = engineCspMarker(eng);
-                if (seg) {
-                  const cur = outHeaders.get("x-zl-csp");
-                  outHeaders.set("x-zl-csp", cur ? cur + "; " + seg : seg);
+                if (cspDebug) {
+                  const seg = engineCspMarker(eng);
+                  if (seg) {
+                    const cur = outHeaders.get("x-zl-csp");
+                    outHeaders.set("x-zl-csp", cur ? cur + "; " + seg : seg);
+                  }
                 }
               }
             }
           }
           const effectiveTarget = finalDest ?? target;
-          if (!isCdnCgiUrl(effectiveTarget) && !isChallengeMitigated(resp.headers)) outHeaders.set("x-zl-proxy", "1");
+          // x-zl-proxy omitted to avoid response fingerprinting.
 
           if (outHeaders.has("location")) {
 
