@@ -216,13 +216,13 @@ export function applyLocMap(w: Record<string, unknown>): void {
   const isZlMark = (v: unknown): boolean =>
     typeof v !== "string" || (!v.startsWith("__zl") && !v.startsWith("__ZL"));
   const hide = (v: unknown): boolean => !HIDDEN_SYMS.has(v) && isZlMark(v);
+  const natHop = (OP as Record<string, unknown>).hasOwnProperty as ((this: unknown, k: PropertyKey) => boolean) | undefined;
   const filtered = (t: unknown): boolean => {
     if (t === OP || t === w) return true;
-    if (!t || typeof t !== "object") return false;
+    if (!t || typeof t !== "object" || typeof natHop !== "function") return false;
     try {
-      const hop = O.prototype.hasOwnProperty;
       const r = t as Record<string, unknown>;
-      return hop.call(t, KEY) || (r.self === t && r.window === t && (hop.call(t, "__zl") || hop.call(t, "__ZL") || hop.call(t, "__zlP")));
+      return natHop.call(t, KEY) || (r.self === t && r.window === t && (natHop.call(t, "__zl") || natHop.call(t, "__ZL") || natHop.call(t, "__zlP")));
     } catch {
       return false;
     }
@@ -311,6 +311,30 @@ export function applyLocMap(w: Record<string, unknown>): void {
         },
       }), "hasOwn");
       O.defineProperty(O, "hasOwn", { value: p, writable: true, configurable: true });
+    }
+  } catch {}
+  try {
+    if (typeof natHop === "function") {
+      const p = markNative(new Proxy(natHop, {
+        apply(t, th, args) {
+          if (th !== OP && filtered(th) && !hide(args[0])) return false;
+          return Reflect.apply(t, th, args);
+        },
+      }), "hasOwnProperty");
+      O.defineProperty(OP, "hasOwnProperty", { value: p, writable: true, configurable: true });
+    }
+  } catch {}
+  try {
+    const refObj = w.Reflect as Record<string, unknown> | undefined;
+    const natHas = refObj?.has as ((t: object, k: PropertyKey) => boolean) | undefined;
+    if (refObj && typeof natHas === "function") {
+      const p = markNative(new Proxy(natHas, {
+        apply(t, _th, args) {
+          if (args[0] !== OP && filtered(args[0]) && !hide(args[1])) return false;
+          return Reflect.apply(t, undefined, args);
+        },
+      }), "has");
+      O.defineProperty(refObj, "has", { value: p, writable: true, configurable: true });
     }
   } catch {}
 }
