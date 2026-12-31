@@ -123,6 +123,11 @@ describe("locmap alias dispatch (residual wave)", () => {
     expect(run("Reflect.get(globalThis, 'parent') === globalThis")).toBe(true);
     expect(run("Reflect.get(globalThis, 'location').href")).toBe("https://accounts.google.com/v3/signin");
     expect(run("Function.prototype.toString.call(Reflect.get)")).toContain("[native code]");
+    expect(run("Object.prototype.hasOwnProperty.call(globalThis, '__zl')")).toBe(false);
+    expect(run("Reflect.has(globalThis, '__zl')")).toBe(false);
+    expect(run("Object.prototype.hasOwnProperty.call(globalThis, 'Object')")).toBe(true);
+    expect(run("Function.prototype.toString.call(Object.prototype.hasOwnProperty)")).toContain("[native code]");
+    expect(run("Function.prototype.toString.call(Reflect.has)")).toContain("[native code]");
   });
 
 
