@@ -152,17 +152,26 @@ async function main() {
     const c1 = await openProxied(CAND + "/spa", context);
     eq(await c1.frame.evaluate(() => globalThis.__inline), "/spa", "legacy global read must be virtualized");
     eq(await attrRead(c1.frame), "/spa", "legacy event attribute must be virtualized");
-    await sleep(2200);
+    async function waitClientCount(pg, origin, minCount) {
+      const deadline = Date.now() + 8000;
+      while (Date.now() < deadline) {
+        const nl = await hostControl(pg, { type: "zl:getNetLog", since: 0 });
+        const entry = nl?.stats?.locationTarget?.entries?.find((e) => e.origin === origin);
+        if (entry && entry.clientIds.length >= minCount) return;
+        await sleep(250);
+      }
+    }
+    await waitClientCount(c1.page, "localhost", 1);
     await c1.page.close();
     
     const c2 = await openProxied(CAND + "/spa", context);
     eq(await attrRead(c2.frame), "/spa", "still legacy before the mark lands");
-    await sleep(2200);
+    await waitClientCount(c2.page, "localhost", 2);
     await c2.page.close();
     
     const c3 = await openProxied(CTRL + "/spa", context);
     eq(await attrRead(c3.frame), "/spa", "control origin legacy");
-    await sleep(2200);
+    await waitClientCount(c3.page, "127.0.0.1", 1);
     
     const netlog = await hostControl(c3.page, { type: "zl:getNetLog", since: 0 });
     assert(netlog?.ok !== false, "netlog unavailable: " + JSON.stringify(netlog));
