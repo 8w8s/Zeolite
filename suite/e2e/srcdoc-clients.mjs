@@ -92,7 +92,7 @@ async function check(name, fn) {
     console.log("  [OK] " + name + (info ? " :: " + info : ""));
   } catch (e) {
     results.push({ ok: false, name, info: String(e?.message ?? e) });
-    console.log("  [FAIL] " + name + " :: " + String(e?.message ?? e));
+    console.log("[FAIL] " + name + " :: " + String(e?.message ?? e));
   }
 }
 
@@ -408,7 +408,7 @@ async function main() {
           const m = /src=["']([^"']+)["']/.exec(f.getAttribute("srcdoc").match(/<img[^>]*>/)[0]);
           const b = document.createElement("iframe");
           document.body.appendChild(b);
-          b.contentDocument.write("<script>window.__ZL_B_CHILD = { ctrl: !!(globalThis.__zlSwCtl||navigator.serviceWorker.controller), probe: null };</script>");
+          b.contentDocument.write("<script>window.__ZL_B_CHILD = { ctrl: !!navigator.serviceWorker.controller, probe: null };</script>");
           b.contentDocument.close();
           try {
             const r = await b.contentWindow.fetch(m[1]);

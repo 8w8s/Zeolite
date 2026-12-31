@@ -520,7 +520,7 @@ jobs:
           cd ..
           node suite/e2e/cosmetics.mjs 2>&1 | tee cosmetics.out
           code=${PIPESTATUS[0]}
-          cd app && npm run build
+          (cd app && npm run build)
           if [ "$code" -ne 0 ]; then
             grep -E "FAIL|HARNESS-ERROR" cosmetics.out | head -20 | while IFS= read -r l; do echo "::error::COSMETICS $l"; done
             exit 1

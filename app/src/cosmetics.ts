@@ -122,7 +122,6 @@ export async function ghosteryCosmeticsForDocument(
     });
   }
   const styleTag = cosmeticStyleTag(outcome.styles);
-  if (outcome.scriptlets.length === 0) return styleTag;
   const runtimeTag = await cosmeticRuntimeTag(outcome.scriptlets);
   return styleTag + runtimeTag;
 }

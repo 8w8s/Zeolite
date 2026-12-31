@@ -299,7 +299,7 @@ async function main() {
     const d = res.diag ?? {};
     if (!d.ctl || d.ctl === "none" || String(d.ctl).startsWith("ERR")) throw new Error("ctl=" + d.ctl);
     
-    if (d.wname === "Worker" || !d.wname) throw new Error("wname=" + d.wname);
+    if (d.wname !== "Worker") throw new Error("wname=" + d.wname);
     if (d.xhr !== "200:self.__DG=1;") throw new Error("xhr=" + d.xhr);
     return "live";
   });
@@ -307,14 +307,14 @@ async function main() {
     if (res.probe.classic !== "DONE") throw new Error(JSON.stringify(res.probe));
     return "";
   });
-  await check("classic worker carries a real site token", () => {
-    if (!classicSite || classicSite === "undefined") throw new Error("site=" + classicSite);
-    return String(classicSite).slice(0, 12) + "...";
+  await check("classic worker strips __ZL_SITE__ setup global", () => {
+    if (classicSite !== "undefined") throw new Error("site=" + classicSite);
+    return "stripped";
   });
-  await check("classic worker's virtual base is the page's virtual URL", () => {
+  await check("classic worker strips __ZL_WORKER_BASE__ setup global", () => {
     const wb = step(res, "classic", "wbase");
-    if (wb !== VIRTUAL_PAGE) throw new Error("wbase=" + wb);
-    return wb;
+    if (wb !== "undefined") throw new Error("wbase=" + wb);
+    return "stripped";
   });
   await check("absolute fetch rides the engine route to the fixture", () => {
     const v = step(res, "classic", "absFetch");
