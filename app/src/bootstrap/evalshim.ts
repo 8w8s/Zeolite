@@ -392,7 +392,7 @@ export function installIEval(
 
   const NativeFunction = NATIVE_FUNCTION as unknown as (new (src: unknown) => unknown) | undefined;
   const compiles = (first: unknown, src: string): boolean => {
-    if (typeof NativeFunction !== "function" || typeof first !== "string") return true;
+    if (noEval || remintCP || typeof NativeFunction !== "function" || typeof first !== "string") return true;
     try {
       // compile only, never run: a runtime SyntaxError thrown by the script
       // is not a parse failure and must not re-run it unrewritten.
@@ -593,26 +593,45 @@ export function installRuntimeEvalHooks(
             enumerable: false,
           });
         }
-        const realmProtos = (() => {
-          if (natF !== Function && Function.prototype.toString.call(natF).includes("[native code]")) {
+        const realmProtos = ((): object[] => {
+          if (natF === Function) {
+            return [
+              Object.getPrototypeOf(async function () {}),
+              Object.getPrototypeOf(function* () {}),
+              Object.getPrototypeOf(async function* () {}),
+            ];
+          }
+          if (noEval) return [];
+          const protoExpr =
+            "([Object.getPrototypeOf(async function(){}),Object.getPrototypeOf(function*(){}),Object.getPrototypeOf(async function*(){})])";
+          const wTT = (w as { trustedTypes?: { createPolicy?: (n: string, r: { createScript: (x: string) => string }) => { createScript: (x: string) => unknown } } }).trustedTypes;
+          if (typeof wTT?.createPolicy === "function") {
+            const wEval = w.eval as ((code: unknown) => unknown) | undefined;
+            if (typeof wEval !== "function") return [];
             try {
-              return (natF(
-                "return [Object.getPrototypeOf(async function(){}),Object.getPrototypeOf(function*(){}),Object.getPrototypeOf(async function*(){})]",
-              ) as () => object[])();
+              const pol = (w.__zlProtoPol as { createScript: (x: string) => unknown } | undefined)
+                ?? wTT.createPolicy("rt-p", { createScript: (x: string) => x });
+              try { Object.defineProperty(w, "__zlProtoPol", { value: pol, configurable: true, enumerable: false }); } catch {}
+              const res = wEval(pol.createScript(protoExpr));
+              return Array.isArray(res) && res.length === 3 ? (res as object[]) : [];
+            } catch {
+              return [];
+            }
+          }
+          if (Function.prototype.toString.call(natF).includes("[native code]")) {
+            try {
+              const res = (natF("return " + protoExpr) as () => unknown)();
+              return Array.isArray(res) && res.length === 3 ? (res as object[]) : [];
             } catch {
             }
           }
-          return [
-            Object.getPrototypeOf(async function () {}),
-            Object.getPrototypeOf(function* () {}),
-            Object.getPrototypeOf(async function* () {}),
-          ];
+          return [];
         })();
-        const subCtors: Array<[object, string]> = [
+        const subCtors: Array<[object, string]> = realmProtos.length === 3 ? [
           [realmProtos[0], "AsyncFunction"],
           [realmProtos[1], "GeneratorFunction"],
           [realmProtos[2], "AsyncGeneratorFunction"],
-        ];
+        ] : [];
         for (const [proto, cname] of subCtors) {
           const c = (proto as { constructor?: (...a: unknown[]) => unknown })?.constructor;
           if (typeof c === "function" && c !== natF) {

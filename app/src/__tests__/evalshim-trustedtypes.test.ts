@@ -100,4 +100,63 @@ describe("postmsg subcontext and verbatim parent Trusted Types + noEval", () => 
     expect(createPolicy).toHaveBeenCalledWith("__zl_pm", expect.any(Object));
     expect(evalSpy).toHaveBeenCalledTimes(1);
   });
+
+  it("never calls native child.Function under Trusted Types or noEval when probing sub-constructors", () => {
+    let called = 0;
+    const nativeLikeFn = function Function() {
+      called++;
+      throw new TypeError("This document requires 'TrustedScript' assignment.");
+    };
+    Object.defineProperty(nativeLikeFn, "toString", {
+      value: () => "function Function() { [native code] }",
+    });
+    const evalSpy = vi.fn(() => [
+      Object.getPrototypeOf(async function () {}),
+      Object.getPrototypeOf(function* () {}),
+      Object.getPrototypeOf(async function* () {}),
+    ]);
+    const createScript = vi.fn((x: string) => ({ __ts: x }));
+    const createPolicy = vi.fn(() => ({ createScript }));
+    const childNoEval: Record<string, unknown> = {
+      Function: nativeLikeFn,
+      eval: evalSpy,
+      trustedTypes: { createPolicy },
+    };
+    installRuntimeEvalHooks(childNoEval, true, () => (s: string) => s, true);
+    expect(called).toBe(0);
+    expect(createPolicy).not.toHaveBeenCalled();
+
+    const childTT: Record<string, unknown> = {
+      Function: nativeLikeFn,
+      eval: evalSpy,
+      trustedTypes: { createPolicy },
+    };
+    installRuntimeEvalHooks(childTT, true, () => (s: string) => s, false);
+    expect(called).toBe(0);
+    expect(createPolicy).toHaveBeenCalledWith("rt-p", expect.any(Object));
+    expect(evalSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not propagate parent noEval to non-blank navigated child subframes", () => {
+    const fnSpy = vi.fn(() => () => 42);
+    const parent: Record<string, unknown> = {
+      __ZL: { noEval: "on" },
+      __zlVO: "https://accounts.google.com",
+      __zlNativePM: vi.fn(),
+      __zlRG: (js: string) => js,
+      location: { origin: "https://engine.host", href: "https://engine.host/v3/signin/identifier" },
+    };
+    Object.defineProperty(parent, EVAL_SUB, {
+      value: { installIEval, installRuntimeEvalHooks, applyPerfStackShim: () => {} },
+      configurable: true,
+    });
+    const child: Record<string, unknown> = {
+      location: { origin: "https://engine.host", href: "https://engine.host/_/bscframe" },
+      Function: fnSpy,
+      eval: vi.fn((code: unknown) => code),
+    };
+    hookSubcontext(parent, child);
+    expect(() => (child.Function as (...a: unknown[]) => unknown)("return 42")).not.toThrow();
+    expect(fnSpy).toHaveBeenCalledTimes(1);
+  });
 });
