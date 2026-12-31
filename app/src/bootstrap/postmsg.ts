@@ -573,8 +573,8 @@ export function hookSubcontext(parent: AnyRecord, child: AnyRecord, opaque = fal
     const parentNoEval = (parent.__ZL as { noEval?: string } | undefined)?.noEval === "on";
     const esub = evalSub(parent);
     if (esub) {
-      esub.installRuntimeEvalHooks(child, true, rg);
-      esub.installIEval(child, true, rg);
+      esub.installRuntimeEvalHooks(child, true, rg, parentNoEval);
+      esub.installIEval(child, true, rg, parentNoEval);
     }
     if (parentVirtual && !child.__zlSubMsg) {
       try {

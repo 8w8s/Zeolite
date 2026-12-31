@@ -292,13 +292,13 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
   if (originMode === "virtual" && (typeof w.__zlVO !== "string" || !w.__zlVO)) {
     const zl = w.__ZL as { voSeed?: unknown } | undefined;
     if (zl && typeof zl.voSeed === "string" && zl.voSeed.startsWith("/j/")) {
-      const b64 = zl.voSeed.slice(3).replace(/-/g, "+").replace(/_/g, "/");
-      try { delete zl.voSeed; } catch {}
+      const raw = zl.voSeed.slice(3).split(/[/?#]/)[0].replace(/-/g, "+").replace(/_/g, "/").replace(/=+$/, "");
       try {
-        const dec = atob(b64.padEnd(Math.ceil(b64.length / 4) * 4, "="));
+        const dec = atob(raw.padEnd(Math.ceil(raw.length / 4) * 4, "="));
         const u = new NativeURL(dec);
         if (/^https?:$/.test(u.protocol) && u.origin !== natUrl.origin) {
           Object.defineProperty(w, "__zlVO", { value: u.origin, configurable: true });
+          try { delete zl.voSeed; } catch {}
         }
       } catch {}
     }

@@ -201,6 +201,10 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
   for (const [k, v] of req.headers) {
     if (!skip.has(k.toLowerCase())) out.set(k, v);
   }
+  const vo = virtualOriginHeaders(initiator, target, req.method, req.mode);
+  if (vo.origin) out.set("origin", vo.origin);
+  const sf = secFetchHeaders(initiator, target, req.method, req.mode, req.destination, mainSurface, vo);
+  const crossOrNone = sf.site === "cross-site" || sf.site === "none";
   if (req.referrer) {
     const r = referrerTarget(req.referrer);
     if (r) {
@@ -228,7 +232,7 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
         if (referer) out.set("referer", referer);
       }
       else {
-        const homeRefererValue = (req.mode === "navigate" && req.destination === "document" && !initiator)
+        const homeRefererValue = crossOrNone || (req.mode === "navigate" && req.destination === "document" && !initiator)
           ? null
           : homeReferer(paneHome, target, self.location.origin);
         const appliedHomeReferer = homeRefererValue ? refererForPolicy(req.referrerPolicy, initiator, target, homeRefererValue) : null;
@@ -251,12 +255,8 @@ export function forwardedHeaders(req: Request, target: string, initiator?: strin
       }
     }
   }
-  const vo = virtualOriginHeaders(initiator, target, req.method, req.mode);
-  if (vo.origin) out.set("origin", vo.origin);
-  const sf = secFetchHeaders(initiator, target, req.method, req.mode, req.destination, mainSurface, vo);
-
   if (!out.has("referer") && req.referrerPolicy !== "no-referrer" && (req.destination === "iframe" || req.destination === "frame")) {
-    let fb = virtualRefererFallback(initiator) ?? homeReferer(paneHome, target, self.location.origin);
+    let fb = virtualRefererFallback(initiator) ?? (crossOrNone ? null : homeReferer(paneHome, target, self.location.origin));
     if (!fb) {
       try {
         const tu = new URL(target);

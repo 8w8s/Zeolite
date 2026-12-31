@@ -1256,4 +1256,24 @@ describe("applyVloc synchronous voSeed", () => {
     expect(w.__zl.host).toBe("accounts.google.com");
     expect(w.__ZL.voSeed).toBeUndefined();
   });
+
+  it("preserves voSeed on decode failure and strips trailing path segments", () => {
+    const bad = {
+      location: { href: "https://proxy.example/r/abc", origin: "https://proxy.example", pathname: "/r/abc", search: "", hash: "", assign() {}, replace() {}, reload() {} },
+      __ZL: { locationOrigin: "virtual", voSeed: "/j/!!!invalid!!!" },
+    } as Record<string, unknown>;
+    applyVloc(bad, "/", "virtual");
+    expect(bad.__zlVO).toBeUndefined();
+    expect((bad.__ZL as { voSeed?: string }).voSeed).toBe("/j/!!!invalid!!!");
+
+    const trailing = {
+      location: { href: "https://proxy.example/r/abc", origin: "https://proxy.example", pathname: "/r/abc", search: "", hash: "", assign() {}, replace() {}, reload() {} },
+      __ZL: { locationOrigin: "virtual", voSeed: "/j/aHR0cHM6Ly9hY2NvdW50cy5nb29nbGUuY29t/extra" },
+    } as Record<string, unknown>;
+    applyVloc(trailing, "/", "virtual");
+    expect(trailing.__zlVO).toBe("https://accounts.google.com");
+    expect((trailing.__zl as { origin: string }).origin).toBe("https://accounts.google.com");
+    expect((trailing.__zl as { host: string }).host).toBe("accounts.google.com");
+    expect((trailing.__ZL as { voSeed?: string }).voSeed).toBeUndefined();
+  });
 });
