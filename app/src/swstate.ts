@@ -347,7 +347,7 @@ export function setReloadBypass(on: boolean): void {
   reloadBypass = on;
 }
 
-let imageLazy = true;
+let imageLazy = false;
 
 export function isImageLazy(): boolean {
   return imageLazy;

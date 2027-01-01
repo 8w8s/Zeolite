@@ -1031,6 +1031,10 @@ export function applyNavGuard(
     | { addEventListener(t: string, fn: (e: unknown) => void): void }
     | undefined;
   if (nav && typeof nav.addEventListener === "function") {
+    const ndProto = (w.NavigationDestination as { prototype?: object } | undefined)?.prototype;
+    const natDestUrlGet = ndProto
+      ? Object.getOwnPropertyDescriptor(ndProto, "url")?.get
+      : undefined;
     safe(() =>
       nav.addEventListener("navigate", (e) => {
         const ev = e as {
@@ -1043,7 +1047,16 @@ export function applyNavGuard(
         if (!ev.cancelable || ev.destination?.sameDocument) return;
 
         if (ev.defaultPrevented) return;
-        const dest = destAbs(String(ev.destination?.url ?? ""));
+        let rawUrl = "";
+        if (ev.destination) {
+          if (typeof natDestUrlGet === "function") {
+            try { rawUrl = String(natDestUrlGet.call(ev.destination) ?? ""); }
+            catch { rawUrl = String(ev.destination.url ?? ""); }
+          } else {
+            rawUrl = String(ev.destination.url ?? "");
+          }
+        }
+        const dest = destAbs(rawUrl);
         if (dest === null) return;
         ev.preventDefault();
 

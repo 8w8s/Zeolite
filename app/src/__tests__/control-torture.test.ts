@@ -252,14 +252,14 @@ describe("A. zl:config prefix validation (the engine-path collapse)", () => {
 
   it("a refused config changes no other knob (atomic refusal)", async () => {
 
-    const ev = hostEvent({ type: "zl:config", prefix: "", httpsUpgrade: false, imageLazy: false });
+    const ev = hostEvent({ type: "zl:config", prefix: "", httpsUpgrade: false, imageLazy: true });
     await handleControlEvent(ev.ev, mkDeps());
     expect((ev.posted[0] as { ok: boolean }).ok).toBe(false);
     const ping = hostEvent({ type: "zl:ping" });
     await handleControlEvent(ping.ev, mkDeps());
     const reply = ping.posted[0] as { httpsUpgrade: boolean; imageLazy: boolean };
     expect(reply.httpsUpgrade).toBe(true);
-    expect(reply.imageLazy).toBe(true);
+    expect(reply.imageLazy).toBe(false);
   });
 
   it("the restore arms fall back to the default shape for a poisoned persisted value", () => {

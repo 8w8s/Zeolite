@@ -1340,3 +1340,49 @@ describe("navguard MutationObserver with anchorshim virtualized getAttribute", (
     expect(rawGet.call(iframe, "src")).toBe("/zl/AbCdEfGhIjKlMnOpQr");
   });
 });
+
+describe("navguard + vloc NavigationDestination.prototype.url interaction", () => {
+  it("reads the native NavigationDestination.prototype.url getter so vloc unmasking cannot cause a navigate loop", () => {
+    const listeners = new Map<string, (e: unknown) => void>();
+    class FakeDest {
+      _raw: string;
+      sameDocument = false;
+      constructor(raw: string) { this._raw = raw; }
+      get url() { return this._raw; }
+    }
+    const w: Record<string, unknown> = {
+      location: { href: "https://proxy.example/en-us/geforce-now/", origin: "https://proxy.example" },
+      NavigationDestination: FakeDest,
+      navigation: {
+        addEventListener(type: string, fn: (e: unknown) => void) { listeners.set(type, fn); },
+      },
+    };
+    applyNavGuard(w, "https://proxy.example/en-us/geforce-now/", "https://proxy.example", "nvidia.com");
+
+    const d = Object.getOwnPropertyDescriptor(FakeDest.prototype, "url")!;
+    const origGet = d.get!;
+    Object.defineProperty(FakeDest.prototype, "url", {
+      configurable: true,
+      enumerable: d.enumerable,
+      get() {
+        const raw = origGet.call(this) as string;
+        return raw.replace("https://proxy.example", "https://www.nvidia.com");
+      },
+    });
+
+    const onNavigate = listeners.get("navigate");
+    expect(onNavigate).toBeTypeOf("function");
+
+    let prevented = false;
+    const dest = new FakeDest("https://proxy.example/auth/?client_id=test");
+    expect(dest.url).toBe("https://www.nvidia.com/auth/?client_id=test");
+    onNavigate!({
+      cancelable: true,
+      defaultPrevented: false,
+      destination: dest,
+      formData: null,
+      preventDefault() { prevented = true; },
+    });
+    expect(prevented).toBe(false);
+  });
+});

@@ -281,7 +281,7 @@ describe("config-gated mint (zl:config / zl:navHandle)", () => {
     );
     expect((ping.replies[0] as { queryRoutes?: boolean }).queryRoutes).toBe(true);
 
-    expect((ping.replies[0] as { imageLazy?: boolean }).imageLazy).toBe(true);
+    expect((ping.replies[0] as { imageLazy?: boolean }).imageLazy).toBe(false);
   });
 
   it("falls back to the NAVH form when the query mint refuses an engine path", async () => {
