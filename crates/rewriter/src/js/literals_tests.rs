@@ -339,6 +339,41 @@ fn webpack_rel_module_map_keeps_require_calls_verbatim() {
 }
 
 #[test]
+fn push_rel_module_registry_keeps_chunk_ids_verbatim() {
+    let js = concat!(
+        r#"import {default as $lk$l} from "./preload-helper-BxJZk-H9.js";"#,
+        r#"(self.$lk$??=[]).push("./shared-960-MVRuAkVJ.js",[';import"./preload-helper-BxJZk-H9.js"'],(function*($lk$){return $lk$.import("./c49550ee7-DkCaKsCr.js")}),0);"#,
+        r#"$lk$.s("./shared-960-MVRuAkVJ.js",import.meta.url);"#,
+    );
+    let out = rewrite_script(js, &|u| format!("[{u}]"));
+    assert!(
+        out.contains(r#"from "[./preload-helper-BxJZk-H9.js]""#),
+        "{out}"
+    );
+    assert!(
+        out.contains(r#".push("./shared-960-MVRuAkVJ.js","#),
+        "{out}"
+    );
+    assert!(
+        out.contains(r#"$lk$.import("./c49550ee7-DkCaKsCr.js")"#),
+        "{out}"
+    );
+    assert!(
+        out.contains(r#"$lk$.s("./shared-960-MVRuAkVJ.js","#),
+        "{out}"
+    );
+}
+
+#[test]
+fn plain_array_push_rel_asset_still_routes() {
+    let js = r#"urls.push("./a.js");urls.push("./b.js","./c.js");"#;
+    let out = rewrite_script(js, &|u| format!("[{u}]"));
+    assert!(out.contains(r#""[./a.js]""#), "{out}");
+    assert!(out.contains(r#""[./b.js]""#), "{out}");
+    assert!(out.contains(r#""[./c.js]""#), "{out}");
+}
+
+#[test]
 fn unicode_module_keys_do_not_panic() {
     let js = "var m={\"./丢.js\":function(){}};f(\"./a.js\");";
     let out = rewrite_script(js, &|u| format!("[{u}]"));

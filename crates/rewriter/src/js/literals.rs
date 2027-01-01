@@ -743,6 +743,42 @@ fn has_rel_module_keys(js: &str) -> bool {
             start = abs + ext.len();
         }
     }
+    has_rel_push_module_keys(js)
+}
+
+// Detect push-based chunk registries like (self.$lk$??=[]).push("./chunk.js", ...).
+fn has_rel_push_module_keys(js: &str) -> bool {
+    let mut start = 0;
+    while let Some(pos) = js[start..].find(".push(") {
+        let arg_start = start + pos + 6;
+        let rest = js[arg_start..].trim_start();
+        if let Some(q) = rest
+            .as_bytes()
+            .first()
+            .copied()
+            .filter(|&b| b == b'"' || b == b'\'')
+        {
+            if let Some(end) = rest[1..].find(q as char) {
+                let key = &rest[1..1 + end];
+                let after_q = rest[2 + end..].trim_start();
+                if (key.starts_with("./") || key.starts_with("../"))
+                    && (key.ends_with(".js") || key.ends_with(".mjs"))
+                    && !key.chars().any(|c| c.is_ascii_whitespace())
+                {
+                    if let Some(after_comma) = after_q.strip_prefix(',') {
+                        let next = after_comma.trim_start();
+                        if next.starts_with('[')
+                            || next.starts_with('(')
+                            || next.starts_with("function")
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+        start = arg_start;
+    }
     false
 }
 
