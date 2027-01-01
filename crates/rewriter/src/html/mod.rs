@@ -892,6 +892,20 @@ impl Rewriter {
     }
 
     fn virtual_module_url(&self, abs: &str) -> Option<String> {
+        // Keep keyed module routes unless origin override is active.
+        if !crate::js::meta::has_import_meta_dest() {
+            let (bare, frag) = match abs.split_once('#') {
+                Some((b, f)) => (b, Some(f)),
+                None => (abs, None),
+            };
+            if let Some(mut routed) = self.enc_script_final(bare) {
+                if let Some(f) = frag {
+                    routed.push('#');
+                    routed.push_str(f);
+                }
+                return Some(routed);
+            }
+        }
         let scheme_end = abs.find("://")? + 3;
         let host_end = abs[scheme_end..].find('/').map(|i| i + scheme_end)?;
         Some(format!("{}{}", self.cfg.origin, &abs[host_end..]))

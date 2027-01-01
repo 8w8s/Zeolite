@@ -2974,3 +2974,37 @@ fn ancestor_title_only_paths_do_not_enable_dynamic_or_eval_passes() {
     assert!(out.contains("topTitle"), "{out}");
     assert!(!out.contains("__zlRG("), "{out}");
 }
+
+#[test]
+fn keyed_import_meta_url_keeps_cross_origin_route() {
+    let mut c = keyed_cfg();
+    c.origin = "https://engine.example".to_string();
+    let mut r = Rewriter::new(c);
+    r.set_base(
+        "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/preload-helper-BxJZk-H9.js",
+    );
+    let out = r.rewrite_js_body("const c = new URL('./', import.meta.url).href;");
+    let token = crate::encode::b64u_encode(&crate::encode::keyed_token(
+        &core::array::from_fn(|i| i as u8),
+        b"https://assets-proxy.anthropic.com",
+    ));
+    let want = format!(
+        "https://engine.example/zl/{token}/claude-ai/v2/assets/v1/preload-helper-BxJZk-H9.js"
+    );
+    assert!(out.contains(&want), "cross-origin route kept: {out}");
+}
+
+#[test]
+fn import_meta_dest_override_keeps_plain_path() {
+    let mut c = keyed_cfg();
+    c.origin = "https://engine.example".to_string();
+    let mut r = Rewriter::new(c);
+    r.set_base("https://www.gstatic.com/dir/m.js");
+    crate::js::meta::set_import_meta_dest(Some("https://accounts.google.com".into()));
+    let out = r.rewrite_js_body("const u = import.meta.url;");
+    crate::js::meta::set_import_meta_dest(None);
+    assert!(
+        out.contains("\"https://accounts.google.com/dir/m.js\""),
+        "dest override keeps plain path: {out}"
+    );
+}

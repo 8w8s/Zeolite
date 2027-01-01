@@ -23,6 +23,10 @@ pub fn set_import_meta_dest(dest: Option<String>) {
     *g = dest.filter(|d| is_http_origin(d));
 }
 
+pub fn has_import_meta_dest() -> bool {
+    IMPORT_META_DEST.lock().ok().is_some_and(|g| g.is_some())
+}
+
 fn is_http_origin(u: &str) -> bool {
     let Some(rest) = u
         .strip_prefix("https://")
