@@ -1195,12 +1195,4 @@ export function applyIntersectionObserver(w: Record<string, unknown>): void {
   try { Object.defineProperty(W, IO_WRAPPED, { value: true }); } catch {}
   markNative(W, "IntersectionObserver");
   try { Object.defineProperty(w, "IntersectionObserver", { value: W, writable: true, configurable: true }); } catch {}
-  d?.addEventListener("DOMContentLoaded", () => {
-    d.querySelectorAll("img,[data-cmp-lazy]").forEach((el) => {
-      if (el.getAttribute("loading") === "lazy") el.setAttribute("loading", "eager");
-      const s = !el.getAttribute("src") && (el.getAttribute("data-src") || el.getAttribute("data-lazy-src"));
-      if (s) el.setAttribute("src", s);
-      if (el.hasAttribute("data-cmp-lazy")) el.setAttribute("data-cmp-lazythreshold", "50000");
-    });
-  }, { once: true });
 }
