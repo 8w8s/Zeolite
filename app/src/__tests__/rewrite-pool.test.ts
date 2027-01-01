@@ -96,8 +96,11 @@ describe("pool sizing and governor", () => {
 
     for (const wk of FakeWorker.instances) expect(wk.posted.length).toBe(POOL_SPAWN_RATIO);
 
-    await expect(ps[POOL_MAX_INFLIGHT]).resolves.toBeNull();
-    const settled = await settle(ps.slice(0, POOL_MAX_INFLIGHT));
+    expect(poolStats().queued).toBe(1);
+    const first = FakeWorker.instances[0]!;
+    first.answer(first.posted[0].id, { out: "R100", events: "", globalsFailed: -1 });
+    expect(poolStats().queued).toBe(0);
+    const settled = await settle(ps);
     for (const s of settled) expect(s.status).toBe("fulfilled");
     expect(poolStats().inFlight).toBe(0);
   });

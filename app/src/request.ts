@@ -1172,7 +1172,8 @@ function reqScopeRoot(): string {
   return cachedReqScopeRoot;
 }
 
-export function handleFetch(e: FetchEvent): void {
+export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Response>) => void): void {
+  const respondWith = respond ?? ((r: Response | Promise<Response>) => e.respondWith(r));
   const url = new URL(e.request.url);
   const navCid = e.clientId || e.resultingClientId || "";
   const navResultingCid = e.resultingClientId || "";
@@ -1208,7 +1209,7 @@ export function handleFetch(e: FetchEvent): void {
   }
 
   if (url.pathname === NAVSET_PATH) {
-    e.respondWith(navsetRedirect(e, url));
+    respondWith(navsetRedirect(e, url));
     return;
   }
 
@@ -1266,7 +1267,7 @@ export function handleFetch(e: FetchEvent): void {
   if (isOpaqueUrl(url)) {
 
     if (!isWorkerDestination(e.request.destination) || e.request.method !== "GET") return;
-    e.respondWith(
+    respondWith(
       (async () => {
         let site = "";
         try {
@@ -1317,10 +1318,10 @@ export function handleFetch(e: FetchEvent): void {
       const tok = zlBwTokenParse(url.search);
       if (!tok) {
         rowPreDispatchFail(e, url, "blob-worker token", 404, "bad blob-worker token");
-        e.respondWith(new Response("zeolite: bad blob-worker token", { status: 404, headers: { "content-type": "text/plain" } }));
+        respondWith(new Response("zeolite: bad blob-worker token", { status: 404, headers: { "content-type": "text/plain" } }));
         return;
       }
-      e.respondWith(
+      respondWith(
         (async () => {
           if (engineReady) await raceBoot(engineReady, "blob-worker prelude");
 
@@ -1370,7 +1371,7 @@ export function handleFetch(e: FetchEvent): void {
     }
 
     if (url.pathname.startsWith(EXT_ROUTE) || url.pathname.startsWith(CS_ROUTE)) {
-      e.respondWith(
+      respondWith(
         (async () => {
 
           if (engineReady) await raceBoot(engineReady, "extension subsystem boot");
@@ -1420,7 +1421,7 @@ export function handleFetch(e: FetchEvent): void {
     if (e.request.mode === "navigate" || reqDest(e.request) === "document") {
       const rooted = rootedPageGrant(e.request, url, e.clientId || undefined);
       if (rooted) {
-        e.respondWith(
+        respondWith(
           (async () => {
 
             if (engineReady) await raceBoot(engineReady, "extension subsystem boot");
@@ -1452,7 +1453,7 @@ export function handleFetch(e: FetchEvent): void {
       (e.request.method === "GET" || e.request.method === "HEAD")
     ) {
       const mapped = new URL(EXT_ROUTE + pageExtId + url.pathname + url.search, url.origin);
-      e.respondWith(
+      respondWith(
         (async () => {
           if (engineReady) await raceBoot(engineReady, "extension subsystem boot");
           return serveExtensionAsset(e.request, mapped, {
@@ -5156,7 +5157,7 @@ export function handleFetch(e: FetchEvent): void {
       })();
   })();
 
-  e.respondWith(
+  respondWith(
     responsePromise.catch((err: unknown) => {
 
       const traceId = rowPreDispatchFail(e, url, "orchestration", 502, err);

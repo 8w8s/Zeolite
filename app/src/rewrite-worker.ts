@@ -14,6 +14,8 @@ interface JobFlags {
   literalSplitOff: boolean;
   antiframeComputed: boolean;
   literalRewriteOff?: boolean;
+  dynamicGlobals?: boolean;
+  sentinelGlobals?: boolean;
   metaDest: string | null;
 }
 interface Job {
@@ -31,6 +33,8 @@ interface RewriterMod {
   JsRewriter: new (origin: string, base: string, prefix: string, scheme: string, key?: string) => any;
   rewriteJsBody(js: string, origin: string, base: string, prefix: string, scheme: string, key?: string): string;
   setImportMetaDest?(dest: string | null): void;
+  rewriteGlobalsSentinel?(js: string): string;
+  rewriteGlobalsDynamic?(js: string, frame: boolean, sentinel: boolean): string;
   globalsStats?(): string;
   default(path?: unknown): Promise<unknown>;
 }
@@ -97,6 +101,11 @@ async function run(job: Job, post: PostFn): Promise<void> {
     } finally {
       if (armMeta) mod.setImportMetaDest!(null);
       rw.free?.();
+    }
+    if (f.dynamicGlobals && typeof mod.rewriteGlobalsDynamic === "function") {
+      try { out = mod.rewriteGlobalsDynamic(out, f.frameGlobals, !!f.sentinelGlobals); } catch {}
+    } else if (f.sentinelGlobals && typeof mod.rewriteGlobalsSentinel === "function") {
+      try { out = mod.rewriteGlobalsSentinel(out); } catch {}
     }
     if (out === job.js) post({ id: job.id, unchanged: true, events, globalsFailed });
     else post({ id: job.id, out, events, globalsFailed });

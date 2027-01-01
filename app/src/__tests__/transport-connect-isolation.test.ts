@@ -105,9 +105,11 @@ describe("connect-class isolation", () => {
       wispTransport.fetch("https://a.example/1"),
       wispTransport.fetch("https://a.example/2"),
       wispTransport.fetch("https://a.example/3"),
+      wispTransport.fetch("https://a.example/4"),
+      wispTransport.fetch("https://a.example/5"),
     ]);
     for (const r of rs) expect(r.status).toBe(200);
-    expect(h.calls.length).toBe(6);
+    expect(h.calls.length).toBe(10);
     expect(h.resets).toBe(1);
   });
 

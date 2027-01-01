@@ -341,11 +341,12 @@ export function installWispAuthSocket(g: AuthGlobal = globalThis as AuthGlobal):
       const matched = c !== null && key === c.endpoint;
       const menuraKey = endpointKey(primaryWispUrl());
       const menura = menuraProfile && key !== null && key === menuraKey;
-      const list: string[] =
-        protocols === undefined ? [] : Array.isArray(protocols) ? [...protocols] : [protocols];
-      const native = list.some((p) => p.toLowerCase() === "wisp");
       let protos: string | string[] | undefined = protocols;
+      let list: string[] = [];
+      let native = false;
       if (matched || menura) {
+        list = protocols === undefined ? [] : Array.isArray(protocols) ? [...protocols] : [protocols];
+        native = list.some((p) => p.toLowerCase() === "wisp");
         const next = [...list];
         if (matched && !native) next.push("wisp");
         if (menura) {
