@@ -316,7 +316,7 @@ export function virtualPersonaIframeOrigin(target: string, referrer: string, eng
   return u.href.replace(m[0], () => m[1] + "iframe-origin=" + encodeURIComponent(parent));
 }
 
-const BARE_HOST_KEYS = new Set(["host", "parent", "site", "embed_domain", "origin", "domain"]);
+const BARE_HOST_KEYS = new Set(["host", "parent", "site", "embed_domain", "origin", "domain", "ss_domain", "parentorigin", "iframe-origin", "backlink"]);
 
 export function virtualNavQueryEngineOrigins(target: string, referrer: string, engineOrigin: string, initiator?: string): string {
   if (!target.includes("?")) return target;

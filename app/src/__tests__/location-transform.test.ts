@@ -58,7 +58,7 @@ describe("location policy transform wiring", () => {
 
     selectExperimental({ hybridLocation: false });
     await rewriteJsBody("location.pathname", "https://page.example/code.js");
-    expect(state.seen[0]).toEqual(["https://page.example/code.js", "legacy", 2097152]);
+    expect(state.seen[0]).toEqual(["https://page.example/code.js", "legacy", 4194304]);
   });
   it("applies the same policy to streamed inline script bodies", async () => {
     const body = new Response("<script>location.pathname</script>").body!;

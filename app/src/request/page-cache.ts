@@ -35,6 +35,7 @@ export function discardLegacyPageCache(): Promise<void> {
 }
 const ZL_CACHED_AT = "x-zl-cached-at";
 const ZL_PAGE_BYTES = "x-zl-page-bytes";
+const ZL_BODY_BYTES = "x-zl-body-bytes";
 
 export const ZL_FINAL_URL = "x-zl-final-url";
 
@@ -524,7 +525,7 @@ export async function rangeFromEntry(hit: Response, rangeHeader: string): Promis
 
   if (hit.headers.get("content-encoding")) return null;
 
-  const clRaw = hit.headers.get("content-length");
+  const clRaw = hit.headers.get("content-length") ?? hit.headers.get(ZL_BODY_BYTES);
   const announced = clRaw !== null && /^\d+$/.test(clRaw) ? Number(clRaw) : NaN;
   if (Number.isFinite(announced) && announced > ZL_RANGE_MAX) return null;
   if (Number.isFinite(announced) && announced > 0 && hit.body) {
@@ -568,6 +569,7 @@ let pageCacheDisabled = false;
 export function requestHasCredentials(req: Request, dest: string, clientId?: string): boolean {
   if (clientId && jarProfileState(clientId) !== "default") return true;
   if (req.headers.has("authorization")) return true;
+  if (req.credentials === "omit") return false;
   return !!cookieHeaderFor(dest, { clientId });
 }
 
@@ -665,6 +667,7 @@ export async function pageCacheStore(
     const stored = new Response(body, { status: 200, headers: storedHeaders });
     stored.headers.set(ZL_CACHED_AT, String(Date.now()));
     stored.headers.set(ZL_PAGE_BYTES, String(reserveBytes));
+    if (declaredBytes !== null) stored.headers.set(ZL_BODY_BYTES, String(declaredBytes));
     if (finalUrl) stored.headers.set(ZL_FINAL_URL, finalUrl);
     await cache.put(req, stored);
     const nowStored = Date.now();

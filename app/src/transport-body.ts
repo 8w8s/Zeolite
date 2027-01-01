@@ -55,13 +55,17 @@ export async function frameStreamBody(init: { headers?: HeadersInit | null; body
     }
     throw err;
   }
-  const buf = new Uint8Array(total);
-  let off = 0;
-  for (const p of parts) {
-    buf.set(p, off);
-    off += p.byteLength;
+  if (parts.length === 1 && parts[0].byteOffset === 0 && parts[0].byteLength === parts[0].buffer.byteLength) {
+    init.body = parts[0].buffer as ArrayBuffer;
+  } else {
+    const buf = new Uint8Array(total);
+    let off = 0;
+    for (const p of parts) {
+      buf.set(p, off);
+      off += p.byteLength;
+    }
+    init.body = buf.buffer;
   }
-  init.body = buf.buffer;
   headers.set("content-length", String(total));
   DIAG.emit({
     category: "TRANSPORT",
@@ -147,7 +151,7 @@ export function decodeTransportResponse(resp: Response): Response {
 
 // encodings the epoxy client decodes itself (fork client/src/lib.rs)
 export function stripDecodedFraming(resp: Response): Response {
-  const enc = resp.headers.get("content-encoding");
+  const enc = (resp.headers.get("content-encoding") ?? "").trim().toLowerCase();
   if (enc !== "gzip" && enc !== "br" && enc !== "deflate") return resp;
   const h = new Headers(resp.headers);
   h.delete("content-encoding");

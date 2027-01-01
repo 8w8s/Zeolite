@@ -8,7 +8,7 @@ import { hostOf, undotHost } from "./origin";
 export interface LocationPolicy { mode: "legacy" | "hybrid" | "off"; maxBytes: number }
 
 export function locationPolicy(rule: SiteRule): LocationPolicy {
-  return rule.locationRewrite ?? { mode: "legacy", maxBytes: 2 * 1024 * 1024 };
+  return rule.locationRewrite ?? { mode: "legacy", maxBytes: 4 * 1024 * 1024 };
 }
 
 export interface SiteRule {
@@ -98,7 +98,7 @@ export function rulesFromNodes(nodes: KdlNode[]): SiteRules {
       if (child.name === "location-rewrite") {
         const mode = child.args[0];
 
-        const maxBytes = child.props["max-bytes"] ?? (mode === "hybrid" ? 4 * 1024 * 1024 : 2 * 1024 * 1024);
+        const maxBytes = child.props["max-bytes"] ?? 4 * 1024 * 1024;
         if ((mode === "legacy" || mode === "hybrid" || mode === "off") &&
             typeof maxBytes === "number" && Number.isInteger(maxBytes) && maxBytes > 0 && maxBytes <= 4 * 1024 * 1024)
           rule.locationRewrite = { mode, maxBytes };
