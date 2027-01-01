@@ -1,5 +1,5 @@
 import { NAVP } from "./navguard";
-import { NativeURL } from "./anchorshim";
+import { NativeURL, anchorVirtual } from "./anchorshim";
 import { swc, swOn } from "./siteid";
 import { nativeFn, nativeGetter } from "./native";
 
@@ -571,6 +571,18 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
       if (u.origin !== origin && u.origin !== vOrigin()) return null;
     }
 
+    if (u.pathname.startsWith("/zl/") || u.pathname.startsWith("/__zl_nav__/")) {
+      const dec = anchorVirtual(u.pathname + u.search + u.hash);
+      if (dec) {
+        try {
+          const du = new NativeURL(dec);
+          if (du.origin === vOrigin() || (siteOriginEnv !== "" && du.origin === siteOriginEnv)) {
+            return du.pathname + du.search + du.hash;
+          }
+        } catch {}
+      }
+    }
+
     if (
       u.pathname.startsWith(NAVH + "/") ||
       u.pathname.indexOf(NAVP + "/") > 0 ||
@@ -654,6 +666,18 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
       u.origin !== origin
     ) {
       return s;
+    }
+    if (u.pathname.startsWith("/zl/") || u.pathname.startsWith("/__zl_nav__/")) {
+      const dec = anchorVirtual(u.pathname + u.search + u.hash);
+      if (dec) {
+        try {
+          const du = new NativeURL(dec);
+          if (du.origin === vOrigin() || (siteOriginEnv !== "" && du.origin === siteOriginEnv)) {
+            return du.pathname + du.search + du.hash;
+          }
+          return dec;
+        } catch {}
+      }
     }
     if (u.pathname.startsWith(NAVH + "/") || u.pathname.indexOf(NAVP + "/") > 0) {
       try {

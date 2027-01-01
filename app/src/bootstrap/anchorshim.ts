@@ -156,14 +156,14 @@ function scan(): void {
         return [];
       }
     };
-    const sels = [["script[src],iframe[src]", "src"], ["link[href],a[href],area[href]", "href"], ["img[src]", "src"]] as const;
+    const sels = [["script[src],iframe[src]", "src"], ["link[href],a[href],area[href],base[href]", "href"], ["img[src]", "src"]] as const;
     for (const root of roots) {
       if (root !== doc) {
         const tag = String(root.tagName ?? "").toUpperCase();
         if (tag === "SCRIPT" || tag === "IFRAME" || tag === "IMG") {
           if (!checkAttr(root, "src")) break;
           if (tag === "SCRIPT" && !checkScript(root)) break;
-        } else if (tag === "LINK" || tag === "A" || tag === "AREA") {
+        } else if (tag === "LINK" || tag === "A" || tag === "AREA" || tag === "BASE") {
           if (!checkAttr(root, "href")) break;
         }
         if (root.childElementCount === 0 || typeof root.querySelectorAll !== "function") continue;
@@ -287,7 +287,7 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
               if (!n || n.nodeType !== 1) continue;
               if (n.childElementCount === 0) {
                 const tag = String(n.tagName ?? "").toUpperCase();
-                if (tag !== "SCRIPT" && tag !== "IFRAME" && tag !== "IMG" && tag !== "LINK" && tag !== "A" && tag !== "AREA") continue;
+                if (tag !== "SCRIPT" && tag !== "IFRAME" && tag !== "IMG" && tag !== "LINK" && tag !== "A" && tag !== "AREA" && tag !== "BASE") continue;
               }
               dirty.add(n); hit = true;
             }
@@ -317,11 +317,11 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
     if (low !== "href" && low !== "src") return v;
     const tag = typeof this.tagName === "string" ? this.tagName.toUpperCase() : "";
     if (
-      (low === "href" && (tag === "A" || tag === "AREA" || tag === "LINK")) ||
+      (low === "href" && (tag === "A" || tag === "AREA" || tag === "LINK" || tag === "BASE")) ||
       (low === "src" && (tag === "SCRIPT" || tag === "IFRAME" || tag === "IMG"))
     ) {
       const e = elMemo.get(this);
-      return (e && e.attr === v ? e.dest : memo.get(v)) || v;
+      return (e && e.attr === v ? e.dest : memo.get(v) || anchorVirtual(v)) || v;
     }
     return v;
   };
@@ -347,9 +347,10 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
     });
   }
 
-  const llProto = (w as AnyRecord).HTMLLinkElement?.prototype;
-  const llDesc = llProto && Object.getOwnPropertyDescriptor(llProto, "href");
-  if (llDesc?.get && llDesc.configurable) {
+  for (const C of [(w as AnyRecord).HTMLLinkElement, (w as AnyRecord).HTMLBaseElement]) {
+    const llProto = C?.prototype;
+    const llDesc = llProto && Object.getOwnPropertyDescriptor(llProto, "href");
+    if (!llDesc?.get || !llDesc.configurable) continue;
     const natHref = llDesc.get as (this: AnyRecord) => string;
     Object.defineProperty(llProto, "href", {
       ...llDesc,
