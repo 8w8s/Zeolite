@@ -3335,6 +3335,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
             PRE_DEADLINE_BOUND_MS,
           );
 
+          let preDecodedHit: { buf: ArrayBuffer; text: string } | null = null;
           if (
             hit &&
             hit.status === 200 &&
@@ -3350,15 +3351,19 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
             );
             if (hit.headers.get(ZL_PRETRANSFORMED) !== expectedTag) {
               try {
-                const guarded = hit.clone();
+                const guardedBuf = await hit.arrayBuffer();
                 const guardedBody = decodeBody(
-                  await guarded.arrayBuffer(),
+                  guardedBuf,
                   hit.headers.get("content-type") ?? "",
                 );
                 if (
                   guardedBody.includes("__zlAncStr(") ||
                   (ancestorMode && guardedBody.includes("__zlAncLoc("))
-                ) hit = null;
+                ) {
+                  hit = null;
+                } else {
+                  preDecodedHit = { buf: guardedBuf, text: guardedBody };
+                }
               } catch {
                 hit = null;
               }
@@ -3528,7 +3533,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
                   return out;
                 }
               }
-              const hitBuf = await hit.arrayBuffer();
+              const hitBuf = preDecodedHit ? preDecodedHit.buf : await hit.arrayBuffer();
               if (jsExp) {
 
                 const jsVerdict = await sriVerifyBytes(
@@ -3548,7 +3553,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
               const wrBare = wrPk
                 ? (spec: string) => resolveBareImportFor(MAPS, wrPk, wrImportBase, spec)
                 : undefined;
-              const raw0 = decodeBody(hitBuf, jsCt);
+              const raw0 = preDecodedHit ? preDecodedHit.text : decodeBody(hitBuf, jsCt);
               let src = rewriteModuleWorkerImports(
                 currentPrefix(),
                 cacheRewriteBase(hit, target),
@@ -4574,6 +4579,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
             const isBscSentinel = bscframeDoc(String(finalDest ?? target));
             let docBody: ReadableStream<Uint8Array>;
             let bbD: Awaited<ReturnType<typeof boundedBodyWithMidbodyRetry>> | null = null;
+            const cosmeticStyleP = ghosteryCosmeticsForDocument(engineRules, finalDest ?? target, dest, traceId);
             if (!isBscSentinel && respCt !== "") {
               // Peek up to 16 KB before committing to streaming so early mid-body
               // upstream cuts (e.g. curl 18) still retry once and fall back to an
@@ -4700,7 +4706,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
             }
             const csInject = csInjectUrls(target, e.request, e.request.referrer);
 
-            const cosmeticStyle = await ghosteryCosmeticsForDocument(engineRules, finalDest ?? target, dest, traceId);
+            const cosmeticStyle = await cosmeticStyleP;
             const rewriteDone = () => {
 
               WEBNAV.completed(target);

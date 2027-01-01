@@ -138,3 +138,27 @@ if (ZL.locationOrigin !== "virtual") runShim("swmsg", () => {
     n.removeEventListener = remWrap as typeof n.removeEventListener;
   }
 });
+// Globalize passkey SecurityError -> NotAllowedError degradation under proxy origin.
+try {
+  const creds = (globalThis as { navigator?: { credentials?: object } }).navigator?.credentials;
+  const cProto = creds ? Object.getPrototypeOf(creds) : null;
+  if (cProto) {
+    for (const name of ["get", "create"] as const) {
+      const d = Object.getOwnPropertyDescriptor(cProto, name);
+      if (!d || typeof d.value !== "function") continue;
+      d.value = new Proxy(d.value, {
+        apply(target, selfArg, args) {
+          const out = Reflect.apply(target, selfArg, args) as Promise<unknown> | null;
+          if (!(args[0] && (args[0] as { publicKey?: unknown }).publicKey) || !out || typeof out.then !== "function") return out;
+          return out.then(undefined, (err: { name?: string }) => {
+            if (err && err.name === "SecurityError") {
+              throw new DOMException("The operation either timed out or was not allowed.", "NotAllowedError");
+            }
+            throw err;
+          });
+        },
+      });
+      Object.defineProperty(cProto, name, d);
+    }
+  }
+} catch {}

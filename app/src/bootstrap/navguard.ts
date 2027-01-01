@@ -1106,6 +1106,7 @@ export function applyNavGuard(
           scanQueued = true;
           const run = () => {
             scanQueued = false;
+            if (typeof D.getElementsByTagName === "function" && D.getElementsByTagName("iframe").length === 0 && D.getElementsByTagName("frame").length === 0) return;
             scanRoot(D as unknown as AnyRecord);
           };
           if (typeof queueMicrotask === "function") queueMicrotask(run);

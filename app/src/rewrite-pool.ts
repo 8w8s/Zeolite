@@ -130,6 +130,8 @@ let jobs = new Map<number, Pending>();
 let jobQueue: QueuedJob[] = [];
 let inFlight = 0;
 let inFlightBytes = 0;
+let queuedBytes = 0;
+let sharedWasmModP: Promise<WebAssembly.Module | null> | null = null;
 let rr = 0;
 let bridgeRr = 0;
 let nextId = 1;
@@ -245,6 +247,29 @@ function spawnWorker(): Rec | null {
   worker.onmessage = (ev: MessageEvent) => onMsg(rec, ev.data);
   worker.onerror = () => failRec(rec, "worker error event");
   recs.push(rec);
+  // Share one compiled WASM module across direct workers.
+  if (typeof WebAssembly !== "undefined" && typeof fetch === "function") {
+    if (!sharedWasmModP) {
+      sharedWasmModP = (async () => {
+        try {
+          const url = new URL("rewriter_wasm_bg.wasm", (self as any).location.href);
+          const resp = await fetch(url);
+          if (!resp.ok) return null;
+          if (typeof WebAssembly.compileStreaming === "function") {
+            try { return await WebAssembly.compileStreaming(resp.clone()); } catch {}
+          }
+          return await WebAssembly.compile(await resp.arrayBuffer());
+        } catch {
+          return null;
+        }
+      })();
+    }
+    void sharedWasmModP.then((wasmModule) => {
+      if (wasmModule && !rec.dead && !rec.ready) {
+        try { rec.worker.postMessage({ type: "zl:wasm", wasmModule }); } catch {}
+      }
+    });
+  }
   return rec;
 }
 
@@ -356,15 +381,21 @@ function drainQueue(): void {
     const next = jobQueue[0]!;
     if (!dispatchImmediate(next.job, next.resolve, next.reject)) break;
     jobQueue.shift();
+    queuedBytes = Math.max(0, queuedBytes - next.job.js.length);
   }
 }
 
 export function poolRewrite(job: PoolJob): Promise<PoolResult | null> {
   return new Promise<PoolResult | null>((resolve, reject) => {
     if (dispatchImmediate(job, resolve, reject)) return;
-    // Queue when workers are busy; fail open if unavailable.
-    if ((recs.length > 0 || bridgePorts.length > 0) && jobQueue.length < POOL_QUEUE_MAX) {
+    // Queue when workers are busy and within memory budget.
+    if (
+      (recs.length > 0 || bridgePorts.length > 0) &&
+      jobQueue.length < POOL_QUEUE_MAX &&
+      inFlightBytes + queuedBytes + job.js.length <= activeMemoryBudget
+    ) {
       jobQueue.push({ job, resolve, reject });
+      queuedBytes += job.js.length;
       return;
     }
     resolve(null);
@@ -387,6 +418,8 @@ export function resetPoolForTests(): void {
   jobQueue = [];
   inFlight = 0;
   inFlightBytes = 0;
+  queuedBytes = 0;
+  sharedWasmModP = null;
   rr = 0;
   bridgeRr = 0;
   nestedWorkerFailed = false;

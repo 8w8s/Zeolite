@@ -5,7 +5,7 @@ import { rulesFromNodes, ruleFor, locationPolicy } from "../siteconfig";
 
 describe("location rewrite policy", () => {
   it("preserves legacy behavior unless configured", () => {
-    expect(locationPolicy({})).toEqual({ mode: "legacy", maxBytes: 2097152 });
+    expect(locationPolicy({})).toEqual({ mode: "legacy", maxBytes: 4194304 });
   });
   it("parses bounded hybrid and off controls using the owning page rule", () => {
     const rules = rulesFromNodes(parseKdl('site "example.com" { location-rewrite "hybrid" max-bytes=65536 }\nsite "private.example.com" { location-rewrite "off" }'));

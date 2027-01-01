@@ -178,6 +178,11 @@ function initPortMod(post: PostFn, wasmModule?: WebAssembly.Module): void {
       const fn = resolveModuleWait;
       resolveModuleWait = null;
       fn(d.wasmModule);
+    } else if (!modP && d.wasmModule instanceof WebAssembly.Module) {
+      ensureMod(d.wasmModule).then(
+        () => directPost({ ready: true }),
+        (err) => directPost({ ready: false, err: String(err) }),
+      );
     }
     return;
   }
