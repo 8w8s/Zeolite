@@ -2,7 +2,7 @@ import { b64uDecodeText, decodePath } from "../codec";
 import { NAVP } from "./navguard";
 import { NativeURL, anchorVirtual } from "./anchorshim";
 import { swc, swOn } from "./siteid";
-import { nativeFn, nativeGetter } from "./native";
+import { nativeFn, nativeGetter, markNative } from "./native";
 import { engineSessionStorage, type EngineStore } from "./storage";
 
 const NAVH = "/__zl_navh__";
@@ -1157,4 +1157,50 @@ export function applyAncLoc(w: Record<string, unknown>): void {
     });
   } catch {
   }
+}
+
+const IO_WRAPPED = Symbol.for("__zlIOWrapped");
+
+export function applyIntersectionObserver(w: Record<string, unknown>): void {
+  const NativeIO = w.IntersectionObserver as (new (...args: unknown[]) => unknown) | undefined;
+  if (typeof NativeIO !== "function") return;
+  if ((NativeIO as unknown as Record<symbol, unknown>)[IO_WRAPPED]) return;
+  let xoTop = false;
+  try {
+    const topWin = w.top as { location?: { href?: unknown } } | undefined;
+    if (topWin && topWin !== w) void topWin.location?.href;
+  } catch {
+    xoTop = true;
+  }
+  if (!xoTop) return;
+  const WrappedIO = new Proxy(NativeIO, {
+    construct(target, args, newTarget) {
+      const opts = args[1] as { root?: unknown; rootMargin?: unknown } | null | undefined;
+      if (
+        opts &&
+        typeof opts === "object" &&
+        opts.root == null &&
+        typeof opts.rootMargin === "string" &&
+        /[1-9]/.test(opts.rootMargin) &&
+        w.document
+      ) {
+        try {
+          const next = Object.assign({}, opts, { root: w.document });
+          return Reflect.construct(target, [args[0], next], newTarget);
+        } catch {}
+      }
+      return Reflect.construct(target, args, newTarget);
+    },
+  });
+  try {
+    Object.defineProperty(WrappedIO, IO_WRAPPED, { value: true, enumerable: false, configurable: false });
+  } catch {}
+  markNative(WrappedIO, "IntersectionObserver");
+  try {
+    Object.defineProperty(w, "IntersectionObserver", {
+      value: WrappedIO,
+      writable: true,
+      configurable: true,
+    });
+  } catch {}
 }

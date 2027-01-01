@@ -6,7 +6,7 @@ import { applyRelay } from "./bootstrap/relay";
 import { applyWs } from "./bootstrap/ws";
 import { applyReemit, lookupMinted, routeAnchor } from "./bootstrap/mint";
 import { applyNavGuard, navqToken } from "./bootstrap/navguard";
-import { applyVloc, applyAncLoc, installReloadGuard } from "./bootstrap/vloc";
+import { applyVloc, applyAncLoc, applyIntersectionObserver, installReloadGuard } from "./bootstrap/vloc";
 import { applyDocView } from "./bootstrap/docview";
 import { applyLocMap } from "./bootstrap/locmap";
 import { anchorVirtual, applyAnchorShim, applyUrlShim, NativeURL } from "./bootstrap/anchorshim";
@@ -48,6 +48,7 @@ try { Object.defineProperty(w, "__zlPostBridge", { value: { presentSurface }, co
 runShim("vloc", applyVloc, w, ZL.vpath, ZL.locationOrigin, ZL.queryRoutes === "on");
 runShim("docview", applyDocView, w);
 runShim("ancloc", applyAncLoc, w);
+runShim("io", applyIntersectionObserver, w);
 
 
 

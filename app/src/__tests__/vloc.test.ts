@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { applyVloc, applyAncLoc, installReloadGuard, setVlocSiteOrigin } from "../bootstrap/vloc";
+import { applyVloc, applyAncLoc, applyIntersectionObserver, installReloadGuard, setVlocSiteOrigin } from "../bootstrap/vloc";
 import { onVlocChange } from "../bootstrap/vloc";
 
 const ENGINE = "https://engine.host";
@@ -1355,5 +1355,37 @@ describe("Navigation API url shimming (virtual origin)", () => {
     expect(e2.url).toBe("https://accounts.google.com/_/bscframe");
     expect(d1.url).toBe("https://accounts.google.com/v3/signin/challenge/pwd");
     expect(Object.getOwnPropertyDescriptor(FakeNHE.prototype, "url")!.get?.name).toBe("get url");
+  });
+});
+
+describe("applyIntersectionObserver", () => {
+  it("substitutes document as root when rootMargin is non-zero in a cross-origin frame", () => {
+    const seen: unknown[] = [];
+    class FakeIO {
+      constructor(_cb: unknown, opts?: unknown) {
+        seen.push(opts);
+      }
+    }
+    const doc = { nodeType: 9 };
+    const xoTop = {
+      get location() {
+        throw new Error("SecurityError");
+      },
+    };
+    const w: Record<string, unknown> = {
+      IntersectionObserver: FakeIO,
+      document: doc,
+      top: xoTop,
+    };
+    applyIntersectionObserver(w);
+    const IO = w.IntersectionObserver as new (cb: unknown, opts?: unknown) => unknown;
+    const inst = new IO(() => {}, { root: null, rootMargin: "300px" });
+    expect(inst instanceof FakeIO).toBe(true);
+    expect(seen[0]).toEqual({ root: doc, rootMargin: "300px" });
+    new IO(() => {}, { root: null, rootMargin: "0px" });
+    expect(seen[1]).toEqual({ root: null, rootMargin: "0px" });
+    const explicitRoot = { nodeType: 1 };
+    new IO(() => {}, { root: explicitRoot, rootMargin: "300px" });
+    expect(seen[2]).toEqual({ root: explicitRoot, rootMargin: "300px" });
   });
 });
