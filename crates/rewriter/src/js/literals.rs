@@ -620,8 +620,8 @@ fn looks_like_url(s: &str) -> bool {
     }) {
         return false;
     }
-    // a bare "//div/span" is an XPath, not a protocol-relative host
-    if let Some(a) = authority.filter(|_| t.starts_with("//")) {
+    // skip dotless synthetic hosts and XPaths
+    if let Some(a) = authority {
         let host = a.split(['/', '?', '#']).next().unwrap_or("");
         let bare = host.split(':').next().unwrap_or("");
         if !host.contains(':') && !bare.contains('.') && !bare.eq_ignore_ascii_case("localhost") {

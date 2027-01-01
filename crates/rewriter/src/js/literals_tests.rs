@@ -650,3 +650,14 @@ fn skips_rfc2606_invalid_sentinel_origin() {
         "{out}"
     );
 }
+
+#[test]
+fn skips_dotless_synthetic_origin_literals() {
+    let js = r#"const pE = "http://fake"; const u = new URL("/v1/login", pE); const real = "https://login.nvgs.nvidia.com/v1/login";"#;
+    let out = rewrite_script(js, &|u| format!("[{u}]"));
+    assert!(out.contains(r#""http://fake""#), "{out}");
+    assert!(
+        out.contains(r#""[https://login.nvgs.nvidia.com/v1/login]""#),
+        "{out}"
+    );
+}
