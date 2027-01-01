@@ -167,7 +167,7 @@ jobs:
           test -f app/dist/epoxy/epoxy.wasm
           test -f app/dist/adblock_wasm_bg.wasm
           test -f app/dist/cookies_wasm_bg.wasm
-      - name: Bootstrap size budget (must stay under 97 KiB minified)
+      - name: Bootstrap size budget (must stay under 102 KiB minified)
         run: |
           SIZE=$(wc -c < app/dist/bootstrap.js)
           echo "bootstrap.js: $SIZE bytes"
@@ -176,7 +176,8 @@ jobs:
           # raised from 90112: postmsg wrappers now present as native (name, length, string form)
           # raised from 98304: the audit pass (single referrer owner, Request minting,
           # evalshim re-run guard, stack scrubbing, storage guards) is ~1.5 KiB minified
-          if [ "$SIZE" -ge 99328 ]; then echo "::error::BOOTSTRAP $SIZE bytes (budget 99328)"; exit 1; fi
+          # raised from 99328: eval/bscframe shims, Navigation API url shim, and IntersectionObserver rootMargin shim
+          if [ "$SIZE" -ge 104448 ]; then echo "::error::BOOTSTRAP $SIZE bytes (budget 104448)"; exit 1; fi
       - name: Lazy-shims size budget (on-demand page payload)
         run: |
           SIZE=$(wc -c < app/dist/lazy-shims.js)
