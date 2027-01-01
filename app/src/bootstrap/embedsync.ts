@@ -3,6 +3,7 @@ import { wallFromPlayer, wallFromText, type Wall } from "../wall";
 import { onVlocChange, setVlocSiteOrigin } from "./vloc";
 import { NativeURL } from "./anchorshim";
 import { swOn } from "./siteid";
+import { engineSessionStorage, type EngineStore } from "./storage";
 import { embedBridge, embedPopup, popupFacade, type EmbedPopup as Popup } from "./embed-bridge";
 
 export { embedPopup, popupFacade };
@@ -24,7 +25,7 @@ const NAVREPL_TTL = 15_000;
 
 export function takeNavReplace(w: Record<string, unknown>): boolean {
   try {
-    const ss = w.sessionStorage as Storage | undefined;
+    const ss = engineSessionStorage(w);
     if (!ss) return false;
     const raw = ss.getItem(NAVREPL_KEY);
     if (raw === null) return false;
@@ -38,7 +39,7 @@ export function takeNavReplace(w: Record<string, unknown>): boolean {
 
 export function markNavReplace(w: Record<string, unknown>, on: boolean): void {
   try {
-    const ss = w.sessionStorage as Storage | undefined;
+    const ss = engineSessionStorage(w);
     if (!ss) return;
     if (on) ss.setItem(NAVREPL_KEY, String(Date.now()));
     else ss.removeItem(NAVREPL_KEY);
@@ -283,7 +284,7 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
   const railNote = (what: string): void => {
     try { (w.console as { warn?: (m: string) => void } | undefined)?.warn?.("[zl] railfix " + what); } catch {  }
   };
-  const readRailTries = (ss: Storage | undefined): RailTries | null => {
+  const readRailTries = (ss: EngineStore | undefined): RailTries | null => {
     try {
       const raw = ss?.getItem(RAILFIX_KEY);
       if (!raw) return null;
@@ -294,7 +295,7 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
     } catch {  }
     return null;
   };
-  const writeRailTries = (ss: Storage | undefined, v: RailTries | null): void => {
+  const writeRailTries = (ss: EngineStore | undefined, v: RailTries | null): void => {
     try {
       if (v) ss?.setItem(RAILFIX_KEY, JSON.stringify(v));
       else ss?.removeItem(RAILFIX_KEY);
@@ -343,7 +344,7 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
       return null;
     }
   };
-  const railLook = (key: string, ss: Storage | undefined, t0: number): void => {
+  const railLook = (key: string, ss: EngineStore | undefined, t0: number): void => {
     if (railWatchKey(cur, NativeURL) !== key) return;
     const shape = railShape(w.document as RailDoc);
     if (!shape.flexy) { railArmedKey = ""; return; }
@@ -388,7 +389,7 @@ export function applyEmbedSync(w: Record<string, unknown>): void {
     if (!key || key === railArmedKey) return;
     railArmedKey = key;
     const gen = ++railGen;
-    const ss = (w as { sessionStorage?: Storage }).sessionStorage;
+    const ss = engineSessionStorage(w);
     const t0 = Date.now();
     setTimeout(() => { if (gen === railGen) railLook(key, ss, t0); }, RAIL_FIRST_MS);
   };

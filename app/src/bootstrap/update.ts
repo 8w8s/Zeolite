@@ -1,3 +1,5 @@
+import { engineSessionStorage } from "./storage";
+
 export function updateNoticeHandler(w: Record<string, unknown>): (ev: MessageEvent) => void {
   let lastSha: string | null = null;
   return (ev: MessageEvent): void => {
@@ -6,9 +8,9 @@ export function updateNoticeHandler(w: Record<string, unknown>): (ev: MessageEve
     if (d.sha === lastSha) return;
     lastSha = d.sha;
     try {
-      const ss = w.sessionStorage as Storage;
-      if (ss.getItem("zlUpd") === d.sha) return;
-      ss.setItem("zlUpd", d.sha);
+      const ss = engineSessionStorage(w);
+      if (ss?.getItem("zlUpd") === d.sha) return;
+      ss?.setItem("zlUpd", d.sha);
     } catch {
     }
     const con = w.console as { info?: (m: string) => void } | undefined;

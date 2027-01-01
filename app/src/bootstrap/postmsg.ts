@@ -3,6 +3,7 @@ import { applyLocMap } from "./locmap";
 import { evalSub, installToString, nativeGetter, nativeMethod } from "./native";
 import { inertServiceWorker } from "./siteid";
 import { applyVloc } from "./vloc";
+import { inheritEngineStorage } from "./storage";
 type AnyRecord = Record<string, any>;
 
 const VO_WATCH = Symbol.for("__zlVOVerified");
@@ -503,6 +504,8 @@ export function hookSubcontext(parent: AnyRecord, child: AnyRecord, opaque = fal
     )
       return;
     if (pendingProxiedFrame(parent, child)) return;
+    // Opaque realms cannot share native engine storage.
+    inheritEngineStorage(parent, child, opaque);
     if (!("__zlVO" in child)) {
       if (opaque) {
         Object.defineProperty(child, "__zlVO", { value: "null", configurable: true });

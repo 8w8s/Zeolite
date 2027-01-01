@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyVloc } from "../bootstrap/vloc";
 import { applyEmbedSync, softNavUrl, markNavReplace, takeNavReplace, railShape, railStarved, railWatchKey, railNext, type RailTries } from "../bootstrap/embedsync";
 import { applyNavGuard } from "../bootstrap/navguard";
+import { applyStorage } from "../bootstrap/storage";
 import { PAGE_MESSAGES } from "../cpgate";
 
 const ENGINE = "https://engine.host";
@@ -375,8 +376,8 @@ function railDoc(items: number, opts: { flexy?: boolean; heights?: number[] } = 
 const WATCH = "https://www.youtube.com/watch?v=UzOQYMdr7Zk";
 const WATCH_KEY = "/watch?v=UzOQYMdr7Zk";
 
-function railTries(map: Map<string, string>): RailTries | null {
-  const raw = map.get("zl:railfix");
+function railTries(map: Map<string, string>, prefix = ""): RailTries | null {
+  const raw = map.get(prefix + "zl:railfix");
   return raw ? (JSON.parse(raw) as RailTries) : null;
 }
 
@@ -387,11 +388,12 @@ function seedRail(n: number, ageMs: number): Map<string, string> {
 async function armed(
   href: string,
   doc: ReturnType<typeof railDoc>,
-  setWait: { seed?: Map<string, string>; nav?: { currentEntry: { url: string }; addEventListener(t: string, fn: () => void): void } } = {},
+  setWait: { seed?: Map<string, string>; prefix?: string; nav?: { currentEntry: { url: string }; addEventListener(t: string, fn: () => void): void } } = {},
 ) {
   const store = setWait.seed ?? new Map<string, string>();
   const ss = fakeStorage(store);
   const { w, fire } = makeWin(ENGINE + "/", ss);
+  if (setWait.prefix) applyStorage(w, setWait.prefix);
   w.document = doc;
   if (setWait.nav) w.navigation = setWait.nav;
   let reloads = 0;
@@ -544,5 +546,33 @@ describe("a starved watch rail is redone as a document load", () => {
     for (const fn of listeners["currententrychange"] ?? []) fn();
     await vi.advanceTimersByTimeAsync(20_000);
     expect(count()).toBe(0);
+  });
+});
+
+
+describe("embed sync engine storage composition", () => {
+  it("keeps navigation markers through scoped storage", () => {
+    const store = new Map<string, string>();
+    const w = { sessionStorage: fakeStorage(store) };
+    applyStorage(w, "p1:");
+    markNavReplace(w, true);
+    expect(store.has("p1:zl:navreplace")).toBe(true);
+    expect(takeNavReplace(w)).toBe(true);
+    expect(takeNavReplace(w)).toBe(false);
+    expect(store.has("p1:zl:navreplace")).toBe(false);
+  });
+
+  it("continues rail attempts through scoped storage", async () => {
+    vi.useFakeTimers();
+    try {
+      const seed = new Map<string, string>([["p1:zl:railfix", JSON.stringify({ k: WATCH_KEY, n: 1, t: Date.now() - 30_000 })]]);
+      const run = await armed(WATCH, railDoc(0), { seed, prefix: "p1:" });
+      await vi.advanceTimersByTimeAsync(18_000);
+      expect(run.count()).toBe(1);
+      expect(railTries(run.store, "p1:")).toEqual({ k: WATCH_KEY, n: 2, t: expect.any(Number) });
+      expect(run.store.has("zl:railfix")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

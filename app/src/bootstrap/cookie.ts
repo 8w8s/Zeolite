@@ -116,6 +116,7 @@ export function applyCookie(site: string, doc: Document = document): void {
  get: wrappedGet,
  set: setCookie,
  });
+ sy();
  // Wrap Document.prototype.cookie so prototype descriptor access cannot
  // bypass the virtual jar and leak into the real engine-origin cookie jar.
  const docProto = (doc.defaultView as { Document?: { prototype?: object } } | null | undefined)?.Document?.prototype;

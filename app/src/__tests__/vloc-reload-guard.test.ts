@@ -4,6 +4,8 @@ import {
   installReloadGuard,
   reloadGuardVerdict,
 } from "../bootstrap/vloc";
+import { applyStorage } from "../bootstrap/storage";
+import { hookSubcontext } from "../bootstrap/postmsg";
 
 function fakeWindow() {
   const calls: string[] = [];
@@ -114,5 +116,51 @@ describe("installReloadGuard", () => {
     fire();
     fire();
     expect(calls.length).toBe(1);
+  });
+});
+
+
+describe("reload guard engine storage composition", () => {
+  it("keeps records through scoped storage installation", () => {
+    const { w, calls, store, fire } = fakeWindow();
+    installReloadGuard(w);
+    applyStorage(w, "p1:");
+    fire();
+    fire();
+    expect(calls).toHaveLength(1);
+    expect(store.has("p1:zl:reload-guard-v2")).toBe(true);
+    expect(store.has("zl:reload-guard-v2")).toBe(false);
+    expect((w.sessionStorage as Storage).getItem("zl:reload-guard-v2")).toBeNull();
+  });
+
+  it("inherits the parent prefix before early subframe vloc", () => {
+    const parent = fakeWindow();
+    applyStorage(parent.w, "p1:");
+    const child = fakeWindow();
+    child.setHref("https://e.test/frame");
+    installReloadGuard(child.w);
+    hookSubcontext(parent.w, child.w);
+    applyStorage(child.w, "p1:");
+    child.fire();
+    child.fire();
+    expect(child.calls).toHaveLength(1);
+    expect(child.store.has("p1:zl:reload-guard-v2")).toBe(true);
+    expect(child.store.has("zl:reload-guard-v2")).toBe(false);
+  });
+
+  it("leaves opaque realms without native engine storage", () => {
+    const parent = fakeWindow();
+    applyStorage(parent.w, "p1:");
+    const child = fakeWindow();
+    child.setHref("https://e.test/frame");
+    installReloadGuard(child.w);
+    hookSubcontext(parent.w, child.w, true);
+    child.fire();
+    const first = child.calls.length;
+    child.fire();
+    const second = child.calls.length - first;
+    const unprefixed = child.store.has("zl:reload-guard-v2");
+    expect({ first, second, unprefixed }).toEqual({ first: 1, second: 1, unprefixed: false });
+    expect(child.store.has("p1:zl:reload-guard-v2")).toBe(false);
   });
 });
