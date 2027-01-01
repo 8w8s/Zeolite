@@ -592,9 +592,11 @@ fn collect(
     let edit_cover = ancestor_cover.clone();
 
     let mut aliases: HashSet<SymbolId> = HashSet::new();
+    let mut ancestor_aliases: HashSet<SymbolId> = HashSet::new();
     let mut ac = AliasCollector {
         sem: &semantic,
         aliases: &mut aliases,
+        ancestor_aliases: &mut ancestor_aliases,
     };
     ac.visit_program(&program);
     let mut w = Walker {
@@ -603,6 +605,7 @@ fn collect(
         sentinel,
         dynamic,
         aliases,
+        ancestor_aliases,
         native_stack: Vec::new(),
         delete_stack: Vec::new(),
         shorthand_stack: Vec::new(),
@@ -683,6 +686,16 @@ impl Walker<'_, '_> {
                 .get_reference(rid)
                 .symbol_id()
                 .is_some_and(|sid| self.aliases.contains(&sid))
+        })
+    }
+
+    fn is_ancestor_alias(&self, id: &IdentifierReference<'_>) -> bool {
+        id.reference_id.get().is_some_and(|rid| {
+            self.sem
+                .scoping()
+                .get_reference(rid)
+                .symbol_id()
+                .is_some_and(|sid| self.ancestor_aliases.contains(&sid))
         })
     }
 
@@ -812,31 +825,88 @@ impl Walker<'_, '_> {
     }
 }
 
+fn is_unshadowed_global_id(sem: &Semantic<'_>, id: &IdentifierReference<'_>) -> bool {
+    id.reference_id
+        .get()
+        .is_some_and(|rid| sem.scoping().get_reference(rid).symbol_id().is_none())
+}
+
+fn is_ancestor_expr(sem: &Semantic<'_>, e: &Expression<'_>) -> bool {
+    match e {
+        Expression::Identifier(id) => {
+            matches!(id.name.as_str(), "top" | "parent") && is_unshadowed_global_id(sem, id)
+        }
+        Expression::StaticMemberExpression(m) => {
+            matches!(m.property.name.as_str(), "top" | "parent")
+                && !m.optional
+                && (matches!(&m.object, Expression::Identifier(id)
+                    if WINDOW_CLASS.contains(&id.name.as_str()) && is_unshadowed_global_id(sem, id))
+                    || is_ancestor_expr(sem, &m.object))
+        }
+        Expression::ComputedMemberExpression(m) => {
+            matches!(
+                fold_computed_key(&m.expression).as_deref(),
+                Some("top" | "parent")
+            ) && !m.optional
+                && (matches!(&m.object, Expression::Identifier(id)
+                    if WINDOW_CLASS.contains(&id.name.as_str()) && is_unshadowed_global_id(sem, id))
+                    || is_ancestor_expr(sem, &m.object))
+        }
+        Expression::ParenthesizedExpression(p) => is_ancestor_expr(sem, &p.expression),
+        _ => false,
+    }
+}
+
 struct AliasCollector<'a, 's> {
     sem: &'s Semantic<'a>,
     aliases: &'s mut HashSet<SymbolId>,
+    ancestor_aliases: &'s mut HashSet<SymbolId>,
 }
 
 impl<'a, 's> Visit<'a> for AliasCollector<'a, 's> {
     fn enter_node(&mut self, kind: AstKind<'a>) {
-        if let AstKind::VariableDeclarator(d) = kind {
-            if let BindingPattern::BindingIdentifier(bi) = &d.id {
-                let is_win_alias = match &d.init {
-                    Some(Expression::Identifier(init)) => {
-                        WINDOW_CLASS.contains(&init.name.as_str())
-                            && init.reference_id.get().is_some_and(|rid| {
-                                self.sem.scoping().get_reference(rid).symbol_id().is_none()
-                            })
-                    }
-                    Some(Expression::ThisExpression(_)) => WINDOW_CLASS.contains(&bi.name.as_str()),
-                    _ => false,
-                };
-                if is_win_alias {
-                    if let Some(sid) = bi.symbol_id.get() {
-                        self.aliases.insert(sid);
+        match kind {
+            AstKind::VariableDeclarator(d) => {
+                if let BindingPattern::BindingIdentifier(bi) = &d.id {
+                    let is_win_alias = match &d.init {
+                        Some(Expression::Identifier(init)) => {
+                            WINDOW_CLASS.contains(&init.name.as_str())
+                                && is_unshadowed_global_id(self.sem, init)
+                        }
+                        Some(Expression::ThisExpression(_)) => {
+                            WINDOW_CLASS.contains(&bi.name.as_str())
+                        }
+                        _ => false,
+                    };
+                    if is_win_alias {
+                        if let Some(sid) = bi.symbol_id.get() {
+                            self.aliases.insert(sid);
+                        }
+                    } else if d
+                        .init
+                        .as_ref()
+                        .is_some_and(|init| is_ancestor_expr(self.sem, init))
+                    {
+                        if let Some(sid) = bi.symbol_id.get() {
+                            self.ancestor_aliases.insert(sid);
+                        }
                     }
                 }
             }
+            AstKind::AssignmentExpression(a) if a.operator.as_str() == "=" => {
+                if let oxc_ast::ast::AssignmentTarget::AssignmentTargetIdentifier(id) = &a.left {
+                    if is_ancestor_expr(self.sem, &a.right) {
+                        if let Some(sid) = id
+                            .reference_id
+                            .get()
+                            .and_then(|rid| self.sem.scoping().get_reference(rid).symbol_id())
+                        {
+                            self.ancestor_aliases.insert(sid);
+                        }
+                    }
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -848,6 +918,7 @@ struct Walker<'a, 's> {
     dynamic: bool,
 
     aliases: HashSet<SymbolId>,
+    ancestor_aliases: HashSet<SymbolId>,
     native_stack: Vec<Span>,
     delete_stack: Vec<Span>,
     shorthand_stack: Vec<Span>,
@@ -958,8 +1029,9 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                         );
                     } else if self.frame
                         && !self.sentinel
-                        && matches!(obj.name.as_str(), "top" | "parent")
-                        && self.unshadowed_global(obj)
+                        && ((matches!(obj.name.as_str(), "top" | "parent")
+                            && self.unshadowed_global(obj))
+                            || self.is_ancestor_alias(obj))
                         && !m.optional
                         && !self.native_span_contains(m.span)
                     {
@@ -1143,8 +1215,9 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                                     );
                                 } else if self.frame
                                     && !self.sentinel
-                                    && matches!(obj.name.as_str(), "top" | "parent")
-                                    && self.unshadowed_global(obj)
+                                    && ((matches!(obj.name.as_str(), "top" | "parent")
+                                        && self.unshadowed_global(obj))
+                                        || self.is_ancestor_alias(obj))
                                     && !m.optional
                                     && !self.native_span_contains(m.span)
                                 {

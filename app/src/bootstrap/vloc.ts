@@ -1104,7 +1104,8 @@ export function applyAncLoc(w: Record<string, unknown>): void {
     }
   };
   const ancLoc = (win: unknown): unknown => {
-    const real = (win as { location?: unknown }).location;
+    const real = (win as { location?: unknown })?.location;
+    if (!real || typeof real !== "object") return real;
     const view = w.__zl;
     if (win === w) return view ?? real;
     if (view === undefined || real === view) return real;

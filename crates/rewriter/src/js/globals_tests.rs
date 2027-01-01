@@ -1126,3 +1126,20 @@ fn closure_var_window_equals_this_rewrites_location_and_origin() {
     assert!(!out.contains("window.location"), "got: {out}");
     assert!(!out.contains("window.origin"), "got: {out}");
 }
+
+#[test]
+fn frame_mode_routes_ancestor_alias_location_reads_through_ancloc() {
+    let rwf = rewrite_globals_frame;
+    assert_eq!(
+        rwf("var t;var r=(null===(t=window.top)||void 0===t?void 0:t.location.search)||location.search;"),
+        "var t;var r=(null===(t=window.top)||void 0===t?void 0:__zlAncLoc(t).search)||__zl.search;"
+    );
+    assert_eq!(
+        rwf("var t=window.parent;var h=t.location.href;"),
+        "var t=window.parent;var h=__zlAncLoc(t).href;"
+    );
+    assert_eq!(
+        rwf("var t=top;var o=t[\"location\"].origin;"),
+        "var t=top;var o=__zlAncLoc(t).origin;"
+    );
+}
