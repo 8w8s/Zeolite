@@ -2,6 +2,7 @@ import { NAVP } from "./navguard";
 import { NativeURL, anchorVirtual } from "./anchorshim";
 import { swc, swOn } from "./siteid";
 import { nativeFn, nativeGetter } from "./native";
+import { engineSessionStorage, type EngineStore } from "./storage";
 
 const NAVH = "/__zl_navh__";
 
@@ -161,7 +162,7 @@ interface ReloadGuardRecord extends ReloadGuardEntry {
   s: ReloadGuardSource;
 }
 
-function readReloadGuard(store: Storage | undefined): ReloadGuardRecord | null {
+function readReloadGuard(store: EngineStore | undefined): ReloadGuardRecord | null {
   try {
     const raw = store?.getItem(RGK) ?? "";
     if (!raw) return null;
@@ -175,7 +176,7 @@ function readReloadGuard(store: Storage | undefined): ReloadGuardRecord | null {
 }
 
 function writeReloadGuard(
-  store: Storage | undefined,
+  store: EngineStore | undefined,
   e: ReloadGuardEntry,
   s: ReloadGuardSource,
 ): void {
@@ -209,7 +210,6 @@ export function installReloadGuard(w: Record<string, unknown>): boolean {
   const win = w as {
     Location?: { prototype?: object };
     location?: { href?: string };
-    sessionStorage?: Storage;
     __zl?: { pathname: string; search: string; hash: string };
     __zlSelfReload?: unknown;
     __zlReloadGuarded?: unknown;
@@ -222,8 +222,9 @@ export function installReloadGuard(w: Record<string, unknown>): boolean {
     const orig =
       desc && typeof desc.value === "function" ? (desc.value as (this: unknown) => void) : null;
     if (!orig) return false;
-    const read = (): ReloadGuardRecord | null => readReloadGuard(win.sessionStorage);
-    const write = (e: ReloadGuardEntry): void => writeReloadGuard(win.sessionStorage, e, "page");
+    const store = engineSessionStorage(w);
+    const read = (): ReloadGuardRecord | null => readReloadGuard(store);
+    const write = (e: ReloadGuardEntry): void => writeReloadGuard(store, e, "page");
     const tell = tellPageReload;
     Object.defineProperty(proto, "reload", {
       configurable: true,
@@ -815,7 +816,7 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
     AE.call(w, "hashchange", sync);
   }
 
-  const store = w.sessionStorage as Storage | undefined;
+  const store = engineSessionStorage(w);
   const bootAt = Date.now();
   const prev = readReloadGuard(store);
   // A fresh page record is the next document's loop counter. A boot record

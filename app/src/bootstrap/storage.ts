@@ -8,10 +8,81 @@ export interface ScopedStorages {
   installed: boolean;
 }
 
+export type EngineStore = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+type RealmStorage = {
+  prefix: string;
+  rawSession?: Storage;
+  engineSession?: EngineStore;
+};
+
+const realmStores = new WeakMap<object, RealmStorage>();
+const opaqueRealms = new WeakSet<object>();
+const scopedStores = new WeakSet<object>();
+
+function realmStore(w: Record<string, unknown>): RealmStorage {
+  let realm = realmStores.get(w);
+  if (!realm) {
+    realm = { prefix: "" };
+    realmStores.set(w, realm);
+  }
+  return realm;
+}
+
+function captureSession(w: Record<string, unknown>, realm: RealmStorage): void {
+  if (realm.rawSession) return;
+  try {
+    const raw = w.sessionStorage;
+    if (raw && typeof raw === "object" && !scopedStores.has(raw)) {
+      realm.rawSession = raw as Storage;
+    }
+  } catch {}
+}
+
+export function engineSessionStorage(w: Record<string, unknown>): EngineStore | undefined {
+  if (opaqueRealms.has(w)) return undefined;
+  const realm = realmStore(w);
+  if (realm.engineSession) return realm.engineSession;
+  captureSession(w, realm);
+  const raw = (): Storage | undefined => opaqueRealms.has(w) ? undefined : realm.rawSession;
+  const key = (k: string): string => realm.prefix + String(k);
+  return (realm.engineSession = {
+    getItem(k) {
+      const store = raw();
+      return store ? store.getItem(key(k)) : null;
+    },
+    setItem(k, v) {
+      const store = raw();
+      if (store) store.setItem(key(k), v);
+    },
+    removeItem(k) {
+      const store = raw();
+      if (store) store.removeItem(key(k));
+    },
+  });
+}
+
+export function inheritEngineStorage(
+  parent: Record<string, unknown>,
+  child: Record<string, unknown>,
+  opaque = false,
+): void {
+  if (opaque) {
+    opaqueRealms.add(child);
+    return;
+  }
+  const parentRealm = realmStores.get(parent);
+  if (parentRealm) realmStore(child).prefix = parentRealm.prefix;
+}
+
 export function applyStorage(
   w: Record<string, unknown>,
   P: string,
 ): ScopedStorages {
+  if (opaqueRealms.has(w)) return { installed: false };
+  const realm = realmStore(w);
+  realm.prefix = P;
+  captureSession(w, realm);
 
 function asAccessor(w: Record<string, unknown>, name: string, value: unknown): void {
   Object.defineProperty(w, name, {
@@ -138,6 +209,7 @@ function pageKeys(store: Storage): string[] {
       value: LS.getItem(pre(p)),
      },
  }) as unknown as Storage;
+ scopedStores.add(scoped);
  try {
  asAccessor(w, name, scoped);
  } catch {

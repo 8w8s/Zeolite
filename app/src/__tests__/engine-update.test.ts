@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyUpdateNotice } from "../bootstrap/update";
+import { applyStorage } from "../bootstrap/storage";
 import { broadcastEngineUpdate, engineSha, startUpdateChecks } from "../updates";
 import { ZEOLITE_VERSION } from "../swstate";
 
@@ -9,7 +10,7 @@ describe("applyUpdateNotice (bootstrap)", () => {
     const info = vi.fn();
     const reload = vi.fn();
     const dispatched: unknown[] = [];
-    let handler: ((ev: MessageEvent) => void) | undefined;
+    const handlers: Array<(ev: MessageEvent) => void> = [];
     const sessionStorage: Storage =
       storage ??
       ({
@@ -20,7 +21,7 @@ describe("applyUpdateNotice (bootstrap)", () => {
       navigator: {
         serviceWorker: {
           addEventListener: (t: string, f: (ev: MessageEvent) => void) => {
-            if (t === "message") handler = f;
+            if (t === "message") handlers.push(f);
           },
         },
       },
@@ -34,7 +35,10 @@ describe("applyUpdateNotice (bootstrap)", () => {
     };
     applyUpdateNotice(w as unknown as Record<string, unknown>);
     return {
-      fire: (d: unknown) => handler!({ data: d } as MessageEvent),
+      fire: (d: unknown) => {
+        for (const handler of handlers) handler({ data: d } as MessageEvent);
+      },
+      w,
       info,
       reload,
       dispatched,
@@ -97,6 +101,17 @@ describe("applyUpdateNotice (bootstrap)", () => {
   it("is inert without a serviceWorker container", () => {
     const w = { navigator: {}, location: { reload: vi.fn() } };
     expect(() => applyUpdateNotice(w as unknown as Record<string, unknown>)).not.toThrow();
+  });
+
+  it("deduplicates one sha across handlers after storage composition", () => {
+    const { w, fire, info, dispatched, store } = mk();
+    applyStorage(w as unknown as Record<string, unknown>, "p1:");
+    applyUpdateNotice(w as unknown as Record<string, unknown>);
+    fire({ type: "zl:engineUpdate", sha: "aaaa", version: "1.2.3" });
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(dispatched).toHaveLength(1);
+    expect(store.get("p1:zlUpd")).toBe("aaaa");
+    expect(store.has("zlUpd")).toBe(false);
   });
 });
 
