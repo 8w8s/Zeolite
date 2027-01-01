@@ -1277,3 +1277,42 @@ describe("applyVloc synchronous voSeed", () => {
     expect((trailing.__ZL as { voSeed?: string }).voSeed).toBeUndefined();
   });
 });
+
+describe("vloc /__zl_nav__/ decoding in history and baseURI", () => {
+  it("decodes a same-virtual-origin /__zl_nav__/ URL in replaceState and resolveBase", () => {
+    const target = "https://login.nvgs.nvidia.com/v1/login/identifier?preferred_nvidia=true";
+    const marker = "/__zl_nav__/" + Buffer.from(target).toString("base64url");
+    const baseMarker = "/__zl_nav__/" + Buffer.from("https://login.nvgs.nvidia.com/").toString("base64url");
+    const pushed: string[] = [];
+    const loc = {
+      href: "https://engine.host/authorize?code=1",
+      origin: "https://engine.host",
+      pathname: "/authorize",
+      search: "?code=1",
+      hash: "",
+      assign() {},
+      replace() {},
+      reload() {},
+    };
+    const history = {
+      pushState(_s: unknown, _t: string, u?: string | null) { if (u) pushed.push(u); },
+      replaceState(_s: unknown, _t: string, u?: string | null) { if (u) pushed.push(u); },
+    };
+    const w: Record<string, unknown> = {
+      location: loc,
+      history,
+      __zlVO: "https://login.nvgs.nvidia.com",
+      document: {
+        querySelector: (sel: string) => sel === "base[href]" ? { getAttribute: () => baseMarker } : null,
+      },
+      addEventListener() {},
+    };
+    applyVloc(w, "/v1/login?preferred_nvidia=true", "virtual", true);
+    const zl = w.__zl as { pathname: string; search: string; baseURI: string };
+    expect(zl.baseURI).toBe("https://login.nvgs.nvidia.com/");
+    history.replaceState({}, "", marker);
+    expect(zl.pathname).toBe("/v1/login/identifier");
+    expect(zl.search).toBe("?preferred_nvidia=true");
+    expect(pushed[pushed.length - 1]).toBe("/v1/login/identifier?preferred_nvidia=true");
+  });
+});

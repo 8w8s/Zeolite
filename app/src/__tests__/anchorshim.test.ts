@@ -392,3 +392,33 @@ describe("applyAnchorShim MutationObserver scoping", () => {
     expect(u.href).toBe(target);
   });
 });
+
+describe("base element href virtualization", () => {
+  it("virtualizes <base href> on getAttribute and HTMLBaseElement.prototype.href", () => {
+    const dest = "https://login.nvgs.nvidia.com/";
+    const marker = "/__zl_nav__/" + Buffer.from(dest).toString("base64url");
+    class FakeElement {
+      tagName = "BASE";
+      _attrs: Record<string, string>;
+      constructor(href: string) { this._attrs = { href }; }
+      getAttribute(n: string) { return this._attrs[n.toLowerCase()] ?? null; }
+    }
+    class FakeBaseElement extends FakeElement {
+      get href() { return "https://engine.host" + this._attrs.href; }
+    }
+    const base = new FakeBaseElement(marker);
+    const w: Record<string, unknown> = {
+      location: { origin: "https://engine.host", href: "https://engine.host/v1/login" },
+      __zlVO: "https://login.nvgs.nvidia.com",
+      Element: FakeElement,
+      HTMLBaseElement: FakeBaseElement,
+      document: {
+        readyState: "complete",
+        querySelectorAll: () => [],
+      },
+    };
+    applyAnchorShim(w);
+    expect(base.getAttribute("href")).toBe(dest);
+    expect(base.href).toBe(dest);
+  });
+});
