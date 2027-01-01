@@ -1,5 +1,6 @@
 import type { ScopedStorages } from "./storage";
 import { applyCookieStore } from "./cookiestore";
+import { nativeFn, nativeGetter, nativeSetter } from "./native";
 
 interface RealChannel {
   onmessage: ((ev: MessageEvent) => unknown) | null;
@@ -42,7 +43,7 @@ export function applyIsolation(
         }
       };
       let onstorage: StorageHandler | null = null;
-      const wrappedAdd = (t: string, l: unknown, o?: unknown): void => {
+      const wrappedAdd = nativeFn(function (t: string, l: unknown, o?: unknown): void {
 
         if (t === "storage") {
           const h: StorageHandler | null =
@@ -75,14 +76,14 @@ export function applyIsolation(
           }
         }
         add.call(w, t, l, o);
-      };
-      const wrappedRem = (t: string, l: unknown, o?: unknown): void => {
+      }, "addEventListener", 2);
+      const wrappedRem = nativeFn(function (t: string, l: unknown, o?: unknown): void {
         if (t === "storage") {
           drop(l, capOf(o));
           return;
         }
         rem.call(w, t, l, o);
-      };
+      }, "removeEventListener", 2);
 
       let interceptOk = true;
       try {
@@ -104,12 +105,14 @@ export function applyIsolation(
         interceptOk = false;
       }
       try {
+        const osGet = () => onstorage;
+        const osSet = (fn: unknown) => {
+          onstorage =
+            typeof fn === "function" ? (fn as StorageHandler) : null;
+        };
         Object.defineProperty(w, "onstorage", {
-          get: () => onstorage,
-          set: (fn: unknown) => {
-            onstorage =
-              typeof fn === "function" ? (fn as StorageHandler) : null;
-          },
+          get: nativeGetter("onstorage", osGet) ?? osGet,
+          set: nativeSetter("onstorage", osSet) ?? osSet,
           configurable: true,
         });
       } catch {

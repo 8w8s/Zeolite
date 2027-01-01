@@ -2,7 +2,7 @@ import { swc } from "./siteid";
 import { validateWsClose } from "../ws-close";
 import { wsPayload } from "../ws-payload";
 import { NativeURL } from "./anchorshim";
-import { nativeGetter, nativeSetter } from "./native";
+import { markNative, nativeFn, nativeGetter, nativeSetter } from "./native";
 
 function wsProtocolsList(protocols: unknown): string[] {
   let list: unknown[];
@@ -184,44 +184,50 @@ const disp = (e: Event) => {
         );
       }
 
+      const getProto = () => proto;
+      const getExt = () => "";
+      const getBin = () => binType;
+      const setBin = (v: string) => {
+        if (v === "blob" || v === "arraybuffer") binType = v;
+      };
+      const getBuf = () => bufferedBytes;
+      const closeFn = nativeFn(function (code?: number, reason?: string) {
+        const normalized = validateWsClose(code, reason);
+        if (wsState >= 2) return;
+        wsState = 2;
+        ch.port1.postMessage({ op: "close", code: normalized.code, reason: normalized.reason });
+      }, "close", 0);
+      const sendFn = nativeFn(function (data: unknown) {
+        const payload = wsPayload(data);
+        if (wsState === 0) throw new DOMException("State", "InvalidStateError");
+        if (wsState >= 2) { bufferedBytes += payload.bytes; return; }
+        ch.port1.postMessage({ op: "send", data: payload.data });
+        bufferedBytes += payload.bytes;
+      }, "send", 1);
       Object.defineProperties(es, {
-        readyState: { get: () => wsState },
-
+        readyState: { get: nativeGetter("readyState", () => wsState) ?? (() => wsState) },
         url: { value: u.href },
-        protocol: { get: () => proto },
+        protocol: { get: nativeGetter("protocol", getProto) ?? getProto },
 
-        extensions: { get: () => "" },
+        extensions: { get: nativeGetter("extensions", getExt) ?? getExt },
         binaryType: {
-          get: () => binType,
-          set: (v: string) => {
-            if (v === "blob" || v === "arraybuffer") binType = v;
-          },
+          get: nativeGetter("binaryType", getBin) ?? getBin,
+          set: nativeSetter("binaryType", setBin) ?? setBin,
         },
         close: {
-          value: (code?: number, reason?: string) => {
-            const normalized = validateWsClose(code, reason);
-            if (wsState >= 2) return;
-            wsState = 2;
-            ch.port1.postMessage({ op: "close", code: normalized.code, reason: normalized.reason });
-          },
+          value: closeFn,
         },
         send: {
-          value: (data: unknown) => {
-            const payload = wsPayload(data);
-            if (wsState === 0) throw new DOMException("State", "InvalidStateError");
-            if (wsState >= 2) { bufferedBytes += payload.bytes; return; }
-            ch.port1.postMessage({ op: "send", data: payload.data });
-            bufferedBytes += payload.bytes;
-          },
+          value: sendFn,
         },
 
-        bufferedAmount: { get: () => bufferedBytes },
+        bufferedAmount: { get: nativeGetter("bufferedAmount", getBuf) ?? getBuf },
       });
       return es;
     } as unknown as new (u: string, p?: string | string[]) => WebSocket;
     Object.assign(LJWS as unknown as Record<string, unknown>, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3, prototype: OWS.prototype });
     Object.setPrototypeOf(LJWS, OWS);
-    (w as { WebSocket?: unknown }).WebSocket = LJWS;
+    (w as { WebSocket?: unknown }).WebSocket = markNative(LJWS, "WebSocket");
   }
 }
 

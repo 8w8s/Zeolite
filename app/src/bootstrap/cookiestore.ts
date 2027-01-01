@@ -29,6 +29,8 @@ export function applyCookieStore(
   const subs = new Set<ChangeHandler>();
   const waiting = new Map<number, (r: { items?: FacadeRecord[]; ok?: boolean; error?: string }) => void>();
   const LOST = { ok: false, error: "cookie store port lost" };
+  const TIMEOUT = { ok: false, error: "cookie store request timed out" };
+  const REPLY_TIMEOUT_MS = 10_000;
   let armed: ServiceWorker | undefined = ctl;
   let ch = new MessageChannel();
   const fire = (next: string): void => {
@@ -91,10 +93,17 @@ export function applyCookieStore(
         wire();
       }
       const rid = ++seq;
-      waiting.set(rid, res);
+      const timer = setTimeout(() => {
+        if (waiting.delete(rid)) res(TIMEOUT);
+      }, REPLY_TIMEOUT_MS);
+      waiting.set(rid, (r) => {
+        clearTimeout(timer);
+        res(r);
+      });
       try {
         ch.port1.postMessage({ cs: { ...cs, rid } });
       } catch {
+        clearTimeout(timer);
         waiting.delete(rid);
         res(LOST);
       }

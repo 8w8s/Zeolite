@@ -1,5 +1,6 @@
 import { NativeURL } from "./anchorshim";
 import { controlQuery } from "./controlquery";
+import { markNative } from "./native";
 import { swc } from "./siteid";
 
 const isWrapper = (d: unknown): boolean =>
@@ -323,7 +324,7 @@ addEventListener("message", windowRelay);
   }
  }
  try {
- w.SharedWorker = ZlSharedWorker;
+ w.SharedWorker = markNative(ZlSharedWorker, "SharedWorker");
  } catch {  }
  }
 }
@@ -341,7 +342,7 @@ addEventListener("message", windowRelay);
   }
  }
  try {
- w.Worker = ZlWorker;
+ w.Worker = markNative(ZlWorker, "Worker");
  } catch {  }
  }
 }
