@@ -34,6 +34,9 @@ let retryDelay = RETRY_AFTER_MS;
 declare const __ZL_LISTS_ORIGIN__: string;
 const LISTS_ORIGIN = __ZL_LISTS_ORIGIN__;
 const LISTS_PATH = "/ghostery/adblocker/master/packages/adblocker/assets/";
+const DECISION_CACHE_MAX = 1024;
+const decisionCache = new Map<string, GhosteryDecision | null>();
+let decisionCacheEngine: WasmAdblockLike | null = null;
 
 export const WASM_LIST_URLS: readonly string[] = [
   LISTS_ORIGIN + LISTS_PATH + "easylist/easylist.txt",
@@ -358,24 +361,43 @@ export function ghosteryBlock(
   if (Date.now() >= refreshAt) kickListLoad(true);
   if (wasmEngine) {
 
+    if (decisionCacheEngine !== wasmEngine) {
+      decisionCache.clear();
+      decisionCacheEngine = wasmEngine;
+    }
+    const reqType = requestType(type, destination);
+    const cacheKey = `${sourceUrl ?? ""}\0${reqType}\0${url}`;
+    const cached = decisionCache.get(cacheKey);
+    if (cached !== undefined) return cached;
     try {
-      const raw = wasmEngine.check_network(url, sourceUrl ?? "", requestType(type, destination), "get");
-      if (raw == null) return null;
-      let redirectUrl: string | null = null;
-      if (raw.startsWith("{")) {
-        const dec = JSON.parse(raw) as { matched?: boolean; redirect?: string | null };
-        if (!dec.matched) return null;
-        redirectUrl = dec.redirect ?? null;
-      } else if (raw.length > 0) {
-        redirectUrl = raw;
+      const raw = wasmEngine.check_network(url, sourceUrl ?? "", reqType, "get");
+      let decision: GhosteryDecision | null = null;
+      let matched = raw != null;
+      if (matched && raw != null) {
+        let redirectUrl: string | null = null;
+        if (raw.startsWith("{")) {
+          const dec = JSON.parse(raw) as { matched?: boolean; redirect?: string | null };
+          if (dec.matched) redirectUrl = dec.redirect ?? null;
+          else matched = false;
+        } else if (raw.length > 0) {
+          redirectUrl = raw;
+        }
+        if (matched) {
+          const redirect = redirectUrl ? dataUrlRedirect(redirectUrl) : null;
+          let host = "adblock wasm filter";
+          try {
+            host = new URL(url).hostname || host;
+          } catch {
+          }
+          decision = { host, ...(redirect ? { redirect } : {}) };
+        }
       }
-      const redirect = redirectUrl ? dataUrlRedirect(redirectUrl) : null;
-      let host = "adblock wasm filter";
-      try {
-        host = new URL(url).hostname || host;
-      } catch {
+      if (decisionCache.size >= DECISION_CACHE_MAX) {
+        const oldest = decisionCache.keys().next();
+        if (!oldest.done) decisionCache.delete(oldest.value);
       }
-      return { host, ...(redirect ? { redirect } : {}) };
+      decisionCache.set(cacheKey, decision);
+      return decision;
     } catch {
       return null;
     }

@@ -3611,7 +3611,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
               recordAndAnnotateJsOutcome(target, traceId, raw0, afterSpecifiers, literalOut);
               hitHeaders.set("content-type", utf8ContentType(jsCt));
               const out = new Response(src, { status: hit.status, headers: hitHeaders });
-              if (src !== raw0) {
+              if (src !== raw0 || literalOut !== null) {
                 if (ancestorMode && src.includes("__zlAncStr(")) {
                   memoRemember(e.request, out.clone(), cookieClientId, undefined, scriptMode);
                 } else {
@@ -4974,6 +4974,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
                   cookieClientId,
                   scriptMode,
                 );
+                memoRemember(e.request, out, cookieClientId, finalDest, scriptMode);
               }
             }
             return out;

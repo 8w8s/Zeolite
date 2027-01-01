@@ -727,8 +727,6 @@ export function jsMayNeedRewrite(js: string, base: string): boolean {
 }
 
 export async function rewriteJsBody(js: string, base: string, pageBase?: string, relaxPinnedLiteral = false, frame = false): Promise<string> {
-  const mod = await rewriter();
-
   const ownerRule = pageBase ? ruleFor(await siteRules(), pageBase) : {};
   const policy = resolveLocationPolicy(pageBase, ownerRule);
 
@@ -737,10 +735,6 @@ export async function rewriteJsBody(js: string, base: string, pageBase?: string,
   const dynamic = dynamicGlobalsScript(base);
 
   const metaDest = ownerRule.importMetaOrigin === "virtual" ? destOriginOf(pageBase ?? base) : null;
-  const withMetaDest = <T>(fn: () => T): T => {
-    const armed = callSetImportMetaDest(mod, metaDest);
-    try { return fn(); } finally { if (armed) callSetImportMetaDest(mod, null); }
-  };
 
   if (js.length >= POOL_MIN_BYTES) {
     const pooled = await poolRewrite({
@@ -779,6 +773,11 @@ export async function rewriteJsBody(js: string, base: string, pageBase?: string,
       return out;
     }
   }
+  const mod = await rewriter();
+  const withMetaDest = <T>(fn: () => T): T => {
+    const armed = callSetImportMetaDest(mod, metaDest);
+    try { return fn(); } finally { if (armed) callSetImportMetaDest(mod, null); }
+  };
   const rw = new mod.JsRewriter(self.location.origin, base, currentPrefix(), "b64u", deps!.routeKey() ?? undefined);
 
   if (originPinningRelaxed(pageBase) || relaxPinnedLiteral) rw.set_origin_pinning_skip?.(false);
