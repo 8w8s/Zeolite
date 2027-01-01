@@ -179,7 +179,7 @@ self.addEventListener("fetch", (e) => {
     if (parsedReqUrl.origin === self.location.origin && parsedReqUrl.pathname === "/zlsw-register") {
       // Bypass orchestration so local fetch failure avoids synthetic 502.
       e.respondWith(
-        fetch(e.request).catch(() => new Response("", { status: 204, headers: { "cache-control": "no-store" } })),
+        fetch(e.request).catch(() => new Response(null, { status: 204, headers: { "cache-control": "no-store" } })),
       );
       return;
     }
