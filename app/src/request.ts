@@ -3155,7 +3155,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
           }
         }
 
-        const [engineRules, policy] = await Promise.all([loadRules(), loadPolicy()]);
+        const [engineRules, policy, rules] = await Promise.all([loadRules(), loadPolicy(), siteRules()]);
         const rtype = classifyRtype(dest, "").toLowerCase() as ResourceType;
 
         let policyRule = behaviorMatch(policy, target, rtype);
@@ -3278,7 +3278,6 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
 
         const bypassArmed = e.request.mode === "navigate" && reloadBypassArmed();
         if (bypassArmed) setReloadBypass(false);
-        const rules = await siteRules();
         const rule = ruleFor(rules, target);
         const requestDestKey = dest.toLowerCase() === "empty" ? "" : dest.toLowerCase();
         const requestSubframe =
@@ -3613,7 +3612,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
               const out = new Response(src, { status: hit.status, headers: hitHeaders });
               if (src !== raw0 || literalOut !== null) {
                 if (ancestorMode && src.includes("__zlAncStr(")) {
-                  memoRemember(e.request, out.clone(), cookieClientId, undefined, scriptMode);
+                  memoRemember(e.request, out, cookieClientId, undefined, scriptMode);
                 } else {
                   const chJsHeaders = new Headers(hitHeaders);
                   chJsHeaders.set(
@@ -4956,7 +4955,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
             const out = new Response(src, { status: resp.status, headers: outHeaders });
             if (e.request.method === "GET") {
               if (ancestorMode && src.includes("__zlAncStr(")) {
-                memoRemember(e.request, out.clone(), cookieClientId, finalDest, scriptMode);
+                memoRemember(e.request, out, cookieClientId, finalDest, scriptMode);
               } else {
                 const jsCacheHeaders = stripHostile(resp.headers);
         jsCacheHeaders.delete("content-length");

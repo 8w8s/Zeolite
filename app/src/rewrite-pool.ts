@@ -152,6 +152,7 @@ function dropBridge(rec: BridgeRec, why: string): void {
     inFlightBytes -= p.bytes;
     p.reject(new Error(why));
   }
+  drainQueue();
 }
 
 export function unregisterRewritePool(owner: string): void {
@@ -263,6 +264,7 @@ function failRec(rec: Rec, why: string): void {
     inFlightBytes -= p.bytes;
     p.reject(new Error(why));
   }
+  drainQueue();
 }
 
 function onMsg(rec: Rec, data: any): void {

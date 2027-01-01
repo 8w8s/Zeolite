@@ -94,10 +94,11 @@ let nativeGetAttr: ((this: AnyRecord, n: string) => string | null) | null = null
 let scanTimer: ReturnType<typeof setTimeout> | null = null;
 let scanning = false;
 const dirty = new Set<AnyRecord>();
+const attrDirty = new Set<AnyRecord>();
 let fullScan = false;
 
 function scheduleScan(full = true): void {
-  if (full) { fullScan = true; dirty.clear(); }
+  if (full) { fullScan = true; dirty.clear(); attrDirty.clear(); }
   if (scanTimer !== null || scanning || !realm) return;
   scanTimer = setTimeout(() => {
     scanTimer = null;
@@ -111,9 +112,12 @@ function scan(): void {
     const w = realm;
     const doc = w && w.document;
     if (!doc || typeof doc.querySelectorAll !== "function") return;
-    const roots: AnyRecord[] = fullScan || !dirty.size ? [doc] : [...dirty];
+    const isFull = fullScan || (!dirty.size && !attrDirty.size);
+    const roots: AnyRecord[] = isFull ? [doc] : [...dirty];
+    const attrs: AnyRecord[] = isFull ? [] : [...attrDirty];
     fullScan = false;
     dirty.clear();
+    attrDirty.clear();
     const batch = new Set<string>();
     const rows: Array<[AnyRecord, string, string]> = [];
     let more = false;
@@ -156,6 +160,14 @@ function scan(): void {
         return [];
       }
     };
+    for (const node of attrs) {
+      const tag = String(node.tagName ?? "").toUpperCase();
+      if (tag === "SCRIPT" || tag === "IFRAME" || tag === "IMG") {
+        if (!checkAttr(node, "src")) break;
+      } else if (tag === "LINK" || tag === "A" || tag === "AREA") {
+        if (!checkAttr(node, "href")) break;
+      }
+    }
     const sels = [["script[src],iframe[src]", "src"], ["link[href],a[href],area[href]", "href"], ["img[src]", "src"]] as const;
     for (const root of roots) {
       if (root !== doc) {
@@ -280,7 +292,7 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
         let hit = false;
         for (const m of muts) {
           if (m.type === "attributes") {
-            if (m.target && m.target.nodeType === 1) { dirty.add(m.target); hit = true; }
+            if (m.target && m.target.nodeType === 1) { attrDirty.add(m.target); hit = true; }
           } else if (m.addedNodes) {
             for (let i = 0; i < m.addedNodes.length; i++) {
               const n = m.addedNodes[i];
@@ -293,7 +305,7 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
             }
           }
         }
-        if (hit) scheduleScan(dirty.size > 512);
+        if (hit) scheduleScan(dirty.size + attrDirty.size > 512);
       }).observe(doc.documentElement, {
         childList: true,
         subtree: true, attributes: true, attributeFilter: ["href", "src"],

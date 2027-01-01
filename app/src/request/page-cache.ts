@@ -568,6 +568,7 @@ let pageCacheDisabled = false;
 export function requestHasCredentials(req: Request, dest: string, clientId?: string): boolean {
   if (clientId && jarProfileState(clientId) !== "default") return true;
   if (req.headers.has("authorization")) return true;
+  if (req.credentials === "omit") return false;
   return !!cookieHeaderFor(dest, { clientId });
 }
 
