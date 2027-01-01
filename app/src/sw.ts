@@ -8,7 +8,7 @@ import { epoxyVoiceDefaultForUserAgent, initTransport, setEpoxyIdentityVoice, se
 import { configureGhostery } from "./ghostery";
 
 import { initTransform, prewarmRewriter } from "./transform";
-import { configureRewritePool, warmRewritePool } from "./rewrite-pool";
+import { configureRewritePool } from "./rewrite-pool";
 import { enginePrecache, fetchWithPrecache } from "./engine-precache";
 import { initSeamWasm } from "./seam";
 
@@ -35,8 +35,7 @@ declare const self: ServiceWorkerGlobalScope;
 
 try {
   if (new URL(self.location.href).searchParams.get("autoTune") !== "0") {
-    const hw = configureRewritePool({ autoTune: true });
-    warmRewritePool(Math.min(hw.maxWorkers, Math.max(2, Math.floor(hw.cores / 2))));
+    configureRewritePool({ autoTune: true });
   }
 } catch {}
 initTransport({ setDegraded: setEngineDegraded });
@@ -45,8 +44,6 @@ if (bootUa) {
   setEpoxyUserAgent(bootUa);
   setEpoxyIdentityVoice(epoxyVoiceDefaultForUserAgent(bootUa));
 }
-// Overlap Wisp WebSocket/TLS handshake with SW startup IDB loads.
-void wispTransport.ready().catch(() => {});
 
 configureGhostery((input, init) => {
   const dest = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -115,7 +112,6 @@ const initReady = (async () => {
     await ALARMS.hydrate();
   };
 
-  void prewarmRewriter().catch(() => {});
   void DL.load().catch(() => {});
   await Promise.allSettled([
     jarLoad(cookiesWasmReady),
@@ -153,7 +149,6 @@ self.addEventListener("activate", (e) => {
       }
       await Promise.allSettled([
         broadcastEngineUpdate(),
-        wispTransport.ready(),
         navHydrate(),
         syncCacheGeneration(),
         ensureSplitConfigSeeded(),

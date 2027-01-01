@@ -99,10 +99,9 @@ function fixture(script = SCRIPT) {
 describe("engine precache manifest", () => {
   it("covers static dist files, exact root aliases and vendored transports", () => {
     const entries = precacheEntries(SCRIPT);
-    expect(entries).toHaveLength(30);
+    expect(entries).toHaveLength(22);
     expect(entries).toContain("https://engine.test/zlsw/codec.js");
     expect(entries).not.toContain("https://engine.test/codec.js");
-    expect(entries).toContain("https://engine.test/zlsw/evalrw.js");
     expect(entries).toContain("https://engine.test/evalrw.js");
     expect(entries).toContain("https://engine.test/zlsw/rewriter_wasm_bg.wasm");
     expect(entries).toContain("https://engine.test/rewriter_wasm_bg.wasm");
@@ -116,7 +115,6 @@ describe("engine precache manifest", () => {
     expect(entries).not.toContain("https://engine.test/zlsw/navset");
     expect(entries).not.toContain("https://engine.test/zlsw/devtools.html");
     expect(entries).not.toContain("https://engine.test/devtools.html");
-    expect(entries).toContain("https://engine.test/zlsw/guest-host.html");
     expect(entries).toContain("https://engine.test/guest-host.html");
     expect(entries).not.toContain("https://engine.test/index.html");
     expect(entries).not.toContain("https://engine.test/libcurl/index.js");

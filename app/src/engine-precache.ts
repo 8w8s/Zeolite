@@ -13,15 +13,8 @@ const STATE_PATH = "/__zl_precache_state__";
 const WARM_CONCURRENCY = 3;
 const ROOT_ALIASES = new Set([
   "bootstrap.js",
-  "bootstrap-eval.js",
-  "bootstrap-postmsg.js",
-  "evalrw.js",
-  "guest-host.html",
   "rewriter_wasm.js",
   "rewriter_wasm_bg.wasm",
-  "rules.kdl",
-  "policy.kdl",
-  "siteconfig.kdl",
 ]);
 
 const HTML_MARKERS: Readonly<Record<string, readonly string[]>> = {
@@ -44,18 +37,18 @@ const LAZY_ASSETS = new Set([
 ]);
 
 const EXTRA_ASSETS: readonly PrecacheAsset[] = [
-  { path: "bootstrap-eval.js", resolve: "sibling" },
-  { path: "bootstrap-postmsg.js", resolve: "sibling" },
-  { path: "evalrw.js", resolve: "sibling" },
-  { path: "guest-host.html", resolve: "sibling" },
+  { path: "bootstrap-eval.js", resolve: "root" },
+  { path: "bootstrap-postmsg.js", resolve: "root" },
+  { path: "evalrw.js", resolve: "root" },
+  { path: "guest-host.html", resolve: "root" },
   { path: "index.html", resolve: "sibling" },
   { path: "main.js", resolve: "sibling" },
   { path: "modulepreload-polyfill.js", resolve: "sibling" },
-  { path: "policy.kdl", resolve: "sibling" },
+  { path: "policy.kdl", resolve: "root" },
   { path: "rewrite-worker.js", resolve: "sibling" },
   { path: "rewriter_wasm.js", resolve: "sibling" },
-  { path: "rules.kdl", resolve: "sibling" },
-  { path: "siteconfig.kdl", resolve: "sibling" },
+  { path: "rules.kdl", resolve: "root" },
+  { path: "siteconfig.kdl", resolve: "root" },
 ];
 
 export interface PrecacheReport {
