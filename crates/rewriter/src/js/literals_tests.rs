@@ -610,5 +610,8 @@ fn skips_rfc2606_invalid_sentinel_origin() {
     let out = rewrite_script(js, &|u| format!("[{}]", u));
     assert!(out.contains(r#""http://invalid""#), "{out}");
     assert!(out.contains(r#""https://router.invalid/check""#), "{out}");
-    assert!(out.contains(r#""[https://login.nvidia.com/auth]""#), "{out}");
+    assert!(
+        out.contains(r#""[https://login.nvidia.com/auth]""#),
+        "{out}"
+    );
 }

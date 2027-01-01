@@ -1175,21 +1175,19 @@ export function applyIntersectionObserver(w: Record<string, unknown>): void {
       const o = a[1] as { root?: unknown; rootMargin?: unknown } | null | undefined;
       let i: { observe(t: Element): void; unobserve(t: Element): void; disconnect(): void };
       try {
-        i = xo && o && typeof o === "object" && o.root == null && typeof o.rootMargin === "string" && /[1-9]/.test(o.rootMargin) && d
-          ? Reflect.construct(target, [a[0], Object.assign({}, o, { root: d })], nt)
-          : Reflect.construct(target, a, nt);
+        i = Reflect.construct(target, xo && o?.root == null && typeof o?.rootMargin === "string" && /[1-9]/.test(o.rootMargin) && d ? [a[0], { ...o, root: d }] : a, nt);
       } catch { i = Reflect.construct(target, a, nt); }
       if (d && typeof a[0] === "function") {
         let e: typeof i | undefined;
-        const ob = i.observe.bind(i), un = i.unobserve.bind(i), dc = i.disconnect.bind(i);
+        const ob = i.observe, un = i.unobserve, dc = i.disconnect;
         i.observe = (el: Element) => {
           if (el?.nodeType === 1 && (/^(IMG|PICTURE|SOURCE)$/.test(el.tagName) || el.matches?.("[data-src],[data-cmp-src]") || el.querySelector?.("img,picture"))) {
             try { (e ||= new N(a[0], { root: d, rootMargin: "50000px 0px" })).observe(el); return; } catch {}
           }
-          ob(el);
+          ob.call(i, el);
         };
-        i.unobserve = (el: Element) => { try { e?.unobserve(el); } catch {} un(el); };
-        i.disconnect = () => { try { e?.disconnect(); } catch {} dc(); };
+        i.unobserve = (el: Element) => { e?.unobserve(el); un.call(i, el); };
+        i.disconnect = () => { e?.disconnect(); dc.call(i); };
       }
       return i;
     },
@@ -1197,25 +1195,12 @@ export function applyIntersectionObserver(w: Record<string, unknown>): void {
   try { Object.defineProperty(W, IO_WRAPPED, { value: true }); } catch {}
   markNative(W, "IntersectionObserver");
   try { Object.defineProperty(w, "IntersectionObserver", { value: W, writable: true, configurable: true }); } catch {}
-  if (d) {
-    const f = () => {
-      try {
-        d.querySelectorAll("img,[data-cmp-lazy]").forEach((el) => {
-          const g = (k: string) => el.getAttribute(k);
-          if (g("loading") === "lazy") el.setAttribute("loading", "eager");
-          if (el.tagName === "IMG") {
-            const s = !g("src") && (g("data-src") || g("data-lazy-src") || g("data-original"));
-            if (s) el.setAttribute("src", s);
-            const ss = !g("srcset") && g("data-srcset");
-            if (ss) el.setAttribute("srcset", ss);
-          }
-          if (el.hasAttribute("data-cmp-lazy")) {
-            el.removeAttribute("data-cmp-lazy");
-            el.setAttribute("data-cmp-lazythreshold", "50000");
-          }
-        });
-      } catch {}
-    };
-    d.readyState === "loading" ? d.addEventListener("DOMContentLoaded", f, { once: true }) : f();
-  }
+  d?.addEventListener("DOMContentLoaded", () => {
+    d.querySelectorAll("img,[data-cmp-lazy]").forEach((el) => {
+      if (el.getAttribute("loading") === "lazy") el.setAttribute("loading", "eager");
+      const s = !el.getAttribute("src") && (el.getAttribute("data-src") || el.getAttribute("data-lazy-src"));
+      if (s) el.setAttribute("src", s);
+      if (el.hasAttribute("data-cmp-lazy")) el.setAttribute("data-cmp-lazythreshold", "50000");
+    });
+  }, { once: true });
 }
