@@ -639,6 +639,8 @@ fn looks_like_url(s: &str) -> bool {
         if host.eq_ignore_ascii_case("example.com")
             || host.eq_ignore_ascii_case("example.net")
             || host.eq_ignore_ascii_case("example.org")
+            || host.eq_ignore_ascii_case("invalid")
+            || (host.len() > 8 && host[host.len() - 8..].eq_ignore_ascii_case(".invalid"))
             || host.eq_ignore_ascii_case("challenges.cloudflare.com")
         {
             return false;

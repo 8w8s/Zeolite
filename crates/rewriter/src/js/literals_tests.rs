@@ -603,3 +603,12 @@ fn post_message_options_protect_only_the_origin_property() {
     assert!(out.contains(r#""https://options.example""#), "{out}");
     assert!(out.contains(r#""[https://return.example/]""#), "{out}");
 }
+
+#[test]
+fn skips_rfc2606_invalid_sentinel_origin() {
+    let js = r#"const base = "http://invalid"; const sub = "https://router.invalid/check"; const real = "https://login.nvidia.com/auth";"#;
+    let out = rewrite_script(js, &|u| format!("[{}]", u));
+    assert!(out.contains(r#""http://invalid""#), "{out}");
+    assert!(out.contains(r#""https://router.invalid/check""#), "{out}");
+    assert!(out.contains(r#""[https://login.nvidia.com/auth]""#), "{out}");
+}

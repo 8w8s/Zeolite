@@ -1162,45 +1162,60 @@ export function applyAncLoc(w: Record<string, unknown>): void {
 const IO_WRAPPED = Symbol.for("__zlIOWrapped");
 
 export function applyIntersectionObserver(w: Record<string, unknown>): void {
-  const NativeIO = w.IntersectionObserver as (new (...args: unknown[]) => unknown) | undefined;
-  if (typeof NativeIO !== "function") return;
-  if ((NativeIO as unknown as Record<symbol, unknown>)[IO_WRAPPED]) return;
-  let xoTop = false;
+  const N = w.IntersectionObserver as (new (...a: unknown[]) => { observe(t: Element): void; unobserve(t: Element): void; disconnect(): void }) | undefined;
+  if (typeof N !== "function" || (N as unknown as Record<symbol, unknown>)[IO_WRAPPED]) return;
+  let xo = false;
   try {
-    const topWin = w.top as { location?: { href?: unknown } } | undefined;
-    if (topWin && topWin !== w) void topWin.location?.href;
-  } catch {
-    xoTop = true;
-  }
-  if (!xoTop) return;
-  const WrappedIO = new Proxy(NativeIO, {
-    construct(target, args, newTarget) {
-      const opts = args[1] as { root?: unknown; rootMargin?: unknown } | null | undefined;
-      if (
-        opts &&
-        typeof opts === "object" &&
-        opts.root == null &&
-        typeof opts.rootMargin === "string" &&
-        /[1-9]/.test(opts.rootMargin) &&
-        w.document
-      ) {
-        try {
-          const next = Object.assign({}, opts, { root: w.document });
-          return Reflect.construct(target, [args[0], next], newTarget);
-        } catch {}
+    const t = w.top as { location?: { href?: unknown } } | undefined;
+    if (t && t !== w) void t.location?.href;
+  } catch { xo = true; }
+  const d = w.document as Document | undefined;
+  const W = new Proxy(N, {
+    construct(target, a, nt) {
+      const o = a[1] as { root?: unknown; rootMargin?: unknown } | null | undefined;
+      let i: { observe(t: Element): void; unobserve(t: Element): void; disconnect(): void };
+      try {
+        i = xo && o && typeof o === "object" && o.root == null && typeof o.rootMargin === "string" && /[1-9]/.test(o.rootMargin) && d
+          ? Reflect.construct(target, [a[0], Object.assign({}, o, { root: d })], nt)
+          : Reflect.construct(target, a, nt);
+      } catch { i = Reflect.construct(target, a, nt); }
+      if (d && typeof a[0] === "function") {
+        let e: typeof i | undefined;
+        const ob = i.observe.bind(i), un = i.unobserve.bind(i), dc = i.disconnect.bind(i);
+        i.observe = (el: Element) => {
+          if (el?.nodeType === 1 && (/^(IMG|PICTURE|SOURCE)$/.test(el.tagName) || el.matches?.("[data-src],[data-cmp-src]") || el.querySelector?.("img,picture"))) {
+            try { (e ||= new N(a[0], { root: d, rootMargin: "50000px 0px" })).observe(el); return; } catch {}
+          }
+          ob(el);
+        };
+        i.unobserve = (el: Element) => { try { e?.unobserve(el); } catch {} un(el); };
+        i.disconnect = () => { try { e?.disconnect(); } catch {} dc(); };
       }
-      return Reflect.construct(target, args, newTarget);
+      return i;
     },
   });
-  try {
-    Object.defineProperty(WrappedIO, IO_WRAPPED, { value: true, enumerable: false, configurable: false });
-  } catch {}
-  markNative(WrappedIO, "IntersectionObserver");
-  try {
-    Object.defineProperty(w, "IntersectionObserver", {
-      value: WrappedIO,
-      writable: true,
-      configurable: true,
-    });
-  } catch {}
+  try { Object.defineProperty(W, IO_WRAPPED, { value: true }); } catch {}
+  markNative(W, "IntersectionObserver");
+  try { Object.defineProperty(w, "IntersectionObserver", { value: W, writable: true, configurable: true }); } catch {}
+  if (d) {
+    const f = () => {
+      try {
+        d.querySelectorAll("img,[data-cmp-lazy]").forEach((el) => {
+          const g = (k: string) => el.getAttribute(k);
+          if (g("loading") === "lazy") el.setAttribute("loading", "eager");
+          if (el.tagName === "IMG") {
+            const s = !g("src") && (g("data-src") || g("data-lazy-src") || g("data-original"));
+            if (s) el.setAttribute("src", s);
+            const ss = !g("srcset") && g("data-srcset");
+            if (ss) el.setAttribute("srcset", ss);
+          }
+          if (el.hasAttribute("data-cmp-lazy")) {
+            el.removeAttribute("data-cmp-lazy");
+            el.setAttribute("data-cmp-lazythreshold", "50000");
+          }
+        });
+      } catch {}
+    };
+    d.readyState === "loading" ? d.addEventListener("DOMContentLoaded", f, { once: true }) : f();
+  }
 }
