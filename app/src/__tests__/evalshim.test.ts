@@ -1461,6 +1461,6 @@ describe("cross-realm TrustedScript re-rewriting for bscframe sentinel", () => {
     applyEvalShim(childWin, "virtual", "off", "on", () => Promise.resolve(), "on", "on", "on");
     const out = (childWin.eval as (a: unknown) => unknown)(ts);
     expect(out).toBe("__zlAnc.location.href");
-    expect(parentWin[Symbol.for("__zlTTOrig")]).toBe(foreignWM);
+    expect((parentWin as Record<PropertyKey, unknown>)[Symbol.for("__zlTTOrig")]).toBe(foreignWM);
   });
 });

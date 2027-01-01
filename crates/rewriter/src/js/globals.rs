@@ -1374,17 +1374,36 @@ impl<'a, 's> Visit<'a> for Walker<'a, 's> {
                     )
                 {
                     let es = m.expression.span();
-                    let close: Cow<'static, str> = match &m.object {
-                        Expression::Identifier(id) => Cow::Owned(format!("),{})", id.name)),
-                        Expression::ThisExpression(_) => Cow::Borrowed("),this)"),
-                        _ => Cow::Borrowed(ZLP_CLOSE),
+                    let close: Option<Cow<'static, str>> = match &m.object {
+                        Expression::Identifier(id) => Some(Cow::Owned(format!("),{})", id.name))),
+                        Expression::ThisExpression(_) => Some(Cow::Borrowed("),this)")),
+                        Expression::StaticMemberExpression(sm)
+                            if matches!(
+                                sm.property.name.as_str(),
+                                "window"
+                                    | "self"
+                                    | "globalThis"
+                                    | "top"
+                                    | "parent"
+                                    | "contentWindow"
+                                    | "defaultView"
+                                    | "opener"
+                                    | "frames"
+                            ) =>
+                        {
+                            Some(Cow::Borrowed(ZLP_CLOSE))
+                        }
+                        Expression::CallExpression(_) => Some(Cow::Borrowed(ZLP_CLOSE)),
+                        _ => None,
                     };
-                    self.push_edit(
-                        es.start as usize,
-                        es.start as usize,
-                        Cow::Borrowed(ZLP_OPEN),
-                    );
-                    self.push_edit(es.end as usize, es.end as usize, close);
+                    if let Some(close) = close {
+                        self.push_edit(
+                            es.start as usize,
+                            es.start as usize,
+                            Cow::Borrowed(ZLP_OPEN),
+                        );
+                        self.push_edit(es.end as usize, es.end as usize, close);
+                    }
                 }
             }
             _ => {}

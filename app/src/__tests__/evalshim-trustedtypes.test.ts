@@ -170,12 +170,12 @@ describe("postmsg subcontext and verbatim parent Trusted Types + noEval", () => 
     };
     installRuntimeEvalHooks(child, true, () => (s: string) => s, true);
     expect(() => new (child.Function as new (s: string) => () => number)("return 1+1")).toThrow(EvalError);
-    expect(() => new (child.Function.prototype.constructor as new (s: string) => () => number)("return 1+1")).toThrow(EvalError);
+    expect(() => new ((child.Function as { prototype: { constructor: new (s: string) => () => number } }).prototype.constructor)("return 1+1")).toThrow(EvalError);
 
     installRuntimeEvalHooks(child, true, () => (s: string) => s, false);
     const fn = new (child.Function as new (s: string) => () => number)("return 1+1");
     expect(fn()).toBe(2);
-    const fn2 = new (child.Function.prototype.constructor as new (s: string) => () => number)("return 1+1");
+    const fn2 = new ((child.Function as { prototype: { constructor: new (s: string) => () => number } }).prototype.constructor)("return 1+1");
     expect(fn2()).toBe(2);
 
     const wrapped = (child.trustedTypes as { createPolicy(n: string, r: unknown): { createScript(x: string): unknown } })

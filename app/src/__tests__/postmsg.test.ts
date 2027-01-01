@@ -735,7 +735,7 @@ describe("ancestor postMessage receiver helper", () => {
   });
 
   it("applySenderShim respects __ZL.rawFrame when rawIdentity argument is omitted", () => {
-    const parent = fixture("https://engine.test").w;
+    const parent = fixture().w;
     parent.__zlVO = "https://accounts.google.com";
     const child = fakeWindow("https://engine.test").w;
     child.__ZL = { rawFrame: "on" };
@@ -747,7 +747,7 @@ describe("ancestor postMessage receiver helper", () => {
   });
 
   it("hookSubcontext does not override child.parent when parent has __ZL.rawFrame='on'", () => {
-    const parent = fixture("https://engine.test").w;
+    const parent = fixture().w;
     parent.__ZL = { rawFrame: "on" };
     parent.__zlVO = "https://accounts.google.com";
     const child = fakeWindow("https://engine.test").w;

@@ -182,7 +182,7 @@ async function warmOnce(deps: EnginePrecacheDeps, urls: string[], name: string):
         }
         const request = new Request(url, {
           method: "GET",
-          cache: "default", // avoid forced 304 revalidation on warm
+          cache: "no-cache", // revalidate against server so new builds never cache stale disk entries
           credentials: "same-origin",
           redirect: "manual",
         });
@@ -355,7 +355,7 @@ export function createEnginePrecache(deps: EnginePrecacheDeps): EnginePrecache {
     manifest();
     const key = requestKey(url);
     if (!keys.has(key)) return null;
-    if (request.method !== "GET" || url.search) {
+    if (request.method !== "GET" || url.search || request.cache === "reload" || request.cache === "no-store") {
       return Promise.resolve(fallback ? fallback() : deps.doFetch(request));
     }
     return (async (): Promise<Response> => {
@@ -386,13 +386,19 @@ export function createEnginePrecache(deps: EnginePrecacheDeps): EnginePrecache {
   return { warm, fetch };
 }
 
+let vendorShaMissing = false;
+
 export async function servedVendorVersion(): Promise<string> {
+  if (vendorShaMissing) return "";
   const response = await fetch("precache-vendor-sha", {
     cache: "no-store",
     credentials: "same-origin",
     redirect: "manual",
   });
-  if (response.status === 404) return "";
+  if (response.status === 404) {
+    vendorShaMissing = true;
+    return "";
+  }
   if (!response.ok || response.redirected) throw new Error("vendor version unavailable");
   const value = (await response.text()).trim();
   if (!/^[0-9a-f]{64}$/.test(value)) throw new Error("invalid vendor version");

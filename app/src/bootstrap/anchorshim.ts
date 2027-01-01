@@ -533,11 +533,12 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
         const desc = Object.getOwnPropertyDescriptor(elProto, prop);
         if (!desc?.get || !desc.configurable) continue;
         const natGet = desc.get as (this: AnyRecord) => string;
+        const wrappedGet = function (this: AnyRecord): string {
+          return unrewriteMarkup(natGet.call(this));
+        };
         Object.defineProperty(elProto, prop, {
           ...desc,
-          get: nativeGetter(prop, function (this: AnyRecord): string {
-            return unrewriteMarkup(natGet.call(this));
-          }),
+          get: nativeGetter(prop, wrappedGet) ?? wrappedGet,
         });
       }
     }

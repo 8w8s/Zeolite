@@ -146,6 +146,19 @@ describe("vendor fingerprint fetch", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("memoizes 404 responses so missing vendor sha is only fetched once", async () => {
+    const doFetch = vi.fn(async () => new Response("not found", { status: 404 }));
+    vi.stubGlobal("self", { location: { href: SCRIPT } });
+    vi.stubGlobal("fetch", doFetch);
+    try {
+      await expect(servedVendorVersion()).resolves.toBe("");
+      await expect(servedVendorVersion()).resolves.toBe("");
+      expect(doFetch).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe("engine precache warm and request reads", () => {

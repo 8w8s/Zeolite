@@ -1065,6 +1065,19 @@ mod origin_tests {
         "var a=o[__zlP((k),o)];var b=o[0];delete o[k];var c=p[Symbol.for(\"__zlEval\")](x);var d=eval(__zlRG(y));"
     );
     }
+
+    #[test]
+    fn dynamic_mode_skips_one_arg_zlp_on_plain_member_objects() {
+        let out = rewrite_globals_dynamic(
+            "var a=c.Y[b];var d=f.contentWindow[k];var e=g()[k];",
+            false,
+            false,
+        );
+        assert_eq!(
+            out,
+            "var a=c.Y[b];var d=f.contentWindow[__zlP((k))];var e=g()[__zlP((k))];"
+        );
+    }
 }
 
 #[test]
