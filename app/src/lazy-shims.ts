@@ -6,7 +6,16 @@ const w = window as unknown as Record<string, unknown>;
 let updH: ((ev: MessageEvent) => void) | null = null;
 let erudaH: ((ev: MessageEvent) => void) | null = null;
 
-w.__zlLazyShims = Object.assign((w.__zlLazyShims as Record<string, unknown> | undefined) ?? {}, {
+let reg = w.__zlLazyShims as Record<string, unknown> | undefined;
+if (!reg) {
+  reg = {};
+  try {
+    Object.defineProperty(w, "__zlLazyShims", { value: reg, configurable: true, enumerable: false, writable: true });
+  } catch {
+    w.__zlLazyShims = reg;
+  }
+}
+Object.assign(reg, {
   update: (replay?: unknown[]): void => {
     const h = (updH ??= updateNoticeHandler(w));
     for (const ev of replay ?? []) {

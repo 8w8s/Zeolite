@@ -25,6 +25,7 @@ import { ghosteryListFetch, handleFetch, initEngine, persistRoute, routeReady, s
 import { zlRwArm } from "./zlrw";
 import { isOuterAnubisPath, mayRecaptureStrayTopLevelDeep, mintedTopLevelNav, recaptureStrayTopLevel, shouldRecaptureStrayTopLevel, strayTopLevelLoadIsBreakout } from "./stray-toplevel";
 import { navHydrate } from "./navstore";
+import { acceptChHydrate } from "./origin";
 
 import { withCorp } from "./corp";
 
@@ -119,6 +120,7 @@ const initReady = (async () => {
   await Promise.allSettled([
     jarLoad(cookiesWasmReady),
     navHydrate(),
+    acceptChHydrate(),
     bootExtensionSubsystem({
       startup: () => extensions.startup(),
       hasExtensions: () => extensions.list().length > 0,

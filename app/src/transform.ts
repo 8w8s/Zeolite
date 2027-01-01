@@ -727,7 +727,13 @@ export function jsMayNeedRewrite(js: string, base: string): boolean {
 }
 
 export async function rewriteJsBody(js: string, base: string, pageBase?: string, relaxPinnedLiteral = false, frame = false): Promise<string> {
-  const ownerRule = pageBase ? ruleFor(await siteRules(), pageBase) : {};
+  const rules = await siteRules();
+  const ownerRule = pageBase ? ruleFor(rules, pageBase) : {};
+  const baseRule = ruleFor(rules, base);
+  const literalRewriteOff =
+    base.includes("/cdn-cgi/challenge-platform/") ||
+    ownerRule.literalRewrite === "off" ||
+    baseRule.literalRewrite === "off";
   const policy = resolveLocationPolicy(pageBase, ownerRule);
 
   const sentinel = ownerRule.evalRewrite === "on" && !!pageBase && bscframeDoc(pageBase);
@@ -753,7 +759,7 @@ export async function rewriteJsBody(js: string, base: string, pageBase?: string,
         literalUnescape: ownerRule.literalUnescape === "on",
         evalRewrite: ownerRule.evalRewrite === "on",
         literalSplitOff: ownerRule.literalSplit === "off",
-        literalRewriteOff: base.includes("/cdn-cgi/challenge-platform/"),
+        literalRewriteOff,
         antiframeComputed: ownerRule.antiframeComputed === "on",
         dynamicGlobals: dynamic,
         sentinelGlobals: sentinel,
@@ -787,7 +793,7 @@ export async function rewriteJsBody(js: string, base: string, pageBase?: string,
   if (ownerRule.evalRewrite === "on") rw.set_eval_rewrite?.(true);
 
   if (ownerRule.literalSplit === "off") rw.set_literal_split?.(false);
-  if (base.includes("/cdn-cgi/challenge-platform/")) {
+  if (literalRewriteOff) {
     (rw as unknown as { set_literal_rewrite?: (on: boolean) => void }).set_literal_rewrite?.(false);
   }
   if (ownerRule.antiframeComputed === "on") rw.set_antiframe_computed?.(true);

@@ -37,8 +37,9 @@ export function applySCTextShim(
 
   let frame = false;
   try {
+    const p = (w as { parent?: Record<string, unknown> }).parent;
     const t = w.top;
-    frame = t !== undefined && w !== t;
+    frame = p !== undefined ? (p as object) !== (w as object) && "__zl" in p : t !== undefined && w !== t;
   } catch {
   }
   const originals = new WeakMap<object, string>();

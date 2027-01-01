@@ -152,7 +152,11 @@ export function applyLocMap(w: Record<string, unknown>): void {
   const wrapParent = (): unknown => {
     try {
       const p = w.parent as Record<string, unknown> | undefined;
-      if (p && (p as object) !== (w as object) && "__zl" in p) return wrapCrossOrigin(p);
+      if (p && (p as object) !== (w as object) && "__zl" in p) {
+        if (isCrossOrigin(p)) return wrapCrossOrigin(p);
+        if (w.__zlAnc !== undefined) return w.__zlAnc;
+        return p;
+      }
     } catch {
     }
     return w;
@@ -168,7 +172,10 @@ export function applyLocMap(w: Record<string, unknown>): void {
         break;
       }
     }
-    return cur === w ? w : wrapCrossOrigin(cur);
+    if (cur === w) return w;
+    if (isCrossOrigin(cur)) return wrapCrossOrigin(cur);
+    if (cur === w.parent && w.__zlAnc !== undefined) return w.__zlAnc;
+    return cur;
   };
 
   const symProps: Array<[symbol, string, () => unknown]> = [
@@ -213,12 +220,18 @@ export function applyLocMap(w: Record<string, unknown>): void {
   } catch {
   }
 
-  const isZlMark = (v: unknown): boolean =>
-    typeof v !== "string" || (!v.startsWith("__zl") && !v.startsWith("__ZL"));
+  const isZlMark = (v: unknown): boolean => {
+    if (typeof v === "string") return !v.startsWith("__zl") && !v.startsWith("__ZL");
+    if (typeof v === "symbol") {
+      const d = v.description;
+      return typeof d !== "string" || (!d.startsWith("__zl") && !d.startsWith("__ZL"));
+    }
+    return true;
+  };
   const hide = (v: unknown): boolean => !HIDDEN_SYMS.has(v) && isZlMark(v);
   const natHop = (OP as Record<string, unknown>).hasOwnProperty as ((this: unknown, k: PropertyKey) => boolean) | undefined;
   const filtered = (t: unknown): boolean => {
-    if (t === OP || t === w) return true;
+    if (t === OP || t === w || (w.__zlAnc && t === w.__zlAnc)) return true;
     if (!t || typeof t !== "object" || typeof natHop !== "function") return false;
     try {
       const r = t as Record<string, unknown>;
@@ -241,6 +254,7 @@ export function applyLocMap(w: Record<string, unknown>): void {
     } catch {
     }
   };
+  wrapList(O as unknown as Record<string, unknown>, "keys");
   wrapList(O as unknown as Record<string, unknown>, "getOwnPropertyNames");
   wrapList(O as unknown as Record<string, unknown>, "getOwnPropertySymbols");
   wrapList(w.Reflect as unknown as Record<string, unknown> | undefined, "ownKeys");
@@ -277,6 +291,7 @@ export function applyLocMap(w: Record<string, unknown>): void {
           const out = Reflect.apply(t, undefined, args);
           if (out && typeof out === "object" && filtered(args[0])) {
             for (const s of HIDDEN_SYMS) delete out[s as symbol];
+            for (const s of Object.getOwnPropertySymbols(out)) if (!hide(s)) delete out[s];
             for (const k of Object.keys(out)) if (!isZlMark(k)) delete out[k];
           }
           return out;

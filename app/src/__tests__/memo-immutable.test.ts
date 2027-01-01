@@ -87,4 +87,14 @@ describe("memo immutable tier", () => {
     vi.advanceTimersByTime(31_000);
     expect(memoMatch(mkReq(proxied), "c-1")).not.toBeNull();
   });
+
+  it("matches Vite-hashed immutable chunks across different proxy routes via canonical targetUrl", async () => {
+    const upstream = "https://pplx-next-static-public.perplexity.ai/_spa/assets/ShareAccessRow__v3-DaUD4KN_.js";
+    const route1 = "https://proxy.example/j/tok/_spa/assets/ShareAccessRow__v3-DaUD4KN_.js";
+    const route2 = "https://proxy.example/_spa/assets/ShareAccessRow__v3-DaUD4KN_.js";
+    memoRemember(mkReq(route1), new Response("export const x=1;", { headers: IMM }), "c-1", upstream);
+    await flush();
+    vi.advanceTimersByTime(31_000);
+    expect(memoMatch(mkReq(route2), "c-1", "", upstream)).not.toBeNull();
+  });
 });

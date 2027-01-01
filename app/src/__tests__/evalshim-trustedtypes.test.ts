@@ -159,4 +159,29 @@ describe("postmsg subcontext and verbatim parent Trusted Types + noEval", () => 
     expect(() => (child.Function as (...a: unknown[]) => unknown)("return 42")).not.toThrow();
     expect(fnSpy).toHaveBeenCalledTimes(1);
   });
+
+  it("restores Function and avoids double-wrapping trustedTypes.createPolicy on a reused window", () => {
+    const policy = { createScript: vi.fn((x: unknown) => x) };
+    const createPolicySpy = vi.fn(() => policy);
+    const child: Record<string, unknown> = {
+      Function,
+      eval,
+      trustedTypes: { createPolicy: createPolicySpy },
+    };
+    installRuntimeEvalHooks(child, true, () => (s: string) => s, true);
+    expect(() => new (child.Function as new (s: string) => () => number)("return 1+1")).toThrow(EvalError);
+    expect(() => new (child.Function.prototype.constructor as new (s: string) => () => number)("return 1+1")).toThrow(EvalError);
+
+    installRuntimeEvalHooks(child, true, () => (s: string) => s, false);
+    const fn = new (child.Function as new (s: string) => () => number)("return 1+1");
+    expect(fn()).toBe(2);
+    const fn2 = new (child.Function.prototype.constructor as new (s: string) => () => number)("return 1+1");
+    expect(fn2()).toBe(2);
+
+    const wrapped = (child.trustedTypes as { createPolicy(n: string, r: unknown): { createScript(x: string): unknown } })
+      .createPolicy("p", {});
+    expect(createPolicySpy).toHaveBeenCalledTimes(1);
+    expect(wrapped.createScript("1+1")).toBe("1+1");
+    expect(policy.createScript).toHaveBeenCalledTimes(1);
+  });
 });

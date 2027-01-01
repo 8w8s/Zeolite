@@ -152,6 +152,21 @@ function scan(): void {
       harvested.add(n);
       return true;
     };
+    const STYLE_ROUTE_RE = /\/j\/[A-Za-z0-9_-]{16,}[^\s"'<>()]*/g;
+    const checkStyle = (n: AnyRecord): boolean => {
+      if (harvested.has(n)) return true;
+      const t = typeof n.textContent === "string" ? n.textContent : "";
+      if (!t || t.length > 1048576 || !t.includes("/j/")) { harvested.add(n); return true; }
+      const matches = t.match(STYLE_ROUTE_RE) ?? [];
+      for (let i = 0; i < matches.length; i++) {
+        const m = matches[i];
+        if (!routeShaped(m) || memo.has(m) || inflight.has(m)) continue;
+        if (batch.size >= BATCH_MAX) { more = true; return false; }
+        batch.add(m);
+      }
+      harvested.add(n);
+      return true;
+    };
     const qsa = (root: AnyRecord, sel: string): ArrayLike<AnyRecord> => {
       try {
         const list = root.querySelectorAll(sel);
@@ -175,6 +190,8 @@ function scan(): void {
         if (tag === "SCRIPT" || tag === "IFRAME" || tag === "IMG") {
           if (!checkAttr(root, "src")) break;
           if (tag === "SCRIPT" && !checkScript(root)) break;
+        } else if (tag === "STYLE") {
+          if (!checkStyle(root)) break;
         } else if (tag === "LINK" || tag === "A" || tag === "AREA" || tag === "BASE") {
           if (!checkAttr(root, "href")) break;
         }
@@ -189,6 +206,10 @@ function scan(): void {
       const inlineScripts = qsa(root, "script:not([src])");
       for (let i = 0; i < inlineScripts.length; i++) {
         if (!checkScript(inlineScripts[i])) break;
+      }
+      const styles = qsa(root, "style");
+      for (let i = 0; i < styles.length; i++) {
+        if (!checkStyle(styles[i])) break;
       }
     }
     if (batch.size) decodeBatch([...batch], more, (r, d) => {
@@ -332,8 +353,24 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
       (low === "href" && (tag === "A" || tag === "AREA" || tag === "LINK" || tag === "BASE")) ||
       (low === "src" && (tag === "SCRIPT" || tag === "IFRAME" || tag === "IMG"))
     ) {
+      if (((tag === "SCRIPT" && low === "src") || (tag === "LINK" && low === "href")) && v.includes("/_next/static/")) {
+        return v;
+      }
+      if ((tag === "IFRAME" && low === "src") || (low === "href" && (tag === "A" || tag === "AREA" || tag === "LINK"))) {
+        const pat = v.indexOf("/__zl_prel__/");
+        if (pat >= 0) {
+          try {
+            const dec = decodeURIComponent(v.slice(pat + 13).split(/[?#]/)[0]);
+            if (dec.startsWith("/")) return dec;
+          } catch {}
+        }
+      }
       const e = elMemo.get(this);
-      return (e && e.attr === v ? e.dest : memo.get(v) || anchorVirtual(v)) || v;
+      const hit = e && e.attr === v ? e.dest : memo.get(v);
+      if (hit) return hit;
+      const dec = anchorVirtual(v);
+      if (dec) return dec;
+      return v;
     }
     return v;
   };
@@ -456,6 +493,53 @@ export function applyAnchorShim(w: Record<string, unknown>): void {
           };
         }) ?? undefined),
       });
+    }
+  }
+
+  if ((w as AnyRecord).__ZL?.locationOrigin === "virtual") {
+    const elProto = (w as AnyRecord).Element?.prototype as AnyRecord | undefined;
+    const orig = typeof (w as AnyRecord).location?.origin === "string" ? String((w as AnyRecord).location.origin) : "";
+    const escOrig = orig ? orig.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : "";
+    const htmlUrlRe = escOrig
+      ? new RegExp(`(?:${escOrig})?(?:\\/[^\\s"'<>()]*\\/__zl_prel__\\/[^\\s"'<>()]+|\\/(?:j\\/[A-Za-z0-9_-]{16,}|__zl_nav__\\/)[^\\s"'<>()]*)`, "g")
+      : /(?:\/[^\s"'<>()]*\/__zl_prel__\/[^\s"'<>()]+|\/(?:j\/[A-Za-z0-9_-]{16,}|__zl_nav__\/)[^\s"'<>()]*)/g;
+    const unrewriteMarkup = (raw: string): string => {
+      if (!raw) return raw;
+      if ((orig && raw.indexOf(orig) < 0) && raw.indexOf("/__zl_") < 0 && raw.indexOf("/j/") < 0) {
+        return raw;
+      }
+      return raw.replace(htmlUrlRe, (m) => {
+        const hadAmp = m.includes("&amp;");
+        const clean = hadAmp ? m.replace(/&amp;/g, "&") : m;
+        let out: string | undefined;
+        const prelIdx = clean.indexOf("/__zl_prel__/");
+        if (prelIdx >= 0) {
+          try {
+            const dec = decodeURIComponent(clean.slice(prelIdx + 13).split(/[?#]/)[0]);
+            if (dec.startsWith("/")) out = dec;
+          } catch {}
+        } else {
+          out =
+            memo.get(clean) ??
+            (orig && clean.startsWith(orig) ? memo.get(clean.slice(orig.length)) : undefined) ??
+            anchorVirtual(clean);
+        }
+        if (!out) return m;
+        return hadAmp ? out.replace(/&/g, "&amp;") : out;
+      });
+    };
+    if (elProto) {
+      for (const prop of ["innerHTML", "outerHTML"] as const) {
+        const desc = Object.getOwnPropertyDescriptor(elProto, prop);
+        if (!desc?.get || !desc.configurable) continue;
+        const natGet = desc.get as (this: AnyRecord) => string;
+        Object.defineProperty(elProto, prop, {
+          ...desc,
+          get: nativeGetter(prop, function (this: AnyRecord): string {
+            return unrewriteMarkup(natGet.call(this));
+          }),
+        });
+      }
     }
   }
 }

@@ -3,7 +3,7 @@ import { applyVirtualOrigin } from "./bootstrap/vorigin";
 import { runShim } from "./bootstrap/apply";
 
 const w = window as unknown as Record<string, unknown>;
-const ZL = (w.__ZL as { rawFrame?: "on" } | undefined) ?? {};
+const ZL = (w.__ZL as { rawFrame?: "on"; locationOrigin?: "virtual" } | undefined) ?? {};
 
 try {
   Object.defineProperty(w, "__zlPostHooks", {
@@ -26,4 +26,13 @@ if (bridge?.presentSurface) {
     delete w.__zlPostBridge;
   } catch {
   }
+}
+
+if (ZL.locationOrigin === "virtual") {
+  try { document.currentScript?.remove(); } catch {}
+  try {
+    for (const l of Array.from(document.querySelectorAll('link[rel="preload"][href*="rewriter_wasm_bg.wasm"]'))) {
+      l.remove();
+    }
+  } catch {}
 }

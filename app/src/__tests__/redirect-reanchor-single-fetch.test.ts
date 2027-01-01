@@ -22,6 +22,15 @@ describe("a same-origin path hop on a document navigation is handed to the brows
     ).toBe(true);
   });
 
+  it("defers permanent apex <-> www canonical redirects so relative POSTs do not inherit a stale origin", () => {
+    expect(
+      deferredDocumentHop("navigate", "GET", "iframe", 301, "https://perplexity.ai/", "https://www.perplexity.ai/"),
+    ).toBe(true);
+    expect(
+      deferredDocumentHop("navigate", "GET", "document", 308, "https://www.example.com/", "https://example.com/"),
+    ).toBe(true);
+  });
+
   it("keeps every other shape inside the engine hop loop", () => {
     // subresource: the engine must keep following these
     expect(deferredDocumentHop("cors", "GET", "script", 302, "https://a.example/x.js", "https://a.example/y.js")).toBe(false);

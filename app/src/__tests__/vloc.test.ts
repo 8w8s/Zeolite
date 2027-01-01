@@ -1316,3 +1316,44 @@ describe("vloc /__zl_nav__/ decoding in history and baseURI", () => {
     expect(pushed[pushed.length - 1]).toBe("/v1/login/identifier?preferred_nvidia=true");
   });
 });
+
+describe("Navigation API url shimming (virtual origin)", () => {
+  it("rewrites NavigationHistoryEntry.prototype.url and NavigationDestination.prototype.url", () => {
+    class FakeNHE {}
+    class FakeND {}
+    Object.defineProperty(FakeNHE.prototype, "url", {
+      configurable: true,
+      enumerable: true,
+      get(this: { _url: string }) { return this._url; },
+    });
+    Object.defineProperty(FakeND.prototype, "url", {
+      configurable: true,
+      enumerable: true,
+      get(this: { _url: string }) { return this._url; },
+    });
+    const w: Record<string, unknown> = {
+      __zlVO: "https://accounts.google.com",
+      NavigationHistoryEntry: FakeNHE,
+      NavigationDestination: FakeND,
+      location: {
+        href: "http://localhost:6002/v3/signin/identifier",
+        origin: "http://localhost:6002",
+        pathname: "/v3/signin/identifier",
+        search: "",
+        hash: "",
+        assign() {},
+        replace() {},
+        reload() {},
+      },
+    };
+    w.parent = w;
+    applyVloc(w, "/v3/signin/identifier", "virtual", true);
+    const e1 = Object.assign(Object.create(FakeNHE.prototype), { _url: "http://localhost:6002/v3/signin/identifier" });
+    const e2 = Object.assign(Object.create(FakeNHE.prototype), { _url: "http://localhost:6002/v3/signin/identifier/__zl_prel__/%2F_%2Fbscframe" });
+    const d1 = Object.assign(Object.create(FakeND.prototype), { _url: "http://localhost:6002/v3/signin/challenge/pwd" });
+    expect(e1.url).toBe("https://accounts.google.com/v3/signin/identifier");
+    expect(e2.url).toBe("https://accounts.google.com/_/bscframe");
+    expect(d1.url).toBe("https://accounts.google.com/v3/signin/challenge/pwd");
+    expect(Object.getOwnPropertyDescriptor(FakeNHE.prototype, "url")!.get?.name).toBe("get url");
+  });
+});

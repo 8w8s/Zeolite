@@ -159,6 +159,12 @@ function installAncestorStandIn(w: Record<string, unknown>, ancPath?: string): v
         return (this as { href: string }).href;
       },
     } as unknown as Record<string, unknown>;
+    try {
+      const lp =
+        (natParent.Location as { prototype?: object } | undefined)?.prototype ??
+        (w.Location as { prototype?: object } | undefined)?.prototype;
+      if (lp) Object.setPrototypeOf(zlLoc, lp);
+    } catch {}
     if (parentReadable) {
       const kLoc = Symbol.for("__zlLocation");
       const kTop = Symbol.for("__zlTop");
@@ -171,9 +177,37 @@ function installAncestorStandIn(w: Record<string, unknown>, ancPath?: string): v
           ...rest,
         );
       };
+      const isHiddenZlProp = (p: string | symbol): boolean => {
+        if (typeof p === "string") return p.startsWith("__zl") || p.startsWith("__ZL");
+        const d = p.description;
+        return typeof d === "string" && (d.startsWith("__zl") || d.startsWith("__ZL"));
+      };
+      let zlDocCache: { raw: object; proxy: object } | null = null;
+      const wrapParentDoc = (rawDoc: unknown): unknown => {
+        if (!rawDoc || typeof rawDoc !== "object" || !("defaultView" in rawDoc)) return rawDoc;
+        if (zlDocCache && zlDocCache.raw === rawDoc) return zlDocCache.proxy;
+        const proxy = new Proxy(rawDoc as object, {
+          get(dt, dp) {
+            if (dp === "defaultView") return zlWin;
+            if (dp === "location" || dp === kLoc) return zlLoc;
+            const v = Reflect.get(dt, dp, dt);
+            return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(dt) : v;
+          },
+          set(dt, dp, v) {
+            if (dp === "location" || dp === kLoc) {
+              natParentLoc.href = String(v);
+              return true;
+            }
+            return Reflect.set(dt, dp, v, dt);
+          },
+        });
+        zlDocCache = { raw: rawDoc as object, proxy };
+        return proxy;
+      };
       zlWin = new Proxy(natParent, {
         get(t, prop) {
           if (prop === "location" || prop === kLoc) return zlLoc;
+          if (prop === "document") return wrapParentDoc(Reflect.get(t, prop, t));
           if (
             prop === "window" ||
             prop === "self" ||
@@ -186,8 +220,27 @@ function installAncestorStandIn(w: Record<string, unknown>, ancPath?: string): v
             return zlWin;
           }
           if (prop === "postMessage") return pm;
+          if (isHiddenZlProp(prop)) return undefined;
           const v = Reflect.get(t, prop, t);
           return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
+        },
+        has(t, prop) {
+          if (isHiddenZlProp(prop)) return false;
+          return Reflect.has(t, prop);
+        },
+        getOwnPropertyDescriptor(t, prop) {
+          if (isHiddenZlProp(prop)) {
+            const d = Reflect.getOwnPropertyDescriptor(t, prop);
+            return d && !d.configurable ? d : undefined;
+          }
+          return Reflect.getOwnPropertyDescriptor(t, prop);
+        },
+        ownKeys(t) {
+          return Reflect.ownKeys(t).filter((k) => {
+            if (!isHiddenZlProp(k)) return true;
+            const d = Reflect.getOwnPropertyDescriptor(t, k);
+            return !!d && !d.configurable;
+          });
         },
         set(t, prop, v) {
           if (prop === "location" || prop === kLoc) {
@@ -197,6 +250,38 @@ function installAncestorStandIn(w: Record<string, unknown>, ancPath?: string): v
           return Reflect.set(t, prop, v, t);
         },
       }) as Record<string, unknown>;
+      try {
+        let holder: object | null = w;
+        let feDesc: PropertyDescriptor | undefined;
+        while (holder) {
+          feDesc = Object.getOwnPropertyDescriptor(holder, "frameElement");
+          if (feDesc) break;
+          holder = Object.getPrototypeOf(holder) as object | null;
+        }
+        if (feDesc && feDesc.configurable && typeof feDesc.get === "function") {
+          const natFeGet = feDesc.get;
+          let feCache: { raw: object; proxy: object } | null = null;
+          const wrappedFeGet = function (this: unknown): unknown {
+            const fe = Reflect.apply(natFeGet, this, []);
+            if (!fe || typeof fe !== "object" || !("ownerDocument" in fe)) return fe;
+            if (feCache && feCache.raw === fe) return feCache.proxy;
+            const proxy = new Proxy(fe as object, {
+              get(ft, fp) {
+                if (fp === "ownerDocument") return wrapParentDoc(Reflect.get(ft, fp, ft));
+                const v = Reflect.get(ft, fp, ft);
+                return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(ft) : v;
+              },
+            });
+            feCache = { raw: fe as object, proxy };
+            return proxy;
+          };
+          Object.defineProperty(holder!, "frameElement", {
+            configurable: true,
+            enumerable: feDesc.enumerable,
+            get: nativeGetter("frameElement", wrappedFeGet) ?? wrappedFeGet,
+          });
+        }
+      } catch {}
     } else {
       zlWin = {
         get location(): unknown {
@@ -346,6 +431,25 @@ interface TTOrigEntry {
   sentinel: boolean;
 }
 const TT_ORIG_SYM = Symbol.for("__zlTTOrig");
+const EVAL_NAT_SYM = Symbol.for("__zlEvalNat");
+interface EvalNatCache {
+  natEval?: (...a: unknown[]) => unknown;
+  natCP?: (...a: unknown[]) => unknown;
+  natF?: (...a: unknown[]) => unknown;
+  subCtors?: Array<[object, string, (...a: unknown[]) => unknown]>;
+}
+function getEvalNat(w: Record<string, unknown>): EvalNatCache {
+  const rec = w as Record<PropertyKey, unknown>;
+  const existing = rec[EVAL_NAT_SYM];
+  if (existing && typeof existing === "object") return existing as EvalNatCache;
+  const cache: EvalNatCache = {};
+  try {
+    Object.defineProperty(rec, EVAL_NAT_SYM, { value: cache, configurable: true, enumerable: false });
+  } catch {
+    rec[EVAL_NAT_SYM] = cache;
+  }
+  return cache;
+}
 function getTTOrig(w: Record<string, unknown>): WeakMap<object, TTOrigEntry> {
   try {
     let cur: Record<PropertyKey, unknown> = w as unknown as Record<PropertyKey, unknown>;
@@ -363,7 +467,9 @@ function getTTOrig(w: Record<string, unknown>): WeakMap<object, TTOrigEntry> {
       break;
     }
     const existing = cur[TT_ORIG_SYM];
-    if (existing instanceof WeakMap) return existing as WeakMap<object, TTOrigEntry>;
+    if (existing && typeof (existing as WeakMap<object, TTOrigEntry>).get === "function" && typeof (existing as WeakMap<object, TTOrigEntry>).set === "function") {
+      return existing as WeakMap<object, TTOrigEntry>;
+    }
     const wm = new WeakMap<object, TTOrigEntry>();
     Object.defineProperty(cur, TT_ORIG_SYM, { value: wm, configurable: true, enumerable: false });
     return wm;
@@ -379,8 +485,10 @@ export function installIEval(
   rgOf: () => unknown = () => w.__zlRG,
   noEval = false,
 ): ((...a: unknown[]) => unknown) | null {
-  const nat = w.eval as ((...a: unknown[]) => unknown) | undefined;
+  const natCache = getEvalNat(w);
+  const nat = natCache.natEval ?? (w.eval as ((...a: unknown[]) => unknown) | undefined);
   if (typeof nat !== "function") return null;
+  if (!natCache.natEval) natCache.natEval = nat;
   let remintCP: ((name: string, rules: unknown) => { createScript?: (s: unknown) => unknown } | undefined) | undefined;
   try {
     const tt0 = (w as { trustedTypes?: { createPolicy?: unknown } }).trustedTypes;
@@ -470,12 +578,15 @@ export function installRuntimeEvalHooks(
   rgOf: () => unknown = () => w.__zlRG,
   noEval = false,
 ): void {
+  const natCache = getEvalNat(w);
   try {
     const tt = (w as { trustedTypes?: Record<string, unknown> }).trustedTypes;
-    if (tt && typeof tt.createPolicy === "function") {
-      const natCP = tt.createPolicy.bind(tt);
+    const rawCP = natCache.natCP ?? (tt?.createPolicy as ((...a: unknown[]) => unknown) | undefined);
+    if (tt && typeof rawCP === "function") {
+      if (!natCache.natCP) natCache.natCP = rawCP;
+      const natCP = rawCP.bind(tt);
       const mn = evalBridge(w)?.markNative ?? markNative;
-      const wrappedCP = mn(new Proxy(tt.createPolicy, {
+      const wrappedCP = mn(new Proxy(rawCP, {
         apply(_target: unknown, _thisArg: unknown, args: unknown[]) {
           const policy = Reflect.apply(natCP, tt, args) as Record<string, unknown> | undefined;
           if (!policy || typeof policy.createScript !== "function") return policy;
@@ -529,8 +640,9 @@ export function installRuntimeEvalHooks(
   }
 
   try {
-    const natF = w.Function as ((...a: unknown[]) => unknown) | undefined;
+    const natF = natCache.natF ?? (w.Function as ((...a: unknown[]) => unknown) | undefined);
     if (typeof natF === "function") {
+      if (!natCache.natF) natCache.natF = natF;
       const renameFArgs = (args: unknown[]): unknown[] => {
         const rg = rgOf() as ((js: string, frame?: boolean, sentinel?: boolean) => string) | undefined;
         if (typeof rg !== "function") return args;
@@ -593,55 +705,69 @@ export function installRuntimeEvalHooks(
             enumerable: false,
           });
         }
-        const realmProtos = ((): object[] => {
-          if (natF === Function) {
-            return [
-              Object.getPrototypeOf(async function () {}),
-              Object.getPrototypeOf(function* () {}),
-              Object.getPrototypeOf(async function* () {}),
-            ];
-          }
-          if (noEval) return [];
-          const protoExpr =
-            "([Object.getPrototypeOf(async function(){}),Object.getPrototypeOf(function*(){}),Object.getPrototypeOf(async function*(){})])";
-          const wTT = (w as { trustedTypes?: { createPolicy?: (n: string, r: { createScript: (x: string) => string }) => { createScript: (x: string) => unknown } } }).trustedTypes;
-          if (typeof wTT?.createPolicy === "function") {
-            const wEval = w.eval as ((code: unknown) => unknown) | undefined;
-            if (typeof wEval !== "function") return [];
-            try {
-              const pol = (w.__zlProtoPol as { createScript: (x: string) => unknown } | undefined)
-                ?? wTT.createPolicy("rt-p", { createScript: (x: string) => x });
-              try { Object.defineProperty(w, "__zlProtoPol", { value: pol, configurable: true, enumerable: false }); } catch {}
-              const res = wEval(pol.createScript(protoExpr));
-              return Array.isArray(res) && res.length === 3 ? (res as object[]) : [];
-            } catch {
-              return [];
-            }
-          }
-          if (Function.prototype.toString.call(natF).includes("[native code]")) {
-            try {
-              const res = (natF("return " + protoExpr) as () => unknown)();
-              return Array.isArray(res) && res.length === 3 ? (res as object[]) : [];
-            } catch {
-            }
-          }
-          return [];
-        })();
-        const subCtors: Array<[object, string]> = realmProtos.length === 3 ? [
-          [realmProtos[0], "AsyncFunction"],
-          [realmProtos[1], "GeneratorFunction"],
-          [realmProtos[2], "AsyncGeneratorFunction"],
-        ] : [];
-        for (const [proto, cname] of subCtors) {
-          const c = (proto as { constructor?: (...a: unknown[]) => unknown })?.constructor;
-          if (typeof c === "function" && c !== natF) {
+        if (natCache.subCtors && natCache.subCtors.length > 0) {
+          for (const [proto, cname, origC] of natCache.subCtors) {
             Object.defineProperty(proto, "constructor", {
-              value: wrapCtor(c, cname),
+              value: wrapCtor(origC, cname),
               writable: true,
               configurable: true,
               enumerable: false,
             });
           }
+        } else {
+          const realmProtos = ((): object[] => {
+            if (natF === Function) {
+              return [
+                Object.getPrototypeOf(async function () {}),
+                Object.getPrototypeOf(function* () {}),
+                Object.getPrototypeOf(async function* () {}),
+              ];
+            }
+            if (noEval) return [];
+            const protoExpr =
+              "([Object.getPrototypeOf(async function(){}),Object.getPrototypeOf(function*(){}),Object.getPrototypeOf(async function*(){})])";
+            const wTT = (w as { trustedTypes?: { createPolicy?: (n: string, r: { createScript: (x: string) => string }) => { createScript: (x: string) => unknown } } }).trustedTypes;
+            if (typeof wTT?.createPolicy === "function") {
+              const wEval = w.eval as ((code: unknown) => unknown) | undefined;
+              if (typeof wEval !== "function") return [];
+              try {
+                const pol = (w.__zlProtoPol as { createScript: (x: string) => unknown } | undefined)
+                  ?? wTT.createPolicy("rt-p", { createScript: (x: string) => x });
+                try { Object.defineProperty(w, "__zlProtoPol", { value: pol, configurable: true, enumerable: false }); } catch {}
+                const res = wEval(pol.createScript(protoExpr));
+                return Array.isArray(res) && res.length === 3 ? (res as object[]) : [];
+              } catch {
+                return [];
+              }
+            }
+            if (Function.prototype.toString.call(natF).includes("[native code]")) {
+              try {
+                const res = (natF("return " + protoExpr) as () => unknown)();
+                return Array.isArray(res) && res.length === 3 ? (res as object[]) : [];
+              } catch {
+              }
+            }
+            return [];
+          })();
+          const subCtors: Array<[object, string]> = realmProtos.length === 3 ? [
+            [realmProtos[0], "AsyncFunction"],
+            [realmProtos[1], "GeneratorFunction"],
+            [realmProtos[2], "AsyncGeneratorFunction"],
+          ] : [];
+          const discovered: Array<[object, string, (...a: unknown[]) => unknown]> = [];
+          for (const [proto, cname] of subCtors) {
+            const c = (proto as { constructor?: (...a: unknown[]) => unknown })?.constructor;
+            if (typeof c === "function" && c !== natF) {
+              discovered.push([proto, cname, c]);
+              Object.defineProperty(proto, "constructor", {
+                value: wrapCtor(c, cname),
+                writable: true,
+                configurable: true,
+                enumerable: false,
+              });
+            }
+          }
+          if (discovered.length > 0) natCache.subCtors = discovered;
         }
       } catch {
       }

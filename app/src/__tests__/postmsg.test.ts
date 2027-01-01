@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPostMessage, applySenderShim, childProxyByFrame, childProxyOf, mintChildProxy } from "../bootstrap/postmsg";
+import { applyPostMessage, applySenderShim, childProxyByFrame, childProxyOf, hookSubcontext, mintChildProxy } from "../bootstrap/postmsg";
 
 function fakeWindow(origin = "https://engine.example") {
   const calls: { m: unknown; t?: unknown; tr?: unknown; n: number }[] = [];
@@ -722,14 +722,40 @@ describe("ancestor postMessage receiver helper", () => {
     expect(top.parent).toBe(top);
   });
 
-  it("installs a frozen non-enumerable helper descriptor", () => {
+  it("installs a non-writable non-enumerable configurable helper descriptor", () => {
     const { w } = fixture();
     const d = Object.getOwnPropertyDescriptor(w, "__zlAncPm");
+    // configurable: true so locmap's getOwnPropertyDescriptor trap can hide __zl* without violating Proxy invariants.
     expect(d).toMatchObject({
-      configurable: false,
+      configurable: true,
       enumerable: false,
       writable: false,
     });
     expect(typeof d?.value).toBe("function");
+  });
+
+  it("applySenderShim respects __ZL.rawFrame when rawIdentity argument is omitted", () => {
+    const parent = fixture("https://engine.test").w;
+    parent.__zlVO = "https://accounts.google.com";
+    const child = fakeWindow("https://engine.test").w;
+    child.__ZL = { rawFrame: "on" };
+    child.__zlVO = "https://accounts.google.com";
+    child.parent = parent;
+    applySenderShim(child);
+    expect(child.parent).toBe(parent);
+    expect(Object.getOwnPropertyDescriptor(child, "parent")?.get).toBeUndefined();
+  });
+
+  it("hookSubcontext does not override child.parent when parent has __ZL.rawFrame='on'", () => {
+    const parent = fixture("https://engine.test").w;
+    parent.__ZL = { rawFrame: "on" };
+    parent.__zlVO = "https://accounts.google.com";
+    const child = fakeWindow("https://engine.test").w;
+    child.location = { origin: "https://engine.test", href: "about:blank" };
+    child.parent = parent;
+    child.document = {};
+    hookSubcontext(parent, child);
+    expect(child.parent).toBe(parent);
+    expect(Object.getOwnPropertyDescriptor(child, "parent")?.get).toBeUndefined();
   });
 });

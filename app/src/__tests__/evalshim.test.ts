@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import vm from "node:vm";
 import { applyEvalShim } from "../bootstrap/evalshim";
 
 function makeWin(src?: string) {
@@ -1339,5 +1340,127 @@ describe("cross-realm TrustedScript re-rewriting for bscframe sentinel", () => {
     applyEvalShim(childWin, "virtual", "off", "on", () => Promise.resolve(), "on", "on", "on");
     const out = (childWin.eval as (a: unknown) => unknown)(ts);
     expect(out).toBe("__zlAnc.location.href");
+  });
+
+  it("returns zlLoc for anc.document.location and Symbol.for('__zlLocation')", () => {
+    const parentLoc = {
+      href: "https://proxy.test/v3/signin/identifier",
+      origin: "https://proxy.test",
+      protocol: "https:",
+      host: "proxy.test",
+      hostname: "proxy.test",
+      port: "",
+      pathname: "/v3/signin/identifier",
+      search: "",
+      hash: "",
+    };
+    const fakeDoc: Record<string, unknown> = {
+      URL: "https://accounts.google.com/v3/signin/identifier",
+      defaultView: null,
+      location: parentLoc,
+    };
+    const parentWin: Record<string, unknown> = {
+      location: parentLoc,
+      __zl: {
+        href: "https://accounts.google.com/v3/signin/identifier",
+        pathname: "/v3/signin/identifier",
+        search: "",
+        hash: "",
+        ancestorOrigins: [],
+      },
+      document: fakeDoc,
+      length: 1,
+    };
+    fakeDoc.defaultView = parentWin;
+    const w: Record<string, unknown> = {
+      __zlVO: "https://accounts.google.com",
+      parent: parentWin,
+      top: parentWin,
+      location: { href: "https://proxy.test/_/bscframe", origin: "https://proxy.test" },
+      eval: (c: string) => c,
+      Function,
+      document: { currentScript: { src: "https://proxy.test/bootstrap-eval.js" } },
+    };
+    applyEvalShim(w, "virtual", "off", "on", () => Promise.resolve(), "on", "on", "on");
+    const anc = w.__zlAnc as Record<string, unknown>;
+    const ancDoc = anc.document as Record<PropertyKey, unknown>;
+    expect(ancDoc.location).toBe(anc.location);
+    expect(ancDoc[Symbol.for("__zlLocation")]).toBe(anc.location);
+    ancDoc.location = "https://accounts.google.com/next";
+    expect(parentLoc.href).toBe("https://accounts.google.com/next");
+  });
+
+  it("sets Location.prototype on zlLoc so instanceof Location holds", () => {
+    function FakeLocation() {}
+    const parentLoc = {
+      href: "https://proxy.test/v3/signin/identifier",
+      origin: "https://proxy.test",
+      protocol: "https:",
+      host: "proxy.test",
+      hostname: "proxy.test",
+      port: "",
+      pathname: "/v3/signin/identifier",
+      search: "",
+      hash: "",
+    };
+    const parentWin: Record<string, unknown> = {
+      Location: FakeLocation,
+      location: parentLoc,
+      __zl: {
+        href: "https://accounts.google.com/v3/signin/identifier",
+        pathname: "/v3/signin/identifier",
+        search: "",
+        hash: "",
+        ancestorOrigins: [],
+      },
+      document: {},
+      length: 1,
+    };
+    const w: Record<string, unknown> = {
+      __zlVO: "https://accounts.google.com",
+      parent: parentWin,
+      top: parentWin,
+      location: { href: "https://proxy.test/_/bscframe", origin: "https://proxy.test" },
+      eval: (c: string) => c,
+      Function,
+      document: { currentScript: { src: "https://proxy.test/bootstrap-eval.js" } },
+    };
+    applyEvalShim(w, "virtual", "off", "on", () => Promise.resolve(), "on", "on", "on");
+    const anc = w.__zlAnc as Record<string, unknown>;
+    expect(anc.location instanceof (FakeLocation as unknown as { new(): object })).toBe(true);
+  });
+
+  it("reuses a cross-realm WeakMap on parentWin[Symbol.for('__zlTTOrig')] for bscframe re-rewriting", () => {
+    const mkTS = (code: string) => ({ __ts: true, toString() { return code; } });
+    const ts = mkTS("self.location.href");
+    const foreignWM = vm.runInNewContext("new WeakMap()") as WeakMap<object, { src: string; frame: boolean; sentinel: boolean }>;
+    expect(foreignWM instanceof WeakMap).toBe(false);
+    foreignWM.set(ts, { src: "top.location.href", frame: false, sentinel: false });
+
+    const rg = (js: string, _frame?: boolean, sentinel?: boolean) =>
+      sentinel ? js.replace(/\btop\b/g, "__zlAnc") : js;
+    const parentWin: Record<string, unknown> = {
+      __zl: { href: "https://accounts.google.com/v3/signin/identifier" },
+      __zlRG: rg,
+      [Symbol.for("__zlTTOrig")]: foreignWM,
+    };
+    const childWin: Record<string, unknown> = {
+      parent: parentWin,
+      __zl: { href: "https://accounts.google.com/_/bscframe", origin: "https://accounts.google.com" },
+      __zlVO: "https://accounts.google.com",
+      eval: vi.fn((arg: unknown) => String(arg)),
+      trustedTypes: {
+        isScript: (v: unknown) => !!(v && typeof v === "object" && "__ts" in v),
+        createPolicy: (_n: string, rules: { createScript?: (s: string) => string }) => ({
+          createScript: (s: string) => mkTS(rules.createScript ? rules.createScript(s) : s),
+        }),
+      },
+      document: { currentScript: { src: "https://engine.host/bootstrap.js" } },
+      location: { origin: "https://engine.host", href: "https://engine.host/_/bscframe" },
+    };
+    applyEvalShim(childWin, "virtual", "off", "on", () => Promise.resolve(), "on", "on", "on");
+    const out = (childWin.eval as (a: unknown) => unknown)(ts);
+    expect(out).toBe("__zlAnc.location.href");
+    expect(parentWin[Symbol.for("__zlTTOrig")]).toBe(foreignWM);
   });
 });

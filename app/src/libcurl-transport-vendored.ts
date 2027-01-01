@@ -106,13 +106,78 @@ export function epoxyRawHeadersToPairs(raw: unknown): RawHeaders {
   return pairs;
 }
 
+const CHROME_NAVIGATION_ORDER = [
+  "sec-ch-ua",
+  "sec-ch-ua-mobile",
+  "sec-ch-ua-platform",
+  "sec-ch-ua-arch",
+  "sec-ch-ua-bitness",
+  "sec-ch-ua-form-factors",
+  "sec-ch-ua-full-version",
+  "sec-ch-ua-full-version-list",
+  "sec-ch-ua-model",
+  "sec-ch-ua-platform-version",
+  "sec-ch-ua-wow64",
+  "accept-language",
+  "upgrade-insecure-requests",
+  "content-type",
+  "user-agent",
+  "origin",
+  "accept",
+  "sec-fetch-site",
+  "sec-fetch-mode",
+  "sec-fetch-user",
+  "sec-fetch-dest",
+  "referer",
+  "accept-encoding",
+  "cookie",
+  "priority",
+];
+
+const CHROME_FETCH_ORDER = [
+  "sec-ch-ua-platform",
+  "accept-language",
+  "sec-ch-ua",
+  "sec-ch-ua-full-version-list",
+  "sec-ch-ua-full-version",
+  "sec-ch-ua-arch",
+  "sec-ch-ua-bitness",
+  "sec-ch-ua-form-factors",
+  "sec-ch-ua-model",
+  "sec-ch-ua-platform-version",
+  "sec-ch-ua-wow64",
+  "content-type",
+  "sec-ch-ua-mobile",
+  "user-agent",
+  "accept",
+  "origin",
+  "sec-fetch-site",
+  "sec-fetch-mode",
+  "sec-fetch-dest",
+  "referer",
+  "accept-encoding",
+  "cookie",
+  "priority",
+];
+
 export function epoxyFetchOptions(init?: RequestInit): Record<string, unknown> {
   const headers: Record<string, string> = {};
   if (init?.headers) {
+    const raw: Record<string, string> = {};
     const h = init.headers instanceof Headers ? init.headers : new Headers(init.headers as HeadersInit);
     h.forEach((value, key) => {
-      headers[key] = value;
+      raw[key] = value;
     });
+    const order = "upgrade-insecure-requests" in raw ? CHROME_NAVIGATION_ORDER : CHROME_FETCH_ORDER;
+    for (const k of order) {
+      if (k in raw) {
+        headers[k] = raw[k];
+        delete raw[k];
+      }
+    }
+    for (const [k, v] of Object.entries(raw)) {
+      headers[k] = v;
+    }
   }
   return {
     method: (init?.method ?? "GET").toUpperCase(),

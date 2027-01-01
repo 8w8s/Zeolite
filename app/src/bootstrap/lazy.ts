@@ -33,6 +33,12 @@ export function applyLazy(w: Record<string, unknown>): void {
     Object.defineProperty(w, "__zlLazyAsk", { value: ask, configurable: true, enumerable: false });
   } catch {
   }
+  if (!Object.prototype.hasOwnProperty.call(w, "__zlLazyShims")) {
+    try {
+      Object.defineProperty(w, "__zlLazyShims", { value: {}, configurable: true, enumerable: false, writable: true });
+    } catch {
+    }
+  }
   const reg = (): Record<string, (replay?: unknown[], rawEval?: (s: string) => unknown) => void> | undefined =>
     (w as Record<string, unknown>).__zlLazyShims as Record<string, (replay?: unknown[], rawEval?: (s: string) => unknown) => void> | undefined;
   const install = (name: string): void => {
@@ -71,7 +77,9 @@ export function applyLazy(w: Record<string, unknown>): void {
               const tt = w.trustedTypes as { createPolicy?: (n: string, r: { createScript: (x: string) => string }) => { createScript: (x: string) => unknown } } | undefined;
               if (typeof tt?.createPolicy === "function") {
                 const pol = (w.__zlLazyPol as { createScript: (x: string) => unknown } | undefined) ?? tt.createPolicy("rt-l", { createScript: (x: string) => x });
-                w.__zlLazyPol = pol;
+                try {
+                  Object.defineProperty(w, "__zlLazyPol", { value: pol, configurable: true, enumerable: false, writable: true });
+                } catch {}
                 src = pol.createScript(m.code);
               }
             } catch {}

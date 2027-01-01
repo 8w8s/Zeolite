@@ -18,7 +18,7 @@ import { rewriteModuleWorkerImports } from "./worker-imports";
 import { deferredDocumentHop, decideTransport, isCdnCgiUrl, planJsServeOutcome, planResponseTransit, reasonOf, sniffsAsHtml, transitRecord, DOC_DESTS, JS_TRANSFORM_DESTS, isChallengeMitigated, originOf, relabelChallengeZone, spliceChallengeFirewall, spliceChallengeFingerprint, spliceChallengeWs, CHALLENGE_ZONE_PATCH_CAP, type TransitDecision } from "./transit";
 import { loadPolicy, behaviorMatch } from "./policy";
 import { boundedBody, cssRewriteStream, isCss, isHtml, isJs, originPinningRelaxed, passthroughStream, rawFrom, jsMayNeedRewrite, rewriteJsBody, rewriteStream, scriptPinsOrigins, workerPrelude } from "./transform";
-import { ruleFor, siteRules } from "./siteconfig";
+import { ruleFor, siteRules, type SiteRule } from "./siteconfig";
 import { applyRules, loadRules, siteUaFor, type GhosteryRedirect, type ResourceType } from "./rules";
 import { makePrefetchSink, type PrefetchSink } from "./prefetch";
 import { ghosteryLoadInProgress } from "./ghostery";
@@ -245,7 +245,7 @@ export function withDeadline<T>(
   });
 }
 
-import { PAGE_BUCKET, ASSET_BUCKET, ZL_FINAL_URL, pretransformedKey, stripInternalHeaders, openCache, discardLegacyPageCache, requestHasCredentials, syncCacheGeneration, cacheTtl, staleWhileRevalidateMs, varyFields, storeVaryMeta, varyMatches, cacheStorable, pageCacheMatch, ifRangeAccepts, rangeFromEntry, cacheRewriteBase, pageCacheStore, surfaceNotModified, pageCacheClear } from "./request/page-cache";
+import { PAGE_BUCKET, ASSET_BUCKET, ZL_FINAL_URL, pretransformedKey, stripInternalHeaders, openCache, discardLegacyPageCache, requestHasCredentials, canMatchPublicAsset, syncCacheGeneration, cacheTtl, staleWhileRevalidateMs, varyFields, storeVaryMeta, varyMatches, cacheStorable, pageCacheMatch, ifRangeAccepts, rangeFromEntry, cacheRewriteBase, pageCacheStore, surfaceNotModified, pageCacheClear } from "./request/page-cache";
 export { PAGE_BUCKET, ASSET_BUCKET, syncCacheGeneration, cacheTtl, staleWhileRevalidateMs, varyFields, storeVaryMeta, varyMatches, cacheStorable, pageCacheMatch, ifRangeAccepts, rangeFromEntry, cacheRewriteBase, pageCacheStore, surfaceNotModified, pageCacheClear };
 
 const RECAPTCHA_API_RE = /^https:\/\/(?:www\.)?(?:google\.com|recaptcha\.net)\/recaptcha\/(?:api|enterprise)\.js(?:[?#]|$)/i;
@@ -677,6 +677,17 @@ export function navpResolve(pathname: string, engineOrigin?: string, baseFallbac
   }
 }
 
+function isPrefetchRequest(e: FetchEvent): boolean {
+  const p = e.request.headers.get("sec-purpose") || e.request.headers.get("purpose") || "";
+  if (/\bprefetch\b/i.test(p)) return true;
+  // Chromium strips Sec-Purpose from FetchEvent.request.headers inside SWs,
+  // while delivering <link rel="prefetch"> as mode="navigate" with an empty
+  // resultingClientId alongside the initiating page's clientId. Real
+  // navigations always reserve a resultingClientId; treating a clientId-only
+  // navigate as a commit clobbers VCTX[e.clientId] with the prefetched URL.
+  return e.request.mode === "navigate" && !e.resultingClientId && !!e.clientId;
+}
+
 async function navsetRedirect(e: FetchEvent, url: URL): Promise<Response> {
   const bad = (why: string): Response => {
     DIAG.emit({
@@ -714,7 +725,7 @@ async function navsetRedirect(e: FetchEvent, url: URL): Promise<Response> {
     return Promise.resolve(bad("tail is not a URL"));
   }
   if (queryHandlePathShaped(tailUrl.pathname)) return Promise.resolve(bad("tail path is handle-shaped"));
-  const cid = e.resultingClientId || e.clientId || "";
+  const cid = isPrefetchRequest(e) ? "" : (e.resultingClientId || e.clientId || "");
   const rec: NavRec = {
     token: h as string,
     exp: Date.now() + NAVH_TTL_MS,
@@ -855,7 +866,7 @@ export async function rehydrateClientContext(
     try {
       const cu = new URL(client.url);
       const rec = await navGet(clientId, cu);
-      const committed = rec ? decodeCommittedHandle(cu, rec.token) : null;
+      const committed = rec ? decodeCommittedHandle(cu, rec.token, { expired: true }) : null;
       if (committed) {
 
         let rootVouched = false;
@@ -1213,7 +1224,9 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
     return;
   }
 
-  if (e.request.mode === "navigate" || isWorkerDestination(e.request.destination)) {
+  const isPrefetch = isPrefetchRequest(e);
+  const isCommitNav = e.request.mode === "navigate" && !isPrefetch;
+  if (isCommitNav || isWorkerDestination(e.request.destination)) {
     armVctxPending(e.resultingClientId || e.clientId);
   }
 
@@ -1950,7 +1963,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
         const navpDest = navpResolve(url.pathname, undefined, navpBase, effBase7, url.search);
         if (!navpDest) return navOutcome(e, url, 404, "route", "zeolite: bad route");
 
-        if (e.request.method === "GET" && e.request.mode === "navigate" && e.request.destination === "document") {
+        if (e.request.method === "GET" && e.request.mode === "navigate" && e.request.destination === "document" && !isPrefetch) {
 
           const navc = queryRoutesEnabled()
             ? navCommitLocation(navpDest, navpTok ? decodeNavHandleRoot(navpTok) ?? undefined : undefined)
@@ -1983,7 +1996,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
         if (!nav || !/^https?:\/\//.test(nav)) return navOutcome(e, url, 404, "route", "zeolite: bad route");
 
         const navFull = url.search ? mergeRouteSearch(nav, url.search) : nav;
-        if (e.request.method === "GET" && e.request.mode === "navigate" && e.request.destination === "document") {
+        if (e.request.method === "GET" && e.request.mode === "navigate" && e.request.destination === "document" && !isPrefetch) {
           const navLoc =
             (queryRoutesEnabled() ? navCommitLocation(navFull) : null) ??
             buildNavHandleUrl(navFull, NAVH_TTL_MS);
@@ -2245,7 +2258,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
               : referrerDest(e.request.referrer, url.pathname + url.search);
           // a page asking for its own page keeps its client
           const keepClient = reloadNav || (selfDest !== null && samePageDest(selfDest, ctxDest));
-          const mintCtx = mintsContextHandle(
+          const mintCtx = !isPrefetch && mintsContextHandle(
             e.request.method,
             e.request.mode,
             queryHandleToken(url.search) !== null,
@@ -2419,7 +2432,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
 
       const navPath = markerPathDest(target);
       if (navPath !== null && navPath !== target) {
-        if (e.request.method === "GET" && e.request.mode === "navigate" && e.request.destination === "document") {
+        if (e.request.method === "GET" && e.request.mode === "navigate" && e.request.destination === "document" && !isPrefetch) {
           const mpClean = queryRoutesEnabled()
             ? navCommitLocation(navPath)
             : null;
@@ -2548,7 +2561,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
           if (!parent && e.request.referrer) {
             try {
               const ru = new URL(e.request.referrer, self.location.origin);
-              if (ru.origin === self.location.origin && !referrerTarget(e.request.referrer)) {
+              if (ru.origin === self.location.origin && !referrerTarget(e.request.referrer) && ru.pathname.length > 1) {
                 cleanEngineRefPath = ru.pathname;
               }
             } catch {
@@ -2625,6 +2638,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
         e.request.mode === "navigate" &&
         e.request.destination === "iframe" &&
         !bscframeDoc(target) &&
+        !initiator &&
         !(e.clientId && contextOf(VCTX, e.clientId)) &&
         ((!!e.request.referrer && senderIsHostPage(e.request.referrer, self.location.origin)) ||
           (!!rawClientUrl && senderIsHostPage(rawClientUrl, self.location.origin)));
@@ -2877,15 +2891,15 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
       };
 
       const docMap = (body: string): void => {
-        if (e.request.mode !== "navigate") return;
+        if (!isCommitNav) return;
         const pk = pageKeyOf(target, self.location.origin);
         if (pk) importmapNote(MAPS, pk, body);
       };
 
-      if (e.request.mode === "navigate" || isWorkerDestination(e.request.destination)) {
+      if (isCommitNav || isWorkerDestination(e.request.destination)) {
         const newClient = e.resultingClientId || e.clientId;
 
-        if (e.request.mode === "navigate") markProxiedClient(newClient);
+        if (isCommitNav) markProxiedClient(newClient);
 
         const clientKind = e.request.destination === "worker" || e.request.destination === "sharedworker" ? e.request.destination : "window";
 
@@ -2912,7 +2926,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
           capContexts(VCTX, VCTX_CAP);
         }
 
-        if (e.request.mode === "navigate") {
+        if (isCommitNav) {
           sriClearClient(SRI, newClient);
 
           cspClearClient(CSPREG, newClient);
@@ -2969,7 +2983,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
         const traceId = DIAG.trace(e.resultingClientId || e.clientId);
         DIAG.stage(traceId, "REQUEST_INTERCEPTED", { url: target });
 
-        if (e.request.mode === "navigate") {
+        if (isCommitNav) {
           recordNavigation(
             target,
             e.resultingClientId || e.clientId,
@@ -3029,7 +3043,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
         const dest = reqDest(e.request);
         let decision = decideTransport(target, dest);
 
-        if (e.request.mode === "navigate") { warmRewritePool(2); WEBNAV.beforeNavigate(target); }
+        if (isCommitNav) { warmRewritePool(2); WEBNAV.beforeNavigate(target); }
 
         const wrTypeOf = wrType(dest);
         const wrDetails = {
@@ -3301,7 +3315,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
         const reqHasCreds =
           e.request.method === "GET" ? requestHasCredentials(e.request, target, cookieClientId) : true;
         if (e.request.method === "GET" && !bypassArmed) {
-          const repeat = memoMatch(e.request, cookieClientId, requestDestKey === "script" ? scriptMode : "");
+          const repeat = memoMatch(e.request, cookieClientId, requestDestKey === "script" ? scriptMode : "", target);
           if (repeat) {
             netLogPush({
               method: e.request.method,
@@ -3322,7 +3336,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
         if (
           e.request.method === "GET" &&
           !bypassArmed &&
-          !reqHasCreds
+          (!reqHasCreds || canMatchPublicAsset(e.request, cookieClientId))
         ) {
           let hit = await raceBoot(
             pageCacheMatch(
@@ -3330,6 +3344,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
               (p) => { try { e.waitUntil(p); } catch {} },
               { clientId: cookieClientId, initiator: initiator ?? undefined, navigation: e.request.mode === "navigate" },
               requestDestKey === "script" ? scriptMode : "",
+              target,
             ),
             "page cache match",
             PRE_DEADLINE_BOUND_MS,
@@ -3585,7 +3600,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
 
               if (pinnedScript) {
                 literalOut = src;
-              } else if (hitRule.literalRewrite === "off" || skipStubLiterals) {
+              } else if ((hitRule.literalRewrite === "off" && !ruleNeedsJsBodyRewrite(hitRule)) || skipStubLiterals) {
                 netLogAnnotateRewrite(traceId, "js-site-literal-off");
                 DIAG.stage(traceId, "SITE_LITERAL_OFF", { url: target, message: "literal pass skipped: siteconfig literal-rewrite \"off\"" });
                 literalOut = src;
@@ -3617,14 +3632,14 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
               const out = new Response(src, { status: hit.status, headers: hitHeaders });
               if (src !== raw0 || literalOut !== null) {
                 if (ancestorMode && src.includes("__zlAncStr(")) {
-                  memoRemember(e.request, out, cookieClientId, undefined, scriptMode);
+                  memoRemember(e.request, out.clone(), cookieClientId, cacheRewriteBase(hit, target), scriptMode);
                 } else {
                   const chJsHeaders = new Headers(hitHeaders);
                   chJsHeaders.set(
                     ZL_PRETRANSFORMED,
                     pretransformedKey("js", cacheRewriteBase(hit, target), `${hitRule.literalRewrite ?? ""}|${scriptMode}`),
                   );
-                  void pageCacheStore(e.request, new Response(src, { status: hit.status, headers: chJsHeaders }), false, undefined, cookieClientId, scriptMode);
+                  void pageCacheStore(e.request, new Response(src, { status: hit.status, headers: chJsHeaders }), false, undefined, cookieClientId, scriptMode, cacheRewriteBase(hit, target));
                 }
               }
               return out;
@@ -3956,7 +3971,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
             if (hopCookie) sendHeaders.set("cookie", hopCookie);
             else sendHeaders.delete("cookie");
             DIAG.stage(traceId, "REDIRECT_HOP", { url: hopUrl, message: "hop -> " + next });
-            if (deferredDocumentHop(e.request.mode, hopMethod, e.request.destination, resp.status, hopUrl, next)) {
+            if (!isPrefetch && deferredDocumentHop(e.request.mode, hopMethod, e.request.destination, resp.status, hopUrl, next)) {
               const deferredLoc =
                 (queryRoutesEnabled() ? navCommitLocation(next) : null) ?? buildNavHandleUrl(next, NAVH_TTL_MS);
               if (deferredLoc) {
@@ -4299,7 +4314,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
             DIAG.stage(traceId, "REDIRECTED", { url: target, message: "final destination " + finalDest });
 
             if (
-              e.request.mode === "navigate" ||
+              isCommitNav ||
               isWorkerDestination(e.request.destination)
             ) {
               const navClient = e.resultingClientId || e.clientId;
@@ -4312,7 +4327,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
               if (navClient) settleVctxPending(navClient, estNav);
               if (estNav)
                 capContexts(VCTX, VCTX_CAP);
-              if (e.request.mode === "navigate") {
+              if (isCommitNav) {
                 sriClearClient(SRI, navClient);
                 cspClearClient(CSPREG, navClient);
               }
@@ -4502,9 +4517,9 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
             !resp.headers.has("set-cookie") &&
             !resp.headers.has("www-authenticate") &&
             cacheStorable(resp.headers) &&
-            (mayMemo || !reqHasCreds)
+            (mayMemo || !reqHasCreds || canMatchPublicAsset(e.request, cookieClientId))
           ) {
-            void pageCacheStore(e.request, resp.clone(), false, finalDest, cookieClientId);
+            void pageCacheStore(e.request, resp.clone(), false, finalDest, cookieClientId, "", finalDest ?? target);
           }
 
           const sct = resp.headers.get("content-type") ?? "";
@@ -4547,7 +4562,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
             } catch {
               reanchor = false;
             }
-            if (reanchor) {
+            if (!isPrefetch && reanchor) {
               const navLoc =
                 (queryRoutesEnabled() ? navCommitLocation(finalDest) : null) ??
                 buildNavHandleUrl(finalDest, NAVH_TTL_MS);
@@ -4804,6 +4819,8 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
                 false,
                 finalDest,
                 cookieClientId,
+                "",
+                finalDest ?? target,
               );
               return new Response(pageCss, { status: resp.status, headers: outHeaders });
             }
@@ -4868,7 +4885,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
             outHeaders.set("content-type", utf8ContentType(respCt));
             const out = new Response(prelude + src, { status: resp.status, headers: outHeaders });
             if (e.request.method === "GET")
-              void pageCacheStore(e.request, out.clone(), false, finalDest, cookieClientId);
+              void pageCacheStore(e.request, out.clone(), false, finalDest, cookieClientId, "", finalDest ?? target);
             return out;
           }
 
@@ -4924,7 +4941,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
 
             if (pinnedScript) {
               literalOut = src;
-            } else if (effectiveRule.literalRewrite === "off" || skipStubLiterals) {
+            } else if ((effectiveRule.literalRewrite === "off" && !ruleNeedsJsBodyRewrite(effectiveRule)) || skipStubLiterals) {
               netLogAnnotateRewrite(traceId, "js-site-literal-off");
               traceDecision({ subsystem: "rewriter", rule: "site-literal-rewrite-off", original: target, result: "literal-skip", resource: rtype, traceId });
               DIAG.stage(traceId, "SITE_LITERAL_OFF", { url: target, message: "literal pass skipped: siteconfig literal-rewrite \"off\"" });
@@ -4961,7 +4978,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
             const out = new Response(src, { status: resp.status, headers: outHeaders });
             if (e.request.method === "GET") {
               if (ancestorMode && src.includes("__zlAncStr(")) {
-                memoRemember(e.request, out, cookieClientId, finalDest, scriptMode);
+                memoRemember(e.request, out.clone(), cookieClientId, finalDest ?? target, scriptMode);
               } else {
                 const jsCacheHeaders = stripHostile(resp.headers);
         jsCacheHeaders.delete("content-length");
@@ -4978,6 +4995,7 @@ export function handleFetch(e: FetchEvent, respond?: (r: Response | Promise<Resp
                   finalDest,
                   cookieClientId,
                   scriptMode,
+                  finalDest ?? target,
                 );
                 memoRemember(e.request, out, cookieClientId, finalDest, scriptMode);
               }
@@ -5276,6 +5294,15 @@ export {
   stripCrossOriginHopHeaders,
   forwardedHeaders,
 } from "./request/headers";
+
+function ruleNeedsJsBodyRewrite(rule: SiteRule): boolean {
+  return (
+    rule.locationOrigin === "virtual" ||
+    rule.evalRewrite === "on" ||
+    rule.importMetaOrigin === "virtual" ||
+    rule.locationRewrite !== undefined
+  );
+}
 
 function recordAndAnnotateJsOutcome(
   target: string,

@@ -6,6 +6,7 @@ import type { SiteRules } from "../siteconfig";
 const state = vi.hoisted(() => ({
   rules: {} as SiteRules,
   bodies: [] as string[],
+  literalRewriteCalls: [] as boolean[],
 }));
 
 vi.mock("../siteconfig", async (importOriginal) => ({
@@ -25,6 +26,9 @@ vi.mock("../rewriter_wasm/rewriter_wasm.js", () => ({
     ) {}
     set_location_policy(_m: string, _c: number) {}
     set_origin_pinning_skip(_on: boolean) {}
+    set_literal_rewrite(on: boolean) {
+      state.literalRewriteCalls.push(on);
+    }
     rewrite_script(source: string) {
 
       return source.replaceAll(
@@ -107,6 +111,7 @@ describe("literal-rewrite siteconfig key", () => {
     memoClear();
     state.rules = {};
     state.bodies.length = 0;
+    state.literalRewriteCalls.length = 0;
     initTransform({ routeReady: async () => {}, routeKey: () => null, fpScript: () => null,
       siteScript: async () => null, setDegraded: () => {}, lazyImages: () => false });
   });
@@ -156,5 +161,15 @@ describe("literal-rewrite siteconfig key", () => {
     const served = await armed[0]!;
     const body = await served.text();
     expect(body).toContain("https://engine.example/j/TOKEN");
+  });
+
+  it("still runs JsRewriter with set_literal_rewrite(false) when location-origin virtual is also set", async () => {
+    stubGlobals();
+    state.rules = rulesFromNodes(parseKdl('site "creepjs.org" { literal-rewrite "off"\n location-origin "virtual" }'));
+    const { ev, armed } = mkEvent(ORIGIN + encodeDestLegacy(CHUNK), "script");
+    handleFetch(ev);
+    const served = await armed[0]!;
+    expect(served.status).toBe(200);
+    expect(state.literalRewriteCalls).toEqual([false]);
   });
 });

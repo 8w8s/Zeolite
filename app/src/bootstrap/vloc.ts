@@ -1,3 +1,4 @@
+import { b64uDecodeText, decodePath } from "../codec";
 import { NAVP } from "./navguard";
 import { NativeURL, anchorVirtual } from "./anchorshim";
 import { swc, swOn } from "./siteid";
@@ -71,6 +72,10 @@ const ancestorOriginsFor = (w: Record<string, unknown>): (() => AncestorOriginsL
     const out: string[] = [];
     let curWin: Record<string, unknown> = w;
     const seen = new Set<unknown>([w]);
+    const seenZl = new Set<unknown>();
+    try {
+      if (w.__zl !== undefined) seenZl.add(w.__zl);
+    } catch {}
     for (;;) {
       let p: Record<string, unknown> | undefined;
       try { p = curWin.parent as Record<string, unknown> | undefined; } catch { break; }
@@ -79,12 +84,19 @@ const ancestorOriginsFor = (w: Record<string, unknown>): (() => AncestorOriginsL
       try { hasZl = "__zl" in p; } catch { break; }
       if (!hasZl) break;
       seen.add(p);
+      let pZl: unknown = undefined;
+      try { pZl = p.__zl; } catch {}
+      if (pZl !== undefined && seenZl.has(pZl)) {
+        curWin = p;
+        continue;
+      }
+      if (pZl !== undefined) seenZl.add(pZl);
       let ao: string | null = null;
       try {
         const pvo = p.__zlVO;
         if (typeof pvo === "string" && pvo) ao = pvo;
         else {
-          const pz = p.__zl as { origin?: unknown } | undefined;
+          const pz = pZl as { origin?: unknown } | undefined;
           if (pz && typeof pz.origin === "string" && pz.origin) ao = pz.origin;
         }
       } catch {
@@ -403,15 +415,23 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
               const impl = function (this: unknown): string {
                 const raw = String(orig.call(this));
                 if (raw.startsWith("about:")) return raw;
-                const pzl = (w.parent as { __zl?: { href?: string } } | undefined)?.__zl?.href;
-                if (typeof pzl === "string" && /^https?:\/\//.test(pzl)) return pzl;
+                const szl = (w as { __zl?: { href?: string } }).__zl?.href;
+                if (typeof szl === "string" && /^https?:\/\//.test(szl)) return szl;
                 try {
                   const u = new NativeURL(raw);
                   const m = w.__zlVO;
                   if (/^https?:$/.test(u.protocol) && typeof m === "string" && /^https?:\/\//.test(m)) {
-                    return new NativeURL(u.pathname + u.search + u.hash, new NativeURL(m).origin).href;
+                    const vo = new NativeURL(m).origin;
+                    const prelIdx = u.pathname.indexOf("/__zl_prel__/");
+                    if (prelIdx >= 0) {
+                      const dec = decodeURIComponent(u.pathname.slice(prelIdx + 13));
+                      if (dec.startsWith("/")) return vo + dec + u.search + u.hash;
+                    }
+                    return new NativeURL(u.pathname + u.search + u.hash, vo).href;
                   }
                 } catch {}
+                const pzl = (w.parent as { __zl?: { href?: string } } | undefined)?.__zl?.href;
+                if (typeof pzl === "string" && /^https?:\/\//.test(pzl)) return pzl;
                 return raw;
               };
               Object.defineProperty(p, key, {
@@ -1006,6 +1026,50 @@ export function applyVloc(w: Record<string, unknown>, vpath?: string, originMode
     /* In Chromium window.origin is an own accessor on the global, which
        shadows Window.prototype, so the prototype patch above never fires. */
     over(w, "origin", () => vOrigin());
+    const virtualNavUrl = (raw: string): string => {
+      if (typeof raw !== "string" || !raw) return raw;
+      if (!origin || !raw.startsWith(origin)) return raw;
+      const rest = raw.slice(origin.length);
+      const prelIdx = rest.indexOf("/__zl_prel__/");
+      if (prelIdx >= 0) {
+        try {
+          const dec = decodeURIComponent(rest.slice(prelIdx + 13).split(/[?#]/)[0]);
+          if (dec.startsWith("/")) return vOrigin() + dec;
+        } catch {}
+      }
+      if (rest.startsWith("/__zl_nav__/")) {
+        try {
+          const dec = b64uDecodeText(rest.slice(12).split(/[?#]/)[0]);
+          if (dec && /^https?:\/\//.test(dec)) return dec;
+        } catch {}
+      }
+      if (rest.startsWith("/j/") || rest.startsWith("/zl/")) {
+        try {
+          const dec = decodePath(rest);
+          if (dec && /^https?:\/\//.test(dec)) return dec;
+        } catch {}
+      }
+      if (rest === "" || rest.startsWith("/") || rest.startsWith("?") || rest.startsWith("#")) {
+        return vOrigin() + rest;
+      }
+      return raw;
+    };
+    for (const C of [w.NavigationHistoryEntry, w.NavigationDestination]) {
+      const proto = (C as { prototype?: object } | undefined)?.prototype;
+      const d = proto ? Object.getOwnPropertyDescriptor(proto, "url") : undefined;
+      if (d && d.configurable && typeof d.get === "function") {
+        const natNavGet = d.get;
+        const impl = function (this: unknown): unknown {
+          const r = natNavGet.call(this);
+          return typeof r === "string" ? virtualNavUrl(r) : r;
+        };
+        Object.defineProperty(proto!, "url", {
+          configurable: true,
+          enumerable: d.enumerable,
+          get: nativeGetter("url", impl) ?? impl,
+        });
+      }
+    }
   }
 }
 export function applyAncLoc(w: Record<string, unknown>): void {

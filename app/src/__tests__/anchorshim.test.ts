@@ -391,6 +391,84 @@ describe("applyAnchorShim MutationObserver scoping", () => {
     expect(u.origin).toBe("https://www.gstatic.com");
     expect(u.href).toBe(target);
   });
+
+  it("preserves raw getAttribute src for /_next/static/ SCRIPT chunks (Turbopack chunk matching)", () => {
+    const rawAttr = "https://engine.host/j/AV8vjDcf6hlvtUuPTe_Q6_vr/_next/static/chunks/0jdolu3eczj7_.js";
+    const elemProto = {
+      getAttribute(this: any, n: string) {
+        return this._attrs?.[n.toLowerCase()] ?? null;
+      },
+      setAttribute() {},
+    };
+    const scriptEl = Object.create(elemProto) as Record<string, any>;
+    scriptEl.tagName = "SCRIPT";
+    scriptEl._attrs = { src: rawAttr };
+    const w: Record<string, any> = {
+      __zlVO: "https://browser.lol",
+      Element: { prototype: elemProto },
+      location: { href: "https://engine.host/en/create", origin: "https://engine.host" },
+    };
+    applyAnchorShim(w);
+    expect(scriptEl.getAttribute("src")).toBe(rawAttr);
+  });
+
+  it("synchronously decodes /__zl_prel__/ paths on IFRAME getAttribute src (bscframe)", () => {
+    const elemProto = {
+      getAttribute(this: any, n: string) {
+        return this._attrs?.[n.toLowerCase()] ?? null;
+      },
+      setAttribute() {},
+    };
+    const iframeEl = Object.create(elemProto) as Record<string, any>;
+    iframeEl.tagName = "IFRAME";
+    iframeEl._attrs = { src: "/v3/signin/identifier/__zl_prel__/%2F_%2Fbscframe" };
+    const w: Record<string, any> = {
+      __zlVO: "https://accounts.google.com",
+      Element: { prototype: elemProto },
+      location: { href: "https://engine.host/v3/signin/identifier", origin: "https://engine.host" },
+    };
+    applyAnchorShim(w);
+    expect(iframeEl.getAttribute("src")).toBe("/_/bscframe");
+  });
+
+  it("unrewrites innerHTML and outerHTML proxy URLs and keeps getters native", () => {
+    const navTarget = "https://www.gstatic.com/_/mss/boq-identity/app.js?a=1&b=2";
+    const navB64 = Buffer.from(navTarget, "utf8").toString("base64url");
+    const elemProto: Record<string, any> = {
+      getAttribute(this: any, n: string) {
+        return this._attrs?.[n.toLowerCase()] ?? null;
+      },
+      setAttribute() {},
+    };
+    Object.defineProperty(elemProto, "innerHTML", {
+      configurable: true,
+      get(this: any) { return this._inner; },
+      set(this: any, v: string) { this._inner = v; },
+    });
+    Object.defineProperty(elemProto, "outerHTML", {
+      configurable: true,
+      get(this: any) { return `<div>${this._inner}</div>`; },
+      set(this: any, v: string) { this._inner = v; },
+    });
+    const el = Object.create(elemProto) as Record<string, any>;
+    el._inner = `<script src="http://localhost:6002/__zl_nav__/${navB64}?x=1&amp;y=2"></script><iframe src="http://localhost:6002/v3/signin/identifier/__zl_prel__/%2F_%2Fbscframe"></iframe>`;
+    const w: Record<string, any> = {
+      __ZL: { locationOrigin: "virtual" },
+      __zlVO: "https://accounts.google.com",
+      Element: { prototype: elemProto },
+      location: { href: "http://localhost:6002/v3/signin/identifier", origin: "http://localhost:6002" },
+    };
+    applyAnchorShim(w);
+    const inner = el.innerHTML as string;
+    const outer = el.outerHTML as string;
+    expect(inner).not.toContain("localhost:6002");
+    expect(inner).not.toContain("__zl_nav__");
+    expect(inner).not.toContain("__zl_prel__");
+    expect(inner).toContain('src="/_/bscframe"');
+    expect(inner).toContain("https://www.gstatic.com/_/mss/boq-identity/app.js?a=1&amp;b=2");
+    expect(outer).toBe(`<div>${inner}</div>`);
+    expect(Object.getOwnPropertyDescriptor(elemProto, "outerHTML")!.get?.name).toBe("get outerHTML");
+  });
 });
 
 describe("base element href virtualization", () => {

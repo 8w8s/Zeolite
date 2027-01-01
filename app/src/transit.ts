@@ -642,6 +642,12 @@ export function deferredDocumentHop(
   }
   const web = (u: URL): boolean => u.protocol === "http:" || u.protocol === "https:";
   if (!web(f) || !web(t)) return false;
-  if (f.origin !== t.origin) return false;
+  if (f.origin !== t.origin) {
+    // Permanent apex <-> www canonical redirects (e.g. perplexity.ai -> www.perplexity.ai)
+    // must re-anchor the browser route before the page boots, otherwise relative POSTs
+    // inherit the stale pre-redirect origin and get 301-downgraded to GET (405).
+    const isApexWww = f.protocol === t.protocol && (f.hostname === "www." + t.hostname || t.hostname === "www." + f.hostname);
+    return (status === 301 || status === 308) && isApexWww;
+  }
   return f.pathname !== t.pathname;
 }

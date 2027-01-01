@@ -1105,20 +1105,42 @@ export function virtualYandexCaptchaUrl(target: string, referrer: string, engine
 export function virtualHcaptchaFrameFragment(target: string, engineOrigin: string, initiator?: string): string {
   if (!initiator || !target.includes("newassets.hcaptcha.com")) return target;
   let u: URL;
-  try { u = new URL(target); } catch { return target; }
+  let parentUrl: URL;
+  try {
+    u = new URL(target);
+    parentUrl = new URL(initiator);
+  } catch {
+    return target;
+  }
   if (!/^https?:$/.test(u.protocol) || u.host !== "newassets.hcaptcha.com") return target;
+  if (!/^https?:$/.test(parentUrl.protocol)) return target;
   if (!u.pathname.startsWith("/captcha/") || !u.pathname.endsWith("/hcaptcha.html")) return target;
   const cut = target.indexOf("#");
   if (cut < 0) return target;
-  const fragment = target.slice(cut);
-  const m = /([#&])host=([^&]*)/.exec(fragment);
-  if (!m || !m[2]) return target;
-  const probe = u.origin + u.pathname + "?host=" + m[2];
-  const fixed = virtualHcaptchaHost(probe, "", engineOrigin, initiator);
-  if (fixed === probe) return target;
-  const host = new URL(fixed).searchParams.get("host");
-  if (!host) return target;
-  return target.slice(0, cut) + fragment.replace(m[0], () => m[1] + "host=" + encodeURIComponent(host));
+  let fragment = target.slice(cut);
+  let changed = false;
+
+  const hm = /([#&])host=([^&]*)/.exec(fragment);
+  if (hm && hm[2]) {
+    let decHost = "";
+    try { decHost = decodeURIComponent(hm[2]); } catch { decHost = ""; }
+    if (decHost && isEngineHostValue(decHost, engineOrigin)) {
+      fragment = fragment.replace(hm[0], () => hm[1] + "host=" + encodeURIComponent(parentUrl.hostname));
+      changed = true;
+    }
+  }
+
+  const om = /([#&])origin=([^&]*)/.exec(fragment);
+  if (om && om[2]) {
+    let decOrigin = "";
+    try { decOrigin = decodeURIComponent(om[2]); } catch { decOrigin = ""; }
+    if (decOrigin && decOrigin === engineOrigin) {
+      fragment = fragment.replace(om[0], () => om[1] + "origin=" + encodeURIComponent(parentUrl.origin));
+      changed = true;
+    }
+  }
+
+  return changed ? target.slice(0, cut) + fragment : target;
 }
 
 export function isChallengeFrameUrl(target: string): boolean {

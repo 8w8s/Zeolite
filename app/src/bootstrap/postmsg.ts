@@ -148,7 +148,7 @@ export function beginVirtualOriginVerification(w: AnyRecord): object | null {
     },
   });
   try {
-    Object.defineProperty(w, VO_WATCH, { value: api, configurable: false, enumerable: false, writable: false });
+    Object.defineProperty(w, VO_WATCH, { value: api, configurable: true, enumerable: false, writable: false });
   } catch {
     return null;
   }
@@ -239,7 +239,7 @@ export function applyAncestorStrings(w: AnyRecord): void {
   try {
     Object.defineProperty(w, "__zlAncStr", {
       value: nativeMethod(read, "__zlAncStr", 1, w),
-      configurable: false,
+      configurable: true,
       enumerable: false,
       writable: false,
     });
@@ -429,6 +429,13 @@ export function pendingProxiedFrame(parent: AnyRecord, child: unknown): boolean 
     if (!el) return false;
     for (const value of [el.src, el.getAttribute?.("src")]) {
       if (typeof value !== "string" || !value) continue;
+      if (
+        value.includes("/__zl_prel__/") ||
+        value.includes("/zlsw/navset") ||
+        value.includes("/__zl_nav__/") ||
+        value.includes("/__zl_navh__/") ||
+        value.includes("/_/bscframe")
+      ) return true;
       if (/^https?:\/\/[^/]+\/j\//.test(value)) return true;
       if (value.startsWith("/j/") && /^https?:\/\/[^/]+\/j\//.test(String(parent.location?.href ?? ""))) return true;
     }
@@ -551,6 +558,15 @@ export function hookSubcontext(parent: AnyRecord, child: AnyRecord, opaque = fal
         } catch {
         }
       }
+      const isBlankSub = href === "about:blank" || href === "about:srcdoc" || href === "";
+      if (isBlankSub && !opaque && !("__zlNoSw" in child)) {
+        const hasSw = !!(child.navigator as { serviceWorker?: { controller?: unknown } } | undefined)?.serviceWorker?.controller;
+        if (!hasSw && parent.__zlSwCtl) {
+          try {
+            Object.defineProperty(child, "__zlNoSw", { value: 1, configurable: true, enumerable: false });
+          } catch {}
+        }
+      }
       inertServiceWorker(child);
       if (opaque) {
         try {
@@ -592,10 +608,11 @@ export function hookSubcontext(parent: AnyRecord, child: AnyRecord, opaque = fal
         } catch {}
         try { return String((child.location as Location | undefined)?.origin ?? ""); } catch { return ""; }
       })();
-      applyPostMessage(child, false, realOrigin || undefined);
+      const parentRaw = (parent.__ZL as { rawFrame?: string } | undefined)?.rawFrame === "on";
+      applyPostMessage(child, parentRaw, realOrigin || undefined);
       const npPar = parent.__zlNativePM as ((...a: unknown[]) => void) | undefined;
       let parentPx: AnyRecord | undefined;
-      if (typeof npPar === "function" && realOrigin) {
+      if (!parentRaw && typeof npPar === "function" && realOrigin) {
         const childInvoke = childNoEval ? null : realmTrampoline(child);
         const inv = childInvoke
           ? (...a: unknown[]) => childInvoke!(npPar, parent, a)
@@ -1215,7 +1232,7 @@ function installAncestorPm(w: AnyRecord, real: string): void {
   try {
     Object.defineProperty(w, "__zlAncPm", {
       value: nativeMethod(ancestorPm, "__zlAncPm", 1, w),
-      configurable: false,
+      configurable: true,
       enumerable: false,
       writable: false,
     });
@@ -1224,7 +1241,8 @@ function installAncestorPm(w: AnyRecord, real: string): void {
 
 const realOrigins = new WeakMap<object, string>();
 
-export function applySenderShim(w: AnyRecord, rawIdentity = false, realOverride?: string): void {
+export function applySenderShim(w: AnyRecord, rawIdentity?: boolean, realOverride?: string): void {
+  const raw = rawIdentity ?? ((w.__ZL as { rawFrame?: string } | undefined)?.rawFrame === "on");
   let real = realOverride ?? realOrigins.get(w) ?? "";
   if (!real) {
     try {
@@ -1237,7 +1255,7 @@ export function applySenderShim(w: AnyRecord, rawIdentity = false, realOverride?
   if (!realOrigins.has(w)) realOrigins.set(w, real);
 
   installAncestorPm(w, real);
-  applyChildWindowShim(w, real, rawIdentity);
+  applyChildWindowShim(w, real, raw);
   let pw: AnyRecord | undefined;
   let np: ((...a: unknown[]) => void) | undefined;
   try {
@@ -1246,7 +1264,7 @@ export function applySenderShim(w: AnyRecord, rawIdentity = false, realOverride?
     return;
   }
   if (!pw || (pw as unknown) === (w as unknown) || proxyTargets.has(pw)) return;
-  if (rawIdentity) {
+  if (raw) {
     // gsign: raw mode keeps the ancestor handles themselves native so page
     // identity checks still hold, but the send path cannot stay native. A raw
     // realm computes its targetOrigin from the virtual location, the real

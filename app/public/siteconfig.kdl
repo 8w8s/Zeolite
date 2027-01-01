@@ -3,6 +3,8 @@ site "play2048.co" {
 }
 
 site "accounts.google.com" {
+  location-rewrite "legacy" max-bytes=4194304
+  literal-rewrite "off"
   location-origin "virtual"
   eval-shim "off"
   eval-shim-renamer "on"

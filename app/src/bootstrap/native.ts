@@ -44,7 +44,9 @@ function sharedWeakMap<V>(sym: symbol): WeakMap<object, V> {
       break;
     }
     const existing = cur[sym];
-    if (existing instanceof WeakMap) return existing as WeakMap<object, V>;
+    if (existing && typeof (existing as WeakMap<object, V>).get === "function" && typeof (existing as WeakMap<object, V>).set === "function") {
+      return existing as WeakMap<object, V>;
+    }
     const wm = new WeakMap<object, V>();
     Object.defineProperty(cur, sym, { value: wm, configurable: true, enumerable: false });
     return wm;

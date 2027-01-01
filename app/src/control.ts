@@ -1247,7 +1247,7 @@ case "zl:tracing":
         try {
           const cu = new URL(src.url, self.location.origin);
           const rec = await navGet(src.id, cu);
-          const committed = rec ? decodeCommittedHandle(cu, rec.token) : null;
+          const committed = rec ? decodeCommittedHandle(cu, rec.token, { expired: true }) : null;
           vo = originOf(committed?.destination);
         } catch {}
       }
@@ -1294,7 +1294,7 @@ case "zl:tracing":
         try {
           const cu = new URL(src.url, self.location.origin);
           const rec = await navGet(src.id, cu);
-          const committed = rec ? decodeCommittedHandle(cu, rec.token) : null;
+          const committed = rec ? decodeCommittedHandle(cu, rec.token, { expired: true }) : null;
           if (committed) url = committed.destination;
         } catch {
         }

@@ -361,6 +361,67 @@ export function applyChUa(headers: Headers, userAgent: string, preserveNativeHig
 
 const ACCEPT_CH_HOST_CAP = 512;
 const acceptChHosts = new Map<string, Set<string>>();
+let acceptChDbP: Promise<IDBDatabase> | null = null;
+let acceptChSaveTimer: ReturnType<typeof setTimeout> | null = null;
+
+function openAcceptChDb(): Promise<IDBDatabase> {
+  if (acceptChDbP) return acceptChDbP;
+  acceptChDbP = new Promise((resolve, reject) => {
+    try {
+      const req = indexedDB.open("zl-accept-ch", 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains("k")) req.result.createObjectStore("k");
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => { acceptChDbP = null; reject(req.error); };
+    } catch (err) {
+      acceptChDbP = null;
+      reject(err);
+    }
+  });
+  return acceptChDbP;
+}
+
+function scheduleAcceptChPersist(): void {
+  if (typeof indexedDB === "undefined" || acceptChSaveTimer !== null) return;
+  acceptChSaveTimer = setTimeout(() => {
+    acceptChSaveTimer = null;
+    const entries: Array<[string, string[]]> = [];
+    for (const [host, set] of acceptChHosts) entries.push([host, [...set]]);
+    void openAcceptChDb()
+      .then((d) => {
+        const tx = d.transaction("k", "readwrite");
+        tx.objectStore("k").put(entries, "hosts");
+      })
+      .catch(() => {});
+  }, 250);
+}
+
+export async function acceptChHydrate(): Promise<void> {
+  if (typeof indexedDB === "undefined") return;
+  try {
+    const d = await openAcceptChDb();
+    const entries = await new Promise<unknown>((resolve) => {
+      const tx = d.transaction("k", "readonly");
+      const req = tx.objectStore("k").get("hosts");
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(undefined);
+    });
+    if (!Array.isArray(entries)) return;
+    for (const item of entries) {
+      if (!Array.isArray(item) || typeof item[0] !== "string" || !Array.isArray(item[1])) continue;
+      let hints = acceptChHosts.get(item[0]);
+      if (!hints) {
+        if (acceptChHosts.size >= ACCEPT_CH_HOST_CAP) break;
+        hints = new Set<string>();
+        acceptChHosts.set(item[0], hints);
+      }
+      for (const h of item[1]) {
+        if (typeof h === "string" && h.startsWith("sec-ch-ua")) hints.add(h);
+      }
+    }
+  } catch {}
+}
 
 export function noteUpstreamAcceptCh(dest: string, headers: Headers): void {
   const acceptCh = headers.get("accept-ch");
@@ -376,10 +437,15 @@ export function noteUpstreamAcceptCh(dest: string, headers: Headers): void {
     hints = new Set<string>();
     acceptChHosts.set(host, hints);
   }
+  let changed = false;
   for (const name of acceptCh.split(",")) {
     const n = name.trim().toLowerCase();
-    if (n.startsWith("sec-ch-ua")) hints.add(n);
+    if (n.startsWith("sec-ch-ua") && !hints.has(n)) {
+      hints.add(n);
+      changed = true;
+    }
   }
+  if (changed) scheduleAcceptChPersist();
 }
 
 export function acceptChHintsFor(dest: string): string[] {

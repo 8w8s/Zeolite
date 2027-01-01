@@ -12,7 +12,10 @@ const isChallengePath = (u: unknown): boolean =>
   typeof u === "string" && u.includes("/cdn-cgi/challenge-platform/");
 const postHooks = (win: Record<string, unknown>): PostHooks | undefined =>
   win.__zlPostHooks as PostHooks | undefined;
-const applySenderShim = (win: Record<string, unknown>): void => { postHooks(win)?.applySenderShim?.(win); };
+const applySenderShim = (win: Record<string, unknown>): void => {
+  const raw = (win.__ZL as { rawFrame?: string } | undefined)?.rawFrame === "on";
+  postHooks(win)?.applySenderShim?.(win, raw);
+};
 const hookSubcontext = (parent: Record<string, unknown>, child: Record<string, unknown>, opaque = false): void => {
   postHooks(parent)?.hookSubcontext?.(parent, child, opaque);
 };
@@ -23,7 +26,7 @@ const recordShadowRoot = (win: Record<string, unknown>, root: Record<string, unk
 };
 import { anchorVirtual, NativeURL } from "./anchorshim";
 import { embedPopup, popupFacade } from "./embed-bridge";
-import { installToString, nativeGetter } from "./native";
+import { installToString, nativeFn, nativeGetter } from "./native";
 import { presentSurface, snapshotSurface } from "./present";
 
 import { NAV, NAVP } from "../nav-constants";
@@ -370,7 +373,7 @@ export function applyNavGuard(
     [w.HTMLAreaElement as AnyRecord, "href", "swap", true],
     [w.HTMLIFrameElement as AnyRecord, "src", "defer", true],
     [w.HTMLFormElement as AnyRecord, "action", "defer", true],
-    [w.HTMLLinkElement as AnyRecord, "href", "swap", false],
+    [w.HTMLLinkElement as AnyRecord, "href", "defer", false],
     [w.HTMLScriptElement as AnyRecord, "src", "sync", false],
   ];
   for (const [C, prop, mode, nav] of table) {
@@ -914,6 +917,87 @@ export function applyNavGuard(
 
       }
       applyReemit(win, routePath, parentNavq);
+
+      if (win.__zlNoSw === 1 && !opaque) {
+        safe(() => {
+          const pFetch = w.fetch as ((input: unknown, init?: unknown) => Promise<Response>) | undefined;
+          if (typeof pFetch === "function") {
+            win.fetch = function (input: unknown, init?: unknown): Promise<Response> {
+              if (typeof input === "string") {
+                try {
+                  const base = String(doc?.baseURI || (w.location as { href?: string } | undefined)?.href || engineOrigin);
+                  input = new NativeURL(input, base).href;
+                } catch {}
+              }
+              return pFetch.call(w, input, init);
+            };
+          }
+          if (w.XMLHttpRequest) {
+            win.XMLHttpRequest = w.XMLHttpRequest;
+          }
+          const nodeProto = (win.Node as { prototype?: AnyRecord } | undefined)?.prototype;
+          if (nodeProto && !nodeProto.__zlNoSwBridge) {
+            nodeProto.__zlNoSwBridge = 1;
+            const origAppend = nodeProto.appendChild as ((this: AnyRecord, n: AnyRecord) => AnyRecord) | undefined;
+            const origInsert = nodeProto.insertBefore as ((this: AnyRecord, n: AnyRecord, ref: AnyRecord | null) => AnyRecord) | undefined;
+            const shouldBridgeScript = (rawSrc: string): boolean => {
+              if (!rawSrc) return false;
+              if (
+                rawSrc.startsWith("/__zl_nav__/") ||
+                rawSrc.startsWith("/j/") ||
+                rawSrc.startsWith("/cdn-cgi/") ||
+                rawSrc.startsWith("/zlsw/")
+              ) {
+                return true;
+              }
+              try {
+                const u = new NativeURL(rawSrc, String(doc?.baseURI || engineOrigin));
+                return (
+                  u.origin === engineOrigin &&
+                  (u.pathname.startsWith("/__zl_nav__/") ||
+                    u.pathname.startsWith("/j/") ||
+                    u.pathname.startsWith("/cdn-cgi/") ||
+                    u.pathname.startsWith("/zlsw/"))
+                );
+              } catch {
+                return false;
+              }
+            };
+            const bridgeScript = (parentNode: AnyRecord, el: AnyRecord, ref: AnyRecord | null, isInsert: boolean): boolean => {
+              if (!el || el.nodeName !== "SCRIPT" || typeof pFetch !== "function") return false;
+              const rawSrc = String(el.getAttribute?.("src") || el.src || "");
+              if (!shouldBridgeScript(rawSrc)) return false;
+              pFetch
+                .call(w, rawSrc)
+                .then(async (r: Response) => {
+                  if (!r.ok) throw new Error("HTTP " + r.status);
+                  const code = await r.text();
+                  try { el.removeAttribute?.("src"); } catch {}
+                  el.textContent = code;
+                  if (isInsert && origInsert) origInsert.call(parentNode, el, ref);
+                  else if (origAppend) origAppend.call(parentNode, el);
+                  try { el.dispatchEvent?.(new Event("load")); } catch {}
+                })
+                .catch(() => {
+                  try { el.dispatchEvent?.(new Event("error")); } catch {}
+                });
+              return true;
+            };
+            if (typeof origAppend === "function") {
+              nodeProto.appendChild = nativeFn(function (this: AnyRecord, node: AnyRecord): AnyRecord {
+                if (bridgeScript(this, node, null, false)) return node;
+                return origAppend.call(this, node);
+              }, "appendChild", 1);
+            }
+            if (typeof origInsert === "function") {
+              nodeProto.insertBefore = nativeFn(function (this: AnyRecord, node: AnyRecord, ref: AnyRecord | null): AnyRecord {
+                if (bridgeScript(this, node, ref, true)) return node;
+                return origInsert.call(this, node, ref);
+              }, "insertBefore", 2);
+            }
+          }
+        });
+      }
 
       applySenderShim(win);
 

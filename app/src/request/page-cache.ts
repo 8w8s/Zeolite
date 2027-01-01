@@ -390,18 +390,39 @@ function cacheRefreshSkipsEntry(req: Request, hit: Response): boolean {
   );
 }
 
+function canonicalCacheReq(req: Request, bk: typeof ASSET_BUCKET, targetUrl?: string): Request {
+  if (bk !== ASSET_BUCKET || !targetUrl) return req;
+  try {
+    const u = new URL(targetUrl);
+    if (u.protocol !== "https:" && u.protocol !== "http:") return req;
+    return new Request(u.href, { headers: req.headers });
+  } catch {
+    return req;
+  }
+}
+
 export async function pageCacheMatch(
   req: Request,
   keepAlive: (p: Promise<unknown>) => void = () => {},
   context: CookieRequestContext = {},
   memoMode = "",
+  targetUrl?: string,
 ): Promise<Response | null> {
   let hit: Response | undefined;
   let cache: Cache;
   const bk = cacheBucketFor(req);
+  const keyReq = canonicalCacheReq(req, bk, targetUrl);
+  let matchedReq = keyReq;
   try {
     cache = await openCache(bk.cache);
-    hit = await cache.match(req) ?? undefined;
+    hit = (await cache.match(keyReq)) ?? undefined;
+    if (!hit && keyReq !== req) {
+      const legacyHit = await cache.match(req);
+      if (legacyHit) {
+        hit = legacyHit;
+        matchedReq = req;
+      }
+    }
   } catch {
     cacheReason("match:error");
     return null;
@@ -415,7 +436,7 @@ export async function pageCacheMatch(
     cacheReason("match:vary");
     return null;
   }
-  touchPageCache(req, hit, cache, bk);
+  touchPageCache(matchedReq, hit, cache, bk);
   const at = Number(hit.headers.get(ZL_CACHED_AT) ?? 0);
   const ttl = cacheTtl(hit.headers, bk.ttlCap);
 
@@ -431,11 +452,11 @@ export async function pageCacheMatch(
 
     if (cacheRefreshSkipsEntry(req, hit)) {
       const index = await pageCacheIndex(cache, bk.index);
-      await deletePageCacheEntry(req, cache, index, pageCacheIdentity(req, storedVaryFields(hit.headers), bk));
+      await deletePageCacheEntry(matchedReq, cache, index, pageCacheIdentity(matchedReq, storedVaryFields(hit.headers), bk));
       return null;
     }
     cacheReason("match:revalidated");
-    return await revalidateBeforeUse(req, hit, context);
+    return await revalidateBeforeUse(req, hit, context, targetUrl);
   }
   const swrMs = staleWhileRevalidateMs(hit.headers, bk.ttlCap);
   const ageMs = Date.now() - at;
@@ -450,7 +471,7 @@ export async function pageCacheMatch(
     }
     cacheReason("match:stale");
 
-    const refreshKey = JSON.stringify([req.url, context.clientId ?? "", req.credentials, context.initiator ?? ""]);
+    const refreshKey = JSON.stringify([keyReq.url, context.clientId ?? "", req.credentials, context.initiator ?? ""]);
     let refresh = staleRefreshInFlight.get(refreshKey);
     if (!refresh) {
       refresh = (async () => {
@@ -459,7 +480,7 @@ export async function pageCacheMatch(
           const jsServe = cacheRefreshSkipsEntry(req, hit);
           if (jsServe) {
             const index = await pageCacheIndex(cache, bk.index);
-            await deletePageCacheEntry(req, cache, index, pageCacheIdentity(req, storedVaryFields(hit.headers), bk));
+            await deletePageCacheEntry(matchedReq, cache, index, pageCacheIdentity(matchedReq, storedVaryFields(hit.headers), bk));
           } else {
 
             const { resp: fresh, finalUrl: freshUrl } = await cacheRefreshFetch(
@@ -468,13 +489,13 @@ export async function pageCacheMatch(
                 etag: hit.headers.get("etag"),
                 lastModified: hit.headers.get("last-modified"),
               },
-              hit.headers.get(ZL_FINAL_URL) ?? undefined,
+              hit.headers.get(ZL_FINAL_URL) ?? targetUrl ?? undefined,
               context,
             );
             if (fresh.status === 304) {
-              await bumpStoredEntry(req, fresh);
+              await bumpStoredEntry(matchedReq, fresh);
             } else if (fresh.ok) {
-              await pageCacheStore(req, fresh, false, freshUrl, context.clientId);
+              await pageCacheStore(req, fresh, false, freshUrl, context.clientId, memoMode, targetUrl);
             }
           }
         } catch {
@@ -502,7 +523,7 @@ export async function pageCacheMatch(
     return await rangeFromEntry(hit, rangeHeader);
   }
   if (ageMs < ttl && hit.status === 200 && req.destination !== "script" && req.destination !== "style") {
-    memoRemember(req, hit, context.clientId, hit.headers.get(ZL_FINAL_URL) ?? undefined, memoMode);
+    memoRemember(req, hit, context.clientId, hit.headers.get(ZL_FINAL_URL) ?? targetUrl ?? undefined, memoMode);
   }
   cacheServed();
   return hit;
@@ -573,6 +594,13 @@ export function requestHasCredentials(req: Request, dest: string, clientId?: str
   return !!cookieHeaderFor(dest, { clientId });
 }
 
+export function canMatchPublicAsset(req: Request, clientId?: string): boolean {
+  if (cacheBucketFor(req) !== ASSET_BUCKET) return false;
+  if (clientId && jarProfileState(clientId) !== "default") return false;
+  if (req.headers.has("authorization")) return false;
+  return true;
+}
+
 
 export function cacheRewriteBase(hit: Response, target: string): string {
   return hit.headers.get(ZL_FINAL_URL) ?? target;
@@ -585,6 +613,7 @@ export async function pageCacheStore(
   finalUrl?: string,
   clientId?: string,
   memoMode = "",
+  targetUrl?: string,
 ): Promise<Response | null> {
   const dropBody = () => {
     if (!keepView) void resp.body?.cancel().catch(() => {});
@@ -601,7 +630,8 @@ export async function pageCacheStore(
     const r0 = decodePath(reqUrlParsed.pathname) || recoverPath(reqUrlParsed.pathname);
     resolvedRouteHref = r0 ? mergeRouteSearch(r0, reqUrlParsed.search) : reqUrlParsed.href;
   } catch {}
-  const decodedTarget = finalUrl || (resolvedRouteHref !== req.url ? resolvedRouteHref : undefined);
+  const decodedTarget = finalUrl || targetUrl || (resolvedRouteHref !== req.url ? resolvedRouteHref : undefined);
+  const keyReq = canonicalCacheReq(req, bk, decodedTarget);
   // Fires before every eligibility gate below: memory-only and client-scoped.
   memoRemember(req, resp, clientId, decodedTarget, memoMode);
 
@@ -622,7 +652,11 @@ export async function pageCacheStore(
     return null;
   }
 
-  if (requestHasCredentials(req, resolvedRouteHref, clientId)) {
+  const publicAsset =
+    canMatchPublicAsset(req, clientId) &&
+    /\bpublic\b|\bimmutable\b/i.test(resp.headers.get("cache-control") ?? "") &&
+    !/\bcookie\b/i.test(resp.headers.get("vary") ?? "");
+  if (!publicAsset && requestHasCredentials(req, decodedTarget ?? resolvedRouteHref, clientId)) {
     cacheReason("store:credentials");
     dropBody();
     return null;
@@ -642,10 +676,10 @@ export async function pageCacheStore(
     const index = await pageCacheIndex(cache, bk.index);
     const storedHeaders = stripHostile(resp.headers);
     applyEngineCors(storedHeaders, self.location.origin, req.credentials);
-    mapRefreshHeader(storedHeaders, resolvedRouteHref);
+    mapRefreshHeader(storedHeaders, decodedTarget ?? resolvedRouteHref);
     const fields = varyFields(resp.headers);
     storeVaryMeta(storedHeaders, fields, req.headers);
-    if (!(await reservePageCacheSpace(req, cache, index, fields, reserveBytes, bk, clientId))) {
+    if (!(await reservePageCacheSpace(keyReq, cache, index, fields, reserveBytes, bk, clientId))) {
       cacheReason("store:no-space");
       dropBody();
       return null;
@@ -669,10 +703,10 @@ export async function pageCacheStore(
     stored.headers.set(ZL_PAGE_BYTES, String(reserveBytes));
     if (declaredBytes !== null) stored.headers.set(ZL_BODY_BYTES, String(declaredBytes));
     if (finalUrl) stored.headers.set(ZL_FINAL_URL, finalUrl);
-    await cache.put(req, stored);
+    await cache.put(keyReq, stored);
     const nowStored = Date.now();
-    await writePageCacheUsage(req, index, fields, { bytes: bodyBytes, lastUsed: nowStored, ...(clientId ? { client: clientId } : {}) }, bk);
-    bucketIndexFor(cache).record({ identity: pageCacheIdentity(req, fields, bk), key: req, bytes: bodyBytes, lastUsed: nowStored, ...(clientId ? { client: clientId } : {}) });
+    await writePageCacheUsage(keyReq, index, fields, { bytes: bodyBytes, lastUsed: nowStored, ...(clientId ? { client: clientId } : {}) }, bk);
+    bucketIndexFor(cache).record({ identity: pageCacheIdentity(keyReq, fields, bk), key: keyReq, bytes: bodyBytes, lastUsed: nowStored, ...(clientId ? { client: clientId } : {}) });
 
     return keepView
       ? new Response(resp.body, { status: 200, headers: stripInternalHeaders(storedHeaders) })
@@ -812,7 +846,7 @@ async function bumpStoredEntry(req: Request, notModified: Response): Promise<voi
   });
 }
 
-async function revalidateBeforeUse(req: Request, hit: Response, context: CookieRequestContext): Promise<Response | null> {
+async function revalidateBeforeUse(req: Request, hit: Response, context: CookieRequestContext, targetUrl?: string): Promise<Response | null> {
   try {
 
     const { resp: probe, finalUrl: probeUrl } = await cacheRefreshFetch(
@@ -821,14 +855,14 @@ async function revalidateBeforeUse(req: Request, hit: Response, context: CookieR
         etag: hit.headers.get("etag"),
         lastModified: hit.headers.get("last-modified"),
       },
-      hit.headers.get(ZL_FINAL_URL) ?? undefined,
+      hit.headers.get(ZL_FINAL_URL) ?? targetUrl ?? undefined,
       context,
     );
     if (probe.status === 304) {
-      await bumpStoredEntry(req, probe);
+      await bumpStoredEntry(canonicalCacheReq(req, cacheBucketFor(req), targetUrl), probe);
       return hit;
     }
-    if (probe.ok) return (await pageCacheStore(req, probe, true, probeUrl, context.clientId)) ?? probe;
+    if (probe.ok) return (await pageCacheStore(req, probe, true, probeUrl, context.clientId, "", targetUrl)) ?? probe;
     return null;
   } catch {
     return null;

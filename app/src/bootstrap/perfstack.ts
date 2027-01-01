@@ -100,9 +100,10 @@ function makeRelabel(w: Record<string, unknown>): {
         while (end < line.length && !/\s/.test(line[end])) end++;
         let token = line.slice(at, end);
         let suffix = "";
-        if (token.endsWith(")")) {
-          suffix = ")";
-          token = token.slice(0, -1);
+        const sm = /[),]+$/.exec(token);
+        if (sm) {
+          suffix = sm[0];
+          token = token.slice(0, -suffix.length);
         }
         let pos = "";
         const pm = /(:\d+){1,2}$/.exec(token);
@@ -112,6 +113,16 @@ function makeRelabel(w: Record<string, unknown>): {
         }
         const mapped = frameOf(token);
         if (mapped === null) {
+          if (suffix.endsWith("),")) {
+            const evalPrefix = /eval at [^\n(]*\($/.exec(line.slice(cursor, at));
+            if (evalPrefix) {
+              rebuilt += line.slice(cursor, at - evalPrefix[0].length);
+              cursor = end;
+              while (cursor < line.length && line[cursor] === " ") cursor++;
+              at = line.indexOf(eo, cursor);
+              continue;
+            }
+          }
           drop = true;
           break;
         }

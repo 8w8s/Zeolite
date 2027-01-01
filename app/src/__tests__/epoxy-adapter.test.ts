@@ -153,6 +153,52 @@ describe("epoxyFetchOptions", () => {
     expect(epoxyFetchOptions({ redirect: "follow" }).redirect).toBe("manual");
     expect(epoxyFetchOptions().redirect).toBe("manual");
   });
+
+  it("orders outgoing headers in Chromium navigation order vs fetch order", () => {
+    const nav = epoxyFetchOptions({
+      headers: {
+        "accept": "text/html",
+        "upgrade-insecure-requests": "1",
+        "sec-ch-ua": '"Chromium";v="162"',
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": '"Windows"',
+        "user-agent": "Mozilla/5.0",
+        "x-custom": "1",
+      },
+    });
+    expect(Object.keys(nav.headers as Record<string, string>)).toEqual([
+      "sec-ch-ua",
+      "sec-ch-ua-mobile",
+      "sec-ch-ua-platform",
+      "upgrade-insecure-requests",
+      "user-agent",
+      "accept",
+      "x-custom",
+    ]);
+
+    const f = epoxyFetchOptions({
+      headers: {
+        "accept": "*/*",
+        "sec-ch-ua": '"Chromium";v="162"',
+        "sec-ch-ua-mobile": "?0",
+        "sec-ch-ua-platform": '"Windows"',
+        "content-type": "application/x-www-form-urlencoded",
+        "user-agent": "Mozilla/5.0",
+        "accept-language": "en-US",
+        "x-same-domain": "1",
+      },
+    });
+    expect(Object.keys(f.headers as Record<string, string>)).toEqual([
+      "sec-ch-ua-platform",
+      "accept-language",
+      "sec-ch-ua",
+      "content-type",
+      "sec-ch-ua-mobile",
+      "user-agent",
+      "accept",
+      "x-same-domain",
+    ]);
+  });
 });
 
 describe("epoxyWsHandle", () => {

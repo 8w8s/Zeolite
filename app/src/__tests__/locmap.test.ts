@@ -176,7 +176,7 @@ describe("locmap alias dispatch (residual wave)", () => {
   });
 
   it("maps keys on same-origin Zeolite windows and documents via __zlP", () => {
-    const w: Record<string, unknown> = { Object, Reflect, document: {} };
+    const { g: w } = realm({ document: {} });
     applyLocMap(w);
     const zlp = w.__zlP as (k: unknown, o?: unknown) => unknown;
     const otherWin = { __zl: { href: "https://accounts.google.com/v3/signin/identifier" } };
@@ -186,5 +186,49 @@ describe("locmap alias dispatch (residual wave)", () => {
     expect(zlp("top", otherWin)).toBe(Symbol.for("__zlTop"));
     expect(zlp("location", otherDoc)).toBe(Symbol.for("__zlLocation"));
     expect(zlp("location", plain)).toBe("location");
+  });
+
+  it("hides __zl* and __ZL* symbols across inspection APIs while keeping site symbols", () => {
+    const zlSym = Symbol.for("__zlVOVerified");
+    const siteSym = Symbol("google.goem");
+    const { g, run } = realm({ [zlSym]: true, [siteSym]: 1 });
+    applyLocMap(g);
+    expect(run("Object.getOwnPropertySymbols(globalThis).map(String)")).toEqual(["Symbol(google.goem)"]);
+    expect(run("Reflect.ownKeys(globalThis).map(String).filter((k) => k.includes('__zl'))")).toEqual([]);
+    expect(run("Object.prototype.hasOwnProperty.call(globalThis, Symbol.for('__zlVOVerified'))")).toBe(false);
+    expect(run("Reflect.has(globalThis, Symbol.for('__zlVOVerified'))")).toBe(false);
+    expect(Object.getOwnPropertySymbols(run("Object.getOwnPropertyDescriptors(globalThis)") as object).map(String)).toEqual(["Symbol(google.goem)"]);
+  });
+
+  it("returns __zlAnc for same-origin parent/top lookups when __zlAnc is defined", () => {
+    const parentWin: Record<string, unknown> = {
+      __zl: { href: "https://accounts.google.com/v3/signin/identifier" },
+      __zlVO: "https://accounts.google.com",
+      document: { title: "Sign in" },
+    };
+    parentWin.parent = parentWin;
+    const zlAnc: Record<string, unknown> = {
+      location: { href: "https://accounts.google.com/v3/signin/identifier" },
+      document: { title: "Sign in" },
+    };
+    const { g, run } = realm({
+      __zl: { href: "https://accounts.google.com/_/bscframe" },
+      __zlVO: "https://accounts.google.com",
+      __zlAnc: zlAnc,
+      parent: parentWin,
+    });
+    applyLocMap(g);
+    expect(run("globalThis[__zlP('parent', globalThis)] === globalThis.__zlAnc")).toBe(true);
+    expect(run("globalThis[__zlP('top', globalThis)] === globalThis.__zlAnc")).toBe(true);
+    expect(run("Reflect.get(globalThis, 'parent') === globalThis.__zlAnc")).toBe(true);
+    expect(run("Reflect.get(globalThis, 'top') === globalThis.__zlAnc")).toBe(true);
+  });
+
+  it("hides __zl* and __ZL* enumerable properties from Object.keys", () => {
+    const { g, run } = realm({ __zlLazyShims: {}, __zlLazyPol: {}, __ZL: {}, siteKey: 1 });
+    applyLocMap(g);
+    const keys = run("Object.keys(globalThis)") as string[];
+    expect(keys.filter((k) => k.toLowerCase().includes("zl"))).toEqual([]);
+    expect(keys).toContain("siteKey");
   });
 });

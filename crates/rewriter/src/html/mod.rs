@@ -874,10 +874,11 @@ impl Rewriter {
     }
 
     pub fn rewrite_js_body(&self, js: &str) -> String {
-        if !self.cfg.rewrite_js_literals {
-            return js.to_string();
-        }
-        let rewritten = self.literal_pass(js);
+        let rewritten = if self.cfg.rewrite_js_literals {
+            self.literal_pass(js)
+        } else {
+            js.to_string()
+        };
 
         let rewritten = if self.origin_pinning_skip && crate::js::has_origin_pinning_regex(js) {
             std::borrow::Cow::Borrowed(rewritten.as_str())
@@ -897,7 +898,7 @@ impl Rewriter {
     }
 
     fn meta_body<'a>(&self, js: &'a str) -> std::borrow::Cow<'a, str> {
-        if !self.cfg.rewrite_js_literals || !js.contains("import.meta") {
+        if !js.contains("import.meta") {
             return std::borrow::Cow::Borrowed(js);
         }
         let Some(v) = self.virtual_module_url(&self.doc_base) else {
@@ -1212,11 +1213,12 @@ impl Rewriter {
                                 );
                             }
                             out.push_str(&css_out);
-                        } else if self.cur_tag == "script"
-                            && self.cfg.rewrite_js_literals
-                            && self.cur_script_js
-                        {
-                            let rewritten = self.literal_pass(&raw);
+                        } else if self.cur_tag == "script" && self.cur_script_js {
+                            let rewritten = if self.cfg.rewrite_js_literals {
+                                self.literal_pass(&raw)
+                            } else {
+                                raw.clone()
+                            };
 
                             if self.tracing() {
                                 if rewritten != raw {

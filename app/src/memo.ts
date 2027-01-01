@@ -19,18 +19,19 @@ const MEMO_DESTS = new Set(["script", "style", "font"]);
 // A content-hashed name that calls itself immutable cannot change under that
 // URL, so the 30 s window is the wrong bound for it.
 const MEMO_IMMUTABLE_TTL_MS = 30 * 60_000;
-const HASHED_PATH = /[.\-_\/][0-9a-f]{8,}(?:[.\-_]|$)/i;
+const HASHED_PATH = /(?:[.\-_\/][0-9a-f]{8,}(?:[.\-_]|$)|-[A-Za-z0-9_-]{8}\.(?:m?js|css|woff2?)$)/i;
 
 type MemoEntry = { exp: number; body: Uint8Array; headers: Headers };
 const memoTable = new Map<string, MemoEntry>();
+const memoAliases = new Map<string, string>();
 let memoTotal = 0;
 
-function memoKey(req: Request, clientId?: string, mode = ""): string | null {
+function memoKey(req: Request, clientId?: string, mode = "", targetUrl?: string): string | null {
   if (!clientId) return null;
   if (req.method !== "GET" || req.mode === "navigate") return null;
   if (!MEMO_DESTS.has(req.destination)) return null;
   if (req.headers.has("range") || req.headers.has("authorization")) return null;
-  return clientId + " " + req.url + (mode ? "|" + mode : "");
+  return clientId + " " + (targetUrl || req.url) + (mode ? "|" + mode : "");
 }
 
 // Same rule as cacheTtl() in request.ts, but local so this module stays a leaf:
@@ -69,18 +70,35 @@ let memoEpoch = 0;
 export function memoClear(): void {
   memoEpoch++;
   memoTable.clear();
+  memoAliases.clear();
   memoTotal = 0;
 }
 
-export function memoMatch(req: Request, clientId?: string, mode = ""): Response | null {
-  const key = memoKey(req, clientId, mode);
+export function memoMatch(req: Request, clientId?: string, mode = "", targetUrl?: string): Response | null {
+  const key = memoKey(req, clientId, mode, targetUrl);
   if (!key) return null;
-  let hitKey = key;
-  let entry = memoTable.get(key);
-  if (!entry) {
-    const sharedKey = "imm " + req.url + (mode ? "|" + mode : "");
-    entry = memoTable.get(sharedKey);
-    if (entry) hitKey = sharedKey;
+  const suffix = mode ? "|" + mode : "";
+  const candidates: string[] = [key];
+  if (targetUrl) candidates.push("imm " + targetUrl + suffix);
+  if (targetUrl && targetUrl !== req.url) candidates.push(clientId + " " + req.url + suffix);
+  candidates.push("imm " + req.url + suffix);
+  let hitKey = "";
+  let entry: MemoEntry | undefined;
+  for (const cand of candidates) {
+    entry = memoTable.get(cand);
+    if (entry) {
+      hitKey = cand;
+      break;
+    }
+    const alias = memoAliases.get(cand);
+    if (alias) {
+      entry = memoTable.get(alias);
+      if (entry) {
+        hitKey = alias;
+        break;
+      }
+      memoAliases.delete(cand);
+    }
   }
   if (!entry) return null;
   if (Date.now() >= entry.exp) {
@@ -125,15 +143,20 @@ async function readMemoBody(resp: Response, cap: number): Promise<Uint8Array | n
 }
 
 export function memoRemember(req: Request, resp: Response, clientId?: string, targetUrl?: string, mode = ""): void {
-  const key = memoKey(req, clientId, mode);
+  const canonicalUrl = targetUrl || req.url;
+  const key = memoKey(req, clientId, mode, canonicalUrl);
   if (!key || resp.status !== 200 || !resp.body) return;
   const cc = (resp.headers.get("cache-control") ?? "").toLowerCase();
   if (/\bno-store\b|\bno-cache\b|\bprivate\b/.test(cc)) return;
   if (resp.headers.has("set-cookie")) return;
-  const immTtl = memoImmutableTtl(req, resp.headers, targetUrl);
+  const immTtl = memoImmutableTtl(req, resp.headers, canonicalUrl);
   const ttl = immTtl || memoMaxAge(resp.headers);
   if (ttl < 5_000) return;
-  const storeKey = immTtl > 0 ? "imm " + req.url + (mode ? "|" + mode : "") : key;
+  const suffix = mode ? "|" + mode : "";
+  const storeKey = immTtl > 0 ? "imm " + canonicalUrl + suffix : key;
+  const aliasKey = targetUrl && targetUrl !== req.url
+    ? (immTtl > 0 ? "imm " + req.url + suffix : clientId + " " + req.url + suffix)
+    : null;
   const declared = Number(resp.headers.get("content-length") ?? "");
   if (Number.isFinite(declared) && declared > MEMO_ENTRY_MAX) return;
   const epoch = memoEpoch;
@@ -145,6 +168,13 @@ export function memoRemember(req: Request, resp: Response, clientId?: string, ta
     const previous = memoTable.get(storeKey);
     if (previous) memoTotal -= previous.body.byteLength;
     memoTable.set(storeKey, { exp: Date.now() + ttl, body, headers });
+    if (aliasKey) {
+      memoAliases.set(aliasKey, storeKey);
+      if (memoAliases.size > MEMO_ENTRIES_MAX * 2) {
+        const oldestAlias = memoAliases.keys().next();
+        if (!oldestAlias.done) memoAliases.delete(oldestAlias.value);
+      }
+    }
     memoTotal += body.byteLength;
     while (memoTable.size > MEMO_ENTRIES_MAX || memoTotal > MEMO_TOTAL_MAX) {
       const oldest = memoTable.keys().next();

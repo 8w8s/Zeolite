@@ -165,4 +165,107 @@ describe("bare-path context navigation redirects to the visible query-shape form
     expect(served.status).toBe(200);
     expect(transportMock.urls[0]).toBe(HOME + "/api/thing");
   });
+
+  it("rehydrates a clean-URL pane after a worker restart even when its committed nav-store handle expired", async () => {
+    VCTX.clear();
+    const token = encodeNavHandle(HOME, -1)!;
+    expect(token).toBeTruthy();
+    await navPut("doc-1", new URL(ORIGIN + "/login"), {
+      token,
+      exp: Date.now() - 1000,
+      origin: HOME,
+      at: Date.now() - 180_000,
+    });
+    vi.stubGlobal("self", {
+      location: { origin: ORIGIN },
+      registration: { scope: ORIGIN + "/" },
+      clients: { get: async (id: string) => (id === "doc-1" ? { url: ORIGIN + "/login" } : null) },
+    });
+    const { ev, armed } = mkEvent(ORIGIN + "/api/auth/verify_magic_link", "cors", "", "POST");
+    handleFetch(ev);
+    const served = await armed[0]!;
+    expect(served.status).toBe(200);
+    expect(transportMock.urls[0]).toBe(HOME + "/api/auth/verify_magic_link");
+  });
+
+  it("serves Sec-Purpose: prefetch navigate requests directly without redirecting to navset or clobbering VCTX", async () => {
+    const cdnUrl = "https://cdn.example/chunk.css";
+    const marker = "/__zl_nav__/" + b64uEncode(new TextEncoder().encode(cdnUrl));
+    const armed: Promise<Response>[] = [];
+    const prefetchEv = {
+      request: {
+        url: ORIGIN + marker,
+        method: "GET",
+        mode: "navigate",
+        destination: "document",
+        credentials: "same-origin",
+        referrer: ORIGIN + "/login",
+        body: null,
+        headers: new Headers({ "sec-purpose": "prefetch" }),
+      },
+      clientId: "doc-1",
+      resultingClientId: "",
+      respondWith: (p: Promise<Response>) => void armed.push(p),
+      waitUntil: () => {},
+    } as unknown as FetchEvent;
+    handleFetch(prefetchEv);
+    const prefetched = await armed[0]!;
+    expect(prefetched.status).toBe(200);
+    expect(transportMock.urls[0]).toBe(cdnUrl);
+
+    const follow = mkEvent(ORIGIN + "/api/verify", "cors", "", "POST");
+    handleFetch(follow.ev);
+    const verified = await follow.armed[0]!;
+    expect(verified.status).toBe(200);
+    expect(transportMock.urls[1]).toBe(HOME + "/api/verify");
+  });
+
+  it("treats hidden-header prefetch navigates (empty resultingClientId with clientId) as prefetch without clobbering VCTX", async () => {
+    establishContext(VCTX, "doc-1-new", "https://claude.ai/login");
+    const cdnUrl = "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/attestation.js";
+    const marker = "/__zl_nav__/" + b64uEncode(new TextEncoder().encode(cdnUrl));
+    const armed: Promise<Response>[] = [];
+    const prefetchEv = {
+      request: {
+        url: ORIGIN + marker,
+        method: "GET",
+        mode: "navigate",
+        destination: "document",
+        credentials: "same-origin",
+        referrer: ORIGIN + "/login",
+        body: null,
+        headers: new Headers(),
+      },
+      clientId: "doc-1-new",
+      resultingClientId: "",
+      respondWith: (p: Promise<Response>) => void armed.push(p),
+      waitUntil: () => {},
+    } as unknown as FetchEvent;
+    handleFetch(prefetchEv);
+    const prefetched = await armed[0]!;
+    expect(prefetched.status).toBe(200);
+    expect(transportMock.urls[0]).toBe(cdnUrl);
+
+    const followArmed: Promise<Response>[] = [];
+    const followEv = {
+      request: {
+        url: ORIGIN + "/api/auth/verify_magic_link",
+        method: "POST",
+        mode: "cors",
+        destination: "",
+        credentials: "same-origin",
+        referrer: ORIGIN + "/login",
+        body: null,
+        headers: new Headers(),
+      },
+      clientId: "doc-1-new",
+      resultingClientId: "",
+      respondWith: (p: Promise<Response>) => void followArmed.push(p),
+      waitUntil: () => {},
+    } as unknown as FetchEvent;
+    handleFetch(followEv);
+    const verified = await followArmed[0]!;
+    expect(verified.status).toBe(200);
+    expect(transportMock.urls[1]).toBe("https://claude.ai/api/auth/verify_magic_link");
+  });
 });

@@ -96,4 +96,22 @@ describe("hCaptcha fragment identity at the verified mint boundary", () => {
       expect(decodePath(new URL(route!, ENGINE).pathname)).toBe(base);
     }
   });
+
+  it("rewrites engine origin= in the hCaptcha fragment even when host= is already virtual", () => {
+    const withEngineOrigin =
+      "https://newassets.hcaptcha.com/captcha/v1/hash/static/hcaptcha.html#frame=challenge&host=shop.example&origin=" +
+      encodeURIComponent(ENGINE);
+    const expected =
+      "https://newassets.hcaptcha.com/captcha/v1/hash/static/hcaptcha.html#frame=challenge&host=shop.example&origin=" +
+      encodeURIComponent("https://shop.example");
+    expect(virtualHcaptchaFrameFragment(withEngineOrigin, ENGINE, PAGE)).toBe(expected);
+
+    const alreadyVirtual = expected;
+    expect(virtualHcaptchaFrameFragment(alreadyVirtual, ENGINE, PAGE)).toBe(alreadyVirtual);
+
+    const otherOrigin =
+      "https://newassets.hcaptcha.com/captcha/v1/hash/static/hcaptcha.html#frame=challenge&host=shop.example&origin=" +
+      encodeURIComponent("https://other.example");
+    expect(virtualHcaptchaFrameFragment(otherOrigin, ENGINE, PAGE)).toBe(otherOrigin);
+  });
 });
