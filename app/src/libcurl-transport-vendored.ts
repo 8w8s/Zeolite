@@ -280,7 +280,11 @@ async function loadEpoxyModule(): Promise<EpoxyModule> {
     fetchWithPrecache(epoxyWasmUrl()),
   ]);
   if (!res.ok) throw new Error(EPOXY_MISSING);
-  const src = stripEsmExports(inlineDataImports(await res.text()), epoxyWasmUrl());
+  const rawSrc = await res.text();
+  const inlined = rawSrc.includes("data:text/javascript;base64,") ? inlineDataImports(rawSrc) : rawSrc;
+  const src = inlined.includes("export ") || inlined.includes("import.meta.url")
+    ? stripEsmExports(inlined, epoxyWasmUrl())
+    : inlined;
   const factory = new Function(
     src + "\nreturn { init: typeof __wbg_init === \"function\" ? __wbg_init : undefined, EpoxyClient, EpoxyClientOptions, EpoxyHandlers };",
   );

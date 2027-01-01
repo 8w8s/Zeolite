@@ -33,7 +33,7 @@ import { broadcastEngineUpdate, startUpdateChecks } from "./updates";
 declare const self: ServiceWorkerGlobalScope;
 
 try {
-  if (new URL(self.location.href).searchParams.get("autoTune") === "1") {
+  if (new URL(self.location.href).searchParams.get("autoTune") !== "0") {
     const hw = configureRewritePool({ autoTune: true });
     warmRewritePool(Math.min(hw.maxWorkers, Math.max(2, Math.floor(hw.cores / 2))));
   }
@@ -114,10 +114,10 @@ const initReady = (async () => {
     await ALARMS.hydrate();
   };
 
+  void DL.load().catch(() => {});
   await Promise.allSettled([
     jarLoad(cookiesWasmReady),
     navHydrate(),
-    DL.load(),
     bootExtensionSubsystem({
       startup: () => extensions.startup(),
       hasExtensions: () => extensions.list().length > 0,
@@ -162,16 +162,6 @@ self.addEventListener("activate", (e) => {
 });
 
 startUpdateChecks();
-
-function proxyEvent(e: FetchEvent, over: Record<string, unknown>): FetchEvent {
-  return new Proxy(e, {
-    get(t, p) {
-      if (typeof p === "string" && p in over) return over[p];
-      const v = t[p as keyof FetchEvent] as unknown;
-      return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
-    },
-  });
-}
 
 let cachedScopePath: string | null = null;
 function swScopePath(): string {
@@ -231,13 +221,13 @@ self.addEventListener("fetch", (e) => {
             resolve(recaptureStrayTopLevel(e));
             return;
           }
-          handleFetch(proxyEvent(e, { respondWith: (r: Response | Promise<Response>) => resolve(withCorpOrLog(r)) }));
+          handleFetch(e, (r: Response | Promise<Response>) => resolve(withCorpOrLog(r)));
         });
       }),
     );
     return;
   }
-  handleFetch(proxyEvent(e, { respondWith: (r: Response | Promise<Response>) => void e.respondWith(withCorpOrLog(r)) }));
+  handleFetch(e, (r: Response | Promise<Response>) => void e.respondWith(withCorpOrLog(r)));
 });
 
 // in ./extensions/control.ts. This listener only wires them up.

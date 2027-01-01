@@ -219,9 +219,9 @@ function stallClear(): void {
 }
 
 const CONNECT_CLASS_WINDOW_MS = 10_000;
-const CONNECT_CLASS_DEAD_THRESHOLD = 3;
+const CONNECT_CLASS_DEAD_THRESHOLD = 5;
 const TLS_HANDSHAKE_EOF_RE = /tls handshake eof/i;
-let connectClassGraceMs = 500;
+let connectClassGraceMs = 150;
 const connectClassEvents: Array<{ at: number; host: string; tlsEof: boolean }> = [];
 
 const hostOf = (url: string): string => parseHostOf(url)?.toLowerCase() ?? url;
@@ -331,7 +331,7 @@ export function transportResetForTests(deadlineMs: number, dispatchWaitBudgetMs?
   curlGeneration = 0;
   curlResetInflight = null;
   connectClassEvents.length = 0;
-  connectClassGraceMs = 500;
+  connectClassGraceMs = 150;
   deferredCurlResetGen = null;
   altGeneration = 0;
   deferredAltResetGen = null;

@@ -761,6 +761,8 @@ export async function rewriteJsBody(js: string, base: string, pageBase?: string,
         literalSplitOff: ownerRule.literalSplit === "off",
         literalRewriteOff: base.includes("/cdn-cgi/challenge-platform/"),
         antiframeComputed: ownerRule.antiframeComputed === "on",
+        dynamicGlobals: dynamic,
+        sentinelGlobals: sentinel,
         metaDest,
       },
     }).catch((err) => {
@@ -771,12 +773,6 @@ export async function rewriteJsBody(js: string, base: string, pageBase?: string,
       reportLocationEvents(pooled.events, pageBase);
       if (pooled.globalsFailed >= 0) reportGlobalsFailed(pooled.globalsFailed);
       let out = pooled.out;
-
-      if (dynamic && typeof mod.rewriteGlobalsDynamic === "function") {
-        try { out = mod.rewriteGlobalsDynamic(out, frame, sentinel); } catch {  }
-      } else if (sentinel && typeof mod.rewriteGlobalsSentinel === "function") {
-        try { out = mod.rewriteGlobalsSentinel(out); } catch {  }
-      }
       if (TURNSTILE_API_RE.test(base) && ownerRule.locationOrigin === "native") {
         out = wrapTurnstileVirtualLoc(out);
       }

@@ -45,10 +45,12 @@ describe("shared reset+re-init", () => {
       wispTransport.fetch("https://a.example/1"),
       wispTransport.fetch("https://a.example/2"),
       wispTransport.fetch("https://a.example/3"),
+      wispTransport.fetch("https://a.example/4"),
+      wispTransport.fetch("https://a.example/5"),
     ]);
     for (const r of rs) expect(r.status).toBe(200);
 
-    expect(h.calls).toBe(6);
+    expect(h.calls).toBe(10);
     expect(h.resets).toBe(1);
   });
 
@@ -57,25 +59,27 @@ describe("shared reset+re-init", () => {
     const a = wispTransport.fetch("https://a.example/a");
     const b = wispTransport.fetch("https://a.example/b");
     const c = wispTransport.fetch("https://a.example/c");
-    for (let i = 0; i < 50 && h.pending.length < 3; i++) {
+    const d = wispTransport.fetch("https://a.example/d");
+    const e = wispTransport.fetch("https://a.example/e");
+    for (let i = 0; i < 50 && h.pending.length < 5; i++) {
       await new Promise((r) => setTimeout(r, 1));
     }
     h.pending[0].reject(new Error("websocket did not open"));
-    for (let i = 0; i < 50 && h.pending.length < 4; i++) {
+    for (let i = 0; i < 50 && h.pending.length < 6; i++) {
       await new Promise((r) => setTimeout(r, 1));
     }
-    h.pending[3].resolve(new Response("a", { status: 200 }));
+    h.pending[5].resolve(new Response("a", { status: 200 }));
     expect((await a).status).toBe(200);
     expect(h.resets).toBe(0);
     h.pending[1].reject(new Error("websocket did not open"));
     h.pending[2].reject(new Error("websocket did not open"));
-    for (let i = 0; i < 50 && h.pending.length < 6; i++) {
+    h.pending[3].reject(new Error("websocket did not open"));
+    h.pending[4].reject(new Error("websocket did not open"));
+    for (let i = 0; i < 50 && h.pending.length < 10; i++) {
       await new Promise((r) => setTimeout(r, 1));
     }
-    h.pending[4].resolve(new Response("b", { status: 200 }));
-    h.pending[5].resolve(new Response("c", { status: 200 }));
-    expect((await b).status).toBe(200);
-    expect((await c).status).toBe(200);
+    for (let k = 6; k < 10; k++) h.pending[k].resolve(new Response("ok", { status: 200 }));
+    for (const p of [b, c, d, e]) expect((await p).status).toBe(200);
     expect(h.resets).toBe(1);
   });
 });
