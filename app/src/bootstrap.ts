@@ -139,8 +139,12 @@ if (ZL.locationOrigin !== "virtual") runShim("swmsg", () => {
     n.removeEventListener = remWrap as typeof n.removeEventListener;
   }
 });
-// Globalize passkey SecurityError -> NotAllowedError degradation under proxy origin.
+// Globalize passkey degradation under proxy origin (disable conditional autofill loops + SecurityError -> NotAllowedError).
 try {
+  const PKC = (globalThis as { PublicKeyCredential?: { isConditionalMediationAvailable?: () => Promise<boolean> } }).PublicKeyCredential;
+  if (PKC && typeof PKC.isConditionalMediationAvailable === "function") {
+    Object.defineProperty(PKC, "isConditionalMediationAvailable", { configurable: true, writable: true, value: () => Promise.resolve(false) });
+  }
   const creds = (globalThis as { navigator?: { credentials?: object } }).navigator?.credentials;
   const cProto = creds ? Object.getPrototypeOf(creds) : null;
   if (cProto) {
@@ -149,8 +153,17 @@ try {
       if (!d || typeof d.value !== "function") continue;
       d.value = new Proxy(d.value, {
         apply(target, selfArg, args) {
+          const o = args[0] as { publicKey?: unknown; mediation?: string; signal?: AbortSignal } | undefined;
+          if (name === "get" && o?.publicKey && o.mediation === "conditional") {
+            return new Promise((_, rej) => {
+              const s = o.signal;
+              const ab = () => rej(new DOMException("The operation was aborted.", "AbortError"));
+              if (s?.aborted) ab();
+              else s?.addEventListener("abort", ab, { once: true });
+            });
+          }
           const out = Reflect.apply(target, selfArg, args) as Promise<unknown> | null;
-          if (!(args[0] && (args[0] as { publicKey?: unknown }).publicKey) || !out || typeof out.then !== "function") return out;
+          if (!o?.publicKey || !out || typeof out.then !== "function") return out;
           return out.then(undefined, (err: { name?: string }) => {
             if (err && err.name === "SecurityError") {
               throw new DOMException("The operation either timed out or was not allowed.", "NotAllowedError");

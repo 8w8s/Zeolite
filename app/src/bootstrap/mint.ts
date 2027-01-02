@@ -241,7 +241,7 @@ export function applyReemit(
         xhrVirtUrl.delete(this);
         delete this.readyState;
 
-        const rel = isAsync ? relRoute(s) : null;
+        const rel = relRoute(s);
         const result = rel
           ? OOpen.apply(this, [a[0], rel, ...a.slice(2)])
           : OOpen.apply(this, a);

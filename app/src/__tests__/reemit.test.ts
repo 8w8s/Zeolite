@@ -647,4 +647,14 @@ describe("scout-wave beacon and mint regressions (-)", () => {
     expect(posts).toBe(258);
     for (let i = 1; i <= 256; i++) ports[i]("/j/f");
   });
+
+  it("rewrites synchronous same-origin root-relative XHR via relRoute", () => {
+    const { w, xhrLog } = fakeWindow();
+    applyReemit(w, "/j/abc123");
+    const XHR = w.XMLHttpRequest as new () => { open(...a: unknown[]): void; send(): void };
+    const x = new XHR();
+    x.open("GET", "/etc.clientlibs/toggles.json", false);
+    x.send();
+    expect(xhrLog[0]).toBe("open:GET|/j/abc123/__zl_prel__/%2Fetc.clientlibs%2Ftoggles.json|false|null|null");
+  });
 });
