@@ -515,6 +515,29 @@ describe("zl:getVirtualOrigin", () => {
     expect(posted).toEqual([{ ok: true, vo: null }]);
   });
 
+  it("prefers post-redirect VCTX origin over a stale pre-redirect navstore handle", async () => {
+    await routeReady;
+    setRouteKey(b64uEncode(new Uint8Array(16).map((_, i) => i)));
+    VCTX.clear();
+    realmOriginReset();
+    navStoreReset();
+    const bare = new URL("https://w.example.org/authorize?client_id=abc");
+    const tok = encodeNavHandle("https://login.nvidia.com", NAVH_TTL_MS, undefined);
+    expect(tok).toBeTruthy();
+    await navPut("c1", bare, {
+      token: tok!,
+      exp: Date.now() + NAVH_TTL_MS,
+      origin: "https://login.nvidia.com",
+      at: Date.now(),
+    });
+    establishContext(VCTX, "c1", "https://login.nvgs.nvidia.com/v1/login?context=Initial");
+    const { ev, posted } = mkEvent(bare.href, { type: "zl:getVirtualOrigin" });
+    await handleControlEvent(ev, deps);
+    expect(posted).toEqual([{ ok: true, vo: "https://login.nvgs.nvidia.com" }]);
+    navStoreReset();
+    VCTX.clear();
+  });
+
   it("uses only the authenticated context origin and never replays its query", async () => {
     VCTX.clear();
     realmOriginReset();
