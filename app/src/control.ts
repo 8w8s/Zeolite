@@ -1242,8 +1242,9 @@ case "zl:tracing":
           return null;
         }
       };
-      let vo: string | null = null;
-      if (src?.id && src.url) {
+      let vo: string | null = senderOrigin(e);
+      vo = vo ?? originOf(src?.id ? contextOf(VCTX, src.id)?.currentUrl : null);
+      if (vo === null && src?.id && src.url) {
         try {
           const cu = new URL(src.url, self.location.origin);
           const rec = await navGet(src.id, cu);
@@ -1251,8 +1252,6 @@ case "zl:tracing":
           vo = originOf(committed?.destination);
         } catch {}
       }
-      vo = vo ?? senderOrigin(e);
-      vo = vo ?? originOf(src?.id ? contextOf(VCTX, src.id)?.currentUrl : null);
       vo = vo ?? realmOriginFor(src?.id);
       reply({ ok: true, vo });
       break;
