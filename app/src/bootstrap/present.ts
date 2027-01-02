@@ -79,6 +79,9 @@ export function snapshotSurface(w: Obj): void {
 }
 
 export function presentSurface(w: Obj): void {
+  const zl = w.__ZL;
+  const keepNativeEval =
+    zl?.evalRewrite === "on" && zl?.evalSentinel === "on" && zl?.noEval !== "on";
   let list: Row[] = [];
   try {
     list = rows(w);
@@ -95,7 +98,7 @@ export function presentSurface(w: Obj): void {
         const g = typeof d.get === "function" && !isNativeMarked(d.get) ? nativeGetter(k, d.get, s[2]) : undefined;
         const st = typeof d.set === "function" && !isNativeMarked(d.set) ? nativeSetter(k, d.set, s[3]) : undefined;
         if (g || st) Object.defineProperty(h, k, { ...d, get: g || d.get, set: st || d.set });
-      } else if (typeof d.value === "function" && !isNativeMarked(d.value)) {
+      } else if (!(k === "eval" && keepNativeEval) && typeof d.value === "function" && !isNativeMarked(d.value)) {
         const f = kind === "v" ? nativeValue(d.value, s[0], s[1]) : nativeFn(d.value, s[0], s[1]);
         Object.defineProperty(h, k, { ...d, value: f });
       }

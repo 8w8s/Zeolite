@@ -1,5 +1,7 @@
 use super::*;
 
+const ROUTED_EVAL: &str = "(typeof __zlIEval === \"function\" ? __zlIEval : eval)";
+
 fn rw(js: &str) -> String {
     rewrite_globals(js)
 }
@@ -537,7 +539,7 @@ fn eval_call_sites_wrap_the_first_argument_only() {
 }
 
 #[test]
-fn eval_wrap_window_member_calls_and_skips_the_rest() {
+fn eval_wrap_routes_indirect_expressions_and_skips_non_global_receivers() {
     let e = rewrite_eval_calls;
     // window-ish member callees wrap the first argument
     assert_eq!(e("window.eval(x);"), "window.eval(__zlRG(x));");
@@ -554,28 +556,90 @@ fn eval_wrap_window_member_calls_and_skips_the_rest() {
     // arbitrary receivers stay native
     assert_eq!(e("o.eval(x);"), "o.eval(x);");
     assert_eq!(e("a.b.eval(x);"), "a.b.eval(x);");
-    // optional member call stays native
     assert_eq!(e("a.b?.eval(x);"), "a.b?.eval(x);");
-    // sequence callee: indirect eval already
-    assert_eq!(e("(0, eval)(x);"), "(0, eval)(x);");
-    // optional call
-    assert_eq!(e("eval?.(x);"), "eval?.(x);");
-    // shadowed binding is not the global
+    // indirect expression references use the rewriting eval wrapper when present
+    assert_eq!(e("(0, eval)(x);"), format!("(0, {ROUTED_EVAL})(x);"));
+    assert_eq!(e("eval?.(x);"), format!(";{ROUTED_EVAL}?.(x);"));
+    assert_eq!(e("eval(...a);"), "eval(...a);");
+    assert_eq!(
+        e("var v = eval; v(x);"),
+        format!("var v = {ROUTED_EVAL}; v(x);")
+    );
+    assert_eq!(
+        e("var o = { eval };"),
+        format!("var o = {{ eval: {ROUTED_EVAL} }};")
+    );
+    for js in [
+        "(0, eval)(x);",
+        "eval?.(x);",
+        "var v = eval; v(x);",
+        "var o = { eval };",
+    ] {
+        let once = e(js);
+        assert_eq!(e(&once), once, "{js}");
+    }
+    // shadowed bindings, writes, deletes, and empty direct calls stay native
     assert_eq!(
         e("function f(eval) { return eval(x); }"),
         "function f(eval) { return eval(x); }"
     );
     assert_eq!(e("var eval = g; eval(x);"), "var eval = g; eval(x);");
-    // zero arguments and a spread first argument stay native
+    assert_eq!(e("eval = g;"), "eval = g;");
+    assert_eq!(e("delete eval;"), "delete eval;");
     assert_eq!(e("eval();"), "eval();");
-    assert_eq!(e("eval(...a);"), "eval(...a);");
     assert_eq!(e("window.eval(...a);"), "window.eval(...a);");
-    // the eval identifier in non-call position is untouched
-    assert_eq!(e("var v = eval; v(x);"), "var v = eval; v(x);");
     assert_eq!(
         e("var v = window.eval; v(x);"),
         "var v = window.eval; v(x);"
     );
+}
+
+#[test]
+fn eval_fallback_lookalike_is_rewritten_and_genuine_fallback_is_stable() {
+    let e = rewrite_eval_calls;
+    let lookalike = "var e=(typeof __zlIEval === \"x\" ? __zlIEval : eval);";
+    let once = e(lookalike);
+    assert_eq!(
+        once,
+        format!("var e=(typeof __zlIEval === \"x\" ? __zlIEval : {ROUTED_EVAL});")
+    );
+    assert_eq!(e(&once), once);
+    let genuine = format!("var e={ROUTED_EVAL};");
+    assert_eq!(e(&genuine), genuine);
+}
+
+#[test]
+fn eval_wrap_preserves_parenthesized_wrapped_argument() {
+    let js = "eval((__zlRG(x)));";
+    assert_eq!(rewrite_eval_calls(js), js);
+    assert_eq!(rewrite_globals_dynamic(js, true, true), js);
+    let nested = "eval(((__zlRG(x))));";
+    assert_eq!(rewrite_eval_calls(nested), nested);
+}
+
+#[test]
+fn stmt_initial_fallback_preserves_asi() {
+    let e = rewrite_eval_calls;
+    let r = ROUTED_EVAL;
+    assert_eq!(e("var g = foo\neval;"), format!("var g = foo\n;{r};"));
+    assert_eq!(e("foo\neval?.(x);"), format!("foo\n;{r}?.(x);"));
+    assert_eq!(
+        e("foo\neval.call(null, x);"),
+        format!("foo\n;{r}.call(null, x);")
+    );
+    assert_eq!(e("if (x)\neval;"), format!("if (x)\n{r};"));
+    let once = e("var g = foo\neval;");
+    assert_eq!(e(&once), once);
+}
+
+#[test]
+fn eval_wrap_preserves_parenthesized_direct_calls_and_deletes() {
+    let e = rewrite_eval_calls;
+    assert_eq!(e("(eval)(x);"), "(eval)(__zlRG(x));");
+    assert_eq!(e("((eval))(x);"), "((eval))(__zlRG(x));");
+    assert_eq!(e("(window.eval)(x);"), "(window.eval)(__zlRG(x));");
+    assert_eq!(e("(eval)(...a);"), "(eval)(...a);");
+    assert_eq!(e("delete (eval);"), "delete (eval);");
 }
 
 #[test]
@@ -1064,6 +1128,39 @@ mod origin_tests {
         out,
         "var a=o[__zlP((k),o)];var b=o[0];delete o[k];var c=p[Symbol.for(\"__zlEval\")](x);var d=eval(__zlRG(y));"
     );
+    }
+
+    #[test]
+    fn dynamic_mode_preserves_direct_eval_scope_and_routes_indirect_references() {
+        let out = rewrite_globals_dynamic(
+            "function f(p){var local=1;return eval(p)}var e=eval;(0,eval)(p);",
+            true,
+            true,
+        );
+        assert_eq!(
+            out,
+            format!("function f(p){{var local=1;return eval(__zlRG(p))}}var e={ROUTED_EVAL};(0,{ROUTED_EVAL})(p);")
+        );
+        assert_eq!(
+            rewrite_globals_dynamic(
+                "function f(p){return (eval)(p)}var s=eval(...a);",
+                true,
+                true
+            ),
+            "function f(p){return (eval)(__zlRG(p))}var s=eval(...a);"
+        );
+        assert_eq!(
+            rewrite_globals_dynamic("window.eval(p);", true, true),
+            "window[Symbol.for(\"__zlEval\")](__zlRG(p));"
+        );
+    }
+
+    #[test]
+    fn dynamic_mode_second_pass_is_byte_idempotent() {
+        let src = "function f(p){var local=1;return eval(p)}var e=eval;(0,eval)(p);";
+        let once = rewrite_globals_dynamic(src, true, true);
+        assert!(once.contains(ROUTED_EVAL));
+        assert_eq!(rewrite_globals_dynamic(&once, true, true), once);
     }
 
     #[test]

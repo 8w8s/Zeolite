@@ -19,6 +19,9 @@ pub const ANC: &str = "__zlAnc";
 
 pub const RG: &str = "__zlRG";
 
+const IEVAL: &str = "__zlIEval";
+// Keep the previous native path until the realm installs its rewriting wrapper.
+const IEVAL_REF: &str = "(typeof __zlIEval === \"function\" ? __zlIEval : eval)";
 const RG_OPEN: &str = "__zlRG(";
 
 const DOC_URL: &str = "__zl.href";
@@ -214,6 +217,7 @@ pub fn rewrite_eval_calls(js: &str) -> String {
     let mut walker = EvalWalker {
         semantic: &semantic,
         edits: &mut edits,
+        parents: Vec::new(),
     };
     walker.visit_program(&program);
     if edits.is_empty() {
@@ -252,24 +256,145 @@ fn window_eval_receiver(e: &Expression<'_>) -> bool {
     }
 }
 
-struct EvalWalker<'a> {
-    semantic: &'a Semantic<'a>,
-    edits: &'a mut Vec<(usize, usize, Cow<'static, str>)>,
+fn is_rg_call(c: &CallExpression<'_>) -> bool {
+    matches!(
+        c.callee.get_inner_expression(),
+        Expression::Identifier(f) if f.name == RG
+    )
 }
 
-impl<'a> Visit<'a> for EvalWalker<'a> {
-    fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
-        let bare = match &it.callee {
-            Expression::Identifier(id) => {
-                id.name == "eval"
-                    && id.reference_id.get().is_some_and(|rid| {
-                        self.semantic
-                            .scoping()
-                            .get_reference(rid)
-                            .symbol_id()
-                            .is_none()
-                    })
+fn is_wrapped_rg_argument(arg: &Argument<'_>) -> bool {
+    match arg {
+        Argument::CallExpression(c) => is_rg_call(c),
+        Argument::ParenthesizedExpression(p) => matches!(
+            p.expression.get_inner_expression(),
+            Expression::CallExpression(c) if is_rg_call(c)
+        ),
+        _ => false,
+    }
+}
+
+fn is_ieval_fallback(parent: Option<&AstKind<'_>>, id: &IdentifierReference<'_>) -> bool {
+    matches!(
+        parent,
+        Some(AstKind::ConditionalExpression(c))
+            if c.alternate.span() == id.span
+                && matches!(
+                    c.consequent.get_inner_expression(),
+                    Expression::Identifier(v) if v.name == IEVAL
+                )
+                && matches!(
+                    c.test.get_inner_expression(),
+                    Expression::BinaryExpression(b)
+                        if b.operator.as_str() == "==="
+                            && matches!(
+                                b.left.get_inner_expression(),
+                                Expression::UnaryExpression(u)
+                                    if u.operator.as_str() == "typeof"
+                                        && matches!(
+                                            u.argument.get_inner_expression(),
+                                            Expression::Identifier(v) if v.name == IEVAL
+                                        )
+                            )
+                            && matches!(
+                                b.right.get_inner_expression(),
+                                Expression::StringLiteral(s)
+                                    if s.value.as_str().is_some_and(|v| v == "function")
+                            )
+                )
+    )
+}
+
+struct EvalWalker<'a, 's> {
+    semantic: &'s Semantic<'a>,
+    edits: &'s mut Vec<(usize, usize, Cow<'static, str>)>,
+    parents: Vec<AstKind<'a>>,
+}
+
+impl<'a, 's> EvalWalker<'a, 's> {
+    fn is_global_eval(&self, id: &IdentifierReference<'_>) -> bool {
+        id.reference_id.get().is_some_and(|rid| {
+            let reference = self.semantic.scoping().get_reference(rid);
+            reference.symbol_id().is_none()
+                && reference.flags().contains(ReferenceFlags::Read)
+                && !reference.flags().contains(ReferenceFlags::Write)
+        })
+    }
+}
+
+impl<'a, 's> Visit<'a> for EvalWalker<'a, 's> {
+    fn enter_node(&mut self, kind: AstKind<'a>) {
+        self.parents.push(kind);
+    }
+
+    fn leave_node(&mut self, _kind: AstKind<'a>) {
+        self.parents.pop();
+    }
+
+    fn visit_expression(&mut self, it: &Expression<'a>) {
+        if let Expression::Identifier(id) = it {
+            if id.name == "eval" && self.is_global_eval(id) {
+                let parent = self.parents.last();
+                let ancestor = self
+                    .parents
+                    .iter()
+                    .rev()
+                    .find(|kind| !matches!(kind, AstKind::ParenthesizedExpression(_)));
+                let direct = matches!(
+                    ancestor,
+                    Some(AstKind::CallExpression(c))
+                        if !c.optional
+                            && matches!(
+                                c.callee.get_inner_expression(),
+                                Expression::Identifier(inner) if inner.span == id.span
+                            )
+                );
+                let deleted = matches!(
+                    ancestor,
+                    Some(AstKind::UnaryExpression(u))
+                        if u.operator.as_str() == "delete"
+                            && matches!(
+                                u.argument.get_inner_expression(),
+                                Expression::Identifier(inner) if inner.span == id.span
+                            )
+                );
+                let fallback = is_ieval_fallback(parent, id);
+                if !direct && !deleted && !fallback {
+                    let shorthand = matches!(
+                        parent,
+                        Some(AstKind::ObjectProperty(p))
+                            if p.shorthand && p.value.span() == id.span
+                    );
+                    let statement_start = self.parents.windows(2).any(|w| {
+                        matches!(
+                            (&w[0], &w[1]),
+                            (AstKind::Program(_)
+                                | AstKind::BlockStatement(_)
+                                | AstKind::FunctionBody(_)
+                                | AstKind::SwitchCase(_)
+                                | AstKind::StaticBlock(_),
+                             AstKind::ExpressionStatement(s))
+                                if s.span.start == id.span.start
+                        )
+                    });
+                    let repl = if shorthand {
+                        Cow::Owned(format!("eval: {IEVAL_REF}"))
+                    } else if statement_start {
+                        Cow::Owned(format!(";{IEVAL_REF}"))
+                    } else {
+                        Cow::Borrowed(IEVAL_REF)
+                    };
+                    self.edits
+                        .push((id.span.start as usize, id.span.end as usize, repl));
+                }
             }
+        }
+        walk::walk_expression(self, it);
+    }
+
+    fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
+        let bare = match it.callee.get_inner_expression() {
+            Expression::Identifier(id) => id.name == "eval" && self.is_global_eval(id),
             Expression::StaticMemberExpression(m) => {
                 m.property.name == "eval" && window_eval_receiver(&m.object)
             }
@@ -278,9 +403,7 @@ impl<'a> Visit<'a> for EvalWalker<'a> {
         if bare && !it.optional && !it.arguments.is_empty() {
             let first = &it.arguments[0];
             if let Argument::SpreadElement(_) = first {
-            } else if matches!(first, Argument::CallExpression(c)
-                if matches!(&c.callee, Expression::Identifier(f) if f.name == RG))
-            {
+            } else if is_wrapped_rg_argument(first) {
                 // Already wrapped: the cache-hit path re-runs this pass
                 // or every hit stacks another __zlRG layer.
             } else {
@@ -618,6 +741,7 @@ fn collect(
         let mut ew = EvalWalker {
             semantic: &semantic,
             edits: &mut w.edits,
+            parents: Vec::new(),
         };
         ew.visit_program(&program);
     }

@@ -169,6 +169,7 @@ function installAncestorStandIn(w: Record<string, unknown>, ancPath?: string): v
       const kLoc = Symbol.for("__zlLocation");
       const kTop = Symbol.for("__zlTop");
       const kPar = Symbol.for("__zlParent");
+      const kEval = Symbol.for("__zlEval");
       const pm = (msg: unknown, targetOrigin: string, ...rest: unknown[]): void => {
         (natParent.postMessage as ((...a: unknown[]) => void) | undefined)?.call(
           natParent,
@@ -220,9 +221,10 @@ function installAncestorStandIn(w: Record<string, unknown>, ancPath?: string): v
             return zlWin;
           }
           if (prop === "postMessage") return pm;
+          if (prop === kEval) return Reflect.get(t, kEval, t);
           if (isHiddenZlProp(prop)) return undefined;
           const v = Reflect.get(t, prop, t);
-          return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
+          return typeof v === "function" && !("prototype" in v) ? (v as (...a: unknown[]) => unknown).bind(t) : v;
         },
         has(t, prop) {
           if (isHiddenZlProp(prop)) return false;
@@ -931,7 +933,9 @@ export function applyEvalShim(
     return;
   }
   try {
-    w.eval = wrapped;
+    // Sentinel rewriting routes indirect eval expressions through __zlIEval.
+    // Keep native eval for direct calls so they retain the caller's lexical scope.
+    if (blockEval || evalRewrite !== "on" || evalSentinel !== "on") w.eval = wrapped;
   } catch {
     try {
       Object.defineProperty(w, "__zlEvalShim", { value: false, configurable: true });

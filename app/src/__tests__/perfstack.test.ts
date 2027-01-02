@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { applyPerfStackShim } from "../bootstrap/perfstack";
-import { isNativeMarked } from "../bootstrap/native";
+import { EVAL_BRIDGE, isNativeMarked } from "../bootstrap/native";
 import { recordMinted } from "../bootstrap/mint";
 import { b64uEncode } from "../codec";
 
@@ -161,6 +161,37 @@ describe("perf entry names resolve a nav-prelude route", () => {
     applyPerfStackShim(w);
     const perfShimmed = w.performance as { getEntries(): Array<{ name: string }> };
     expect(perfShimmed.getEntries().map((e) => e.name)).toEqual([`${VO}/_/bscframe`]);
+  });
+});
+
+describe("perf entries keep the install-time eval bridge", () => {
+  it("relabels a minted navset iframe after the bridge is deleted", () => {
+    const route = "/zlsw/navset?h=testhandle&u=dGVzdA";
+    const dest = "https://accounts.youtube.com/accounts/CheckConnection";
+    const entry = { name: `${ENGINE}${route}`, entryType: "resource", initiatorType: "iframe" };
+    const w: Record<string, unknown> = {
+      location: { origin: ENGINE },
+      __zlVO: VO,
+      performance: {
+        getEntries: () => [entry],
+        getEntriesByName: () => [entry],
+        getEntriesByType: () => [entry],
+      },
+    };
+    (w as Record<symbol, unknown>)[EVAL_BRIDGE] = {
+      lookupMinted: (candidate: string) => candidate === route ? dest : null,
+      anchorVirtual: () => undefined,
+      NativeURL: URL,
+      markNative: (fn: unknown) => fn,
+      nativeGetter: () => undefined,
+    };
+    applyPerfStackShim(w);
+    delete (w as Record<symbol, unknown>)[EVAL_BRIDGE];
+    const entries = (w.performance as {
+      getEntriesByType(type: string): Array<{ name: string; initiatorType: string }>;
+    }).getEntriesByType("resource");
+    expect(entries.map((item) => item.name)).toEqual([dest]);
+    expect(entries[0].initiatorType).toBe("iframe");
   });
 });
 

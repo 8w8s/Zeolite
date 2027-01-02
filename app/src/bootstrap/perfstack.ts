@@ -12,6 +12,8 @@ function makeRelabel(w: Record<string, unknown>): {
   text: (s: string) => string;
   stack: (s: string) => string;
 } {
+  // Keep the install-time bridge after bootstrap-eval removes the window property.
+  const br = evalBridge(w);
   const engineOrigin = (): string => {
     try {
       const lo = w.location as Location | undefined;
@@ -62,7 +64,6 @@ function makeRelabel(w: Record<string, unknown>): {
 
       }
 
-      const br = evalBridge(w);
       const minted = (br?.lookupMinted ?? lookupMinted)(rest) ?? (br?.anchorVirtual ?? anchorVirtual)(u) ?? (br?.anchorVirtual ?? anchorVirtual)(rest);
       if (minted) return navResolved(minted);
 

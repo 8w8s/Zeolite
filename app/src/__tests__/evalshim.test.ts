@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import vm from "node:vm";
 import { applyEvalShim } from "../bootstrap/evalshim";
+import { presentSurface, snapshotSurface } from "../bootstrap/present";
 
 function makeWin(src?: string) {
   const calls: unknown[][] = [];
@@ -813,11 +814,56 @@ describe("applyEvalShim eval-rewrite lane", () => {
     expect(w.__zlRG).toBeUndefined();
   });
 
-  it("installs the __zlAnc stand-in on the sentinel mark without the Proxy", () => {
+  it("installs the __zlAnc stand-in and keeps native eval for direct calls", () => {
 
     const { w, native } = makeBscWin();
     applyEvalShim(w, "virtual", "off", "off", vi.fn(() => Promise.resolve()), "off", "on", "on");
     expect(w.__zlAnc).toBeDefined();
+    expect(w.eval).toBe(native);
+    expect(w.__zlIEval).not.toBe(native);
+  });
+
+  it("keeps caller lexical scope for direct eval and preserves the indirect wrapper", () => {
+    const { w } = makeBscWin();
+    delete w.eval;
+    const context = vm.createContext(w);
+    const native = vm.runInContext("eval", context) as (source: string) => unknown;
+    w.eval = native;
+    w.__ZL = { evalRewrite: "on", evalSentinel: "on", evalShimRenamer: "on" };
+    snapshotSurface(w);
+    presentSurface(w);
+    expect(w.eval).toBe(native);
+    applyEvalShim(w, "virtual", "off", "on", vi.fn(() => Promise.resolve()), "on", "on", "on");
+
+    const direct = vm.runInContext(
+      `(function () {
+        var localScopeMarker = 42;
+        return [
+          eval(__zlRG("localScopeMarker")),
+          (eval)(__zlRG("localScopeMarker")),
+          eval(...[__zlRG("localScopeMarker")]),
+        ];
+      })()`,
+      context,
+    );
+    const indirect = vm.runInContext(
+      `(function () {
+        var localScopeMarker = 42;
+        try { return __zlIEval("localScopeMarker"); } catch (error) { return error.name; }
+      })()`,
+      context,
+    );
+
+    expect(w.eval).toBe(native);
+    expect(w.__zlIEval).not.toBe(native);
+    expect(direct).toEqual([42, 42, 42]);
+    expect(indirect).toBe("ReferenceError");
+  });
+
+  it("keeps legacy eval presentation outside derived sentinel rewrite", () => {
+    const { w, native } = makeWin("https://engine.host/zlsw/bootstrap.js");
+    snapshotSurface(w);
+    presentSurface(w);
     expect(w.eval).not.toBe(native);
   });
 
@@ -1030,7 +1076,7 @@ describe("gsign-b6: sentinel-realm TrustedScript lanes", () => {
     const { w, calls, policies } = makeTSWin();
     sentinel(w);
     setRG(w, (js: string) => js.replace(/\blocation\b/g, "__zl"));
-    const out = (w.eval as (...a: unknown[]) => unknown)(ts("location.origin"));
+    const out = (w.__zlIEval as (...a: unknown[]) => unknown)(ts("location.origin"));
     expect(out).toBe("native-result");
     expect(policies.length).toBe(1);
     const got = calls[0][0] as { __ts?: boolean; src?: string };
@@ -1042,8 +1088,8 @@ describe("gsign-b6: sentinel-realm TrustedScript lanes", () => {
     const { w, calls, policies } = makeTSWin();
     sentinel(w);
     setRG(w, (js: string) => js.replace(/\blocation\b/g, "__zl"));
-    (w.eval as (...a: unknown[]) => unknown)(ts("location.origin"));
-    (w.eval as (...a: unknown[]) => unknown)(ts("location.href"));
+    (w.__zlIEval as (...a: unknown[]) => unknown)(ts("location.origin"));
+    (w.__zlIEval as (...a: unknown[]) => unknown)(ts("location.href"));
     expect(policies.length).toBe(1);
     expect((calls[1][0] as { src?: string }).src).toBe("__zl.href");
   });
@@ -1051,7 +1097,7 @@ describe("gsign-b6: sentinel-realm TrustedScript lanes", () => {
   it("passes content through unchanged before the wasm renamer lands (identity stub)", () => {
     const { w, calls } = makeTSWin();
     sentinel(w);
-    (w.eval as (...a: unknown[]) => unknown)(ts("location.origin"));
+    (w.__zlIEval as (...a: unknown[]) => unknown)(ts("location.origin"));
     const got = calls[0][0] as { __ts?: boolean; src?: string };
     expect(got.__ts).toBe(true);
     expect(got.src).toBe("location.origin");
@@ -1062,7 +1108,7 @@ describe("gsign-b6: sentinel-realm TrustedScript lanes", () => {
     sentinel(w);
     setRG(w, (js: string) => js.replace(/\blocation\b/g, "__zl"));
     const arg = ts("location.origin");
-    (w.eval as (...a: unknown[]) => unknown)(arg);
+    (w.__zlIEval as (...a: unknown[]) => unknown)(arg);
     expect(calls[0][0]).toBe(arg);
   });
 
@@ -1071,7 +1117,7 @@ describe("gsign-b6: sentinel-realm TrustedScript lanes", () => {
     sentinel(w);
     setRG(w, (js: string) => js);
     const arg = { plain: 1 };
-    (w.eval as (...a: unknown[]) => unknown)(arg);
+    (w.__zlIEval as (...a: unknown[]) => unknown)(arg);
     expect(calls[0][0]).toBe(arg);
   });
 
@@ -1087,7 +1133,7 @@ describe("gsign-b6: sentinel-realm TrustedScript lanes", () => {
       return "native-result";
     });
     const arg = ts("location.origin");
-    (w.eval as (...a: unknown[]) => unknown)(arg);
+    (w.__zlIEval as (...a: unknown[]) => unknown)(arg);
 
     expect(calls.length).toBe(1);
     expect(calls[0][0]).toBe(arg);
@@ -1338,7 +1384,7 @@ describe("cross-realm TrustedScript re-rewriting for bscframe sentinel", () => {
       location: { origin: "https://engine.host", href: "https://engine.host/_/bscframe" },
     };
     applyEvalShim(childWin, "virtual", "off", "on", () => Promise.resolve(), "on", "on", "on");
-    const out = (childWin.eval as (a: unknown) => unknown)(ts);
+    const out = (childWin.__zlIEval as (a: unknown) => unknown)(ts);
     expect(out).toBe("__zlAnc.location.href");
   });
 
@@ -1459,8 +1505,56 @@ describe("cross-realm TrustedScript re-rewriting for bscframe sentinel", () => {
       location: { origin: "https://engine.host", href: "https://engine.host/_/bscframe" },
     };
     applyEvalShim(childWin, "virtual", "off", "on", () => Promise.resolve(), "on", "on", "on");
-    const out = (childWin.eval as (a: unknown) => unknown)(ts);
+    const out = (childWin.__zlIEval as (a: unknown) => unknown)(ts);
     expect(out).toBe("__zlAnc.location.href");
     expect((parentWin as Record<PropertyKey, unknown>)[Symbol.for("__zlTTOrig")]).toBe(foreignWM);
+  });
+
+  it("forwards Symbol.for('__zlEval') through w.__zlAnc instead of returning undefined", () => {
+    const parentEval = vi.fn((s: unknown) => "eval:" + String(s));
+    const parentWin: Record<PropertyKey, unknown> = {
+      location: { origin: "https://engine.host", href: "https://engine.host/v3/signin/identifier" },
+      __zl: { href: "https://accounts.google.com/v3/signin/identifier", origin: "https://accounts.google.com" },
+      [Symbol.for("__zlEval")]: parentEval,
+      eval: parentEval,
+    };
+    const childWin: Record<PropertyKey, unknown> = {
+      parent: parentWin,
+      __zl: { href: "https://accounts.google.com/_/bscframe", origin: "https://accounts.google.com" },
+      __zlVO: "https://accounts.google.com",
+      eval: vi.fn((s: unknown) => String(s)),
+      document: { currentScript: { src: "https://engine.host/bootstrap.js" } },
+      location: { origin: "https://engine.host", href: "https://engine.host/_/bscframe" },
+    };
+    applyEvalShim(childWin, "virtual", "off", "on", () => Promise.resolve(), "on", "on", "on");
+    const anc = childWin.__zlAnc as Record<PropertyKey, unknown>;
+    expect(anc[Symbol.for("__zlEval")]).toBe(parentEval);
+  });
+
+  it("preserves .prototype on constructors accessed through w.__zlAnc while binding non-constructors", () => {
+    function FakeCtor() {}
+    FakeCtor.prototype.kind = "ctor";
+    const methodCalls: unknown[] = [];
+    const obj: Record<PropertyKey, unknown> = {
+      location: { origin: "https://engine.host", href: "https://engine.host/v3/signin/identifier" },
+      __zl: { href: "https://accounts.google.com/v3/signin/identifier", origin: "https://accounts.google.com" },
+      Object,
+      FakeCtor,
+      noProto: ({ m(this: unknown) { methodCalls.push(this); return this; } }).m,
+    };
+    const childWin: Record<PropertyKey, unknown> = {
+      parent: obj,
+      __zl: { href: "https://accounts.google.com/_/bscframe", origin: "https://accounts.google.com" },
+      __zlVO: "https://accounts.google.com",
+      eval: vi.fn((s: unknown) => String(s)),
+      document: { currentScript: { src: "https://engine.host/bootstrap.js" } },
+      location: { origin: "https://engine.host", href: "https://engine.host/_/bscframe" },
+    };
+    applyEvalShim(childWin, "virtual", "off", "on", () => Promise.resolve(), "on", "on", "on");
+    const anc = childWin.__zlAnc as Record<PropertyKey, unknown>;
+    expect(anc.Object).toBe(Object);
+    expect((anc.Object as typeof Object).prototype).toBe(Object.prototype);
+    expect(anc.FakeCtor).toBe(FakeCtor);
+    expect((anc.FakeCtor as typeof FakeCtor).prototype.kind).toBe("ctor");
   });
 });
