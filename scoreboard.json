@@ -1,0 +1,101 @@
+{
+  "base": "http://localhost:6002",
+  "transport": "wisp v2.1 over /wisp/ (raw HTTP/1.1 on port 80)",
+  "generated": "2027-01-02T13:36:49.057Z",
+  "summary": {
+    "pass": 8,
+    "total": 8
+  },
+  "consentChain": [
+    {
+      "host": "consent.google.com",
+      "path": "/",
+      "status": 404,
+      "setCookie": [
+        "Set-Cookie: NID=CuYBCAESmAEBktb8T_JniQS92nI8IKoZdaikCFdHIRByE72acnRLCCQPkvoJ-02inpo91ugedOK21LY3t4C6JdAFGxhFahERBLd8AO129PeUJPdA2FwFATGBY1kAS4k639qR1J0hCoNZV8mP-nlCZPEatGIzHAAexIJj3jx_b872IvKhVwSA906fDS8mhlNMANjQkf56fHwUJGtGSOwEtygBMkUBRtaOHwSP7mRlqgz1sOuzmWGsdurDPya-e_hWPCb8fFctB37mJ2qJgnXWLtEG9fK9TMHV8hcUJUhTsvvaz_sJ_dpXOw4; expires=Sun, 04-Jul-2027 13:36:49 GMT; path=/; domain=.google.com; HttpOnly"
+      ]
+    }
+  ],
+  "results": [
+    {
+      "name": "youtube",
+      "status": "pass",
+      "ttfbDirect": 170,
+      "ttfbProxy": 117,
+      "ratio": 0.69,
+      "statusDirect": 301,
+      "statusProxy": 301,
+      "error": null
+    },
+    {
+      "name": "reddit",
+      "status": "pass",
+      "ttfbDirect": 80,
+      "ttfbProxy": 22,
+      "ratio": 0.28,
+      "statusDirect": 301,
+      "statusProxy": 301,
+      "error": null
+    },
+    {
+      "name": "wikipedia",
+      "status": "pass",
+      "ttfbDirect": 92,
+      "ttfbProxy": 52,
+      "ratio": 0.57,
+      "statusDirect": 301,
+      "statusProxy": 301,
+      "error": null
+    },
+    {
+      "name": "github",
+      "status": "pass",
+      "ttfbDirect": 6,
+      "ttfbProxy": 8,
+      "ratio": 1.33,
+      "statusDirect": 301,
+      "statusProxy": 301,
+      "error": null
+    },
+    {
+      "name": "discord",
+      "status": "pass",
+      "ttfbDirect": 63,
+      "ttfbProxy": 22,
+      "ratio": 0.35,
+      "statusDirect": 301,
+      "statusProxy": 301,
+      "error": null
+    },
+    {
+      "name": "google-home",
+      "status": "pass",
+      "ttfbDirect": 63,
+      "ttfbProxy": 55,
+      "ratio": 0.87,
+      "statusDirect": 200,
+      "statusProxy": 200,
+      "error": null
+    },
+    {
+      "name": "google-search",
+      "status": "pass",
+      "ttfbDirect": 905,
+      "ttfbProxy": 1585,
+      "ratio": 1.75,
+      "statusDirect": 200,
+      "statusProxy": 200,
+      "error": null
+    },
+    {
+      "name": "google-consent",
+      "status": "pass",
+      "ttfbDirect": 110,
+      "ttfbProxy": 72,
+      "ratio": 0.65,
+      "statusDirect": 404,
+      "statusProxy": 404,
+      "error": null
+    }
+  ]
+}
