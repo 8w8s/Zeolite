@@ -140,27 +140,40 @@ if (ZL.locationOrigin !== "virtual") runShim("swmsg", () => {
   }
 });
 try {
-  const G = globalThis as any, D = Object.defineProperty, PKC = G.PublicKeyCredential;
-  if (PKC?.isConditionalMediationAvailable) D(PKC, "isConditionalMediationAvailable", { configurable: true, writable: true, value: () => Promise.resolve(false) });
-  const cr = G.navigator?.credentials, p = cr && Object.getPrototypeOf(cr);
-  if (p) for (const n of ["get", "create"]) {
-    const d = Object.getOwnPropertyDescriptor(p, n);
-    if (typeof d?.value !== "function") continue;
-    d.value = new Proxy(d.value, {
-      apply(t, s, a) {
-        const o = a[0];
-        if (n[0] === "g" && o?.publicKey && o.mediation === "conditional") {
-          return new Promise((_, r) => {
-            const g = o.signal, f = () => r(new DOMException("", "AbortError"));
-            g?.aborted ? f() : g?.addEventListener("abort", f, { once: true });
+  const G = globalThis as {
+    PublicKeyCredential?: { isConditionalMediationAvailable?: () => Promise<boolean> };
+    navigator?: { credentials?: object };
+  };
+  const D = Object.defineProperty;
+  const PKC = G.PublicKeyCredential;
+  if (PKC?.isConditionalMediationAvailable) {
+    D(PKC, "isConditionalMediationAvailable", { configurable: true, writable: true, value: () => Promise.resolve(false) });
+  }
+  const cr = G.navigator?.credentials;
+  const p = cr ? Object.getPrototypeOf(cr) : null;
+  if (p) {
+    for (const n of ["get", "create"] as const) {
+      const d = Object.getOwnPropertyDescriptor(p, n);
+      if (!d || typeof d.value !== "function") continue;
+      d.value = new Proxy(d.value as (...x: unknown[]) => unknown, {
+        apply(t, s, a) {
+          const o = a[0] as { publicKey?: unknown; mediation?: string; signal?: AbortSignal } | undefined;
+          if (n[0] === "g" && o?.publicKey && o.mediation === "conditional") {
+            return new Promise<never>((_, r) => {
+              const g = o.signal;
+              const f = () => r(new DOMException("", "AbortError"));
+              if (g?.aborted) f();
+              else g?.addEventListener("abort", f, { once: true });
+            });
+          }
+          const out = Reflect.apply(t, s, a) as Promise<unknown> | null;
+          if (!o?.publicKey || !out?.then) return out;
+          return out.then(undefined, (e: { name?: string }) => {
+            throw e?.name === "SecurityError" ? new DOMException("Not allowed", "NotAllowedError") : e;
           });
-        }
-        const out = Reflect.apply(t, s, a);
-        return o?.publicKey && out?.then ? out.then(undefined, (e: any) => {
-          throw e?.name === "SecurityError" ? new DOMException("Not allowed", "NotAllowedError") : e;
-        }) : out;
-      },
-    });
-    D(p, n, d);
+        },
+      });
+      D(p, n, d);
+    }
   }
 } catch {}
